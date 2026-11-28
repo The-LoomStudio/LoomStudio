@@ -481,6 +481,9 @@ export type AgentStreamPosition = {
   candidateId?: string
   timelinePosition?: AgentTranscriptEntry['timelinePosition']
   purpose?: 'narrative' | 'discussion'
+  /** One-based Provider Attempt within the current Provider Step. */
+  providerAttempt?: number
+  providerAttemptId?: string
 }
 
 export type AgentRunEvent =
@@ -1020,6 +1023,7 @@ export type ApplicationRuntimeOptions = {
   withCardDeletions?: (cardIds: string[], commit: () => Promise<DeleteCardsResult>) => Promise<DeleteCardsResult>
   agents?: AgentStore
   agentTools?: AgentToolRegistry
+  providerAttemptGuards?: import('./agents/provider-attempt-guard-registry.js').ProviderAttemptGuardRegistry
   dataEngine?: SqliteDataEngine
   documents: DocumentStore
   blobs?: BlobStorage

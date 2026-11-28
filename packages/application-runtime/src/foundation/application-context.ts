@@ -33,6 +33,7 @@ import { createStateContentRegistry, type StateContentRegistry } from '../state/
 import { createStateContributionRegistry, type StateContributionRegistry } from '../state/state-contribution-registry.js'
 import { createTimelineArchiveParticipantRegistry, type TimelineArchiveParticipantRegistry } from '../archive/timeline-archive.js'
 import { createNarrativeContextRegistry, type NarrativeContextRegistry } from '../narrative/context-provider.js'
+import { createProviderAttemptGuardRegistry, type ProviderAttemptGuardRegistry } from '../agents/provider-attempt-guard-registry.js'
 import { applicationDocumentTypes } from './document-types.js'
 
 export type ApplicationExtensionPorts = {
@@ -41,6 +42,7 @@ export type ApplicationExtensionPorts = {
   profiledAiGateway: ProfiledAiGateway
   providerAdapters: ProviderAdapterRegistry
   agentTools: AgentToolRegistry
+  providerAttemptGuards: ProviderAttemptGuardRegistry
   macroProviders: MacroProviderRegistry
   promptProcessors: PromptProcessorRegistry
   stateContent: StateContentRegistry
@@ -96,6 +98,7 @@ export type ApplicationRuntimeContext = {
   providerAdapters: ProviderAdapterRegistry
   aiCapabilities: AiGatewayCapabilityRegistry
   agentTools: AgentToolRegistry
+  providerAttemptGuards: ProviderAttemptGuardRegistry
   macroProviders: MacroProviderRegistry
   promptProcessors: PromptProcessorRegistry
   stateContent: StateContentRegistry
@@ -132,6 +135,7 @@ export function createApplicationRuntimeContext(options: ApplicationRuntimeOptio
     registerOfficialFakeAiProvider(aiCapabilities)
   }
   const agentTools = options.agentTools ?? createOfficialAgentToolRegistry()
+  const providerAttemptGuards = options.providerAttemptGuards ?? createProviderAttemptGuardRegistry()
   const macroProviders = options.macroProviders ?? createMacroProviderRegistry()
   const promptProcessors = options.promptProcessors ?? createPromptProcessorRegistry()
   const stateContent = options.stateContent ?? createStateContentRegistry()
@@ -164,6 +168,7 @@ export function createApplicationRuntimeContext(options: ApplicationRuntimeOptio
     profiledAiGateway: unifiedGateway,
     providerAdapters,
     agentTools,
+    providerAttemptGuards,
     macroProviders,
     promptProcessors,
     stateContent,
@@ -212,6 +217,7 @@ export function createApplicationRuntimeContext(options: ApplicationRuntimeOptio
     resolveProxyUrl: options.resolveProxyUrl,
     aiCapabilities,
     agentTools,
+    providerAttemptGuards,
     macroProviders,
     promptProcessors,
     stateContent,

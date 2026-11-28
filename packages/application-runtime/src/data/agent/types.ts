@@ -48,7 +48,7 @@ export type AgentToolResultStatus =
   | 'aborted'
   | 'skipped'
 
-export type AgentTranscriptEntryData = { streamId?: string } & (
+export type AgentTranscriptEntryData = { streamId?: string; providerAttempt?: number } & (
   | {
       kind: 'user-interjection'
       withdrawn?: boolean
@@ -95,6 +95,8 @@ export type AgentTranscriptEntryData = { streamId?: string } & (
       rawRef?: string
       visibility: 'collapsed' | 'hidden' | 'visible'
       replay: 'omit' | 'assistant-content'
+      /** Present when Runtime retained this reasoning as rejected Provider Attempt evidence. */
+      attemptRejection?: { guardId: string; code: string; message: string }
     }
   | {
       kind: 'request-measurement'

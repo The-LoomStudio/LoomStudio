@@ -131,10 +131,11 @@ function prepareRequest(input: AiGatewayRequest, abortSignal: AbortSignal, deliv
     // DeepSeek thinking models require every historical assistant message to
     // replay its reasoning_content while the request carries tools. Other
     // providers expose provider-specific reasoning blocks/signatures that the
-    // canonical transcript does not retain yet, so keep this opt-in narrow.
+    // canonical transcript does not retain yet, so only explicit
+    // OpenAI-compatible reasoning_content is replayed.
     messages: toModelMessages(
       input.messages,
-      shouldReplayReasoningContent(input, tools),
+      resolveReasoningReplayMode(input, tools),
     ),
     allowSystemInMessages: true as const,
     ...(tools ? { tools } : {}),
@@ -307,27 +308,29 @@ function validateToolChoice(
   }
 }
 
-function shouldReplayReasoningContent(
+type ReasoningReplayMode = 'none' | 'present' | 'all'
+
+function resolveReasoningReplayMode(
   input: AiGatewayRequest,
   tools: ToolSet | undefined,
-): boolean {
-  if (input.provider.kind !== 'openai-compatible' || !tools) return false
+): ReasoningReplayMode {
+  if (input.provider.kind !== 'openai-compatible') return 'none'
   const modelId = input.modelId.toLowerCase()
   const baseUrl = input.provider.baseUrl?.toLowerCase() ?? ''
+  const deepSeek = modelId.includes('deepseek') || baseUrl.includes('deepseek')
   // DeepSeek requires the reasoning_content field to be present on every
   // assistant message in a tool-enabled thinking request. An empty string is
-  // valid when the provider returned no reasoning for that step. Alias-based
-  // or proxied DeepSeek profiles are also detected once any reasoning has been
-  // captured.
-  return modelId.includes('deepseek')
-    || baseUrl.includes('deepseek')
-    || input.messages.some(message =>
-      message.role === 'assistant' && typeof message.reasoning_content === 'string')
+  // valid when the provider returned no reasoning for that step.
+  if (deepSeek && tools) return 'all'
+  return input.messages.some(message =>
+    message.role === 'assistant' && typeof message.reasoning_content === 'string')
+    ? 'present'
+    : 'none'
 }
 
 function toModelMessages(
   messages: AiGatewayRequest['messages'],
-  replayReasoningContent: boolean,
+  reasoningReplayMode: ReasoningReplayMode,
 ): ModelMessage[] {
   const toolNames = new Map<string, string>()
   return messages.map((message, index) => {
@@ -349,7 +352,8 @@ function toModelMessages(
       return { role: 'user', content: message.content }
     }
     if (message.role === 'assistant') {
-      if (!message.content && !message.tool_calls?.length) {
+      const reasoningContent = reasoningReplayMode === 'none' ? undefined : message.reasoning_content
+      if (!message.content && !message.tool_calls?.length && !reasoningContent?.trim()) {
         throw new Error(`Provider assistant message cannot be empty: messages[${index}]`)
       }
       const content: Array<
@@ -362,7 +366,6 @@ function toModelMessages(
             input: unknown
           }
       > = []
-      const reasoningContent = replayReasoningContent ? message.reasoning_content : undefined
       if (reasoningContent) content.push({ type: 'reasoning', text: reasoningContent })
       if (message.content) content.push({ type: 'text', text: message.content })
       for (const call of message.tool_calls ?? []) {
@@ -382,7 +385,7 @@ function toModelMessages(
         content,
         // The OpenAI-compatible adapter omits an empty reasoning part. Passing
         // the provider metadata keeps the required field present as "".
-        ...(replayReasoningContent && !reasoningContent
+        ...(reasoningReplayMode === 'all' && !reasoningContent
           ? { providerOptions: { openaiCompatible: { reasoning_content: '' } } }
           : {}),
       }

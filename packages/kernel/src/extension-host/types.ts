@@ -179,6 +179,12 @@ export type ExtensionHostOptions = {
   getProviderJson?(input: import('@loom-studio/extension-sdk').ExtensionProviderJsonRequest, owner: { packageId: string; moduleId: string; instanceId: string; target: ExtensionInstallationTarget }): Promise<import('@loom-studio/extension-sdk').ExtensionProviderJsonResponse>
   buildPrompt?: (input: import('@loom-studio/extension-sdk').ExtensionPromptBuildInput, target: ExtensionInstallationTarget, packageId: string, lease?: import('@loom-studio/extension-sdk').ExtensionTimelineLease, observation?: ExtensionObservationContext) =>
     Promise<import('@loom-studio/extension-sdk').ExtensionPromptBuildResult>
+  registerProviderAttemptGuard?(guard: import('@loom-studio/extension-sdk').ExtensionProviderAttemptGuard, owner: {
+    packageId: string
+    moduleId: string
+    instanceId: string
+    target: ExtensionInstallationTarget
+  }): Disposable
   registerPromptProcessor?(processor: import('@loom-studio/extension-sdk').ExtensionPromptProcessor, owner: {
     packageId: string
     moduleId: string

@@ -32,6 +32,7 @@ export function createExtensionHostHarness(options: {
   listProviderProfiles?: ExtensionHostOptions['listProviderProfiles']
   getProviderJson?: ExtensionHostOptions['getProviderJson']
   buildPrompt?: ExtensionHostOptions['buildPrompt']
+  registerProviderAttemptGuard?: ExtensionHostOptions['registerProviderAttemptGuard']
   registerPromptProcessor?: ExtensionHostOptions['registerPromptProcessor']
   registerMacroProvider?: ExtensionHostOptions['registerMacroProvider']
   registerNarrativeContextProvider?: ExtensionHostOptions['registerNarrativeContextProvider']
@@ -73,6 +74,7 @@ export function createExtensionHostHarness(options: {
     listProviderProfiles: options.listProviderProfiles,
     getProviderJson: options.getProviderJson,
     buildPrompt: options.buildPrompt,
+    registerProviderAttemptGuard: options.registerProviderAttemptGuard,
     registerPromptProcessor: options.registerPromptProcessor,
     registerMacroProvider: options.registerMacroProvider,
     registerNarrativeContextProvider: options.registerNarrativeContextProvider,

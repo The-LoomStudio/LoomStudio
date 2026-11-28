@@ -1,7 +1,9 @@
 export type { ResourceSourceKind, ResourceSourceReference, ResourceSourceCandidate, ResourceSourceAdapter, ResourceDistribution } from './resource-sources.js'
+export type * from './provider-attempts.js'
 export type * from './agent-tasks.js'
 export type * from './worker-context.js'
 import type { ExtensionAgentTaskCreate, ExtensionAgentTaskInvoke, ExtensionAgentTaskResult, ExtensionAgentTaskSnapshot, ExtensionAgentTaskProgress } from './agent-tasks.js'
+import type { ExtensionProviderAttemptGuard } from './provider-attempts.js'
 export type { ExtensionNarrativeSource, ExtensionNarrativeRead, ExtensionNarrativeSnapshot, ExtensionNarrativeActivity, ExtensionReadonlyFiles, ExtensionRecordArchive } from './narrative-work.js'
 import type { ClientStyleFactory, ExtensionStyleContribution } from './styles.js'
 export * from './styles.js'
@@ -904,6 +906,7 @@ export type ExtensionModuleManifest = {
     'prompt.process'?: boolean
     'narrative.context.provide'?: boolean
     'narrative.read'?: boolean
+    'agent.providerAttempts'?: boolean
     'agent.tasks'?: boolean
     'vfs.provide'?: boolean
     'state.contribute'?: boolean
@@ -1187,6 +1190,13 @@ export type ExtensionActivationContext = {
     acknowledge(sessionId: string): Promise<void>
     cancel(sessionId: string): Promise<void>
     dispose(sessionId: string): Promise<void>
+  }
+  agentAttempts: {
+    /**
+     * Applies to every Agent Provider Attempt while this module instance is active.
+     * Requires agent.providerAttempts and a global installation.
+     */
+    registerGuard(guard: ExtensionProviderAttemptGuard): ExtensionRegistrationHandle
   }
   vfs: { register(provider: import('./narrative-work.js').ExtensionReadonlyFiles): ExtensionRegistrationHandle }
 

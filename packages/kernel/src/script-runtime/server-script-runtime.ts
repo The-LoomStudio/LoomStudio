@@ -19,7 +19,7 @@ import {
 /** These capabilities reuse the existing host context and its scope cleanup. */
 export const serverScriptCapabilities = [
   'runtime.server', 'assets.publish', 'assets.read', 'ai.invoke', 'macros.provide',
-  'prompt.process', 'narrative.context.provide', 'state.contribute', 'state.read',
+  'prompt.process', 'agent.providerAttempts', 'narrative.context.provide', 'state.contribute', 'state.read',
   'state.write', 'state.processContent', 'configs.read', 'configs.write',
 ] as const
 

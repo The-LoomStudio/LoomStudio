@@ -16,6 +16,18 @@ Server Module 还可用 `ctx.prompt.registerProcessor` 注册作者正文的候�
 由资源 `capabilities.processorId` 显式采用；需 `prompt.process`，读取 Timeline 快照另需 `state.read`。
 处理器不接管 Session/工具消息；新 Run 构建一次，后续工具 Step 和恢复不重跑已接受模板。
 
+
+需要检查 Provider 原生透明 reasoning 的全局 Server Module 可用 `ctx.agentAttempts.registerGuard()`，需
+`agent.providerAttempts` capability 且只允许全局安装、非 Timeline participation。Guard 按 Attempt 接收
+`reasoning-delta` 或完整 reasoning，返回 `continue / accept / reject`；拒绝由宿主中止当前 Attempt。拒绝时
+提供 `retrySystemPrompt` 会在同一 Provider Step 内发起下一次 Attempt：`retainedReasoning` 作为 synthetic
+assistant 消息的 `reasoning_content` 回填，`syntheticAssistantContent` 作为该消息的 `content`（省略时为空
+字符串），`retrySystemPrompt` 作为随后一条 system 消息加入请求；省略 `retrySystemPrompt` 则不重试并结束
+当前 Run。
+
+重试次数、回调超时、保留 reasoning 的长度与内容、重试提示和异常处理都属于 Guard 自己的策略；Host 只
+执行返回的决策并传播未捕获异常。该入口只读 Provider 原生 reasoning，不解析 Assistant 正文中的推理标记。
+
 `ctx.state.contribute(contribution, { initialize })` 可在新 Timeline 创建前根据所选开场和关联世界书计算本 Contribution
 的模板初值，不覆盖已有 Timeline。`ctx.state.registerContentHandler` 则处理完整无工具助手回复，需
 `state.processContent`、`state.read`、`state.write`；声明 Contribution 和非根 JSON Pointer，

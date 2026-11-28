@@ -71,6 +71,21 @@ Loop 是否继续由 Runtime 派生，不由 Provider Stop Reason 单独决定�
 
 同一 Provider Step 当前不接受 Native 与 Content 两类 Invocation 混合出现。Content Invocation 按出现顺序串行执行。
 
+### Provider Attempt Guard
+
+全局 Server Extension 可通过 `agent.providerAttempts` 注册 Provider Attempt Guard。Guard 按 Attempt 读取
+Provider 原生透明 reasoning，并返回继续、接受或拒绝。拒绝不会取消整个 Agent Run：Runtime 中止当前
+Provider Attempt，保存有限 rejected reasoning，并在同一 Provider Step 内以原消息历史重新请求。若 Guard
+提供 `retrySystemPrompt`，retained reasoning 作为 synthetic assistant 消息的 `reasoning_content` 回填，
+`syntheticAssistantContent` 作为该 assistant 消息的 `content`（省略时为空字符串），retry prompt 作为随后
+一条 system 消息加入请求。
+
+流式尝试在 reasoning delta 到达时即可拒绝；正文与工具增量在 Guard 接受前缓冲，避免被拒绝输出提前
+进入客户端或工具派发。完整模式只能在 Provider 完成后判断，不能提前停止上游生成。每次 Attempt 使用
+独立 `streamId`/`providerAttempt` 身份和请求观测。Guard 省略 `retrySystemPrompt` 时当前 Run 失败；
+其重试次数、超时、保留内容和异常处理由 Guard 自己负责。不执行被拒绝 Attempt 的正文、工具或 Narrative
+提交。
+
 ## 4. Result Replay
 
 Tool Result 的 canonical 身份不随 Provider 改变。Native Function 使用 Provider `tool` result message，并引用 Provider Tool Call ID；Content Tool 使用 Runtime 生成的普通 `user` content block，不伪造 Provider Tool Call ID，也不改变 canonical ToolResult provenance。

@@ -40,6 +40,7 @@ type ApplicationAdapter = Pick<Parameters<typeof createExtensionHost>[0],
   | 'getProviderJson'
   | 'buildPrompt'
   | 'registerMacroProvider'
+  | 'registerProviderAttemptGuard'
   | 'registerPromptProcessor'
   | 'registerStateContentHandler'
   | 'registerNarrativeContextProvider'
@@ -79,6 +80,7 @@ export function createExtensionApplicationAdapter({
     agentTools,
     macroProviders,
     promptProcessors,
+    providerAttemptGuards,
     stateContent,
     narrativeContext,
     stateContributions,
@@ -283,6 +285,7 @@ export function createExtensionApplicationAdapter({
       ...provider,
       sourceLabel: `${owner.packageId}/${owner.moduleId}`,
     }, owner.target, owner.isAvailable),
+    registerProviderAttemptGuard: (guard, owner) => providerAttemptGuards.register(guard, owner),
     registerPromptProcessor: (processor, owner) => promptProcessors.register(processor, owner.target),
     registerStateContentHandler: (handler, owner) => stateContent.register(handler, owner),
     registerNarrativeContextProvider: (provider, owner) => narrativeContext.register(provider, owner.target, owner.isAvailable),

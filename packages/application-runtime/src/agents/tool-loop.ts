@@ -10,7 +10,7 @@ import { observationRequest } from '../observability/gateway.js'
 import type { ObservationRequest } from '../observability/types.js'
 import { createHash } from 'node:crypto'
 import { extensionInstallationId } from '@loom-studio/extension-sdk'
-import { estimateRequestTokens } from '@loom-studio/ai-gateway'
+import { estimateRequestTokens, type AiGatewayEvent } from '@loom-studio/ai-gateway'
 import type {
   AgentStore,
   AgentTranscriptEntry,
@@ -45,6 +45,7 @@ import type {
   ProviderModelSelection,
   RuntimeRequestContext,
   InvokeAgentTurnInput,
+  AgentRunEvent,
 } from '../types.js'
 import type { TextTransformRuleEntry } from '../transforms/history-text.js'
 import { codeActToolIds } from './codeact/prompts.js'
@@ -58,6 +59,7 @@ import { guardNarrativeWrite } from '../runtime/swipe-runtime.js'
 import { prepareStateContent } from '../state/process-state-content.js'
 import { beginTimelineExtensionWork, assertTimelineExtensionLease } from '../extensions/timeline-participation.js'
 import { collectPromptExtensionDependencies } from '../extensions/prompt-dependencies.js'
+import type { ProviderAttemptGuardRun, ProviderAttemptGuardRejection } from './provider-attempt-guard-registry.js'
 
 const MAX_OBSERVED_TOOLS = 128
 const MAX_OBSERVED_TOOL_EVENTS = 128
@@ -65,9 +67,23 @@ const MAX_OBSERVED_TOOL_BYTES = 1024 * 1024
 
 const safeToolCodes = new Set(['tool.unknown', 'tool.transport_mismatch', 'tool.approval_failed', 'tool.denied', 'tool.timeout', 'tool.aborted', 'codeact.source_transformed', 'codeact.incomplete_step'])
 
+function providerAttemptStreamId(runId: string, step: number, attempt: number, kind: string) {
+  return `${runId}:${step}:attempt-${attempt}:${kind}`
+}
+
+class ProviderAttemptGuardTerminationError extends Error {
+  readonly code: string
+  constructor(message: string, code = 'agent.provider_attempt_guard_rejected') {
+    super(message)
+    this.name = 'ProviderAttemptGuardTerminationError'
+    this.code = code
+  }
+}
+
 export type AgentRunProgress = {
   stage: string
   providerStep: number
+  providerAttempt?: number
   toolCount: number
   suspended: boolean
   transcriptStarted?: boolean
@@ -98,7 +114,7 @@ export type ContentToolPromptRuntimeInputs = {
 }
 
 type AgentToolResolutionContext = Pick<ApplicationRuntimeContext, 'agentTools' | 'documents' | 'providerAdapters'>
-type NativeToolLoopContext = ApplicationStateContext & Pick<ApplicationRuntimeContext, 'agentTools' | 'createId' | 'gateway' | 'runtimeLogger' | 'stateContent' | 'swipes' | 'mediaAssets'> & Partial<Pick<ApplicationRuntimeContext, 'observations'>>
+type NativeToolLoopContext = ApplicationStateContext & Pick<ApplicationRuntimeContext, 'agentTools' | 'createId' | 'gateway' | 'runtimeLogger' | 'stateContent' | 'swipes' | 'mediaAssets'> & Partial<Pick<ApplicationRuntimeContext, 'observations' | 'providerAttemptGuards'>>
 
 export async function compileAgentToolSet(input: {
   ctx: AgentToolResolutionContext
@@ -467,97 +483,221 @@ async function runToolLoop(
       if (input.requestContext?.abortSignal?.aborted)
         throw createAbortError(input.requestContext.abortSignal.reason)
       await consumeInterjections()
-      const stepMessages = [...providerMessages, ...freshContextMessages]
-      checkpointMessages = [...stepMessages]
+      const baseStepMessages = [...providerMessages, ...freshContextMessages]
+      checkpointMessages = [...baseStepMessages]
       freshContextMessages = []
-      measurementId = input.ctx.createId('measurement')
       toolExecutions = []
       observedToolEventCount = 0
       observedToolBytes = 0
-      let estimate: ReturnType<typeof estimateRequestTokens> | undefined
-      const measure = () => { estimate = estimateRequestTokens({ messages: stepMessages, tools: toolSpecs }, { multiplier: input.tokenMultiplier }) }
-      if (input.ctx.observations) input.ctx.observations.capture(measure)
-      else { try { measure() } catch { /* Legacy measurement remains best effort without the workbench store. */ } }
-      input.ctx.observations?.capture(() => input.ctx.observations!.write({
-        id: measurementId!, kind: 'request', parentId: input.runId, title: `Step ${step}`, status: 'running',
-        agentSessionId: session.id, branchId: input.branchId, buildId: input.buildId, providerStep: step,
-        timelineId: input.recoveryRequest.narrativeTarget?.timelineId,
-        request: { preparedMessages: stepMessages, messages: stepMessages, tools: toolSpecs, toolChoice: toolSpecs.length ? 'auto' : undefined,
-          model: input.model, delivery: input.delivery ?? 'stream', phase: 'prepared',
-          estimate },
-      }))
-      await appendObservation(() => {
-        if (!estimate) return []
-        return [{
-          kind: 'request-measurement',
-          measurementId: measurementId!,
-          providerStep: step,
-          providerProfileId: input.model.providerProfileId,
-          modelId: input.model.modelId,
-          requestDigest: createHash('sha256').update(JSON.stringify({ messages: stepMessages, tools: toolSpecs })).digest('hex'),
-          scope: estimate.scope,
-          count: { baseTokens: estimate.baseTokens, estimatedTokens: estimate.estimatedTokens, basis: estimate.basis },
-          uncounted: estimate.uncounted,
-        }]
-      })
-      if (input.requestContext?.abortSignal?.aborted)
-        throw createAbortError(input.requestContext.abortSignal.reason)
-      await assertPromptDependencies()
-      const providerResult = await input.ctx.gateway.invokeChat({
-        request: observationRequest({
-          messages: stepMessages,
-          ...(toolSpecs.length
-            ? { tools: toolSpecs, toolChoice: 'auto' as const }
-            : {}),
-          metadata: {
-            observationRequestId: measurementId,
-            purpose: input.purpose,
-            agentSessionId: session.id,
-            runId: input.runId,
+      const retryMessages: ChatMessage[] = []
+      let stepMessages: ChatMessage[] = baseStepMessages
+      let providerResult: GatewayChatResult | undefined
+
+      for (let attempt = 1; ; attempt += 1) {
+        const attemptId = input.ctx.createId('provider-attempt')
+        progress.providerAttempt = attempt
+        progress.stage = 'provider'
+        providerResult = undefined
+        streamedReasoning = ''
+        streamedText = ''
+        streamedToolInputs.clear()
+        measurementId = input.ctx.createId('measurement')
+        const requestMessages: ChatMessage[] = [...baseStepMessages, ...retryMessages]
+        let estimate: ReturnType<typeof estimateRequestTokens> | undefined
+        const measure = () => { estimate = estimateRequestTokens({ messages: requestMessages, tools: toolSpecs }, { multiplier: input.tokenMultiplier }) }
+        if (input.ctx.observations) input.ctx.observations.capture(measure)
+        else { try { measure() } catch { /* Legacy measurement remains best effort without the workbench store. */ } }
+        input.ctx.observations?.capture(() => input.ctx.observations!.write({
+          id: measurementId!, kind: 'request', parentId: input.runId, title: `Step ${step} · Attempt ${attempt}`, status: 'running',
+          agentSessionId: session.id, branchId: input.branchId, buildId: input.buildId, providerStep: step,
+          timelineId: input.recoveryRequest.narrativeTarget?.timelineId,
+          request: { preparedMessages: requestMessages, messages: requestMessages, tools: toolSpecs, toolChoice: toolSpecs.length ? 'auto' : undefined,
+            model: input.model, delivery: input.delivery ?? 'stream', phase: 'prepared',
+            estimate },
+        }))
+        await appendObservation(() => {
+          if (!estimate) return []
+          return [{
+            kind: 'request-measurement',
+            measurementId: measurementId!,
             providerStep: step,
-          },
-        }, measurementId),
-        model: input.model,
-        runId: input.runId,
-        sessionId: session.id,
-        branchId: input.branchId,
-        ...(input.requestContext ? { context: input.requestContext } : {}),
-        ...(input.requestContext?.abortSignal
-          ? { abortSignal: input.requestContext.abortSignal }
-          : {}),
-        delivery: input.delivery ?? 'stream',
-        onEvent: event => {
-          if (event.type === 'reasoning-delta') streamedReasoning += event.delta
-          if (event.type === 'text-delta') streamedText += event.delta
-          if (event.type === 'tool-input-delta') {
-            const existing = streamedToolInputs.get(event.toolCallId)
-            streamedToolInputs.set(event.toolCallId, {
-              toolName: event.toolName ?? existing?.toolName,
-              input: `${existing?.input ?? ''}${event.delta}`,
-            })
+            providerAttempt: attempt,
+            providerProfileId: input.model.providerProfileId,
+            modelId: input.model.modelId,
+            requestDigest: createHash('sha256').update(JSON.stringify({ messages: requestMessages, tools: toolSpecs })).digest('hex'),
+            scope: estimate.scope,
+            count: { baseTokens: estimate.baseTokens, estimatedTokens: estimate.estimatedTokens, basis: estimate.basis },
+            uncounted: estimate.uncounted,
+          }]
+        })
+        if (input.requestContext?.abortSignal?.aborted)
+          throw createAbortError(input.requestContext.abortSignal.reason)
+        await assertPromptDependencies()
+
+        const attemptController = new AbortController()
+        const hostSignal = input.requestContext?.abortSignal ?? new AbortController().signal
+        const providerSignal = AbortSignal.any([hostSignal, attemptController.signal])
+        let guardRun: ProviderAttemptGuardRun | undefined
+        let providerError: unknown
+        const bufferedAgentEvents: AgentRunEvent[] = []
+        let flushBufferedAgentEvents = () => {}
+        const emitAgentEvent = (event: AgentRunEvent) => {
+          input.requestContext?.agentRun?.onEvent(event)
+        }
+        const forwardProviderEvent = (event: AiGatewayEvent) => {
+          if (!input.requestContext?.agentRun) return
+          if (event.type === 'usage') {
+            const forwarded: AgentRunEvent = {
+              ...event,
+              runId: input.requestContext.agentRun.runId,
+              providerRunId: event.runId,
+              providerStep: step,
+            }
+            emitAgentEvent(forwarded)
+            return
           }
-          if (event.type !== 'text-delta' && event.type !== 'reasoning-delta' && event.type !== 'tool-input-delta' && event.type !== 'usage') return
-          input.requestContext?.agentRun?.onEvent({
+          if (event.type !== 'reasoning-delta' && event.type !== 'text-delta' && event.type !== 'tool-input-delta') return
+          const streamKind = event.type === 'reasoning-delta'
+            ? 'reasoning'
+            : event.type === 'text-delta'
+              ? 'text'
+              : `tool:${event.toolCallId}`
+          const forwarded = {
             ...event,
             runId: input.requestContext.agentRun.runId,
             providerRunId: event.runId,
             providerStep: step,
-            ...(event.type !== 'usage' ? {
-              ...input.transcriptIdentity,
-              afterSequence: session.entryCount,
-              streamId: `${input.runId}:${step}:${event.type === 'reasoning-delta' ? 'reasoning' : event.type === 'text-delta' ? 'text' : `tool:${event.toolCallId}`}`,
-              ...(session.kind === 'timeline' ? { timelinePosition: {
-                anchorNodeId: input.toolExecutionScope?.narrativeSource?.cursorNodeId ?? input.toolExecutionScope?.narrativeSource?.nodeId ?? undefined,
-                exchangeId: streamTimelinePosition?.exchangeId,
-              }, purpose: narrativeOutput && (narrativeState.declared || narrativeOutput.mode === 'automatic' && input.purpose === 'narrative') ? 'narrative' as const : 'discussion' as const } : {}),
-            } : {}),
-          })
-        },
-      })
+            providerAttempt: attempt,
+            providerAttemptId: attemptId,
+            ...input.transcriptIdentity,
+            afterSequence: session.entryCount,
+            streamId: providerAttemptStreamId(input.runId, step, attempt, streamKind),
+            ...(session.kind === 'timeline' ? { timelinePosition: {
+              anchorNodeId: input.toolExecutionScope?.narrativeSource?.cursorNodeId ?? input.toolExecutionScope?.narrativeSource?.nodeId ?? undefined,
+              exchangeId: streamTimelinePosition?.exchangeId,
+            }, purpose: narrativeOutput && (narrativeState.declared || narrativeOutput.mode === 'automatic' && input.purpose === 'narrative') ? 'narrative' as const : 'discussion' as const } : {}),
+          } as AgentRunEvent
+          if (event.type === 'reasoning-delta' || !guardRun || guardRun.isAccepted()) emitAgentEvent(forwarded)
+          else bufferedAgentEvents.push(forwarded)
+        }
+        flushBufferedAgentEvents = () => {
+          if (guardRun?.rejection) return
+          for (const event of bufferedAgentEvents.splice(0)) emitAgentEvent(event)
+        }
 
-      await assertPromptDependencies()
-      progress.stage = 'response'
-      await appendObservation(() => [{ ...providerObservation(providerResult), measurementId, providerStep: step }])
+        try {
+          guardRun = await input.ctx.providerAttemptGuards?.begin({
+            attemptId,
+            runId: input.runId,
+            agentSessionId: session.id,
+            providerProfileId: input.model.providerProfileId,
+            modelId: input.model.modelId,
+            providerStep: step,
+            attempt,
+            delivery: input.delivery ?? 'stream',
+            signal: hostSignal,
+            abortAttempt: () => attemptController.abort('provider-attempt-guard'),
+            onAccepted: () => flushBufferedAgentEvents(),
+          })
+
+          try {
+            providerResult = await input.ctx.gateway.invokeChat({
+              request: observationRequest({
+                messages: requestMessages,
+                ...(toolSpecs.length
+                  ? { tools: toolSpecs, toolChoice: 'auto' as const }
+                  : {}),
+                metadata: {
+                  observationRequestId: measurementId,
+                  purpose: input.purpose,
+                  agentSessionId: session.id,
+                  runId: input.runId,
+                  providerStep: step,
+                  providerAttempt: attempt,
+                },
+              }, measurementId),
+              model: input.model,
+              runId: input.runId,
+              sessionId: session.id,
+              branchId: input.branchId,
+              ...(input.requestContext ? { context: input.requestContext } : {}),
+              abortSignal: providerSignal,
+              delivery: input.delivery ?? 'stream',
+              onEvent: event => {
+                if (event.type === 'reasoning-delta') {
+                  streamedReasoning += event.delta
+                  guardRun?.observe({ type: 'reasoning-delta', reasoningId: event.reasoningId, delta: event.delta })
+                }
+                if (event.type === 'text-delta') streamedText += event.delta
+                if (event.type === 'tool-input-delta') {
+                  const existing = streamedToolInputs.get(event.toolCallId)
+                  streamedToolInputs.set(event.toolCallId, {
+                    toolName: event.toolName ?? existing?.toolName,
+                    input: `${existing?.input ?? ''}${event.delta}`,
+                  })
+                }
+                forwardProviderEvent(event)
+              },
+            })
+          } catch (error) {
+            providerError = error
+          }
+
+          if (input.requestContext?.abortSignal?.aborted)
+            throw providerError ?? createAbortError(input.requestContext.abortSignal.reason)
+
+          if (providerResult) {
+            await appendObservation(() => [{ ...providerObservation(providerResult!, attempt), measurementId, providerStep: step }])
+          }
+
+          if (guardRun?.failure) throw guardRun.failure.error
+
+          if (input.requestContext?.abortSignal?.aborted)
+            throw providerError ?? createAbortError(input.requestContext.abortSignal.reason)
+
+          let rejection = guardRun?.rejection
+          if (!rejection && guardRun && providerResult) {
+            try {
+              rejection = await guardRun.complete(providerResult.reasoning ?? streamedReasoning)
+            } catch (error) {
+              if (input.requestContext?.abortSignal?.aborted)
+                throw providerError ?? createAbortError(input.requestContext.abortSignal.reason)
+              throw error
+            }
+          }
+
+          if (input.requestContext?.abortSignal?.aborted)
+            throw providerError ?? createAbortError(input.requestContext.abortSignal.reason)
+
+          if (rejection) {
+            await appendRejectedProviderReasoning(rejection, attempt, providerResult?.providerCallId)
+            if (!rejection.retrySystemPrompt) {
+              throw new ProviderAttemptGuardTerminationError(
+                `Provider attempt guard rejected attempt ${attempt}: ${rejection.message}`,
+                rejection.code,
+              )
+            }
+            if (rejection.retainedReasoning?.trim()) {
+              retryMessages.push({
+                role: 'assistant',
+                content: rejection.syntheticAssistantContent ?? '',
+                reasoning_content: rejection.retainedReasoning,
+              })
+            }
+            retryMessages.push({ role: 'system', content: rejection.retrySystemPrompt })
+            progress.stage = 'provider'
+            continue
+          }
+
+          if (!providerResult) throw providerError ?? new Error('Provider attempt failed without a result')
+          stepMessages = requestMessages
+          progress.stage = 'response'
+          break
+        } finally {
+          await guardRun?.dispose()
+        }
+      }
+
       const logicalProviderResult = narrativeOutput && pendingAssistantContent
         ? { ...providerResult, message: { ...providerResult.message, content: pendingAssistantContent + (providerResult.message.content ?? '') } }
         : providerResult
@@ -863,6 +1003,20 @@ async function runToolLoop(
     const userPaused = aborted && input.requestContext?.abortSignal?.reason === 'user-pause'
     const suspended = userPaused
     const failure = readLogFailure(error)
+    if (error instanceof ProviderAttemptGuardTerminationError) {
+      try {
+        await append([{
+          kind: 'run-state', state: 'failed', reason: error.message,
+          ...(measurementId ? { measurementId } : {}),
+        }])
+      } catch (terminalError) {
+        stepLogger?.error('Failed to persist Provider Attempt guard terminal state', {
+          event: 'run.terminal_state_failed', ...logContext,
+          data: { ...references, ...readLogFailure(terminalError) },
+        })
+      }
+      throw error
+    }
     if (activeTool) {
       toolLogger?.[aborted ? 'info' : 'error'](`${activeTool.toolName} · ${aborted ? 'cancelled' : failure.failureReason}`, {
         event: aborted ? 'tool.aborted' : 'tool.failed', ...logContext,
@@ -1111,6 +1265,24 @@ async function runToolLoop(
     input.ctx.observations!.patch(measurementId!, { request: { toolExecutions } })
   }
 
+  async function appendRejectedProviderReasoning(
+    rejection: ProviderAttemptGuardRejection,
+    providerAttempt: number,
+    providerCallId?: string,
+  ) {
+    const retained = rejection.retainedReasoning
+    if (!retained?.trim()) return
+    await append([{
+      kind: 'reasoning',
+      content: retained,
+      source: 'provider-native',
+      visibility: 'collapsed',
+      replay: 'omit',
+      providerAttempt,
+      attemptRejection: { guardId: rejection.guardId, code: rejection.code, message: rejection.message },
+      ...(providerCallId ? { providerCallId } : {}),
+    }])
+  }
   async function appendObservation(entries: () => AgentTranscriptEntryData[]) {
     // Preserve the existing awaited transcript write order and session.entryCount updates.
     // Only measurement/provider-observation persistence and their UI notification are isolated;
@@ -1181,7 +1353,7 @@ async function runToolLoop(
         const streamKind = entry.kind === 'reasoning' && entry.source === 'provider-native' ? 'reasoning'
           : entry.kind === 'message' && entry.role === 'assistant' ? 'text'
           : entry.kind === 'tool-invocation' && entry.providerItemId ? `tool:${entry.providerItemId}` : undefined
-        if (streamKind && progress.providerStep > 0) entry = { ...entry, streamId: `${input.runId}:${progress.providerStep}:${streamKind}` }
+        if (streamKind && progress.providerStep > 0) entry = { ...entry, streamId: providerAttemptStreamId(input.runId, progress.providerStep, progress.providerAttempt ?? 1, streamKind) }
         return { id, runId: input.runId, ...input.transcriptIdentity,
           ...(!input.transcriptIdentity && input.retryRoundId ? { roundId: input.retryRoundId } : {}), entry }
       }).map((item, _index, all) => {
@@ -1472,9 +1644,11 @@ async function executeInvocation(
 
 function providerObservation(
   result: GatewayChatResult,
+  providerAttempt?: number,
 ): Extract<AgentTranscriptEntryData, { kind: 'provider-observation' }> {
   return {
     kind: 'provider-observation',
+    ...(providerAttempt === undefined ? {} : { providerAttempt }),
     provider: result.provider,
     model: result.model,
     ...(result.providerCallId ? { providerCallId: result.providerCallId } : {}),

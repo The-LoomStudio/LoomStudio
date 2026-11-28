@@ -6,6 +6,7 @@
 
 | 计划 | 状态 | 真正剩余范围 |
 | --- | --- | --- |
+| [Provider Attempt Guard 通用扩展点](./provider-attempt-guard-plan.md) | 通用扩展点已实现 / UI 后续 | Provider Attempt 的三态 Guard、Attempt 级中止/同 Step 重试、rejected reasoning 元数据与定向测试已落地；具体规则、重试次数、超时、截断、提示词和异常策略由消费插件负责。 |
 | [Fake Provider 真实链路调试](./fake-provider-debug-runtime-plan.md) | 方向已确认 / 待实施 | 模拟模型响应，复用正式 Run、工具、持久化与日志；按真实闭环、可控生命周期、前端调试三阶段交付。本次仅编写计划。 |
 | [扩展角色目录与 Framework 依赖](./extension-character-catalog-plan.md) | W1–W3 已归档 / W4–W5 延期 | 仅保留远程角色目录、跨包 RPC 与独立脚本依赖；诺姆已实际导入使用。 |
 | [资源下载与更新](./resource-download-and-update-plan.md) | 实施中 / 第二轮接续 | 来源策略、包版本与 Card 更新采用（脚本/载荷/扩展归档/媒体）已接入并定向验证；待玩家修改冲突保护、私有依赖界面及真实环境验收。 |

@@ -289,6 +289,18 @@ extensions.getDiagnostics
 
 Client Entry、iframe source 与 Package 静态资源通过 `GET /extensions/:packageId/:version/files/*` 的同源路由读取。Server 校验 Package、版本和路径边界，浏览器不获得物理目录。
 
+### Provider Attempt Guard
+
+全局 Server Module 可声明 `agent.providerAttempts` capability，并通过`ctx.agentAttempts.registerGuard()` 注册 Provider Attempt Guard。该能力只接受全局安装且不允许 Timelineparticipation；注册实例存活期间对所有 Agent Session 生效。
+
+Guard 在每次 Provider Attempt 创建独立会话，只接收 Provider 原生透明 reasoning：流式为`reasoning-delta`，完整模式在 Provider 返回后接收 reasoning 文本。判定为 `reject` 时，宿主中止当前Attempt（流式请求使用独立子 AbortSignal），保存 Guard 明确返回的 `retainedReasoning`；若同时提供`retrySystemPrompt`，宿主在同一 Provider Step 内发起下一请求：retained reasoning 作为 synthetic assistant 消息的 `reasoning_content` 回填，`syntheticAssistantContent` 作为该消息的 `content`（省略时为空字符串），retry prompt 作为随后一条 system 消息。省略 `retrySystemPrompt` 表示不重试并结束当前 Run。Assistant 正文中的 `<analysis>` 等推理标记、加密 reasoning 和隐藏 reasoning 不属于该入口范围。
+
+重试次数、Guard 调用超时、retained reasoning 长度与截断、retry prompt 内容和异常策略均由 Guard/插件负责；
+Host 不提供默认重试上限，也不内置业务降级策略；只执行返回决策并传播未捕获异常。多个 Guard 可同时注册，
+任一拒绝即中止当前 Attempt。Guard 不直接写 Transcript、执行工具或取消整个 Agent Run。被拒绝 reasoning
+以 `replay: "omit"` 的 reasoning entry 保存，并携带 `providerAttempt` 与 `attemptRejection` 元数据。
+OpenAI-compatible 请求可回填 retained `reasoning_content`；其他 Provider 的原生 reasoning block 签名/格式尚无通用 Replay 合同。
+
 ## 7. 当前明确未实现
 
 - 不可信 Client JavaScript 的强权限隔离；现有 Dedicated Worker 只提供线程隔离；

@@ -134,6 +134,7 @@ type AgentsRuntimeContext = Pick<ApplicationRuntimeContext,
   | 'now'
   | 'promptResources'
   | 'providerAdapters'
+  | 'providerAttemptGuards'
   | 'mediaAssets'
   | 'states'
   | 'swipes'

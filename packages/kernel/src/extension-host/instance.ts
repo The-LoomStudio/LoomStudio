@@ -290,6 +290,39 @@ export function createContext(
       cancel: sessionId => withTask(async (service, execution) => { await service.cancel(taskOwner, execution.target, sessionId, execution.signal) }),
       dispose: sessionId => withTask(async (service, execution) => { await service.dispose(taskOwner, execution.target, sessionId, execution.signal) }),
     },
+    agentAttempts: {
+      registerGuard: guard => {
+        assertScopeActive(instance)
+        if (moduleManifest.capabilities?.['agent.providerAttempts'] !== true)
+          throw new Error(`Extension module is not allowed to register Provider Attempt guards: ${moduleKey(packageManifest.id, moduleManifest.id)}`)
+        if (packageManifest.participation === 'timeline' || record.target.kind !== 'global')
+          throw new Error('Provider Attempt guards require a global installation without Timeline participation')
+        if (!guard.id.startsWith(`${packageManifest.id}/`))
+          throw new Error('Provider Attempt guard must use its package namespace')
+        if (!options.registerProviderAttemptGuard) throw new Error('Provider Attempt guards are unavailable in this host')
+        const handle = options.registerProviderAttemptGuard({
+          ...guard,
+          create: async context => {
+            const session = await instance.scope.run(() => guard.create({
+              ...context,
+              signal: AbortSignal.any([context.signal, instance.scope.signal]),
+            }))
+            return {
+              ...(session.observe ? { observe: event => instance.scope.run(() => session.observe!(event)) } : {}),
+              ...(session.complete ? { complete: input => instance.scope.run(() => session.complete!(input)) } : {}),
+              ...(session.dispose ? { dispose: () => instance.scope.run(async () => session.dispose!()) } : {}),
+            }
+          },
+        }, {
+          packageId: packageManifest.id,
+          moduleId: moduleManifest.id,
+          instanceId: instance.instanceId,
+          target: structuredClone(record.target),
+        })
+        instance.scope.track(`provider-attempt-guard:${guard.id}`, handle)
+        return handle
+      },
+    },
     vfs: {
       register: provider => {
         assertScopeActive(instance)

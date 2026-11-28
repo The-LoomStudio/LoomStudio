@@ -16,7 +16,7 @@ describe('AI gateway run', () => {
     if (delivery === 'stream') expect(await collect(run.events)).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'reasoning-delta', delta: 'Think carefully' })]))
   })
 
-  it('replays OpenAI-compatible reasoning_content when tools are present', async () => {
+  it('replays OpenAI-compatible reasoning_content with and without tools', async () => {
     const requestBodies: Array<{ messages: Array<Record<string, unknown>> }> = []
     const fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       requestBodies.push(JSON.parse(String(init?.body)) as { messages: Array<Record<string, unknown>> })
@@ -60,7 +60,44 @@ describe('AI gateway run', () => {
     })
 
     await createAiGateway().invokeChat(input)
-    expect(requestBodies[1]?.messages[1]).not.toHaveProperty('reasoning_content')
+    expect(requestBodies[1]?.messages[1]).toMatchObject({
+      role: 'assistant',
+      content: 'Calling a tool',
+      reasoning_content: 'Think before calling.',
+    })
+  })
+
+  it.each([
+    { label: 'empty content', content: '' },
+    { label: 'sentinel content', content: '[reasoning terminated]' },
+  ])('replays a reasoning-only assistant message ($label) before a retry system message', async ({ content }) => {
+    const requestBodies: Array<{ messages: Array<Record<string, unknown>> }> = []
+    const fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      requestBodies.push(JSON.parse(String(init?.body)) as { messages: Array<Record<string, unknown>> })
+      return new Response(JSON.stringify({
+        id: 'reasoning-only', model: 'test',
+        choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Done' } }],
+        usage: usage(),
+      }), { headers: { 'content-type': 'application/json' } })
+    }) as typeof globalThis.fetch
+    await createAiGateway().invokeChat({
+      provider: provider(fetch),
+      modelId: 'test',
+      messages: [
+        { role: 'user', content: 'Question' },
+        { role: 'assistant', content, reasoning_content: 'Truncated thought' },
+        { role: 'system', content: 'Retry the task.' },
+      ],
+    })
+    expect(requestBodies[0]?.messages[1]).toMatchObject({
+      role: 'assistant',
+      content,
+      reasoning_content: 'Truncated thought',
+    })
+    expect(requestBodies[0]?.messages[2]).toMatchObject({
+      role: 'system',
+      content: 'Retry the task.',
+    })
   })
 
   it('keeps reasoning_content present with an empty value for DeepSeek assistant rows', async () => {

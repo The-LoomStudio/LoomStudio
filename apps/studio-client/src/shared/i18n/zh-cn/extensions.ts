@@ -211,6 +211,7 @@ export const messages = {
   'extension.cap.uiNotify': '发送通知',
   'extension.cap.assetsRead': '读取资产文件',
   'extension.cap.assetsPublish': '发布新资产',
+  'extension.cap.providerAttempts': '拦截 Provider 尝试并读取思维链',
 
   'renderer.remote.noReleaseCandidate': '未在该链接中解析到 Releases 候选，可直接尝试标准准备',
   'renderer.remote.startingDownload': '正在启动下载任务…',
