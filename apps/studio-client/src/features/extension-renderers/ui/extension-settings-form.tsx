@@ -126,6 +126,7 @@ function SettingField(props: {
   onUseLatest(entry: ExtensionConfigEntry | null): void
 }) {
   const inputId = `extension-setting-${props.setting.id}`
+  const manualSave = props.setting.saveMode === 'manual'
   const [draft, setDraftState] = useState<boolean | string>(() => toDraft(props.setting, props.entry?.value ?? props.setting.default))
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -250,7 +251,12 @@ function SettingField(props: {
     timerRef.current = setTimeout(commit, TEXT_COMMIT_DELAY_MS)
   }
 
-  const status = saving ? props.t('renderer.settingSaving') : dirty && !error && !recovery ? props.t('renderer.settingUnsaved') : undefined
+  const status = saving
+    ? props.t('renderer.settingSaving')
+    : dirty && !error && !recovery
+      ? props.t(manualSave ? 'renderer.settingUnsavedManual' : 'renderer.settingUnsaved')
+      : undefined
+  const showManualSave = manualSave && (dirty || saving || Boolean(error))
   function renderControl(fieldControlProps: FieldControlProps) {
     const common = {
       ...fieldControlProps,
@@ -258,35 +264,56 @@ function SettingField(props: {
       'aria-busy': saving || undefined,
     }
     if (props.setting.type === 'boolean') {
-      return <Checkbox {...common} checked={draft === true} onChange={event => { setDraft(event.currentTarget.checked); commitSoon(commit) }} />
+      return <Checkbox {...common} checked={draft === true} onChange={event => {
+        setDraft(event.currentTarget.checked)
+        if (!manualSave) commitSoon(commit)
+      }} />
     }
     if (props.setting.type === 'select') {
       return (
-        <select {...common} value={String(draft)} onChange={event => { setDraft(event.currentTarget.value); commitSoon(commit) }}>
+        <select {...common} value={String(draft)} onChange={event => {
+          setDraft(event.currentTarget.value)
+          if (!manualSave) commitSoon(commit)
+        }}>
           {props.setting.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
       )
     }
     if (props.setting.type === 'multiline') {
-      return <Textarea {...common} maxLength={props.setting.maxLength} minLength={props.setting.minLength} placeholder={props.setting.placeholder} required={props.setting.required} value={String(draft)} onBlur={commit} onChange={event => { setDraft(event.currentTarget.value); scheduleCommit() }} />
+      return <Textarea {...common} maxLength={props.setting.maxLength} minLength={props.setting.minLength} placeholder={props.setting.placeholder} required={props.setting.required} value={String(draft)} onBlur={manualSave ? undefined : commit} onChange={event => {
+        setDraft(event.currentTarget.value)
+        if (!manualSave) scheduleCommit()
+      }} />
     }
     if (props.setting.type === 'range') {
       return (
         <div className={styles.range}>
-          <input {...common} max={props.setting.max} min={props.setting.min} step={props.setting.step} type="range" value={String(draft)} onBlur={commit} onChange={event => setDraft(event.currentTarget.value)} onKeyUp={commit} onPointerUp={commit} />
+          <input {...common} max={props.setting.max} min={props.setting.min} step={props.setting.step} type="range" value={String(draft)} onBlur={manualSave ? undefined : commit} onChange={event => setDraft(event.currentTarget.value)} onKeyUp={manualSave ? undefined : commit} onPointerUp={manualSave ? undefined : commit} />
           <output htmlFor={inputId}>{String(draft)}</output>
         </div>
       )
     }
     if (props.setting.type === 'number') {
-      return <input {...common} max={props.setting.max} min={props.setting.min} step={props.setting.step} type="number" value={String(draft)} onBlur={commit} onChange={event => { setDraft(event.currentTarget.value); scheduleCommit() }} onKeyDown={event => { if (event.key === 'Enter') commit() }} />
+      return <input {...common} max={props.setting.max} min={props.setting.min} step={props.setting.step} type="number" value={String(draft)} onBlur={manualSave ? undefined : commit} onChange={event => {
+        setDraft(event.currentTarget.value)
+        if (!manualSave) scheduleCommit()
+      }} onKeyDown={event => { if (event.key === 'Enter') commit() }} />
     }
-    return <TextInput {...common} maxLength={props.setting.maxLength} minLength={props.setting.minLength} placeholder={props.setting.placeholder} required={props.setting.required} value={String(draft)} onBlur={commit} onChange={event => { setDraft(event.currentTarget.value); scheduleCommit() }} onKeyDown={event => { if (event.key === 'Enter') commit() }} />
+    return <TextInput {...common} maxLength={props.setting.maxLength} minLength={props.setting.minLength} placeholder={props.setting.placeholder} required={props.setting.required} value={String(draft)} onBlur={manualSave ? undefined : commit} onChange={event => {
+        setDraft(event.currentTarget.value)
+        if (!manualSave) scheduleCommit()
+      }} onKeyDown={event => { if (event.key === 'Enter') commit() }} />
   }
 
   return (
     <Field id={inputId} label={props.setting.label} description={props.setting.description} error={error}>
-      {controlProps => <>{renderControl(controlProps)}{status ? <small className={styles.status}>{status}</small> : null}
+      {controlProps => <>{renderControl(controlProps)}
+        {(status || showManualSave) && <div className={styles.actions}>
+          {status ? <small className={styles.status}>{status}</small> : null}
+          {showManualSave ? <Button type="button" size="small" disabled={props.disabled || props.setting.readOnly || saving || Boolean(recovery)} onClick={commit}>
+            {saving ? props.t('renderer.settingSaving') : props.t('renderer.settingSave')}
+          </Button> : null}
+        </div>}
         {recovery && <div className={styles.recovery}>
           <p>{props.t('renderer.settingRecoveryNeeded')}</p>
           {recovery.loading ? <p role="status">{props.t('renderer.settingLatestLoading')}</p> : recovery.error ? <>

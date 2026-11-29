@@ -392,6 +392,8 @@ type ExtensionSettingBase = {
   suggestedOrder?: number
   scope?: ExtensionSettingScope
   readOnly?: boolean
+  /** Auto-save is the compatibility default; manual settings require an explicit field save. */
+  saveMode?: 'auto' | 'manual'
 }
 
 export type ExtensionBooleanSettingContribution = ExtensionSettingBase & {

@@ -169,6 +169,24 @@ it('confirms only the submitted snapshot, drains a queued edit, and preserves an
   expect(api.upsertConfig.mock.calls[2]![0]).toMatchObject({ value: 'new unsent', expectedVersion: 3 })
 })
 
+it('keeps focus while typing and only commits a manual-save setting from its save action', async () => {
+  const api = apiFor()
+  const setting: ExtensionSettingContribution = { id: 'name', label: 'Name', type: 'text', default: '', saveMode: 'manual' }
+  await setup({ api, settings: [setting] })
+  input().focus()
+  await edit('manual draft', false)
+  await tick()
+  expect(api.upsertConfig).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(input())
+  expect(host.textContent).toContain('未保存')
+  await act(async () => input().dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
+  await tick()
+  expect(api.upsertConfig).not.toHaveBeenCalled()
+  await button('保存')
+  expect(api.upsertConfig).toHaveBeenCalledTimes(1)
+  expect(api.upsertConfig.mock.calls[0]![0]).toMatchObject({ value: 'manual draft' })
+})
+
 it('isolates changed API sources and ignores late saves and pending timers after unmount', async () => {
   const oldApi = apiFor()
   const pending = deferred<Awaited<ReturnType<Props['api']['upsertConfig']>>>()

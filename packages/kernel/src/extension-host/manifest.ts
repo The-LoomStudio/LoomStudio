@@ -471,6 +471,7 @@ function validateSettingContributions(settings: ExtensionSettingContribution[] |
       throw new Error(`Manifest Setting scope is invalid: ${setting.id}`)
     }
     if (setting.readOnly !== undefined && typeof setting.readOnly !== 'boolean') throw new Error(`Manifest Setting readOnly flag is invalid: ${setting.id}`)
+    if (setting.saveMode !== undefined && setting.saveMode !== 'auto' && setting.saveMode !== 'manual') throw new Error(`Manifest Setting saveMode is invalid: ${setting.id}`)
     if (setting.type === 'boolean') {
       if (typeof setting.default !== 'boolean') throw new Error(`Manifest Setting default must be boolean: ${settingId}`)
       continue

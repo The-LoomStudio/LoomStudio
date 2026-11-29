@@ -78,6 +78,24 @@ describe('extension manifest contract', () => {
     expect(() => parseExtensionManifest({ ...manifest, tags: ['prompt', 'prompt'] })).toThrow('unique')
   })
 
+  it('validates extension setting save modes', () => {
+    const base = {
+      manifestVersion: 2,
+      id: 'example.settingModes',
+      version: '0.0.0',
+      displayName: 'Setting modes',
+      engines: { studio: '^0.1.0' },
+    } as const
+    expect(parseExtensionManifest({
+      ...base,
+      contributes: { settings: [{ id: 'name', type: 'text', label: 'Name', default: '', saveMode: 'manual' }] },
+    }).contributes?.settings?.[0]?.saveMode).toBe('manual')
+    expect(() => parseExtensionManifest({
+      ...base,
+      contributes: { settings: [{ id: 'name', type: 'text', label: 'Name', default: '', saveMode: 'sometimes' }] },
+    })).toThrow('saveMode')
+  })
+
   it('validates client Renderer contributions and their surface scopes', () => {
     const base = {
       manifestVersion: 2,
