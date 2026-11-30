@@ -3,6 +3,7 @@ import type { JsonValue as ClientJsonValue } from '@loom-studio/shared'
 import type {
   ClientActionPlacement,
   ClientCommandDeclaration,
+  ClientComposerTransformContribution,
   ExtensionAgentToolContribution,
   ExtensionPromptResourceContribution,
   ExtensionSettingContribution,
@@ -108,6 +109,7 @@ export type ManagedExtensionModule = {
     renderers?: RendererContributionDefinition[]
     commands?: ClientCommandDeclaration[]
     actions?: ClientActionPlacement[]
+    composerTransforms?: ClientComposerTransformContribution[]
     [key: string]: unknown
   }
   runtime?: ClientJsonValue

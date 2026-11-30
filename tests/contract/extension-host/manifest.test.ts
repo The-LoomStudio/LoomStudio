@@ -279,6 +279,63 @@ describe('extension manifest contract', () => {
     })).toThrow('placement must be unique')
   })
 
+  it('validates Composer submit transform contributions and their capability', () => {
+    const base = {
+      manifestVersion: 2,
+      id: 'example.composer-transform',
+      version: '1.0.0',
+      displayName: 'Composer Transform',
+      engines: { studio: '^0.1.0' },
+    } as const
+    const manifest = parseExtensionManifest({
+      ...base,
+      modules: [{
+        id: 'client',
+        runtime: 'client',
+        entry: './dist/index.js',
+        capabilities: { 'composer.submitTransform': true },
+        contributes: {
+          composerTransforms: [{ id: 'mojibake', surfaces: ['narrative', 'agent'], suggestedOrder: 10 }],
+        },
+      }],
+    })
+    expect(manifest.modules?.[0]?.contributes?.composerTransforms?.[0]).toMatchObject({
+      id: 'mojibake', surfaces: ['narrative', 'agent'], suggestedOrder: 10,
+    })
+
+    expect(() => parseExtensionManifest({
+      ...base,
+      modules: [{
+        id: 'server',
+        runtime: 'server',
+        entry: './dist/index.js',
+        capabilities: { 'composer.submitTransform': true },
+        contributes: { composerTransforms: [{ id: 'mojibake', surfaces: ['narrative'] }] },
+      }],
+    })).toThrow('requires a client module')
+
+    expect(() => parseExtensionManifest({
+      ...base,
+      modules: [{
+        id: 'client',
+        runtime: 'client',
+        entry: './dist/index.js',
+        capabilities: { 'composer.submitTransform': true },
+        contributes: { composerTransforms: [{ id: 'mojibake', surfaces: ['workspace'] }] },
+      }],
+    })).toThrow('surfaces are invalid')
+
+    expect(() => parseExtensionManifest({
+      ...base,
+      modules: [{
+        id: 'client',
+        runtime: 'client',
+        entry: './dist/index.js',
+        contributes: { composerTransforms: [{ id: 'mojibake', surfaces: ['narrative'] }] },
+      }],
+    })).toThrow('requires capabilities.composer.submitTransform')
+  })
+
   it('validates declarative Setting contributions', () => {
     const base = {
       manifestVersion: 2,

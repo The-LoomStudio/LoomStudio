@@ -360,6 +360,30 @@ export function applyClientThemeSnapshot(snapshot: ClientThemeSnapshot, root: HT
   for (const name of publicThemeTokenNames) root.style.setProperty(name, snapshot.tokens[name])
 }
 
+export const clientComposerSubmitSurfaces = ['narrative', 'agent'] as const
+
+export type ClientComposerSubmitSurface = (typeof clientComposerSubmitSurfaces)[number]
+
+export type ClientComposerSubmitTransformInput = Readonly<{
+  surface: ClientComposerSubmitSurface
+  mode?: 'roleplay' | 'discussion'
+  content: string
+  attachmentCount: number
+}>
+
+export type ClientComposerSubmitTransformResult = Readonly<{ content: string }> | void
+
+/** Pure, synchronous transform applied to a composer submission before it is sent. */
+export type ClientComposerSubmitTransform = (
+  input: ClientComposerSubmitTransformInput,
+) => ClientComposerSubmitTransformResult
+
+export type ClientComposerTransformContribution = {
+  id: string
+  surfaces: ClientComposerSubmitSurface[]
+  suggestedOrder?: number
+}
+
 export type ClientActionSurface = 'composer.quick-actions' | 'extension.workbench.actions' | 'stage.header.actions'
 
 export type ClientHostIconName = 'image' | 'refresh' | 'settings' | 'sparkles'
@@ -723,6 +747,9 @@ export type ClientExtensionActivationContext = {
   commands: {
     register(commandId: string, handler: ClientCommandHandler): ExtensionRegistrationHandle
   }
+  composerTransforms: {
+    register(contributionId: string, transform: ClientComposerSubmitTransform): ExtensionRegistrationHandle
+  }
   renderers: {
     register(definition: RendererContributionDefinition, renderer: ClientRenderer): ExtensionRegistrationHandle
     open(contributionId: string, options?: { scope?: ClientRendererScope; replace?: boolean }): boolean
@@ -794,6 +821,7 @@ export type ExtensionRuntimeContributions = {
   renderers?: RendererContributionDefinition[]
   commands?: ClientCommandDeclaration[]
   actions?: ClientActionPlacement[]
+  composerTransforms?: ClientComposerTransformContribution[]
   aiProviders?: Array<{ id: string }>
   agentToolHandlers?: Array<{ toolId: string }>
 }
@@ -910,6 +938,7 @@ export type ExtensionModuleManifest = {
     'narrative.read'?: boolean
     'agent.providerAttempts'?: boolean
     'agent.tasks'?: boolean
+    'composer.submitTransform'?: boolean
     'vfs.provide'?: boolean
     'state.contribute'?: boolean
     'state.read'?: boolean

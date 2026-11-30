@@ -215,6 +215,7 @@ export const messages = {
   'extension.cap.uiNotify': '알림 전송',
   'extension.cap.assetsRead': '에셋 파일 읽기',
   'extension.cap.assetsPublish': '새 에셋 게시',
+  'extension.cap.composerSubmitTransform': '작성기 제출 텍스트 변환',
   'extension.cap.providerAttempts': 'Provider 시도 검사 및 추론 읽기',
 
   'renderer.remote.noReleaseCandidate': '해당 링크에서 릴리스 후보를 찾을 수 없습니다. 표준 준비를 직접 시도할 수 있습니다',

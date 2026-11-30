@@ -34,6 +34,12 @@ assistant 消息的 `reasoning_content` 回填，`syntheticAssistantContent` 作
 只返回数据和诊断，不获取 Store。平台负责采用过滤、取消、CAS、操作检查点和幂等提交。
 这些都是可信扩展入口，不是直接执行不可信作者脚本的许可；语言扩展自行提供隔离运行环境。
 
+Client Module 可在主界面扮演/沟通与 Agent 侧栏提交时注册同步纯文本转换：Manifest 声明
+`capabilities.composer.submitTransform` 与 `contributes.composerTransforms[]`，再调用
+`ctx.composerTransforms.register(id, input => ({ content }))`。回调只看到 Surface、输入模式、当前文本与附件数量，
+不获得 DOM、表单事件、附件内容或 Composer setter；转换结果先写回草稿，再作为实际发送内容提交。Host 按声明顺序
+串行执行并对单个转换失败 fail-open，同时生成 `client-extension.composer_transform_*` Diagnostic。
+
 ## 公共入口
 
 唯一入口是 [`src/index.ts`](./src/index.ts)。除 `defineServerExtension(module)`、安装身份与 Renderer 常量等纯 helper 外，也提供 iframe 作者侧连接代理；其余导出以类型合同为主：

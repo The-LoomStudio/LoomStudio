@@ -215,6 +215,7 @@ export const messages = {
   'extension.cap.uiNotify': 'Send Notifications',
   'extension.cap.assetsRead': 'Read Asset Files',
   'extension.cap.assetsPublish': 'Publish New Assets',
+  'extension.cap.composerSubmitTransform': 'Transform Composer Submissions',
   'extension.cap.providerAttempts': 'Guard Provider Attempts and Read Reasoning',
 
   'renderer.remote.noReleaseCandidate': 'No release candidates found for this link; you can proceed with standard preparation directly',

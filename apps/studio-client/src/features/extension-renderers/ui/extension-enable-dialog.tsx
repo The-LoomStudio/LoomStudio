@@ -10,6 +10,7 @@ function getCapabilityLabel(key: string, t: Translator): string {
     'state.write': t('extension.cap.stateWrite'),
     'state.contribute': t('extension.cap.stateContribute'),
     'agent.providerAttempts': t('extension.cap.providerAttempts'),
+    'composer.submitTransform': t('extension.cap.composerSubmitTransform'),
     'ui.notify': t('extension.cap.uiNotify'),
     'assets.read': t('extension.cap.assetsRead'),
     'assets.publish': t('extension.cap.assetsPublish'),

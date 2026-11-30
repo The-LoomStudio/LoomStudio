@@ -35,6 +35,7 @@ import { createClientRendererHost } from '../shared/extension-renderer-runtime/c
 import { RendererFocusSurface } from '../features/extension-renderers/ui/renderer-focus-surface.js'
 import { RendererSurfaceHost } from '../features/extension-renderers/ui/renderer-surface-host.js'
 import { useClientExtensionRuntime } from '../features/extension-renderers/model/use-client-extension-runtime.js'
+import { createComposerSubmitTransformRegistry } from '../features/extension-renderers/model/composer-submit-transform-registry.js'
 import { OfficialExtensionSetup } from '../features/extension-renderers/ui/remote-extension-install.js'
 import { resolveBackground } from '../features/extension-renderers/model/resolve-background.js'
 import { listClientActions } from '../features/extension-renderers/model/client-actions.js'
@@ -95,7 +96,8 @@ export function App(props: {
   const narrativeSelectionRef = useRef<HTMLDivElement>(null)
   const narrativeInputRef = useRef<HTMLTextAreaElement>(null)
   const appearance = useAppearanceStore()
-  const state = useStudioState(props.transportLogger, props.runtimeLogger)
+  const composerTransforms = useMemo(() => createComposerSubmitTransformRegistry(), [])
+  const state = useStudioState(props.transportLogger, props.runtimeLogger, composerTransforms)
   const latestState = useRef(state)
   latestState.current = state
   const userBackgrounds = useUserBackgrounds(state.api.userBackgrounds, state.endpoint, state.t)
@@ -116,7 +118,14 @@ export function App(props: {
   const notifications = useMemo(() => createRendererNotifications((owner, input) => {
     notify[input.level ?? 'info'](input.message, { description: '扩展通知', details: `来源：${owner}`, duration: 4000 })
   }), [])
-  const clientExtensions = useClientExtensionRuntime({ api: state.clientExtensionApi, rendererHost, logger: props.extensionLogger, clientLogs: props.clientLogs, notify: notifications.show })
+  const clientExtensions = useClientExtensionRuntime({
+    api: state.clientExtensionApi,
+    rendererHost,
+    logger: props.extensionLogger,
+    clientLogs: props.clientLogs,
+    notify: notifications.show,
+    composerTransforms,
+  })
   const extensionCardContext = useExtensionCardContext(state.api, appearanceCardId, state.selectedCardDetails, `${clientExtensions.refreshSequence}:${state.cards.find(card => card.id === appearanceCardId)?.version ?? ''}`, state.readCardDetails)
   const themeController = useThemeRuntime({
     packages: clientExtensions.packages,

@@ -141,6 +141,7 @@ Client Module 当前可使用：
 ```text
 ctx.renderers.register/open/close/openStandalone
 ctx.commands.register
+ctx.composerTransforms.register
 ctx.records.list/get
 ctx.configs.list/get/upsert/subscribe
 ctx.timeline.target
@@ -166,6 +167,7 @@ ctx.logger / ctx.signal / ctx.extension
 - Client Config 始终绑定当前 `packageId`，更新使用 Document Version 乐观并发；订阅只在服务端提交成功并产生数据事件后读取新的权威快照；
 - 当前没有 Client State mutation、任意 Application RPC 或通用 Event Subscription。
 - `notifications.show` 需要 `ui.notify` 声明与用户授权，只允许有限流的站内纯文本；iframe 使用 `connectIframeContext()`，不会直接获得整个 Client Context。普通消息 HTML 不接入这条业务桥。
+- `composerTransforms.register` 需要 `composer.submitTransform` 声明；它只接收同步纯文本转换，不暴露 DOM、表单事件、附件内容或 Composer setter。
 
 ## 6. Client Command 与 Action Placement
 
@@ -189,7 +191,30 @@ Host 在调用时从当前 Renderer Scope Snapshot 构造 `workspaceId`、可选
 
 Module reload 会释放旧 Handler，再由新 Instance 注册；Manifest Command 与 Placement 仍由 Catalog 保持可解释。Host 只渲染标题和受控图标集合，Extension 不能借 Action Placement 注入 JSX、HTML、CSS 或任意 SVG。
 
-## 7. Node Render Mount
+## 7. Composer 提交文本转换
+
+Client Module 可在提交主界面或 Agent 侧栏输入时转换即将发送的文本：
+
+```text
+capabilities.composer.submitTransform: true
+contributes.composerTransforms[] -> id + surfaces + suggestedOrder
+ctx.composerTransforms.register(id, input => ({ content }))
+```
+
+当前 Surface 只有：
+
+```text
+narrative   主界面扮演/沟通 Composer
+agent       Agent 侧栏 Composer
+```
+
+转换器是同步纯函数，接收 `content`、`mode`、`attachmentCount` 与当前 Surface，返回新的 `content` 或空结果。它不接收 DOM Event、表单元素、附件内容、Composer setter 或任意 Store；历史输入编辑与阅读流内联回复不属于这两个 Surface，不会触发。
+
+Host 按 `suggestedOrder` 与稳定 identity 排序并串行执行同一 Surface 的所有转换。单个转换抛错或返回非法结果时产生 `client-extension.composer_transform_failed` Diagnostic，保留当前已转换文本并继续发送，不阻断提交。输出长度存在宿主上限；Manifest 未注册声明产生 `client-extension.composer_transform_not_registered`。
+
+转换后的文本会成为本次实际提交值，并先写回当前 Composer 草稿；发送请求失败时保留转换后的草稿，发送成功时沿用现有清空逻辑。该接口不取代 Prompt/Lore 的 `prompt.process`，也不修改历史中已提交消息。
+
+## 8. Node Render Mount
 
 `narrative.entry.inline` 与 `agent.message.inline` 必须实现 `projectNode(context)`，返回瞬时 `ClientNodeRenderMount[]`。Mount 不写回 Narrative 正文，也不持久化 Renderer DOM 或 `DisplayPart`。
 
@@ -205,7 +230,7 @@ Host 已实现 literal selector。Loom Script Runtime 会把 Text Pipeline 的�
 
 Host 对重复 Mount Key、缺失或多义 Anchor、重叠 replace、Projection 异常生成 Diagnostic。每个 Node 第一版限制为 64 个 Mount、20 万字符；超出后截断并报告。这是资源预算，不是正文大小合同。
 
-## 8. Standalone Renderer Session
+## 9. Standalone Renderer Session
 
 `standalone.page` 要求 Renderer 提供独立 `frame.src`。Host 打开页面后通过 `BroadcastChannel` 维护：
 
@@ -215,7 +240,7 @@ opening -> connected -> disconnected -> revoked
 
 页面发送 ready 后获得 Session ID、Contribution Key 与 Scope。Extension disable、reload 或 Studio 卸载会 revoke 通道；浏览器页面可以继续存在，但不再获得有效 Host Session。
 
-## 9. Extension Workbench
+## 10. Extension Workbench
 
 Studio 的扩展面板当前展示：
 
@@ -231,7 +256,7 @@ Studio 的扩展面板当前展示：
 
 Workbench 解释的是 Manifest declaration、Runtime registration 和当前实例状态，不把“已声明但未注册”伪装成可用能力。
 
-## 10. 真实扩展验证与剩余边界
+## 11. 真实扩展验证与剩余边界
 
 忽略目录 `.loomstudio-dev/test-extensions/renderer-background-demo/` 中的测试扩展用于真实作者路径验证。自动证据已经覆盖：
 

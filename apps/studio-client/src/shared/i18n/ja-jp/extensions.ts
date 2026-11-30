@@ -215,6 +215,7 @@ export const messages = {
   'extension.cap.uiNotify': '通知の送信',
   'extension.cap.assetsRead': 'アセットファイルの読み取り',
   'extension.cap.assetsPublish': '新規アセットの公開',
+  'extension.cap.composerSubmitTransform': 'コンポーザー送信テキストの変換',
   'extension.cap.providerAttempts': 'Provider 試行の検査と推論の読み取り',
 
   'renderer.remote.noReleaseCandidate': 'このリンクからリリース候補が見つかりませんでした。標準準備を直接試行できます',

@@ -2,6 +2,7 @@ import { useAttachmentDrafts } from '../../attachments/use-attachment-drafts.js'
 import { safeLocalStorage } from '../../../shared/browser/safe-local-storage.js'
 import { createId } from '@loom-studio/shared'
 import type { JsonValue as ClientJsonValue } from '@loom-studio/shared'
+import type { ClientComposerSubmitTransformInput } from '@loom-studio/extension-sdk'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type {
   AgentTranscriptEntry,
@@ -42,6 +43,7 @@ type UseNarrativeRuntimeInput = {
   storageScope: string
   initialInput: string
   initialNodes?: NarrativeNode[]
+  applyComposerSubmitTransforms?: (input: ClientComposerSubmitTransformInput) => string
   selectedCard?: Card
   selectedCardId?: string
   chooseStoryExtensions?: (cardId: string) => Promise<NewStorySetup | undefined>
@@ -763,7 +765,14 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     if (!timeline || !branch) { await input.runAction(async () => { throw new Error('请先点击“开始一个新故事”') }); return }
     if (!narrativeAttachments.ready || openingChanged) return
     const mode = inputMode
-    const content = composerInput
+    const rawContent = composerInput
+    const content = input.applyComposerSubmitTransforms?.({
+      surface: 'narrative',
+      mode,
+      content: rawContent,
+      attachmentCount: narrativeAttachments.values.length,
+    }) ?? rawContent
+    if (content !== rawContent) setComposerDraft(content)
     const draftKey = modeDraftKey(readComposerDraftKey(timeline, branch, input.selectedCardId), mode)
     return submitInterjection(timeline.id, content, mode === 'roleplay' ? 'narrative' : 'discussion', narrativeAttachments, () => {
       if (composerDraftsRef.current.get(draftKey) === content) clearDraft(draftKey)
@@ -833,8 +842,14 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
 
   async function submitAgentTurn(event: FormEvent) {
     event.preventDefault()
-    const content = agentComposerInput
-    if ((!content.trim() && !agentAttachments.values.length) || !agentAttachments.ready || !agentSessionReadyRef.current) return
+    const rawContent = agentComposerInput
+    if ((!rawContent.trim() && !agentAttachments.values.length) || !agentAttachments.ready || !agentSessionReadyRef.current) return
+    const content = input.applyComposerSubmitTransforms?.({
+      surface: 'agent',
+      content: rawContent,
+      attachmentCount: agentAttachments.values.length,
+    }) ?? rawContent
+    if (content !== rawContent) setAgentDraft(content)
     const selection = agentSelectionRef.current
     await input.runAgentAction(async () => {
       const session = await ensureAgentSession()
