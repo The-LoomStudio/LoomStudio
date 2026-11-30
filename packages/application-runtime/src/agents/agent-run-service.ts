@@ -55,7 +55,7 @@ type AgentRun = {
   sourceRunId?: string
   continuationRunId?: string
   abandoned?: boolean
-  receivedInterjections?: boolean
+  receivedInterjectionIds: Set<string>
   checkpoint?: NonNullable<RuntimeRequestContext['agentRun']>['continuation']
   mutationApprovals: Map<string, {
     kind: 'mutation' | 'history-read'
@@ -111,7 +111,7 @@ export function createAgentRunService(runtime: AgentRunRuntime) {
     const timestamp = new Date().toISOString()
     const run: AgentRun = {
       id, createdAt: timestamp, updatedAt: timestamp, controller, request, sourceRunId, sessionId: request.agentSessionId,
-      receivedInterjections: Boolean(request.interjectionRequestId),
+      receivedInterjectionIds: new Set(request.interjectionRequestId ? [request.interjectionRequestId] : []),
       ...(continuation ? { checkpoint: continuation } : {}),
       events: [], eventSizes: [], eventBytes: 0, firstCursor: 0, nextCursor: 0, partialEvents: [], state: 'running', mutationApprovals: new Map(),
       ...(request.requestId ? { sendRequestDigest: continuation?.recovery?.sendRequestDigest ?? source?.sendRequestDigest ?? sendRequestDigest(request) } : {}),
@@ -209,9 +209,16 @@ export function createAgentRunService(runtime: AgentRunRuntime) {
       for (;;) {
         const next = await withReceiptLock(run.sessionId, async () => {
           controller.signal.throwIfAborted()
-          const entries = run.receivedInterjections ? await readSessionEntries(runtime, run.sessionId) : []
+          const entries = run.receivedInterjectionIds.size > 0 ? await readSessionEntries(runtime, run.sessionId) : []
           const pending = readPendingInterjections(entries)
-          if (pending.length) return interjectionRequest(run.sessionId, pending[0]!)
+            .filter(entry => run.receivedInterjectionIds.has(entry.entry.requestId))
+          if (pending.length) {
+            // A receipt inherited from an older branch may still lack its applied
+            // marker on this ancestry. Process each observed receipt at most once
+            // so a stale marker cannot chain new Runs indefinitely.
+            run.receivedInterjectionIds.delete(pending[0]!.entry.requestId)
+            return interjectionRequest(run.sessionId, pending[0]!)
+          }
           // Receipt and terminal publication share this boundary. Later receipts see idle.
           run.state = 'completed'
           transferCheckpoint()
@@ -374,7 +381,7 @@ export function createAgentRunService(runtime: AgentRunRuntime) {
         const receipt = await runtime.submitAgentInterjection(input, context)
         const active = [...runs.values()].find(run => run.sessionId === input.agentSessionId && run.state === 'running')
         if (active) {
-          active.receivedInterjections = true
+          active.receivedInterjectionIds.add(input.requestId)
           appendRunEvent(active, { type: 'transcript-appended', runId: active.id, entries: [receipt.entry] })
           return { ...receipt, runId: active.id }
         }
@@ -596,9 +603,11 @@ async function readSessionEntries(runtime: AgentRunRuntime, agentSessionId: stri
   } while (cursor)
   return entries.sort((left, right) => left.sequence - right.sequence)
 }
-function readPendingInterjections(entries: TranscriptEntry[]) {
+type PersistedUserInterjection = TranscriptEntry & { entry: Extract<TranscriptEntry['entry'], { kind: 'user-interjection' }> }
+function readPendingInterjections(entries: TranscriptEntry[]): PersistedUserInterjection[] {
   const settled = new Set(entries.flatMap(item => item.entry.kind === 'interjection-applied' || item.entry.kind === 'interjection-discarded' ? [item.entry.requestId] : []))
-  return entries.filter(item => item.entry.kind === 'user-interjection' && !item.entry.withdrawn && !settled.has(item.entry.requestId))
+  return entries.filter((item): item is PersistedUserInterjection =>
+    item.entry.kind === 'user-interjection' && !item.entry.withdrawn && !settled.has(item.entry.requestId))
 }
 function interjectionRequest(agentSessionId: string, entry: TranscriptEntry): InvokeAgentTurnInput {
   if (entry.entry.kind !== 'user-interjection') throw new Error('Expected persisted user interjection')

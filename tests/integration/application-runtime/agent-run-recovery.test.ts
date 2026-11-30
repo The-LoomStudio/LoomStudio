@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { createAgentStore, createNarrativeStore, createPromptResourceStore } from '@loom-studio/application-runtime/data'
+import { createAgentStore, createNarrativeStore, createPromptResourceStore, type AgentTranscriptEntry } from '@loom-studio/application-runtime/data'
 import { createSqliteDataEngine } from '@loom-studio/kernel/data-engine'
 import { createSqliteDocumentStore } from '@loom-studio/kernel/document-store'
 import { createAgentToolRegistry, createApplicationRuntime, createPromptProcessorRegistry, type ApplicationRuntimeOptions, type ToolDefinition } from '@loom-studio/application-runtime'
@@ -75,6 +75,43 @@ describe('durable Agent Run recovery', () => {
       await expect(fixture.runtime.updateAgentSession({ agentSessionId: session.id, agentPresetId: preset.id }))
         .rejects.toMatchObject({ code: 'agent.session_preset_immutable' })
     } finally { release(); fixture.engine.close() }
+  })
+
+  it('does not replay a receipt settled outside the active branch ancestry', async () => {
+    const invokeChat = vi.fn<NonNullable<ApplicationRuntimeOptions['gateway']>['invokeChat']>(async () => ({
+      provider: 'test', model: 'test', text: 'Done', message: { role: 'assistant', content: 'Done' },
+    }))
+    const fixture = open(':memory:', invokeChat)
+    try {
+      const { preset, target } = await setup(fixture.runtime)
+      const sessionId = target.timelineId
+      await fixture.runtime.updateAgentSession({ agentSessionId: sessionId, agentPresetId: preset.id })
+      const createdAt = '2026-11-30T00:00:00.000Z'
+      const entries: AgentTranscriptEntry[] = [
+        { id: 'stale-receipt', agentSessionId: sessionId, sequence: 1, createdAt, entry: { kind: 'user-interjection', requestId: 'stale-request', content: 'OLD STALE INPUT', mode: 'discussion' } },
+        { id: 'stale-applied', agentSessionId: sessionId, parentEntryId: 'stale-receipt', sequence: 2, createdAt, entry: { kind: 'interjection-applied', requestId: 'stale-request' } },
+        { id: 'stale-message', agentSessionId: sessionId, parentEntryId: 'stale-applied', sequence: 3, createdAt, entry: { kind: 'message', role: 'user', content: 'OLD STALE INPUT', purpose: 'discussion', interjectionRequestId: 'stale-request' } },
+        { id: 'branch-root', agentSessionId: sessionId, parentEntryId: 'stale-receipt', sequence: 4, createdAt, entry: { kind: 'message', role: 'user', content: 'BRANCH ROOT', purpose: 'discussion' } },
+        { id: 'branch-head', agentSessionId: sessionId, parentEntryId: 'branch-root', sequence: 5, createdAt, entry: { kind: 'run-state', state: 'completed' } },
+      ]
+      await fixture.engine.transact({ actor: { kind: 'kernel', id: 'fixture' } }, async tx => {
+        fixture.agents.transaction(tx).restoreTimelineEntries({
+          agentSessionId: sessionId, entries, headEntryId: 'branch-head', entryCount: entries.length,
+        })
+      })
+      const accepted = await handleAgentsRpc(fixture.runtime, 'application.submitAgentInterjection', {
+        agentSessionId: sessionId, requestId: 'fresh-request', input: 'FRESH INPUT', mode: 'discussion',
+      }) as { runId: string }
+      await vi.waitFor(async () => {
+        expect(await handleAgentsRpc(fixture.runtime, 'application.agent.run.state', { runId: accepted.runId }))
+          .toMatchObject({ state: 'completed' })
+      })
+      const page = await fixture.runtime.getAgentTranscriptPage({ agentSessionId: sessionId })
+      const userContents = page.entries.flatMap(entry => entry.entry.kind === 'message' && entry.entry.role === 'user' ? [entry.entry.content] : [])
+      expect(invokeChat).toHaveBeenCalledOnce()
+      expect(userContents).toContain('FRESH INPUT')
+      expect(userContents).not.toContain('OLD STALE INPUT')
+    } finally { fixture.engine.close() }
   })
 
   it.each([false, true])('reconciles stale markers but preserves live ownership (live=%s)', async live => {
