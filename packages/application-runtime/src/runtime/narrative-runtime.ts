@@ -59,6 +59,7 @@ import type {
 } from '../types.js'
 import {
   narrativeWriteContext,
+  requireAgents,
   requireDocumentParticipant,
   requireNarratives,
   tombstoneExtensionStorageScope,
@@ -436,6 +437,8 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
       const parentNode = parentNodeId ? await narratives.getNode(parentNodeId) : undefined
       const stateRevisionId = parentNode?.stateRevisionId ?? branch.stateHeadRevisionId
       const workspaceRevisionId = parentNode?.workspaceRevisionId ?? branch.workspaceHeadRevisionId
+      const timeline = await narratives.getTimeline(input.timelineId)
+      if (!timeline) throw new Error('Timeline not found')
       const result = await ctx.dataEngine.transact(
         narrativeWriteContext(requestContext, 'application.deleteNarrativeNode'),
         async dataTx => {
@@ -449,7 +452,33 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
             stateRevisionId,
             workspaceRevisionId,
           })
-          return { branch: restored, timeline: narratives.transaction(dataTx).getTimeline(input.timelineId)! }
+          // A recovery point may precede the terminal marker of its Run. Deleting
+          // the latest node must not leave the restored ancestry looking active,
+          // or the next send fails while preparing a Session summary.
+          const agentsTx = requireAgents(ctx).transaction(dataTx)
+          let cursor = restored.headEntryId
+          let latestRun: ReturnType<typeof agentsTx.getEntry> = null
+          while (cursor) {
+            const entry = agentsTx.getEntry(cursor)
+            if (!entry) break
+            if (entry.entry.kind === 'run-state') { latestRun = entry; break }
+            cursor = entry.parentEntryId
+          }
+          if (timeline.activeBranchId === input.branchId && latestRun?.entry.kind === 'run-state'
+            && (latestRun.entry.state === 'created' || latestRun.entry.state === 'running' || latestRun.entry.state === 'suspended')) {
+            const session = agentsTx.getSession(input.timelineId)!
+            const appended = agentsTx.appendEntries({
+              agentSessionId: input.timelineId,
+              expectedEntryCount: session.entryCount,
+              entries: [{
+                ...(latestRun.runId ? { runId: latestRun.runId } : {}),
+                entry: { kind: 'run-state', state: 'aborted', reason: 'Narrative head deleted; interrupted Run marker cleared' },
+              }],
+            })
+            agentsTx.setTimelineHead({ agentSessionId: input.timelineId, headEntryId: appended.entries[0]!.id })
+          }
+          ctx.swipes.transaction(dataTx).closeLatest(input.branchId)
+          return { branch: narratives.transaction(dataTx).getBranch(input.branchId)!, timeline: narratives.transaction(dataTx).getTimeline(input.timelineId)! }
         }
       )
       return { timeline: result.value.timeline, branch: result.value.branch, deletedNodeId: input.nodeId, mutation: { changesetId: result.commit.changesetId } }

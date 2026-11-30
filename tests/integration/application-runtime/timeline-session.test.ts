@@ -156,6 +156,20 @@ describe('unified Timeline Session', () => {
     } finally { f.engine.close() }
   })
 
+  it('closes the latest swipe attempt when its narrative head is deleted', async () => {
+    const f = await fixture()
+    try {
+      await f.roleplay('act', [text('STORY')])
+      const page = await f.narratives.getPage({ ...f.target, limit: 100 })
+      expect(page.branch.headNodeId).toBe(page.nodes.at(-1)!.id)
+      await f.runtime.deleteNarrativeNode({ ...f.target, nodeId: page.branch.headNodeId!, expectedHeadNodeId: page.branch.headNodeId! })
+      await f.discuss('GUIDANCE_AFTER_DELETE', 'WORK_AFTER_DELETE')
+      const history = await f.agents.getEntryPage({ agentSessionId: f.timeline.id, limit: 100 })
+      expect(JSON.stringify(history.entries)).toContain('GUIDANCE_AFTER_DELETE')
+      expect(JSON.stringify(history.entries)).toContain('WORK_AFTER_DELETE')
+    } finally { f.engine.close() }
+  })
+
   it('adopts ordinary text after declaration and keeps subsequent work outside the story', async () => {
     const f = await fixture('declared')
     try {
