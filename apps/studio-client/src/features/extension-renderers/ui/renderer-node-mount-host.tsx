@@ -192,7 +192,8 @@ function InlineRendererPortal(props: {
     }
   }, [props.contentRoot, props.entryId, props.host, props.mount, props.sourceText])
 
-  return target ? createPortal((
+  const hideInline = props.mount.mount.part.type === 'text' && props.mount.mount.part.content === '' && props.mount.placement === 'replace'
+  return target && !hideInline ? createPortal((
     <RendererInstanceRoot
       host={props.host}
       inline

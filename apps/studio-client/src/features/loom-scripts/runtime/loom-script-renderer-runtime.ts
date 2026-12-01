@@ -6,6 +6,7 @@ import type {
   LoomSandboxRendererInput,
   RendererContributionDefinition,
 } from '@loom-studio/extension-sdk'
+import { applyRendererUsage, type RendererUsages } from '@loom-studio/shared/loom-scripts'
 import { isJsonObject, type JsonValue } from '@loom-studio/shared'
 import type { ClientRendererHost, ClientRendererHandle } from '../../../shared/extension-renderer-runtime/client-renderer-host.js'
 import { rendererContributionKey } from '../../../shared/extension-renderer-runtime/renderer-registry.js'
@@ -25,6 +26,7 @@ type ResolvedLoomScriptMount = {
   orderIndex: number
   grantedCapabilities: string[]
   settings?: Readonly<Record<string, string | number | boolean>>
+  rendererUsage?: RendererUsages
   script: {
     id: string
     version: number
@@ -36,9 +38,11 @@ type ResolvedLoomScriptMount = {
 }
 
 export type LoomScriptInputProjection = {
+  entryDepth?: number
   matches: Array<{
     matchId: string
     ruleId: string
+    depth?: number
     value: JsonValue
     displayRange?: { start: number; end: number }
   }>
@@ -79,8 +83,8 @@ export function createLoomScriptRendererRuntime(input: {
 
       for (const mount of [...mounts].sort((left, right) => left.orderIndex - right.orderIndex || left.mountId.localeCompare(right.mountId))) {
         if (!mount.enabled) continue
-        // Running code changes only when its adoption is explicitly refreshed or changed.
-        const fingerprint = `${mount.script.id}:${mount.mountVersion ?? 0}:${[...mount.grantedCapabilities].sort().join(',')}`
+        // Running code changes only when its adoption is explicitly refreshed or changed; rendererUsage updates host visibility immediately.
+        const fingerprint = `${mount.script.id}:${mount.mountVersion ?? 0}:${[...mount.grantedCapabilities].sort().join(',')}:${JSON.stringify(mount.rendererUsage ?? {})}`
         if (active.get(mount.mountId)?.fingerprint === fingerprint) continue
         disposeMount(mount.mountId)
         const declaredContributionIds = mount.script.contributions.map(item => item.renderer.id)
@@ -89,10 +93,13 @@ export function createLoomScriptRendererRuntime(input: {
         const sourceController = new AbortController()
         let preparedSource: Promise<string> | undefined
         for (const contribution of mount.script.contributions) {
+          const usage = applyRendererUsage(mount.rendererUsage?.[contribution.renderer.id])
+          if (!usage.enabled) continue
           const owner = { kind: 'script' as const, scriptDocumentId: mount.script.id, documentVersion: mount.script.version, mountId: mount.mountId }
           const contributionKey = rendererContributionKey({ owner, contributionId: contribution.renderer.id })
           const effectiveCapabilities = mount.grantedCapabilities.filter(capability => mount.script.requestedCapabilities.includes(capability))
           const inline = contribution.renderer.surface === 'narrative.entry.inline' || contribution.renderer.surface === 'agent.message.inline'
+          const requestedRuleIds = new Set(contribution.inputs.flatMap(item => item.kind === 'match' ? [item.ruleId] : []))
           handles.push(input.rendererHost.register({
             owner,
             definition: { ...contribution.renderer, adapter: 'sandbox-iframe' },
@@ -103,7 +110,22 @@ export function createLoomScriptRendererRuntime(input: {
                   ? { kind: 'node' as const, key: context.nodeId, entity: { kind: 'narrative-node' as const, timelineId: context.timelineId, nodeId: context.nodeId } }
                   : { kind: 'message' as const, key: context.messageId, entity: { kind: 'agent-message' as const, agentSessionId: context.agentSessionId, messageId: context.messageId } }
                 const projection = await input.resolveInputs(scope, contribution)
-                const matches = projection.matches.filter(match => match.displayRange)
+                const matches = projection.matches.filter(match => match.displayRange && (!requestedRuleIds.size || requestedRuleIds.has(match.ruleId)))
+                const depth = projection.entryDepth ?? matches[0]?.depth
+                const outOfDepth = usage.range !== undefined && depth !== undefined && (
+                  depth < (usage.range.minDepth ?? 0) || (usage.range.maxDepth !== undefined && depth > usage.range.maxDepth)
+                )
+                if (outOfDepth) {
+                  if (usage.outOfDepth === 'keep' || !matches.length) return { matches: new Map(), mounts: [] }
+                  return {
+                    matches: new Map(matches.map(match => [match.matchId, match.displayRange!])),
+                    mounts: matches.map(match => ({
+                      key: `${contribution.renderer.id}:${match.matchId}:hidden`,
+                      target: { slot: 'node.inline' as const, selector: { kind: 'match-ref' as const, matchId: match.matchId }, placement: 'replace' as const },
+                      part: { type: 'text' as const, content: '' },
+                    })),
+                  }
+                }
                 return {
                   matches: new Map(matches.map(match => [match.matchId, match.displayRange!])),
                   mounts: matches.map(match => ({

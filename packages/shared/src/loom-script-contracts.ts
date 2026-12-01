@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 export * from './loom-script-metadata.js'
-import { loomScriptSettingsSchema, textRuleUsagesSchema } from './loom-script-metadata.js'
+import { loomScriptSettingsSchema, rendererUsagesSchema, textRuleUsagesSchema } from './loom-script-metadata.js'
 
 export const loomScriptMountTargetSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('workspace'), workspaceId: z.string() }),
@@ -25,6 +25,7 @@ export const loomScriptMountSchema = z.object({
   pinnedDocumentVersion: z.number().optional(), grantedCapabilities: z.array(z.string()),
   adoptedDocumentVersion: z.number().optional(),
   ruleUsage: textRuleUsagesSchema.optional(),
+  rendererUsage: rendererUsagesSchema.optional(),
   settings: loomScriptSettingsSchema.optional(), adoptedSettings: loomScriptSettingsSchema.optional(),
   runtimeRevision: z.number().int().nonnegative(),
   origin: z.record(z.string(), z.json()), createdAt: z.string(), updatedAt: z.string(),
@@ -47,6 +48,7 @@ export const updateLoomScriptMountInputSchema = z.strictObject({
   mountId: z.string(), expectedVersion: z.number(), enabled: z.boolean(), orderIndex: z.number(),
   pinnedDocumentVersion: z.number().optional(), grantedCapabilities: z.array(z.string()),
   ruleUsage: textRuleUsagesSchema.optional(),
+  rendererUsage: rendererUsagesSchema.optional(),
   settings: loomScriptSettingsSchema.optional(),
 })
 export const listLoomScriptMountsInputSchema = z.strictObject({

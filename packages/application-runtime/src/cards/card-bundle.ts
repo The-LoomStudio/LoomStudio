@@ -229,6 +229,7 @@ export async function importCardBundle(input: {
             grantedCapabilities: [],
             ...(item.attachment.settings ? { settings: item.attachment.settings } : {}),
             ...(item.attachment.ruleUsage ? { ruleUsage: item.attachment.ruleUsage } : {}),
+            ...(item.attachment.rendererUsage ? { rendererUsage: item.attachment.rendererUsage } : {}),
             origin: {
               kind: 'card-bundle-import', artifactId: artifact.artifactId,
               orderOverride: true, ...(item.attachment.groupOrder !== undefined ? { groupOrder: item.attachment.groupOrder } : {}),
@@ -424,6 +425,7 @@ export async function exportCardArtifact(input: {
       ...(typeof mount.content.origin.groupOrder === 'number' ? { groupOrder: mount.content.origin.groupOrder } : {}),
       ...(mount.content.settings ? { settings: mount.content.settings } : {}),
       ...(mount.content.ruleUsage ? { ruleUsage: mount.content.ruleUsage } : {}),
+      ...(mount.content.rendererUsage ? { rendererUsage: mount.content.rendererUsage } : {}),
       ...(script.content.loreNodeReferences ? { loreNodeReferences: script.content.loreNodeReferences } : {}),
       loreResourceReferences: Object.fromEntries(script.content.contributions.flatMap(contribution => contribution.kind === 'text-transform'
         ? resolveTextTransformContributionRule(contribution, resolveLoomScriptSettings(script.content.settings ?? [], mount.content.adoptedSettings ?? {})).loreRefs?.map(ref => {

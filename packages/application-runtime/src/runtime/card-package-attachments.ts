@@ -166,7 +166,7 @@ export async function applyCardAttachments(ctx: Context, documents: DocumentTran
     if (!local) {
       const mount = await writeDocument<LoomScriptMountContent>(documents, { id: ctx.createId('loom-script-mount'), type: types.loomScriptMount, expectedVersion: 'new', content: {
         target: { kind: 'card', cardId }, scriptDocumentId: script.id, enabled: false, runtimeRevision: 0, orderIndex: item.attachment.orderIndex,
-        grantedCapabilities: [], settings: item.attachment.settings ?? {}, ...(item.attachment.ruleUsage ? { ruleUsage: item.attachment.ruleUsage } : {}),
+        grantedCapabilities: [], settings: item.attachment.settings ?? {}, ...(item.attachment.ruleUsage ? { ruleUsage: item.attachment.ruleUsage } : {}), ...(item.attachment.rendererUsage ? { rendererUsage: item.attachment.rendererUsage } : {}),
         origin: { kind: 'card-bundle-import', artifactId: candidate.artifactId, orderOverride: true }, createdAt: ctx.now(), updatedAt: ctx.now() } })
       documentIds.add(mount.id)
     } else if (local.mount.content.enabled && !change.requiresAdoption) {

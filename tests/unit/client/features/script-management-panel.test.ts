@@ -111,10 +111,12 @@ describe('script management scope controls', () => {
     expect(row(personal.id)).toBeNull()
   })
 
-  it('shows the enabled role mount even when creation targets global, and stops only that mount', async () => {
+  it('opens source tab first and lets users configure or stop the enabled role mount in config tab', async () => {
     const { host, api, changed } = await render()
     await click(host.querySelector('[data-file-tree-node-id="scene-card"]'))
     expect(host.querySelector('[aria-label="脚本查看范围"] [aria-selected="true"]')?.textContent).toBe('全局')
+    expect(host.querySelector('[aria-label="脚本详情"] [aria-selected="true"]')?.textContent).toBe('源码')
+    await click([...host.querySelectorAll('[aria-label="脚本详情"] [role="tab"]')].find(node => node.textContent === '运行与配置')!)
     const roleSwitch = host.querySelector('[aria-label="当前角色启用脚本"]')!
     expect(roleSwitch.getAttribute('aria-pressed')).toBe('true')
     expect(host.querySelector('[aria-label="全局启用脚本"]')?.getAttribute('aria-pressed')).toBe('false')
@@ -167,6 +169,7 @@ describe('script management scope controls', () => {
     const refreshMount = vi.spyOn(api, 'refreshMount')
     const { host, changed } = await render(api)
     await click(host.querySelector('[data-file-tree-node-id="scene-card"]'))
+    await click([...host.querySelectorAll('[aria-label="脚本详情"] [role="tab"]')].find(node => node.textContent === '运行与配置')!)
     const role = host.querySelector('[aria-label="当前角色脚本配置"]')!
     await click(role.querySelector('[role="switch"][aria-label="自动显示"]'))
     await click([...role.querySelectorAll('button')].find(button => button.textContent === '保存配置')!)
@@ -174,6 +177,34 @@ describe('script management scope controls', () => {
     expect(updateSource).not.toHaveBeenCalled()
     expect(refreshMount).not.toHaveBeenCalled()
     expect(changed).toHaveBeenCalledOnce()
+  })
+
+  it('auto-creates a mount when saving default configuration on an unmounted scope and renders renderer controls', async () => {
+    const api = createScriptManagementPreviewApi()
+    const list = api.list
+    vi.spyOn(api, 'list').mockImplementation(async () => ({ scripts: (await list()).scripts.map(script => script.id === 'status' ? {
+      ...script,
+      contributions: [
+        { kind: 'renderer' as const, renderer: { id: 'status-panel', name: '状态面板', surface: 'narrative.entry.inline' as const, instanceScope: 'node' as const }, inputs: [{ kind: 'match' as const, ruleId: 'status-rule' }] },
+        { kind: 'renderer' as const, renderer: { id: 'status-tail', name: '底部摘要', surface: 'narrative.timeline.tail' as const, instanceScope: 'timeline' as const }, inputs: [{ kind: 'artifact' as const, artifactType: 'status' }] },
+      ],
+    } : script) }))
+    const createMount = vi.spyOn(api, 'createMount')
+    const updateMount = vi.spyOn(api, 'updateMount')
+    const { host } = await render(api, 'runtime')
+    await click(host.querySelector('[data-file-tree-node-id="status"]'))
+    await click([...host.querySelectorAll('[aria-label="脚本详情"] [role="tab"]')].find(node => node.textContent === '运行与配置')!)
+    const pending = host.querySelector('[aria-label="全局默认配置"]')!
+    expect(pending).not.toBeNull()
+    const maxDepthInput = pending.querySelector<HTMLInputElement>('input[type="number"][placeholder="不限"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(maxDepthInput, '1')
+      maxDepthInput.dispatchEvent(new Event('input', { bubbles: true }))
+      maxDepthInput.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await click([...pending.querySelectorAll('button')].find(button => button.textContent === '保存渲染器配置')!)
+    expect(createMount).toHaveBeenCalledWith(expect.objectContaining({ target: { kind: 'user' }, scriptDocumentId: 'status' }))
+    expect(updateMount).toHaveBeenCalledWith(expect.objectContaining({ rendererUsage: { 'status-panel': { maxDepth: 1 } } }))
   })
 
   it('filters scripts by author tag without replacing the selected detail', async () => {
@@ -204,7 +235,7 @@ describe('script classification and ordering', () => {
     }) }))
     return { ...api, reorder: vi.fn(async () => ({ mutation: { changesetId: 'reordered' } })) }
   }
-  it('shows mixed scripts in both categories and only flattens the filtered category', async () => {
+  it('separates process-free declarative rules from runtime scripts without duplicating hybrid scripts', async () => {
     const api = await fixture()
     const { host } = await render(api)
     expect([...host.querySelector('[aria-label="脚本分类"]')!.querySelectorAll('[role="tab"]')].map(node => node.textContent)).toEqual(['正则', '脚本'])
@@ -213,7 +244,7 @@ describe('script classification and ordering', () => {
     await select('正则')
     expect(host.querySelector('[data-file-tree-node-id="helper-0"]')).not.toBeNull()
     expect(host.querySelector('[data-file-tree-node-id="helper-1"]')).toBeNull()
-    expect(host.querySelector('[data-file-tree-node-id="helper-3"]')).not.toBeNull()
+    expect(host.querySelector('[data-file-tree-node-id="helper-3"]')).toBeNull()
     expect(host.querySelector('[data-file-tree-node-id^="rules:owner:"]')).toBeNull()
     await select('脚本')
     expect(host.querySelector('[data-file-tree-node-id="helper-0"]')).toBeNull()

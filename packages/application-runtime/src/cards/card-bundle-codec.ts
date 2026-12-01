@@ -1,7 +1,7 @@
 import type { PortableExtensionPayloadArtifact, PortableExtensionPayloadContent } from '../extensions/portable-payload-types.js'
 import type { PromptResourceKind, PromptResourceContent, PromptResourceArtifact, PromptResourceNode } from '../prompt/prompt-resource-types.js'
 import { parseCardFrameworkFields } from './card-framework.js'
-import { isLoomScriptFileName, textRuleUsagesSchema } from '@loom-studio/shared/loom-scripts'
+import { isLoomScriptFileName, rendererUsagesSchema, textRuleUsagesSchema } from '@loom-studio/shared/loom-scripts'
 import type { JsonObject, JsonValue } from '@loom-studio/shared'
 import { stripPromptAuthorDepth, normalizeMacroOptions, promptResourceDisplayMetadataSchema } from '@loom-studio/shared'
 import { resolveLoomScriptSettings, type LoomScriptSettings } from '@loom-studio/shared/loom-scripts'
@@ -436,6 +436,7 @@ function assertLoomScriptAttachments(value: unknown): void {
     if (!isObject(attachment) || !Number.isSafeInteger(attachment.orderIndex)) throw new Error(`Invalid Loom Script attachment: ${index}`)
     assertResourceOrigin(attachment.resourceOrigin)
     if (attachment.ruleUsage !== undefined) textRuleUsagesSchema.parse(attachment.ruleUsage)
+    if (attachment.rendererUsage !== undefined) rendererUsagesSchema.parse(attachment.rendererUsage)
     if (attachment.settings !== undefined && (!isObject(attachment.settings) || Object.values(attachment.settings).some(value =>
       typeof value !== 'string' && typeof value !== 'boolean' && (typeof value !== 'number' || !Number.isFinite(value))))) throw new Error(`Invalid Loom Script settings: ${index}`)
     for (const key of ['textResourceIds', 'textResourceReferences', 'loreResourceReferences', 'loreNodeReferences'] as const) {

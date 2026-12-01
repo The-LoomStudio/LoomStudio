@@ -1,4 +1,4 @@
-import type { LoomScriptOwner, LoomScriptMount } from '@loom-studio/shared/loom-scripts'
+import type { LoomScriptOwner, LoomScriptMount, RendererUsages, TextRuleUsages } from '@loom-studio/shared/loom-scripts'
 export type { LoomScriptOwner, LoomScriptMountTarget } from '@loom-studio/shared/loom-scripts'
 import type { LoomScriptContributionDefinition, LoomScriptSettingDefinition, LoomScriptSettings } from '@loom-studio/shared/loom-scripts'
 export type { LoomScriptInput, LoomScriptContributionDefinition, LoomScriptRendererContributionDefinition } from '@loom-studio/shared/loom-scripts'
@@ -40,6 +40,8 @@ export type LoomScriptRuntimeMountSnapshot = {
   mountId: string
   mountVersion?: number
   settings?: LoomScriptSettings
+  ruleUsage?: TextRuleUsages
+  rendererUsage?: RendererUsages
   target?: import('@loom-studio/shared/loom-scripts').LoomScriptMountTarget
   enabled: boolean
   orderIndex: number
@@ -57,6 +59,8 @@ export type ResolvedLoomScriptRendererMount = {
   mountId: string
   mountVersion?: number
   settings?: LoomScriptSettings
+  ruleUsage?: TextRuleUsages
+  rendererUsage?: RendererUsages
   target?: import('@loom-studio/shared/loom-scripts').LoomScriptMountTarget
   enabled: boolean
   orderIndex: number
@@ -91,6 +95,7 @@ export type LoomScriptAttachmentArtifact = {
   loreNodeReferences?: Record<string, string>
   loreResourceReferences?: Record<string, string>
   textResourceReferences?: Record<string, string>
-  ruleUsage?: import('@loom-studio/shared/loom-scripts').TextRuleUsages
+  ruleUsage?: TextRuleUsages
+  rendererUsage?: RendererUsages
   settings?: LoomScriptSettings
 }

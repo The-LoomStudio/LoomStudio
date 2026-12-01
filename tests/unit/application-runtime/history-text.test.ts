@@ -365,4 +365,39 @@ describe('history text projection', () => {
       stale: true,
     })
   })
+
+  it('supports roles filter, outOfDepth display hiding, and promptCleanDepth in a single rule', () => {
+    const statusRule = rule({
+      id: 'status-card',
+      phases: ['display'],
+      roles: ['assistant'],
+      range: { minDepth: 0, maxDepth: 1 },
+      outOfDepth: 'hide',
+      promptCleanDepth: 3,
+      matcher: { kind: 'regex', pattern: '<status>(.*?)</status>', flags: 'g' },
+      effect: { kind: 'replace', replacement: '[UI:$1]' },
+    })
+    const entries = [
+      { ...entry('e4', 1, '<status>d3</status> 正文3'), role: 'assistant' as const }, // depth 3
+      { ...entry('e3', 2, '<status>d2</status> 正文2'), role: 'assistant' as const }, // depth 2
+      { ...entry('e2', 3, '<status>user</status> 玩家输入'), role: 'user' as const },   // depth 1
+      { ...entry('e1', 4, '<status>d0</status> 最新'), role: 'assistant' as const },   // depth 0
+    ]
+
+    const display = projectHistoryEntries({ source, phase: 'display', entries, rules: [statusRule] })
+    expect(display.entries.map(item => item.text)).toEqual([
+      ' 正文3',
+      ' 正文2',
+      '<status>user</status> 玩家输入',
+      '[UI:d0] 最新',
+    ])
+
+    const prompt = projectHistoryEntries({ source, phase: 'prompt', entries, rules: [statusRule] })
+    expect(prompt.entries.map(item => item.text)).toEqual([
+      ' 正文3',
+      '<status>d2</status> 正文2',
+      '<status>user</status> 玩家输入',
+      '<status>d0</status> 最新',
+    ])
+  })
 })

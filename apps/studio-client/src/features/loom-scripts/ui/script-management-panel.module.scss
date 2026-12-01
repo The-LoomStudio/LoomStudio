@@ -104,4 +104,5 @@
 .ruleDepths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--loom-divider-space); }
 .ruleOptions { display: flex; flex-wrap: wrap; gap: var(--loom-divider-space); }
 .ruleOption { display: inline-flex; align-items: center; gap: var(--loom-page-header-padding); }
+.usageItem + .usageItem { margin-top: var(--loom-divider-space); padding-top: var(--loom-divider-space); border-top: 1px solid var(--loom-color-divider); }
 @media (max-width: 600px) { .ruleDepths { grid-template-columns: 1fr; gap: 0; } }

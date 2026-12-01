@@ -1,6 +1,5 @@
-import type { LoomScriptOwner } from '@loom-studio/shared/loom-scripts'
+import type { LoomScriptOwner, LoomScriptContributionDefinition, LoomScriptSettingDefinition, LoomScriptSettings, RendererUsages, TextRuleUsages } from '@loom-studio/shared/loom-scripts'
 export type { LoomScriptOwner, LoomScriptMount } from '@loom-studio/shared/loom-scripts'
-import type { LoomScriptContributionDefinition, LoomScriptSettingDefinition, LoomScriptSettings } from '@loom-studio/shared/loom-scripts'
 
 export type LoomScript = {
   id: string
@@ -27,6 +26,8 @@ export type ResolvedLoomScriptRendererMount = {
   mountId: string
   mountVersion?: number
   settings?: LoomScriptSettings
+  ruleUsage?: TextRuleUsages
+  rendererUsage?: RendererUsages
   target?: import('@loom-studio/shared/loom-scripts').LoomScriptMountTarget
   enabled: boolean
   orderIndex: number

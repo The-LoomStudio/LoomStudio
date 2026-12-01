@@ -246,4 +246,48 @@ describe('Loom Script Renderer Runtime', () => {
       target: { slot: 'node.inline', selector: { kind: 'match-ref', matchId: 'match-1' }, placement: 'replace' },
     })])
   })
+
+  it('respects rendererUsage enablement, inline depth bounds, and outOfDepth hiding/keeping', async () => {
+    const rendererHost = createClientRendererHost()
+    const inlineContribution: LoomScriptRendererContribution = {
+      kind: 'renderer',
+      renderer: { id: 'inline-status', name: 'Inline Status', surface: 'narrative.entry.inline', instanceScope: 'node' },
+      inputs: [{ kind: 'match', ruleId: 'status-rule' }],
+    }
+    let currentDepth = 0
+    const runtime = createLoomScriptRendererRuntime({
+      rendererHost,
+      resolveInputs: () => ({
+        entryDepth: currentDepth,
+        matches: [{ matchId: 'match-1', ruleId: 'status-rule', depth: currentDepth, value: 'ready', displayRange: { start: 4, end: 9 } }],
+        artifacts: [],
+      }),
+      stateRead: vi.fn(),
+    })
+    const baseMount = {
+      mountId: 'mount-inline', mountVersion: 1, enabled: true, orderIndex: 0, grantedCapabilities: [], source: 'export const renderers = {}',
+      script: { id: 'script-inline', version: 1, requestedCapabilities: [], contributions: [inlineContribution] },
+    }
+    const ctx = {
+      nodeId: 'node-1', timelineId: 'timeline-1', rawText: 'xxx ready', displayText: 'xxx ready', surface: 'narrative' as const, signal: new AbortController().signal,
+    }
+
+    // In-depth -> mounts real artifact; out-of-depth (default hide) -> empty text replace mount
+    runtime.reconcile([{ ...baseMount, rendererUsage: { 'inline-status': { maxDepth: 0 } } }])
+    let projected = await rendererHost.list('narrative.entry.inline')[0]!.projectNodeWithAnchors!(ctx)
+    expect(projected.mounts[0]?.part).toEqual({ type: 'artifact', artifactType: 'loom.match-ref', content: { matchId: 'match-1' } })
+
+    currentDepth = 2
+    projected = await rendererHost.list('narrative.entry.inline')[0]!.projectNodeWithAnchors!(ctx)
+    expect(projected.mounts[0]?.part).toEqual({ type: 'text', content: '' })
+
+    // Explicit outOfDepth: 'keep' skips mounting cleanly so original text stays visible
+    runtime.reconcile([{ ...baseMount, rendererUsage: { 'inline-status': { maxDepth: 0, outOfDepth: 'keep' } } }])
+    projected = await rendererHost.list('narrative.entry.inline')[0]!.projectNodeWithAnchors!(ctx)
+    expect(projected.mounts).toEqual([])
+
+    // Sub-renderer disabled -> not registered at all
+    runtime.reconcile([{ ...baseMount, rendererUsage: { 'inline-status': { enabled: false } } }])
+    expect(rendererHost.list('narrative.entry.inline')).toEqual([])
+  })
 })

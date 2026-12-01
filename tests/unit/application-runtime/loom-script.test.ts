@@ -499,6 +499,82 @@ describe('Loom Script codec and store', () => {
       await fixture.dataEngine.close()
     }
   })
+
+  it('expands {{$config.key}} in Markdown rules, auto-syncs declarative mounts, and prunes obsolete overrides on save/refresh', async () => {
+    const fixture = await createFixture()
+    const runtime = createApplicationRuntime(fixture)
+    try {
+      const mdV1 = [
+        '---',
+        'id: rule.status',
+        'name: 状态卡',
+        'version: 1.0.0',
+        'regex: "<status>(?<v>[^<]+)</status>"',
+        'phases: [display]',
+        'roles: [assistant]',
+        'min_depth: 0',
+        'max_depth: 2',
+        'out_of_depth: hide',
+        'prompt_clean_depth: 5',
+        'settings:',
+        '  - key: accent',
+        '    label: 点缀色',
+        '    type: string',
+        '    default: "#gold"',
+        '  - key: legacy',
+        '    label: 旧配置',
+        '    type: string',
+        '    default: "old"',
+        '---',
+        '<span data-color="{{$config.accent}}">$<v></span>',
+      ].join('\n')
+      const { script } = await runtime.importLoomScript({ owner: { kind: 'user' }, fileName: 'status.rule.md', source: mdV1 })
+      const { mount } = await runtime.createLoomScriptMount({ target: { kind: 'user' }, scriptDocumentId: script.id, orderIndex: 0 })
+      const active = (await runtime.updateLoomScriptMount({
+        mountId: mount.id,
+        expectedVersion: mount.version,
+        enabled: true,
+        orderIndex: 0,
+        grantedCapabilities: [],
+        settings: { accent: '$blue', legacy: 'custom' },
+        ruleUsage: { rule: { maxDepth: 1, promptCleanDepth: 4 } },
+      })).mount
+
+      const preview = await runtime.previewLoomScript({ source: mdV1, text: '<status>80</status>', role: 'assistant', depth: 0, settings: { accent: '$1blue' } })
+      expect(preview.output).toBe('<span data-color="$1blue">80</span>')
+
+      const mdV2 = (mdV1.slice(0, mdV1.indexOf('  - key: legacy')) + mdV1.slice(mdV1.indexOf('---', 4)))
+        .replace('min_depth: 0', 'min_depth: 3')
+        .replace('max_depth: 2', 'max_depth: 5')
+      const updated = (await runtime.updateLoomScript({ scriptDocumentId: script.id, expectedVersion: script.version, fileName: 'status.rule.md', source: mdV2 })).script
+      const refreshedMount = (await runtime.listLoomScriptMounts({ scriptDocumentId: script.id })).mounts[0]!
+      expect(refreshedMount.adoptedDocumentVersion).toBe(updated.version)
+      expect(refreshedMount.settings).toEqual({ accent: '$blue' })
+      // Incompatible maxDepth (1 < min_depth 3) is pruned while compatible promptCleanDepth (4) survives.
+      expect(refreshedMount.ruleUsage).toEqual({ rule: { promptCleanDepth: 4 } })
+      expect((await runtime.getLoomScriptSettings({ mountId: active.id })).validationError).toBeUndefined()
+
+      // Runtime scripts validate rendererUsage and prune deleted renderer/setting keys on refresh.
+      const rtV1 = source().replace('// ==/LoomScript==', '// @setting {"key":"obsolete","label":"旧项","type":"string","default":"x"}\n// ==/LoomScript==')
+      const rtImported = await runtime.importLoomScript({ owner: { kind: 'user' }, fileName: 'ui.loom.js', source: rtV1 })
+      const rtMount = (await runtime.createLoomScriptMount({ target: { kind: 'user' }, scriptDocumentId: rtImported.script.id, orderIndex: 0 })).mount
+      const rtEnabled = (await runtime.updateLoomScriptMount({
+        mountId: rtMount.id,
+        expectedVersion: rtMount.version,
+        enabled: true,
+        orderIndex: 0,
+        grantedCapabilities: ['state.read'],
+        settings: { obsolete: 'kept-until-refresh' },
+        rendererUsage: { 'status-panel': { maxDepth: 0, outOfDepth: 'hide' }, 'status-tail': { enabled: false } },
+      })).mount
+      await runtime.updateLoomScript({ scriptDocumentId: rtImported.script.id, expectedVersion: rtImported.script.version, fileName: 'ui.loom.js', source: source() })
+      const upgraded = (await runtime.refreshLoomScriptMount({ mountId: rtEnabled.id, expectedVersion: rtEnabled.version })).mount
+      expect(upgraded.settings).toEqual({})
+      expect(upgraded.rendererUsage).toEqual({ 'status-panel': { maxDepth: 0, outOfDepth: 'hide' }, 'status-tail': { enabled: false } })
+    } finally {
+      await fixture.dataEngine.close()
+    }
+  })
 })
 
 function hostSource(runtime: 'client' | 'client-worker' | 'server', version = 1): string {

@@ -75,7 +75,10 @@ export type TextTransformRuleDraft = {
   effect: TextTransformRuleEffect
   targets: HistoryTarget[]
   phases: TextTransformPhase[]
+  roles?: Array<'user' | 'assistant'>
   range?: { minDepth?: number; maxDepth?: number }
+  outOfDepth?: 'keep' | 'hide'
+  promptCleanDepth?: number
 }
 
 export type TextTransformRuleContent = TextTransformRuleDraft & {
@@ -206,6 +209,18 @@ export function validateTextTransformRuleDraft(rule: TextTransformRuleDraft): vo
   if (!Number.isInteger(rule.orderIndex)) throw new Error('Text Transform Rule orderIndex must be an integer')
   if (!rule.targets.length) throw new Error('Text Transform Rule must select at least one target')
   if (!rule.phases.length) throw new Error('Text Transform Rule must select at least one phase')
+  if (rule.roles !== undefined && (!Array.isArray(rule.roles) || !rule.roles.length || rule.roles.some(role => role !== 'user' && role !== 'assistant'))) {
+    throw new Error('Text Transform Rule roles must select at least one valid role')
+  }
+  if (rule.outOfDepth !== undefined && rule.outOfDepth !== 'keep' && rule.outOfDepth !== 'hide') {
+    throw new Error('Text Transform Rule outOfDepth must be keep or hide')
+  }
+  if (rule.promptCleanDepth !== undefined && (!Number.isInteger(rule.promptCleanDepth) || rule.promptCleanDepth < 0)) {
+    throw new Error('Text Transform Rule promptCleanDepth must be a non-negative integer')
+  }
+  if (rule.effect.kind === 'promote-reasoning' && rule.promptCleanDepth !== undefined) {
+    throw new Error('Reasoning promotion rules cannot set promptCleanDepth')
+  }
   if (rule.matcher.kind !== 'regex') throw new Error('Unsupported Text Transform Rule matcher')
   assertSafeFlags(rule.matcher.flags)
   try {
@@ -244,8 +259,12 @@ export function projectHistoryEntries<Source extends TextProjectionSource>(input
   if (inputCharacters > budget.maxInputCharacters) throw new Error(`History projection input budget exceeded: ${inputCharacters}`)
 
   const target = input.source.kind === 'card-opening' ? 'narrative' : input.source.kind
-  const selectedRules = input.rules
-    .filter(rule => rule.enabled && rule.targets.includes(target) && rule.phases.includes(input.phase) && (!input.streaming || input.phase === 'display' && rule.streaming === true))
+  const selectedRules = input.rules.filter(rule => {
+    if (!rule.enabled || !rule.targets.includes(target)) return false
+    if (input.streaming) return input.phase === 'display' && rule.phases.includes('display') && rule.streaming === true
+    if (rule.phases.includes(input.phase)) return true
+    return input.phase === 'prompt' && rule.promptCleanDepth !== undefined
+  })
   if (!input.preserveRuleOrder) selectedRules.sort(compareRules)
   const applicableRules = selectedRules.filter(rule => {
     try {
@@ -274,7 +293,13 @@ export function projectHistoryEntries<Source extends TextProjectionSource>(input
       const promotedReasoning: PromotedReasoningPart[] = []
       const traceSteps: TextPipelineTraceStep[] = []
       for (const [stepIndex, rule] of applicableRules.entries()) {
-        if (!isDepthSelected(depth, rule.range)) continue
+        if (rule.roles?.length && (!entry.role || !rule.roles.includes(entry.role))) continue
+        const inPhase = rule.phases.includes(input.phase)
+        const inRange = isDepthSelected(depth, rule.range)
+        const cleanPrompt = input.phase === 'prompt' && rule.promptCleanDepth !== undefined && depth >= rule.promptCleanDepth
+        const hideOutOfDepth = input.phase === 'display' && inPhase && rule.outOfDepth === 'hide' && rule.range?.maxDepth !== undefined && depth > rule.range.maxDepth
+        const stripMatch = cleanPrompt || hideOutOfDepth
+        if (!stripMatch && !(inPhase && inRange)) continue
         const regex = createGlobalRegex(rule.matcher.pattern, rule.matcher.flags)
         const result = applyRule({
           source: input.source,
@@ -286,6 +311,7 @@ export function projectHistoryEntries<Source extends TextProjectionSource>(input
           stepIndex,
           text,
           maxMatches: budget.maxMatchesPerRulePerEntry,
+          stripMatch,
         })
         if (result.edits.length) updateDisplayRanges(entryMatches, result.edits)
         entryMatches.push(...result.matches)
@@ -357,6 +383,7 @@ function applyRule(input: {
   stepIndex: number
   text: string
   maxMatches: number
+  stripMatch?: boolean
 }) {
   const found: RegExpExecArray[] = []
   let match: RegExpExecArray | null
@@ -396,12 +423,22 @@ function applyRule(input: {
       stepIndex: input.stepIndex,
       occurrenceIndex,
       inputRange,
-      ...(input.rule.effect.kind === 'mark' ? { displayRange: inputRange } : {}),
+      ...(!input.stripMatch && input.rule.effect.kind === 'mark' ? { displayRange: inputRange } : {}),
       match: match[0],
       captures: match.slice(1),
       namedCaptures: { ...(match.groups ?? {}) },
     }
   })
+  if (input.stripMatch) {
+    const stripped = replaceMatches(input.text, found, '', input.rule.captureRemove)
+    return {
+      matched: true,
+      text: stripped.text,
+      matches: records,
+      promotedReasoning: [] as PromotedReasoningPart[],
+      edits: stripped.edits,
+    }
+  }
   if (input.rule.effect.kind === 'mark') {
     return {
       matched: true,

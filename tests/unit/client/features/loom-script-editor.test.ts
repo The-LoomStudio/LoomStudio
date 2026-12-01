@@ -32,29 +32,20 @@ it('uses JavaScript language while keeping multiline metadata readable and navig
   expect(onChange).not.toHaveBeenCalled()
 })
 
-it('previews the complete unsaved rule source and shows the result without saving or changing it', async () => {
+it('renders split Markdown rule source without embedding an inline test runner', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
   const source = createTextRuleScriptTemplate()
   const onSourceChange = vi.fn()
-  const onPreview = vi.fn(async () => ({ output: '替换后文字', matches: [{ ruleId: 'replace', match: '待替换文字' }], diagnostics: [] }))
   await act(async () => root!.render(createElement(LoomScriptSourceFields, {
-    source, fileName: 'new-rule.md', onSourceChange, onFileNameChange: vi.fn(), onPreview, t: createTranslator('zh-CN'),
+    source, fileName: 'new-rule.md', onSourceChange, onFileNameChange: vi.fn(), t: createTranslator('zh-CN'),
   })))
   expect(host.querySelector('[aria-label="规则摘要"]')?.textContent).toContain('新文本规则')
-  const input = host.querySelector<HTMLTextAreaElement>('[aria-label="规则测试样本文本"]')!
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, '待替换文字')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })
-  await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent === '测试规则')!.click())
-  expect(onPreview).toHaveBeenCalledWith({ source, text: '待替换文字', phase: 'display', streaming: false, previewSource: 'narrative' })
-  expect(host.querySelector('pre')?.textContent).toBe('替换后文字')
+  expect(host.querySelector('[aria-label="规则测试样本文本"]')).toBeNull()
   expect(onSourceChange).not.toHaveBeenCalled()
 })
-
 
 it('defaults Agent-only rules to Agent and otherwise follows the current context or Narrative', () => {
   expect(parseLoomScriptSource(createScriptTemplate()).metadataId).toMatch(/^script\.[A-Za-z0-9]{11}$/)
@@ -73,25 +64,29 @@ it('defaults Agent-only rules to Agent and otherwise follows the current context
   expect(defaultScriptPreviewSource('incomplete source', 'agent-session')).toBe('agent-session')
 })
 
-it('switches preview source without publishing a late result from the previous source', async () => {
+it('passes selected role and simulated depth from live preview dialog', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  let resolveOld!: (value: { output: string; matches: []; diagnostics: [] }) => void
-  const onPreview = vi.fn().mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve }))
-    .mockResolvedValue({ output: 'Agent result', matches: [], diagnostics: [] })
-  await act(async () => root!.render(createElement(LoomScriptSourceFields, {
-    source: createTextRuleScriptTemplate(), fileName: 'rule.md', onSourceChange: vi.fn(),
-    onFileNameChange: vi.fn(), onPreview, t: createTranslator('zh-CN'),
+  const onPreview = vi.fn(async input => ({ output: `${input.role}@${input.depth}`, matches: [], diagnostics: [] }))
+  await act(async () => root!.render(createElement(TextRulePreviewDialog, {
+    source: createTextRuleScriptTemplate(), name: 'Rule', onPreview, onClose: vi.fn(), t: createTranslator('zh-CN'),
   })))
-  await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent === '测试规则')!.click())
-  const selector = host.querySelector<HTMLSelectElement>('[aria-label="样本来源"]')!
-  await act(async () => { selector.value = 'agent-session'; selector.dispatchEvent(new Event('change', { bubbles: true })) })
-  await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent === '测试规则')!.click())
-  expect(onPreview.mock.calls[1]![0].previewSource).toBe('agent-session')
-  await act(async () => resolveOld({ output: 'old Narrative result', matches: [], diagnostics: [] }))
-  expect(host.querySelector('pre')?.textContent).toBe('Agent result')
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 120)) })
+  expect(onPreview).toHaveBeenLastCalledWith(expect.objectContaining({ role: 'assistant', depth: 0 }))
+  const roleSelect = document.querySelector<HTMLSelectElement>('[aria-label="消息角色"]')!
+  const depthInput = document.querySelector<HTMLInputElement>('[aria-label="模拟深度"]')!
+  await act(async () => {
+    roleSelect.value = 'user'
+    roleSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(depthInput, '4')
+    depthInput.dispatchEvent(new Event('input', { bubbles: true }))
+    depthInput.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 120)) })
+  expect(onPreview).toHaveBeenLastCalledWith(expect.objectContaining({ role: 'user', depth: 4 }))
+  expect(document.body.textContent).toContain('user@4')
 })
 
 

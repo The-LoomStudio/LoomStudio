@@ -17,7 +17,7 @@ export async function projectNarrativeNodes(
     source,
     phase: options.phase,
     entries: input.nodes.map(node => ({
-      id: node.id, source, text: node.body.raw, sequence: node.floor, createdAt: node.createdAt,
+      id: node.id, source, role: node.kind === 'user-input' ? 'user' : 'assistant', text: node.body.raw, sequence: node.floor, createdAt: node.createdAt,
     })),
     rules: options.rules,
     preserveRuleOrder: true,

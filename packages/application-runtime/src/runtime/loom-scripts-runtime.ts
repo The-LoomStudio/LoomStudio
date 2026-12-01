@@ -1,5 +1,21 @@
 import { listScriptConfigs, writeScriptConfig, type ScriptConfigQuery, type ScriptConfigWrite } from '../scripts/script-config.js'
-import { applyTextRuleUsage, resolveTextTransformContributionRule, textRuleUsagesSchema, isLoomScriptFileName, loomScriptMediaType, resolveLoomScriptSettings, type LoomScriptSettings, type InitialLoomScriptMountInput, type CreateLoomScriptMountInput, type UpdateLoomScriptMountInput, type ListLoomScriptMountsInput } from '@loom-studio/shared/loom-scripts'
+import {
+  applyRendererUsage,
+  applyTextRuleUsage,
+  isLoomScriptFileName,
+  loomScriptMediaType,
+  pruneLoomScriptMountUsages,
+  pruneLoomScriptSettings,
+  rendererUsagesSchema,
+  resolveLoomScriptSettings,
+  resolveTextTransformContributionRule,
+  textRuleUsagesSchema,
+  type CreateLoomScriptMountInput,
+  type InitialLoomScriptMountInput,
+  type ListLoomScriptMountsInput,
+  type LoomScriptSettings,
+  type UpdateLoomScriptMountInput,
+} from '@loom-studio/shared/loom-scripts'
 import type { ApplicationRuntimeContext } from '../foundation/application-context.js'
 import { applicationDocumentTypes } from '../foundation/document-types.js'
 import { listDocuments, readDocument, toVersioned, writeDocument } from '../foundation/document-store.js'
@@ -113,31 +129,39 @@ export function createLoomScriptsRuntimeMethods(ctx: LoomScriptsRuntimeContext) 
           })
           if (document.content.runtime === 'declarative') {
             const mounts = (await listDocuments<LoomScriptMountContent>(documents, applicationDocumentTypes.loomScriptMount))
-              .filter(mount => mount.content.scriptDocumentId === document.id
-                && mount.content.enabled && mount.content.pinnedDocumentVersion === undefined)
+              .filter(mount => mount.content.scriptDocumentId === document.id && mount.content.pinnedDocumentVersion === undefined)
               .sort((left, right) => (left.content.target.kind === 'user' ? 0 : 1) - (right.content.target.kind === 'user' ? 0 : 1))
             for (const mount of mounts) {
-              let adoptedSettings: LoomScriptSettings
-              try {
-                adoptedSettings = await adoptSettings(documents, mount.content, document.content, mount.content.settings ?? {})
-                for (const [id, usage] of Object.entries(mount.content.ruleUsage ?? {})) {
-                  const contribution = document.content.contributions.find(item => item.kind === 'text-transform' && item.id === id)
-                  if (!contribution || contribution.kind !== 'text-transform') throw new Error(`Unknown text rule: ${id}`)
-                  applyTextRuleUsage(resolveTextTransformContributionRule(contribution, adoptedSettings), usage)
-                }
-              } catch {
-                continue
-              }
-              await writeDocument<LoomScriptMountContent>(documents, {
-                id: mount.id,
-                type: applicationDocumentTypes.loomScriptMount,
-                content: {
-                  ...mount.content,
+              const prunedSettings = pruneLoomScriptSettings(document.content.settings ?? [], mount.content.settings ?? {})
+              const adoptedSettings = await adoptSettings(documents, mount.content, document.content, prunedSettings)
+              const prunedUsages = pruneLoomScriptMountUsages(
+                document.content,
+                adoptedSettings,
+                mount.content.ruleUsage,
+                mount.content.rendererUsage,
+              )
+              const settingsChanged = JSON.stringify(prunedSettings) !== JSON.stringify(mount.content.settings ?? {})
+              const usageChanged = JSON.stringify(prunedUsages.ruleUsage ?? {}) !== JSON.stringify(mount.content.ruleUsage ?? {})
+                || JSON.stringify(prunedUsages.rendererUsage ?? {}) !== JSON.stringify(mount.content.rendererUsage ?? {})
+              if (!mount.content.enabled && !settingsChanged && !usageChanged) continue
+              const nextContent: LoomScriptMountContent = {
+                ...mount.content,
+                settings: prunedSettings,
+                ...(prunedUsages.ruleUsage ? { ruleUsage: prunedUsages.ruleUsage } : {}),
+                ...(prunedUsages.rendererUsage ? { rendererUsage: prunedUsages.rendererUsage } : {}),
+                ...(mount.content.enabled ? {
                   adoptedDocumentVersion: document.version,
                   adoptedSettings,
                   runtimeRevision: mount.content.runtimeRevision + 1,
-                  updatedAt: timestamp,
-                },
+                } : {}),
+                updatedAt: timestamp,
+              }
+              if (!prunedUsages.ruleUsage) delete nextContent.ruleUsage
+              if (!prunedUsages.rendererUsage) delete nextContent.rendererUsage
+              await writeDocument<LoomScriptMountContent>(documents, {
+                id: mount.id,
+                type: applicationDocumentTypes.loomScriptMount,
+                content: nextContent,
                 expectedVersion: mount.version,
               })
             }
@@ -288,6 +312,14 @@ export function createLoomScriptsRuntimeMethods(ctx: LoomScriptsRuntimeContext) 
             applyTextRuleUsage(resolveTextTransformContributionRule(contribution, defaults), usage)
           }
         }
+        if (input.rendererUsage !== undefined) {
+          rendererUsagesSchema.parse(input.rendererUsage)
+          for (const [id, usage] of Object.entries(input.rendererUsage)) {
+            const contribution = adopted.content.contributions.find(item => item.kind === 'renderer' && item.renderer.id === id)
+            if (!contribution || contribution.kind !== 'renderer') throw new Error(`Unknown renderer: ${id}`)
+            applyRendererUsage(usage)
+          }
+        }
         if (input.enabled) assertRuntimeTrust(adopted.content, input.grantedCapabilities)
         const settings = input.settings ?? existing.content.settings ?? {}
         const activating = input.enabled && !existing.content.enabled
@@ -309,6 +341,7 @@ export function createLoomScriptsRuntimeMethods(ctx: LoomScriptsRuntimeContext) 
             grantedCapabilities: [...input.grantedCapabilities],
             settings: structuredClone(settings),
             ...(input.ruleUsage !== undefined ? { ruleUsage: structuredClone(input.ruleUsage) } : {}),
+            ...(input.rendererUsage !== undefined ? { rendererUsage: structuredClone(input.rendererUsage) } : {}),
             ...(adoptedSettings !== undefined ? { adoptedSettings } : {}),
             runtimeRevision,
             updatedAt: ctx.now(),
@@ -330,11 +363,30 @@ export function createLoomScriptsRuntimeMethods(ctx: LoomScriptsRuntimeContext) 
         const adopted = await readLoomScriptRevision(documents, script.id, adoptedVersion)
         if (!adopted) throw new Error(`Loom Script revision unavailable: ${script.id}@${adoptedVersion}`)
         assertRuntimeTrust(adopted.content, existing.content.grantedCapabilities)
-        const adoptedSettings = await adoptSettings(documents, existing.content, adopted.content, existing.content.settings ?? {})
+        const prunedSettings = pruneLoomScriptSettings(adopted.content.settings ?? [], existing.content.settings ?? {})
+        const adoptedSettings = await adoptSettings(documents, existing.content, adopted.content, prunedSettings)
+        const prunedUsages = pruneLoomScriptMountUsages(
+          adopted.content,
+          adoptedSettings,
+          existing.content.ruleUsage,
+          existing.content.rendererUsage,
+        )
+        const nextContent: LoomScriptMountContent = {
+          ...existing.content,
+          settings: prunedSettings,
+          ...(prunedUsages.ruleUsage ? { ruleUsage: prunedUsages.ruleUsage } : {}),
+          ...(prunedUsages.rendererUsage ? { rendererUsage: prunedUsages.rendererUsage } : {}),
+          adoptedDocumentVersion: adoptedVersion,
+          adoptedSettings,
+          runtimeRevision: existing.content.runtimeRevision + 1,
+          updatedAt: ctx.now(),
+        }
+        if (!prunedUsages.ruleUsage) delete nextContent.ruleUsage
+        if (!prunedUsages.rendererUsage) delete nextContent.rendererUsage
         const mount = await writeDocument<LoomScriptMountContent>(documents, {
           id: existing.id,
           type: applicationDocumentTypes.loomScriptMount,
-          content: { ...existing.content, adoptedDocumentVersion: adoptedVersion, adoptedSettings, runtimeRevision: existing.content.runtimeRevision + 1, updatedAt: ctx.now() },
+          content: nextContent,
           expectedVersion: input.expectedVersion,
         })
         return toVersioned(mount)

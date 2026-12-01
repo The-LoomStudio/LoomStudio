@@ -1007,12 +1007,15 @@ async function resolveLoomScriptInputs(input: {
     ...(source.consumerAgentSessionId ? { consumerAgentSessionId: source.consumerAgentSessionId } : {}),
   })
   const entryId = source.entryId
+  const entryDepth = entryId ? inspection.snapshot.entries.find(entry => entry.id === entryId)?.depth : undefined
   return {
+    ...(entryDepth !== undefined ? { entryDepth } : {}),
     matches: inspection.snapshot.matches
       .filter(match => !entryId || match.entryId === entryId)
       .map(match => ({
         matchId: match.matchId,
         ruleId: match.ruleId,
+        depth: match.depth,
         value: {
           entryId: match.entryId,
           match: match.match,

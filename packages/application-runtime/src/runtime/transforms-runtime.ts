@@ -82,7 +82,7 @@ type TransformsRuntimeContext = Pick<ApplicationRuntimeContext, 'agents' | 'docu
 export function createTransformsRuntimeMethods(ctx: TransformsRuntimeContext & Pick<ApplicationRuntimeContext, 'dataEngine' | 'blobs' | 'createId'>) {
   return {
     sampleNarrative: (input: SampleNarrativeInput, signal?: AbortSignal) => sampleRuntimeNarrative(ctx, input, signal),
-    previewLoomScript: async (input: { source: string; text: string; previewSource?: 'narrative' | 'agent-session'; phase?: TextTransformPhase; streaming?: boolean; settings?: LoomScriptSettings }) => {
+    previewLoomScript: async (input: { source: string; text: string; previewSource?: 'narrative' | 'agent-session'; role?: 'user' | 'assistant'; depth?: number; phase?: TextTransformPhase; streaming?: boolean; settings?: LoomScriptSettings }) => {
       const metadata = parseLoomScriptSource(input.source)
       const settings = resolveLoomScriptSettings(metadata.settings ?? [], input.settings ?? {})
       const rules: TextTransformRuleEntry[] = metadata.contributions.flatMap(contribution => contribution.kind === 'text-transform'
@@ -97,9 +97,19 @@ export function createTransformsRuntimeMethods(ctx: TransformsRuntimeContext & P
           owner: { kind: 'workspace' as const }, createdAt: '', updatedAt: '' }
         return [extractor]
       })
+      const targetDepth = input.depth ?? 0
+      const paddingEntries = Array.from({ length: targetDepth }, (_, index) => ({
+        id: `preview-depth-${index}`,
+        source,
+        role: input.role ?? ('assistant' as const),
+        text: '',
+        sequence: index + 1,
+      }))
+      const sampleEntry = { id: 'sample', source, role: input.role ?? ('assistant' as const), text: input.text, sequence: 0 }
       const { snapshot, extractions } = await runHistoryTextIsolated({
         projection: { streaming: input.streaming, source, phase: input.phase ?? 'display', rules,
-          entries: [{ id: 'sample', source, text: input.text, sequence: 0 }] },
+          entryIds: ['sample'],
+          entries: [sampleEntry, ...paddingEntries] },
         extractors,
       })
       return { output: snapshot.entries[0]?.text ?? input.text, matches: snapshot.matches, extractions,
@@ -551,6 +561,7 @@ async function readRuntimeHistoryEntries(
   return nodes.map((node, sequence) => ({
     id: node.id,
     source,
+    role: node.kind === 'user-input' ? 'user' : 'assistant',
     text: node.body.raw,
     sequence: sequence + 1,
     createdAt: node.createdAt,

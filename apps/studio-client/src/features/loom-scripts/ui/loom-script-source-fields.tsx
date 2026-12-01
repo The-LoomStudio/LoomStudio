@@ -18,16 +18,7 @@ import {
   replacementStats,
   shouldAutoCollapseReplacement,
 } from '../model/markdown-rule-source-editor.js'
-import { defaultScriptPreviewSource, type ScriptPreviewSource } from '../model/script-preview-source.js'
 import styles from './loom-script-source-fields.module.scss'
-
-export type ScriptPreviewInput = { source: string; text: string; phase: 'display' | 'prompt' | 'classify'; previewSource: ScriptPreviewSource; streaming?: boolean }
-export type ScriptPreviewResult = {
-  output: string
-  matches: Array<{ ruleId: string; match: string }>
-  diagnostics: Array<{ message: string }>
-  extractions?: Array<{ extractorId: string; values: unknown[]; diagnostics: Array<{ message: string }> }>
-}
 
 const DECLARATION_EDITOR_HEIGHT = 'clamp(180px, 28dvh, 300px)'
 const SOURCE_EDITOR_HEIGHT = 'clamp(300px, 44dvh, 520px)'
@@ -43,31 +34,20 @@ export function LoomScriptSourceFields(props: {
   fileName: string
   source: string
   disabled?: boolean
-  previewContext?: ScriptPreviewSource
   onFileNameChange(value: string): void
   onSourceChange(value: string): void
-  onPreview?(input: ScriptPreviewInput): Promise<ScriptPreviewResult>
   t: Translator
 }) {
   const editorRef = useRef<LongTextEditorHandle>(null)
   const bodyEditorRef = useRef<LongTextEditorHandle>(null)
   const sourceRef = useRef(props.source)
   sourceRef.current = props.source
-  const requestRef = useRef(0)
-  const [sample, setSample] = useState('')
-  const [phase, setPhase] = useState<ScriptPreviewInput['phase']>('display')
-  const [selectedSource, setSelectedSource] = useState<ScriptPreviewSource>()
   const [replacementCollapsed, setReplacementCollapsed] = useState(() => {
     const parts = splitMarkdownRuleSource(props.source)
     return Boolean(parts && shouldAutoCollapseReplacement(parts.body))
   })
   const [editorExpanded, setEditorExpanded] = useState(false)
   const { feedback: fullCopyFeedback, copy: copyFullSource } = useCopyFeedback()
-  const defaultSource = useMemo(() => defaultScriptPreviewSource(props.source, props.previewContext), [props.source, props.previewContext])
-  const previewSource = selectedSource ?? defaultSource
-  const [streaming, setStreaming] = useState(false)
-  const [testing, setTesting] = useState(false)
-  const [result, setResult] = useState<{ source: string; text: string; phase: string; previewSource: ScriptPreviewSource; streaming?: boolean; value?: ScriptPreviewResult; error?: string }>()
   const parsed = useMemo(() => {
     try { return { metadata: parseLoomScriptSource(props.source) } }
     catch (cause) { return { error: cause instanceof Error ? cause.message : String(cause) } }
@@ -76,7 +56,6 @@ export function LoomScriptSourceFields(props: {
   const markdownParts = useMemo(() => props.fileName.toLowerCase().endsWith('.md')
     ? splitMarkdownRuleSource(props.source)
     : undefined, [props.fileName, props.source])
-  const currentResult = result?.source === props.source && result.text === sample && result.phase === phase && result.previewSource === previewSource && result.streaming === streaming ? result : undefined
   const primaryContribution = rules[0]
   const primaryDefinition = primaryContribution
     ? primaryContribution.kind === 'text-transform'
@@ -112,19 +91,6 @@ export function LoomScriptSourceFields(props: {
   function toggleExpanded(editor: LongTextEditorHandle | null) {
     setEditorExpanded(value => !value)
     window.requestAnimationFrame(() => editor?.requestMeasure())
-  }
-
-  async function testRules() {
-    if (!props.onPreview || testing) return
-    const request = ++requestRef.current
-    const input = { source: props.source, text: sample, phase, streaming, previewSource }
-    setTesting(true)
-    try {
-      const value = await props.onPreview(input)
-      if (request === requestRef.current) setResult({ ...input, value })
-    } catch (cause) {
-      if (request === requestRef.current) setResult({ ...input, error: cause instanceof Error ? cause.message : String(cause) })
-    } finally { if (request === requestRef.current) setTesting(false) }
   }
 
   const sourceControls = (editorRef: typeof bodyEditorRef, label = props.t('textTransform.source')) => {
@@ -213,25 +179,6 @@ export function LoomScriptSourceFields(props: {
           restoreInitialLabel={props.t('textTransform.restoreSource')} undoEditLabel={props.t('textTransform.undoEdit')} undoLabel={props.t('textTransform.undoClear')} />
       </div>
     </>}
-    {rules.length > 0 && props.onPreview && <details className={styles.testing}>
-      <summary>{props.t('textTransform.ruleTestTitle')}</summary>
-      <p className={styles.metaLine}>{props.t('textTransform.ruleTestLiveHint')}</p>
-      <label>{props.t('textTransform.sampleSource')}<select aria-label={props.t('textTransform.sampleSource')} value={previewSource} onChange={event => { requestRef.current++; setTesting(false); setResult(undefined); setSelectedSource(event.target.value as ScriptPreviewSource) }}><option value="narrative">{props.t('textTransform.sampleNarrative')}</option><option value="agent-session">{props.t('textTransform.sampleAgentSession')}</option></select></label>
-      <label>{props.t('textTransform.testPhase')}<select value={phase} onChange={event => { setPhase(event.target.value as ScriptPreviewInput['phase']); setStreaming(false) }}>
-        <option value="display">{props.t('textTransform.phase.display')}</option><option value="prompt">{props.t('textTransform.phase.prompt')}</option><option value="classify">{props.t('textTransform.phase.classify')}</option>
-      </select></label>
-      <label><input type="checkbox" checked={streaming} disabled={phase !== 'display'} onChange={event => setStreaming(event.target.checked)} />{props.t('textTransform.streamingSnapshot')}</label>
-      <label>{props.t('textTransform.sampleText')}<textarea aria-label={props.t('textTransform.ruleTestSampleText')} className={styles.rawJsonTextarea} value={sample} onChange={event => setSample(event.target.value)} /></label>
-      <Button size="small" disabled={testing || props.disabled || Boolean(parsed.error)} onClick={() => void testRules()}>{testing ? props.t('textTransform.testingRules') : props.t('textTransform.testRule')}</Button>
-      {currentResult?.error && <p role="alert" className={styles.error}>{currentResult.error}</p>}
-      {currentResult?.value && <div aria-live="polite">{rules.some(contribution => contribution.kind === 'text-transform') && <><p className={styles.metaLine}>{props.t('textTransform.matchCount', { count: currentResult.value.matches.length })}</p><pre className={styles.output}>{currentResult.value.output}</pre></>}
-        {currentResult.value.diagnostics.map((diagnostic, index) => <p className={styles.error} key={index}>{diagnostic.message}</p>)}
-        {currentResult.value.extractions?.map(extraction => <section key={extraction.extractorId}>
-          <h4>{props.t('textTransform.extractionResult', { id: extraction.extractorId })}</h4><pre className={styles.output}>{JSON.stringify(extraction.values, null, 2)}</pre>
-          {extraction.diagnostics.map((diagnostic, index) => <p className={styles.error} key={index}>{diagnostic.message}</p>)}
-        </section>)}
-      </div>}
-    </details>}
   </section>
 }
 

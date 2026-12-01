@@ -20,7 +20,7 @@ export const loomScriptsProcedures = {
     .mutation(async ({ ctx, input }) => { const result = await ctx.runtime.deleteLoomScript(input, ctx.request); await ctx.services?.scripts?.resolve(); return result }),
   reorderLoomScripts: procedure.input(z.strictObject({ groups: z.array(z.strictObject({ owner: loomScriptOwnerSchema, scriptIds: z.array(z.string()), groupOrder: z.number().int().optional() })), target: loomScriptMountTargetSchema.optional() }))
     .mutation(async ({ ctx, input }) => { const result = await ctx.runtime.reorderLoomScripts(input, ctx.request); await ctx.services?.scripts?.resolve(); return result }),
-  previewLoomScript: procedure.input(jsonInput(params => z.strictObject({ source: z.string(), text: z.string().max(100000), previewSource: z.enum(['narrative', 'agent-session']).optional(), phase: z.enum(['display', 'prompt', 'classify']).optional(), streaming: z.boolean().optional(), settings: loomScriptSettingsSchema.optional() }).parse(params)))
+  previewLoomScript: procedure.input(jsonInput(params => z.strictObject({ source: z.string(), text: z.string().max(100000), previewSource: z.enum(['narrative', 'agent-session']).optional(), role: z.enum(['user', 'assistant']).optional(), depth: z.number().int().nonnegative().optional(), phase: z.enum(['display', 'prompt', 'classify']).optional(), streaming: z.boolean().optional(), settings: loomScriptSettingsSchema.optional() }).parse(params)))
     .query(({ ctx, input }) => ctx.runtime.previewLoomScript(input)),
   listLoomScriptConfigs: procedure.input(z.object({ mountId: z.string(), runtimeRevision: z.number().int(), scope: scriptConfigScope }))
     .query(({ ctx, input }) => ctx.runtime.listLoomScriptConfigs(input)),

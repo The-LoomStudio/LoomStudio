@@ -39,6 +39,8 @@ export async function snapshotLoomScriptMounts(
       mountId: mount.id,
       mountVersion: mount.content.runtimeRevision,
       settings: structuredClone(mount.content.enabled ? mount.content.adoptedSettings! : resolveLoomScriptSettings(script.content.settings ?? [], {})),
+      ...(mount.content.ruleUsage ? { ruleUsage: structuredClone(mount.content.ruleUsage) } : {}),
+      ...(mount.content.rendererUsage ? { rendererUsage: structuredClone(mount.content.rendererUsage) } : {}),
       target: mount.content.target,
       enabled: mount.content.enabled,
       orderIndex: mount.content.orderIndex,
@@ -119,6 +121,8 @@ export async function resolveLoomScriptRendererMounts(
       orderIndex: snapshot.orderIndex,
       grantedCapabilities: [...snapshot.grantedCapabilities],
       settings: structuredClone(snapshot.settings ?? {}),
+      ...(snapshot.ruleUsage ? { ruleUsage: structuredClone(snapshot.ruleUsage) } : {}),
+      ...(snapshot.rendererUsage ? { rendererUsage: structuredClone(snapshot.rendererUsage) } : {}),
       script: {
         id: script.id,
         version: script.version,
