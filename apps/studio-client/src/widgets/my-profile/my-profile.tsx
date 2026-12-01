@@ -7,6 +7,13 @@ import { Button, Dialog, Tabs } from '@loom-studio/ui'
 import { ArrowRightLeft, ArrowUpRight, Camera, Check, Plus, Search, Trash2, UserRound, Pencil } from 'lucide-react'
 import { t as defaultT, type Translator } from '../../shared/i18n/index.js'
 import styles from './my-profile.module.scss'
+import { notify } from '../../shared/notifications/index.js'
+import { ImageCropDialog } from '../../shared/ui/image-crop/image-crop-dialog.js'
+import { isAnimatedImageFile } from '../../shared/ui/image-crop/animated-image.js'
+
+const MAX_AVATAR_SOURCE_BYTES = 64 * 1024 * 1024
+const USER_AVATAR_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+const USER_AVATAR_CROP = { aspect: 1, aspectLabel: '1:1', maxWidth: 1024, maxHeight: 1024 }
 
 export type UserProfileView = {
   id: string
@@ -57,6 +64,7 @@ export function MyProfile(props: MyProfileProps) {
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState(false)
   const uploadRef = useRef<HTMLInputElement>(null)
+  const [cropAvatar, setCropAvatar] = useState<{ profileId: string; file: File }>()
   const nameId = useId()
   const contentRef = useRef<HTMLElement>(null)
   const resourcesRef = useRef<HTMLElement>(null)
@@ -94,6 +102,36 @@ export function MyProfile(props: MyProfileProps) {
   const current = props.profiles.find(profile => profile.id === props.currentProfileId)
   const latest = useRef(props)
   latest.current = props
+
+  function selectAvatar(file: File) {
+    if (!current) return
+    const profileId = current.id
+    if (!USER_AVATAR_TYPES.has(file.type)) {
+      props.onAvatarChange(profileId, file)
+      return
+    }
+    if (file.size > MAX_AVATAR_SOURCE_BYTES) {
+      notify.warning(t('imageCrop.sourceTooLarge'))
+      return
+    }
+    void isAnimatedImageFile(file).then(animated => {
+      if (animated) {
+        notify.info(t('imageCrop.animatedSkipped'))
+        props.onAvatarChange(profileId, file)
+        return
+      }
+      setCropAvatar({ profileId, file })
+    }).catch(() => {
+      setCropAvatar({ profileId, file })
+    })
+  }
+
+  function confirmAvatarCrop(file: File) {
+    const pending = cropAvatar
+    if (!pending) return
+    setCropAvatar(undefined)
+    props.onAvatarChange(pending.profileId, file)
+  }
   useEffect(() => {
     if (!props.dirty || props.busy || props.error) return
     const timer = window.setTimeout(() => latest.current.onCommit?.(), 600)
@@ -140,9 +178,21 @@ export function MyProfile(props: MyProfileProps) {
       </header>
       <input ref={uploadRef} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" onChange={event => {
         const file = event.currentTarget.files?.[0]
-        if (file && current) props.onAvatarChange(current.id, file)
         event.currentTarget.value = ''
+        if (file) selectAvatar(file)
       }} />
+      <ImageCropDialog
+        open={Boolean(cropAvatar)}
+        file={cropAvatar?.file}
+        aspect={USER_AVATAR_CROP.aspect}
+        aspectLabel={USER_AVATAR_CROP.aspectLabel}
+        maxWidth={USER_AVATAR_CROP.maxWidth}
+        maxHeight={USER_AVATAR_CROP.maxHeight}
+        circleGuide
+        t={t}
+        onClose={() => setCropAvatar(undefined)}
+        onConfirm={confirmAvatarCrop}
+      />
       {props.error ? <div className={styles.error} role="alert"><p>{props.error}</p>
         {props.dirty && props.onCommit && <Button variant="ghost" disabled={props.busy || props.saving} onClick={props.onCommit}>{t('userProfile.retry')}</Button>}
         {props.onRefresh && <Button variant="ghost" disabled={props.busy || props.saving} onClick={() => props.dirty ? setRefreshOpen(true) : props.onRefresh?.()}>{t('userProfile.refresh')}</Button>}
