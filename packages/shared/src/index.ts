@@ -1,6 +1,6 @@
 export { chatAttachmentSchema, readChatAttachments, sameChatAttachments } from './chat-attachments.js'
 export type { ChatAttachment } from './chat-attachments.js'
-export type { AssistantChatMessage, ChatMessage, ChatToolCall } from './chat.js'
+export type { AssistantChatMessage, ChatMessage, ChatToolCall, ProviderReplayState } from './chat.js'
 export { playerEntityType, playerEntity, playerEntityPath, playerProfileComponentKey, playerProfilePath, playerProfileTemplateId, readPlayerProfile } from './player-state.js'
 export type { PlayerProfileState } from './player-state.js'
 export {

@@ -126,6 +126,7 @@ export const messages = {
   'agent.profile.delivery': '출력 방식',
   'agent.profile.deliveryStream': '스트리밍 출력',
   'agent.profile.deliveryComplete': '일괄 출력',
+  'agent.profile.pureRoleplay': '순수 RP 본문 직출력 (declare_narrative 도구 비활성화)',
   'agent.profile.defaultPreset': '기본 Agent 프리셋 (저장 시 생성)',
   'agent.profile.selectModel': '모델 선택',
   'agent.profile.presetUnavailable': '프리셋을 사용할 수 없음: {{id}}',

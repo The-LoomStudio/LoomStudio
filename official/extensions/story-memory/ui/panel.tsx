@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Button, IconButton, SearchField, Field, TextInput, Textarea, Toggle, Tabs } from '@loom-studio/ui'
-import { ArrowLeft, BookOpen, Check, ChevronRight, FileText, Layers, LayoutDashboard, Database, Settings, Sparkles, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, ChevronRight, FileText, Settings, X } from 'lucide-react'
 
 export type Batch = { id: string; version: number; level: number; fromFloor: number; throughFloor: number; text: string; tokenCount: number; budget: number; status: string; valid: boolean; resident: boolean; published: boolean; running: boolean; error?: string; inputs?: { id: string; version: number }[] }
 export type Policy = { enabled: boolean; batchFloors: number; bufferFloors: number; lv2Count: number; lv2Tokens: number; lv1Budget: number; lv2Budget: number }
@@ -18,13 +18,37 @@ const fields = [
   ['lv2Budget', 'LV2 输出上限', '跨摘要压缩后的 Token 上限。', 100, 64000],
 ] as const
 
+type NumericField = (typeof fields)[number][0]
+type PolicyDraft = { enabled: boolean } & Record<NumericField, string>
+const toPolicyDraft = (policy: Policy): PolicyDraft => ({
+  enabled: policy.enabled,
+  batchFloors: String(policy.batchFloors),
+  bufferFloors: String(policy.bufferFloors),
+  lv1Budget: String(policy.lv1Budget),
+  lv2Count: String(policy.lv2Count),
+  lv2Tokens: String(policy.lv2Tokens),
+  lv2Budget: String(policy.lv2Budget),
+})
+
 function PolicyForm({ snapshot, busy, save }: { snapshot: Snapshot; busy: boolean; save(value: Policy, version: number | null): void }) {
-  const [draft, setDraft] = useState(snapshot.policy)
-  const [version] = useState(snapshot.policyVersion)
-  return <form className="settings" onSubmit={e => { e.preventDefault(); save(draft, version) }}>
+  const [draft, setDraft] = useState<PolicyDraft>(() => toPolicyDraft(snapshot.policy))
+  useEffect(() => { setDraft(toPolicyDraft(snapshot.policy)) }, [snapshot.policyVersion])
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    save({
+      enabled: draft.enabled,
+      batchFloors: Number(draft.batchFloors),
+      bufferFloors: Number(draft.bufferFloors),
+      lv1Budget: Number(draft.lv1Budget),
+      lv2Count: Number(draft.lv2Count),
+      lv2Tokens: Number(draft.lv2Tokens),
+      lv2Budget: Number(draft.lv2Budget),
+    }, snapshot.policyVersion)
+  }
+  return <form className="settings" onSubmit={submit}>
     <header className="detailHeading"><div><h2>总结设置</h2><p>仅应用于当前故事</p></div></header>
     <div className="settingsBody"><div className="switchRow"><div><strong>自动准备摘要</strong><p>后台整理固定来源，不阻塞主剧情。生成后仍需整批确认。</p></div><Toggle label="自动准备摘要" checked={draft.enabled} disabled={busy} onChange={enabled => setDraft({ ...draft, enabled })} /></div>
-      {['原文总结 · LV1', '分层压缩 · LV2'].map((heading, group) => <section className="settingsGroup" key={heading}><h3>{heading}</h3>{fields.slice(group * 3, group * 3 + 3).map(([key, label, hint, min, max]) => <Field key={key} id={`memory-${key}`} label={label} description={hint}>{control => <TextInput {...control} name={key} inputMode="numeric" pattern="[0-9]+" required disabled={busy} value={String(draft[key])} onChange={e => setDraft({ ...draft, [key]: Number(e.target.value) })} onBlur={e => e.target.setCustomValidity(Number(e.target.value) < min || Number(e.target.value) > max ? `请输入 ${min}–${max} 之间的整数` : '')} onInput={e => e.currentTarget.setCustomValidity('')} />}</Field>)}</section>)}
+      {['原文总结 · LV1', '分层压缩 · LV2'].map((heading, group) => <section className="settingsGroup" key={heading}><h3>{heading}</h3>{fields.slice(group * 3, group * 3 + 3).map(([key, label, hint, min, max]) => <Field key={key} id={`memory-${key}`} label={label} description={hint}>{control => <TextInput {...control} name={key} inputMode="numeric" pattern="[0-9]+" required disabled={busy} value={draft[key]} onChange={e => setDraft({ ...draft, [key]: e.target.value })} onBlur={e => { const raw = e.target.value.trim(); const num = Number(raw); e.target.setCustomValidity(!/^\d+$/.test(raw) || num < min || num > max ? `请输入 ${min}–${max} 之间的整数` : '') }} onInput={e => e.currentTarget.setCustomValidity('')} />}</Field>)}</section>)}
       <section className="presetHint"><BookOpen size={18} /><div><strong>提示词与模型</strong><p>在 Agent 预设中打开「剧情总结」配置模型和提示词。LV1 / LV2 共用一个预设，角色世界书通过锚点提供参考。</p></div></section>
     </div><footer className="footer"><span className="muted">设置不会重写已生成的摘要。</span><Button disabled={busy} type="submit"><Check size={16} />保存设置</Button></footer>
   </form>
@@ -46,6 +70,7 @@ export function StoryMemoryPanel({ call, timelineId }: { call: Call; timelineId?
   const alive = useRef(true)
   const pending = useRef(false)
   const loading = useRef(false)
+  const runningRef = useRef(false)
   async function refresh() {
     if (loading.current) return
     loading.current = true
@@ -55,10 +80,17 @@ export function StoryMemoryPanel({ call, timelineId }: { call: Call; timelineId?
   }
   useEffect(() => {
     alive.current = true
-    let timer: ReturnType<typeof setTimeout>
-    async function poll() { await refresh(); if (alive.current) timer = setTimeout(poll, 3000) }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    async function poll() {
+      clearTimeout(timer)
+      if (document.hidden) return
+      await refresh()
+      if (alive.current && !document.hidden) timer = setTimeout(poll, runningRef.current ? 3000 : 10000)
+    }
+    const onVisibility = () => { if (!document.hidden) void poll(); else clearTimeout(timer) }
+    document.addEventListener('visibilitychange', onVisibility)
     void poll()
-    return () => { alive.current = false; clearTimeout(timer) }
+    return () => { alive.current = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVisibility) }
   }, [call])
   async function operate(method: string, params: Record<string, unknown> = {}) {
     if (pending.current && method !== 'cancel') return
@@ -88,7 +120,8 @@ export function StoryMemoryPanel({ call, timelineId }: { call: Call; timelineId?
   }, [timelineId])
   const item = data?.batches.find(b => b.id === selected) ?? data?.batches.find(b => b.status === 'draft') ?? data?.batches[0]
   const filtered = data?.batches.filter(b => `${range(b)} ${b.text}`.toLowerCase().includes(query.toLowerCase()) && (filter === 'all' || filter === 'draft' && !['confirmed', 'discarded'].includes(b.status) || filter === 'resident' && b.resident || filter === 'explore' && b.status === 'confirmed' && !b.resident && b.valid)) ?? []
-  const running = data?.batches.some(b => b.running)
+  const running = Boolean(data?.batches.some(b => b.running))
+  runningRef.current = running
   return <section ref={panelRef} className="memory" aria-label="剧情记忆工作台" data-page={page}>
 
 

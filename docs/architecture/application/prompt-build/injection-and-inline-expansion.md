@@ -37,7 +37,7 @@ State 可以通过路径宏被读取，但不会因为存在于 Snapshot 中就�
 
 `application.inspectMacros` 生成当前预览；Preview / Invoke 返回实际构建使用的 `macroInspection`。检查包含快照、来源候选、选中来源、结果与诊断，不能把重新求值的预览冒充上一次构建。Client 与 Runtime 使用同一纯解析实现，浏览器从 `@loom-studio/shared/macros` 引入，避免加载 Node 专用入口。
 
-作者工作台以目录条目编辑默认值与额外候选，运行检查展示有效值、来源与候选选择。Server Extension 仍是受信代码；上述只读上下文不是任意脚本沙箱。基础解析的执行记录见 [宏动态值与来源检查 Plan](../../../archive/plans/macro-value-provider-and-inspector-plan.md)，持久选择交付见 [Context Plan 第 20 节](../../../archive/plans/agent-context-skeleton-and-memory-projection-plan.md#20-配置宏选择持久化2026-09-24)。
+作者工作台以目录条目编辑默认值与额外候选，运行检查展示有效值、来源与候选选择。Server Extension 仍是受信代码；上述只读上下文不是任意脚本沙箱。基础解析的执行记录见 宏动态值与来源检查 Plan（`docs/archive/plans/macro-value-provider-and-inspector-plan.md`），持久选择交付见 Context Plan 第 20 节（`docs/archive/plans/agent-context-skeleton-and-memory-projection-plan.md#20-配置宏选择持久化2026-09-24`）。
 
 ### 用户资料与故事玩家宏
 
@@ -64,7 +64,7 @@ Agent ToolResult 由 Agent Runtime 按工具传输协议交给后续 Provider St
 
 因此本文只记录这条交界，不将 Agent 主动读取列为第三种 PromptBuild 注入语法。检索权限、工具调用、结果持久化和跨 Step 保留属于 [Agent Runtime](../agent/runtime-and-session.md) 与 [Tool System](../agent/tool-system.md)。
 
-持续 Pin / Unpin 和独立固定区是 [Agent 数据交互旧稿](../../../archive/discussion/application/agent/tool-data-view-interaction-v0.md) 中的历史候选，不是当前 Fresh Context 的保证；是否实施及具体合同以 [CodeAct Plan](../../../workbench/plans/codeact-vfs-tooling-plan.md) 为准。后续若将固定内容编排进提示词，放置行为再遵循 PromptBuild 合同，而不是由 Pin 改写原条目的 Placement。
+持续 Pin / Unpin 和独立固定区是 Agent 数据交互旧稿（`docs/archive/discussion/application/agent/tool-data-view-interaction-v0.md`） 中的历史候选，不是当前 Fresh Context 的保证；是否实施及具体合同以 [CodeAct Plan](../../../workbench/plans/codeact-vfs-tooling-plan.md) 为准。后续若将固定内容编排进提示词，放置行为再遵循 PromptBuild 合同，而不是由 Pin 改写原条目的 Placement。
 
 ## 实现与相关边界
 

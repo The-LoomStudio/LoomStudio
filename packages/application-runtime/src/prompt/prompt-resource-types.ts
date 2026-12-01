@@ -49,6 +49,7 @@ export type PromptResourceArtifact = {
   useCardText?: boolean
   useGlobalLore?: boolean
   useGlobalText?: boolean
+  defaultToolsEnabled?: boolean
   textUses?: PromptResourceContent['textUses']
   loreMounts?: Array<NonNullable<import('@loom-studio/shared').LoreMount['reference']>>
   textTransformRules?: Array<Omit<TextTransformRuleDraft, 'owner'>>

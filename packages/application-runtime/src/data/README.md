@@ -1,8 +1,8 @@
-# `@loom-studio/application-data`
+# `@loom-studio/application-runtime/data`
 
-> **状态**：Active Package Guide / Current Source Is Authority
+> **状态**：Active Module Guide / Current Source Is Authority
 
-`@loom-studio/application-data` 是 Loom Studio 统一的领域存储核心包。在架构简化演进中，它将原本分散的 `agent-store`、`narrative-store`、`state-store` 与 `prompt-resource-store` 深度整合为一个高内聚的持久化模块。
+`@loom-studio/application-runtime/data` 是 Loom Studio 统一的领域存储子模块。在架构简化演进中，它将原本分散的 `agent-store`、`narrative-store`、`state-store` 与 `prompt-resource-store` 深度整合为一个高内聚的持久化模块，通过 `@loom-studio/application-runtime/data` 对外导出。
 
 ## 领域存储与辅助统计
 
@@ -32,7 +32,7 @@
 ## 架构规约与外部依赖所有权 (Rules & Boundaries)
 
 1. **共享 SQLite 事务管道**：
-   - 本包**强依赖 `@loom-studio/data-engine`**，运行期公开读写进入统一 FIFO；Store 创建时以 `initializeSchema({ namespace, version, initialize })` 初始化当前 schema，不把初始化当作运行期排队操作；
+   - 本模块**强依赖 `@loom-studio/kernel/data-engine`**，运行期公开读写进入统一 FIFO；Store 创建时以 `initializeSchema({ namespace, version, initialize })` 初始化当前 schema，不把初始化当作运行期排队操作；
    - **严禁私自建立第二套 SQLite 连接**。跨 Store 写入通过各 Store 的 `transaction(tx)` 参与同一 Engine 事务，共享 Changeset；只有成功且非空的提交才通知 `DataCommitFact`。
 2. **拒绝 ORM 抽象**：
    - 坚持使用原生 SQL 查询与 Data Engine 命名空间 schema 初始化，**严禁引入 Prisma、TypeORM 或复杂实体映射框架**。
@@ -55,7 +55,7 @@ import {
   createWorkspaceStore,
   createStatisticsStore,
   recordUserInteraction,
-} from '@loom-studio/application-data'
+} from '@loom-studio/application-runtime/data'
 ```
 
 - [`src/agent/`](./agent/)：导出 `createAgentStore` 及会话与 Transcript 类型；
@@ -86,7 +86,7 @@ import {
 
 ```bash
 # 编译 TypeScript 产物
-pnpm --filter @loom-studio/application-data build
+pnpm --filter @loom-studio/application-runtime build
 
 # 运行 Agent、Narrative、State 与 Prompt Resource 存储测试
 pnpm exec vitest run tests/unit/agent-store tests/unit/narrative-store tests/unit/state-store tests/unit/prompt-resource-store

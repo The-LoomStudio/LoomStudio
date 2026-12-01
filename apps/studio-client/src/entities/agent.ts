@@ -1,3 +1,4 @@
+import type { ProviderReplayState } from '@loom-studio/shared'
 import type { StudioRpcOutputs } from '../shared/api/trpc-client.js'
 import type { MutationReceipt } from './common.js'
 
@@ -8,6 +9,7 @@ export type ChatMessage =
       content?: string
       tool_calls?: ChatToolCall[]
       reasoning_content?: string
+      providerReplay?: ProviderReplayState
     }
   | { role: 'tool'; tool_call_id: string; content: string }
 

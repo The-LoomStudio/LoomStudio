@@ -123,4 +123,4 @@ Studio 的临时异步状态按 `bootstrap`、`cards`、`resources`、`provider-
 - 跨窗口拖动、排序和 suspend；
 - 完整移动端窗口交互。
 
-历史设计依据见 [`Workspace 与 Motion 旧稿`](../../archive/discussion/ui/widget-workspace-and-motion-v0.md)，当前演进以 [UI Plan](../../workbench/plans/ui/README.md) 为准。
+历史设计依据见 Workspace 与 Motion 旧稿（`docs/archive/discussion/ui/widget-workspace-and-motion-v0.md`），当前演进以 [UI Plan](../../workbench/plans/ui/README.md) 为准。

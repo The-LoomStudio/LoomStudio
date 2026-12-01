@@ -160,6 +160,7 @@ function createOfficialAdapters(): ProviderAdapter[] {
   })
   return [
     provider('official.openai', 'openai', discoverModels),
+    provider('official.openai-responses', 'openai-responses', discoverModels),
     provider('official.anthropic', 'anthropic'),
     provider('official.google', 'google'),
     provider('official.openai-compatible', 'openai-compatible', discoverModels),

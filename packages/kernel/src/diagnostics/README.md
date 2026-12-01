@@ -1,13 +1,13 @@
-# `@loom-studio/diagnostics`
+# `@loom-studio/kernel/diagnostics`
 
-> **状态**：Active Package Guide / Current Source Is Authority
+> **状态**：Active Module Guide / Current Source Is Authority
 
-`@loom-studio/diagnostics` 是 Loom Studio 平台级的运行时诊断与错误收集注册表。它为内核管道、扩展系统、文档校验与运行时环境提供统一的非阻塞告警与诊断跟踪能力。
+`@loom-studio/kernel/diagnostics` 是 Loom Studio 平台级的运行时诊断与错误收集注册表。它为内核管道、扩展系统、文档校验与运行时环境提供统一的非阻塞告警与诊断跟踪能力。
 
 ## 业务使命与多维过滤
 
 在复杂系统的运行过程中，除了致命异常会中断流程外，还存在大量非致命的编译警告、类型提示、扩展兼容性降级以及废弃字段提示。
-`@loom-studio/diagnostics` 提供集中式的诊断聚合中心：
+`@loom-studio/kernel/diagnostics` 提供集中式的诊断聚合中心：
 - **统一诊断结构 (`Diagnostic`)**：包含唯一 ID、级别（`error` / `warning` / `info`）、标准化错误码（Code）、消息描述、发生来源（Source）、关联调用链路（`correlationId` / `callId`）以及上下文详情；
 - **多维归属过滤**：支持按 `severity`、`source`、`packageId`、`moduleId`、`extensionId` 与 `instanceId` 进行精准结构化过滤；
 - **Kernel 集成**：由 Kernel 平台在启动时注入，向外暴露 `diagnostics.list` RPC 接口供前端监控与排查。
@@ -46,7 +46,7 @@ Package 主入口为 [`src/index.ts`](./index.ts)：
 
 ```bash
 # 编译 TypeScript 产物
-pnpm --filter @loom-studio/diagnostics build
+pnpm --filter @loom-studio/kernel build
 
 # 运行平台级诊断单元测试与集成测试
 pnpm exec vitest run tests/unit/diagnostics/diagnostics.test.ts tests/integration/platform/document-trace-diagnostics.test.ts

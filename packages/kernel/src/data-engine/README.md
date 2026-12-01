@@ -1,6 +1,6 @@
-# `@loom-studio/data-engine`
+# `@loom-studio/kernel/data-engine`
 
-> **状态**：Active Package Guide / Current Source Is Authority
+> **状态**：Active Module Guide / Current Source Is Authority
 
 Data Engine 是 Loom Studio 的业务无关 SQLite 基础层。它管理单一 connection、namespaced schema 初始化、FIFO 读写、transaction、Changeset/Commit Journal 和提交后通知。
 
@@ -47,7 +47,7 @@ Store 创建时调用 `initializeSchema({ namespace, version, initialize })`。�
 ## 构建与验证
 
 ```bash
-pnpm --filter @loom-studio/data-engine build
+pnpm --filter @loom-studio/kernel build
 pnpm exec vitest run tests/unit/data-engine/sqlite-data-engine.test.ts
 ```
 

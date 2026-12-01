@@ -348,7 +348,7 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
             presetResourceId: resource.id,
             toolId: definition.id,
             orderIndex,
-            defaultEnabled: false,
+            defaultEnabled: definition.id === 'official/declare_narrative',
             ...(definition.prompt?.activation ? { activation: structuredClone(definition.prompt.activation) } : {}),
             ...(definition.prompt?.provider ? { provider: { ...definition.prompt.provider } } : {}),
             ...(definition.input.kind !== 'structured' && definition.prompt?.content ? { content: { ...definition.prompt.content } } : {}),
@@ -780,7 +780,7 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
             purpose: input.narrativeTarget?.inputNodeId ? 'narrative' : 'agent',
             classificationRules: prepared.classificationRules,
             ...(session.kind === 'timeline' && narrativePage ? { narrativeOutput: {
-              mode: session.narrativeMode ?? 'declared',
+              mode: compiledToolSet.tools.some(tool => tool.definition.id === 'official/declare_narrative') ? 'declared' : 'automatic',
               adopt: (tx, entry, content) => {
                 const narratives = ctx.narratives!.transaction(tx)
                 const branch = narratives.getBranch(narrativePage.branch.id)
@@ -1301,11 +1301,7 @@ async function prepareAgentTurnContent(
   if (requestContext?.agentRun?.continuation?.recovery) await assertProviderModelExists(ctx.documents, model)
   let toolMounts = await ctx.promptResources.listPresetToolMounts({ presetResourceId: preset.id })
   if (session.kind === 'timeline') {
-    toolMounts = toolMounts.filter(mount => mount.toolId !== 'official/append_narrative' && mount.toolId !== 'official/declare_narrative')
-    if ((session.narrativeMode ?? 'declared') === 'declared') toolMounts.push({
-      id: `timeline-declaration:${session.id}`, presetResourceId: preset.id,
-      toolId: 'official/declare_narrative', defaultEnabled: true, orderIndex: toolMounts.length, origin: {}, createdAt: session.createdAt,
-    })
+    toolMounts = toolMounts.filter(mount => mount.toolId !== 'official/append_narrative')
   }
   const startedAt = performance.now()
   const references = {
@@ -1404,15 +1400,12 @@ async function prepareAgentTurnContent(
       activationFacts: input.activationFacts,
     })
     const runtimeInputs = createContentToolPromptRuntimeInputs(compiledToolSet)
-    if (session.kind === 'timeline') {
+    if (session.kind === 'timeline' && !narrativeInput) {
       const id = 'runtime.timeline.output-contract'
       runtimeInputs.sourceNodes.push({ id, sourceId: session.id, parentId: null,
         displayName: 'Timeline output contract', orderIndex: 0, kind: 'virtual' })
       runtimeInputs.contributions.push({ id, sourceRef: { kind: 'runtime', sourceId: session.id, sourceNodeId: id },
-        content: (session.narrativeMode ?? 'declared') === 'automatic'
-          ? narrativeInput ? '当前为扮演的自动正文模式：每条普通 Assistant 文本都会成为剧情正文。工具调用、工具结果和 reasoning 属于工作过程。'
-            : '当前为指导与讨论：普通 Assistant 回复是工作记录，不会自动成为剧情。需要修订正文时使用编辑能力。'
-          : '当前为声明式写作模式：declare_narrative 仅声明下一条普通 Assistant 文本为正文。正文之后可以继续工具工作；未声明的普通回复结束执行。讨论与指导不自动成为正文。',
+        content: '当前为指导与讨论：普通 Assistant 回复是工作记录，不会自动成为剧情。需要修订正文时使用编辑能力。',
         capabilities: { targetAnchorId: '@tools.dynamic', localDepth: 0, roleHint: 'system' },
       })
     }

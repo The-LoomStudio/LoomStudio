@@ -6,6 +6,7 @@ import type {
   ClientCommandInvocationContext,
   ClientHistorySource,
   ClientNotification,
+  ClientComposerSubmitTransform,
   ClientExtensionActivationContext,
   ClientExtensionLogger,
   ClientExtensionModule,
@@ -34,6 +35,7 @@ import { rendererContributionKey } from '../../../shared/extension-renderer-runt
 import { clientCommandKey, clientModuleKey as moduleKey, matchesClientActionCondition } from './client-actions.js'
 import { readClientNotification } from '../../../shared/extension-renderer-runtime/renderer-notifications.js'
 import { styleKey, styleRegistry } from '../../themes/model/style-registry.js'
+import { createComposerSubmitTransformRegistry, type ComposerSubmitTransformRegistry } from './composer-submit-transform-registry.js'
 
 export type { ManagedClientExtensionPackage } from '../../../entities/index.js'
 
@@ -45,11 +47,14 @@ type ClientExtensionDiagnostic = {
     | 'client-extension.disposal_failed'
     | 'client-extension.renderer_not_registered'
     | 'client-extension.command_not_registered'
+    | 'client-extension.composer_transform_not_registered'
+    | 'client-extension.composer_transform_failed'
     | 'client-extension.command_execution_failed'
   message: string
   packageId: string
   moduleId: string
   commandId?: string
+  contributionId?: string
 }
 
 type ClientExtensionModuleSummary = {
@@ -140,6 +145,7 @@ type ActiveClientModule = {
   handles: ExtensionRegistrationHandle[]
   registeredCommandIds: Set<string>
   registeredRendererIds: Set<string>
+  registeredComposerTransformIds: Set<string>
   summary: ClientExtensionModuleSummary
 }
 
@@ -171,6 +177,7 @@ export function createClientExtensionHost(options: {
   queryLogs?(packageId: string, input: ExtensionLogQuery, installationId?: string): Promise<ExtensionLogPage>
   appearance?: ClientExtensionAppearance
   notify?(owner: string, input: ClientNotification): void
+  composerTransforms?: ComposerSubmitTransformRegistry
 }): ClientExtensionHost {
   const active = new Map<string, ActiveClientModule>()
   const catalog = new Map<string, { extensionPackage: ManagedClientExtensionPackage; module: ManagedClientExtensionModule }>()
@@ -185,6 +192,7 @@ export function createClientExtensionHost(options: {
   const logger = options.logger ?? consoleClientExtensionLogger
   const data = options.data
   const appearance = options.appearance
+  const composerTransforms = options.composerTransforms ?? createComposerSubmitTransformRegistry()
   let currentRevision = 0
   let nextConfigSubscriptionId = 1
   let queue = Promise.resolve()
@@ -325,6 +333,7 @@ export function createClientExtensionHost(options: {
       handles: [],
       registeredCommandIds: new Set(),
       registeredRendererIds: new Set(),
+      registeredComposerTransformIds: new Set(),
       summary: { packageId: extensionPackage.packageId, moduleId: module.moduleId, target: extensionPackage.target, instanceId, state: 'activating' },
     }
     active.set(key, record)
@@ -350,6 +359,7 @@ export function createClientExtensionHost(options: {
         logger: createExtensionLogWriter(logger, extension),
         queryLogs: options.queryLogs,
         registerCommand,
+        registerComposerTransform,
         registerConfigSubscription,
         disposeConfigSubscription,
         stateSubscriptions,
@@ -397,6 +407,20 @@ export function createClientExtensionHost(options: {
           commandId: declared.id,
         })
       }
+      for (const declared of module.contributions.composerTransforms ?? []) {
+        if (record.registeredComposerTransformIds.has(declared.id)) continue
+        logger.warn?.(`Composer submit transform declared but not registered · ${declared.id}`, {
+          extension, event: 'extension.composer_submit_transform.missing', data: { contributionId: declared.id },
+        })
+        diagnostics.push({
+          code: 'client-extension.composer_transform_not_registered',
+          target: extensionPackage.target,
+          message: `Composer submit transform ${declared.id} is declared but was not registered during activation`,
+          packageId: extensionPackage.packageId,
+          moduleId: module.moduleId,
+          contributionId: declared.id,
+        })
+      }
       record.summary = {
         target: extensionPackage.target,
         packageId: extensionPackage.packageId,
@@ -427,6 +451,73 @@ export function createClientExtensionHost(options: {
       summaries.set(key, { packageId: extensionPackage.packageId, moduleId: module.moduleId, target: extensionPackage.target, state: 'degraded', error: message })
     }
     emit()
+  }
+
+  function registerComposerTransform(
+    extensionPackage: ManagedClientExtensionPackage,
+    module: ManagedClientExtensionModule,
+    record: ActiveClientModule,
+    contributionId: string,
+    transform: ClientComposerSubmitTransform,
+  ): ExtensionRegistrationHandle {
+    if (module.runtimeKind !== 'client') throw new Error(`Composer submit transform requires a client module: ${contributionId}`)
+    if (module.requestedCapabilities?.['composer.submitTransform'] !== true) {
+      throw new Error(`Capability composer.submitTransform is not declared: ${contributionId}`)
+    }
+    const declared = module.contributions.composerTransforms?.find(candidate => candidate.id === contributionId)
+    if (!declared) throw new Error(`Composer submit transform ${contributionId} is not declared in manifest contributes.composerTransforms`)
+    if (record.registeredComposerTransformIds.has(contributionId)) {
+      throw new Error(`Composer submit transform is already registered: ${contributionId}`)
+    }
+    const extension = { packageId: extensionPackage.packageId, moduleId: module.moduleId, instanceId: record.summary.instanceId!, runtime: 'client' as const,
+      ...(extensionPackage.target?.kind === 'card' ? { installationId: extensionInstallationId(extensionPackage.packageId, extensionPackage.target) } : {}) }
+    const registration = composerTransforms.register({
+      contributionId,
+      packageId: extensionPackage.packageId,
+      moduleId: module.moduleId,
+      instanceId: record.summary.instanceId!,
+      ...(extensionPackage.target ? { target: structuredClone(extensionPackage.target) } : {}),
+      surfaces: [...declared.surfaces],
+      ...(declared.suggestedOrder === undefined ? {} : { suggestedOrder: declared.suggestedOrder }),
+      transform,
+      signal: record.abortController.signal,
+      onFailure: error => {
+        logger.error('Client extension Composer submit transform failed', {
+          extension,
+          event: 'extension.composer_submit_transform.failed',
+          data: { contributionId, error: error.message },
+        })
+        const diagnostic: ClientExtensionDiagnostic = {
+          code: 'client-extension.composer_transform_failed',
+          message: error.message,
+          packageId: extensionPackage.packageId,
+          moduleId: module.moduleId,
+          contributionId,
+          ...(extensionPackage.target?.kind === 'card' ? { target: structuredClone(extensionPackage.target) } : {}),
+        }
+        if (!diagnostics.some(current => current.code === diagnostic.code
+          && current.packageId === diagnostic.packageId
+          && current.moduleId === diagnostic.moduleId
+          && moduleKey(current.packageId, current.moduleId, current.target) === moduleKey(diagnostic.packageId, diagnostic.moduleId, diagnostic.target)
+          && current.contributionId === diagnostic.contributionId
+          && current.message === diagnostic.message)) diagnostics.push(diagnostic)
+        emit()
+      },
+    })
+    record.registeredComposerTransformIds.add(contributionId)
+    let disposed = false
+    const handle = {
+      dispose: () => {
+        if (disposed) return
+        disposed = true
+        registration.dispose()
+        record.registeredComposerTransformIds.delete(contributionId)
+        emit()
+      },
+    }
+    record.handles.push(handle)
+    emit()
+    return handle
   }
 
   function registerCommand(
@@ -667,6 +758,13 @@ function createActivationContext(input: {
     commandId: string,
     handler: ClientCommandHandler,
   ): ExtensionRegistrationHandle
+  registerComposerTransform(
+    extensionPackage: ManagedClientExtensionPackage,
+    module: ManagedClientExtensionModule,
+    record: ActiveClientModule,
+    contributionId: string,
+    transform: ClientComposerSubmitTransform,
+  ): ExtensionRegistrationHandle
   registerConfigSubscription(
     packageId: string,
     input: { scope?: ExtensionStorageScope },
@@ -752,6 +850,12 @@ function createActivationContext(input: {
     },
     commands: {
       register: (commandId, handler) => { assertActive(); return input.registerCommand(input.extensionPackage, input.module, input.record, commandId, handler) },
+    },
+    composerTransforms: {
+      register: (contributionId, transform) => {
+        assertActive()
+        return input.registerComposerTransform(input.extensionPackage, input.module, input.record, contributionId, transform)
+      },
     },
     renderers: {
       register: (definition: RendererContributionDefinition, renderer: ClientRenderer) => {
@@ -965,7 +1069,11 @@ function createActivationContext(input: {
 }
 
 function permissionFingerprint(module: ManagedClientExtensionModule): string {
-  return JSON.stringify([module.requestedUiCapabilities ?? [], module.desired.grants?.ui ?? []])
+  return JSON.stringify([
+    module.requestedUiCapabilities ?? [],
+    module.desired.grants?.ui ?? [],
+    module.requestedCapabilities?.['composer.submitTransform'] === true,
+  ])
 }
 
 function commandFailure(

@@ -183,17 +183,17 @@ Loom Studio 也需要规格驱动，因为平台边界一旦实现就会成为�
 
 ## 5. 相关文档
 
-- [`scenario-driven-design-v0.md`](../archive/discussion/scenario-driven-design-v0.md)
-- [`architecture-governance-v0.md`](../archive/issues/architecture-governance-v0.md)
+- scenario-driven-design-v0.md（`docs/archive/discussion/scenario-driven-design-v0.md`）
+- architecture-governance-v0.md（`docs/archive/issues/architecture-governance-v0.md`）
 - [`architecture-rules.md`](architecture-rules.md)
 - [`testing.md`](testing.md)
-- [`../archive/discussion/application/README.md`](../archive/discussion/application/README.md)
+- ../archive/discussion/application/README.md（`docs/archive/discussion/application/README.md`）
 - [`../reference/sillytavern-architecture-reference.md`](../workbench/reference/sillytavern-architecture-reference.md)
 
 ---
 
 ## 6. 历史来源归档
 
-- [`../archive/loom-project/ARCHIVE.md`](../archive/loom-project/ARCHIVE.md) — LoomProject 原始设计文档、Core PoC、Accepted ADR 与 Engineering Blueprint 的无损归档。正式架构以 [`../architecture/`](../architecture/) 和当前代码为准。
-- [`../archive/plans/`](../archive/plans/) — 已完成或已被后续方向取代的实施计划。
-- [`../archive/ui/`](../archive/ui/README.md) — 已被正式 UI Architecture 或后续 Workspace 方向取代的早期 UI 草稿。
+- ../archive/loom-project/ARCHIVE.md（`docs/archive/loom-project/ARCHIVE.md`） — LoomProject 原始设计文档、Core PoC、Accepted ADR 与 Engineering Blueprint 的无损归档。正式架构以 [`../architecture/`](../architecture/) 和当前代码为准。
+- ../archive/plans/（`docs/archive/plans`） — 已完成或已被后续方向取代的实施计划。
+- ../archive/ui/（`docs/archive/ui/README.md`） — 已被正式 UI Architecture 或后续 Workspace 方向取代的早期 UI 草稿。

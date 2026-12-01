@@ -5,7 +5,7 @@ import type { ExtensionAgentTaskCreate, ExtensionAgentTaskInvoke, ExtensionAgent
 export type { ExtensionNarrativeSource, ExtensionNarrativeRead, ExtensionNarrativeSnapshot, ExtensionNarrativeActivity, ExtensionReadonlyFiles, ExtensionRecordArchive } from './narrative-work.js'
 import type { ClientStyleFactory, ExtensionStyleContribution } from './styles.js'
 export * from './styles.js'
-import type { TextTokenCounter } from '@loom-studio/shared/tokenizer/contracts'
+import type { TextTokenCounter, TokenUsage } from '@loom-studio/shared/tokenizer/contracts'
 import type {
   AiGatewayInvokeInput,
   AiGatewayInvokeResult,
@@ -162,7 +162,46 @@ export type EventCapabilityCategory =
   | 'diagnostics'
   | 'platform-data'
   | 'state'
+  | 'usage'
   | `extension:${string}`
+
+/** Non-secret Provider Profile identity available to extensions with ai.profiles.read. */
+export type ExtensionProviderProfileSummary = {
+  id: string
+  displayName: string
+  providerExtensionId: string
+  baseUrl?: string
+  enabledModelIds: string[]
+  credentialConfigured: boolean
+}
+
+/**
+ * Host-mediated GET request against a Provider Profile origin. The credential is
+ * injected by the Host and never returned to the extension.
+ */
+export type ExtensionProviderJsonRequest = {
+  providerProfileId: string
+  path: string
+  auth?: { kind: 'bearer' | 'x-api-key' }
+}
+
+export type ExtensionProviderJsonResponse = {
+  providerProfileId: string
+  status: number
+  ok: boolean
+  body?: JsonValue
+}
+
+/** Terminal provider call usage delivered to modules granted events.subscribe:usage. */
+export type AiUsageRecordedEvent = {
+  providerProfileId: string
+  modelId: string
+  outcome: 'completed' | 'failed' | 'cancelled'
+  usage?: TokenUsage
+  durationMs?: number
+  providerCallId?: string
+  finishedAt: string
+}
 
 export type ExtensionAssetCapability = 'assets.publish' | 'assets.read'
 
@@ -319,6 +358,30 @@ export function applyClientThemeSnapshot(snapshot: ClientThemeSnapshot, root: HT
   for (const name of publicThemeTokenNames) root.style.setProperty(name, snapshot.tokens[name])
 }
 
+export const clientComposerSubmitSurfaces = ['narrative', 'agent'] as const
+
+export type ClientComposerSubmitSurface = (typeof clientComposerSubmitSurfaces)[number]
+
+export type ClientComposerSubmitTransformInput = Readonly<{
+  surface: ClientComposerSubmitSurface
+  mode?: 'roleplay' | 'discussion'
+  content: string
+  attachmentCount: number
+}>
+
+export type ClientComposerSubmitTransformResult = Readonly<{ content: string }> | void
+
+/** Pure, synchronous transform applied to a composer submission before it is sent. */
+export type ClientComposerSubmitTransform = (
+  input: ClientComposerSubmitTransformInput,
+) => ClientComposerSubmitTransformResult
+
+export type ClientComposerTransformContribution = {
+  id: string
+  surfaces: ClientComposerSubmitSurface[]
+  suggestedOrder?: number
+}
+
 export type ClientActionSurface = 'composer.quick-actions' | 'extension.workbench.actions' | 'stage.header.actions'
 
 export type ClientHostIconName = 'image' | 'refresh' | 'settings' | 'sparkles'
@@ -351,6 +414,8 @@ type ExtensionSettingBase = {
   suggestedOrder?: number
   scope?: ExtensionSettingScope
   readOnly?: boolean
+  /** Auto-save is the compatibility default; manual settings require an explicit field save. */
+  saveMode?: 'auto' | 'manual'
 }
 
 export type ExtensionBooleanSettingContribution = ExtensionSettingBase & {
@@ -680,6 +745,9 @@ export type ClientExtensionActivationContext = {
   commands: {
     register(commandId: string, handler: ClientCommandHandler): ExtensionRegistrationHandle
   }
+  composerTransforms: {
+    register(contributionId: string, transform: ClientComposerSubmitTransform): ExtensionRegistrationHandle
+  }
   renderers: {
     register(definition: RendererContributionDefinition, renderer: ClientRenderer): ExtensionRegistrationHandle
     open(contributionId: string, options?: { scope?: ClientRendererScope; replace?: boolean }): boolean
@@ -751,6 +819,7 @@ export type ExtensionRuntimeContributions = {
   renderers?: RendererContributionDefinition[]
   commands?: ClientCommandDeclaration[]
   actions?: ClientActionPlacement[]
+  composerTransforms?: ClientComposerTransformContribution[]
   aiProviders?: Array<{ id: string }>
   agentToolHandlers?: Array<{ toolId: string }>
 }
@@ -859,11 +928,14 @@ export type ExtensionModuleManifest = {
     'assets.publish'?: boolean
     'assets.read'?: boolean
     'ai.invoke'?: boolean
+    'ai.profiles.read'?: boolean
+    'ai.provider.read'?: boolean
     'macros.provide'?: boolean
     'prompt.process'?: boolean
     'narrative.context.provide'?: boolean
     'narrative.read'?: boolean
     'agent.tasks'?: boolean
+    'composer.submitTransform'?: boolean
     'vfs.provide'?: boolean
     'state.contribute'?: boolean
     'state.read'?: boolean
@@ -1184,6 +1256,10 @@ export type ExtensionActivationContext = {
   ai: {
     registerProvider(registration: AiGatewayProviderRegistration): AiGatewayProviderRegistrationHandle
     listProviders(): RegisteredAiGatewayProvider[]
+    /** Safe Provider Profile metadata; requires ai.profiles.read. */
+    listProviderProfiles(): Promise<ExtensionProviderProfileSummary[]>
+    /** Same-origin GET with a Host-injected Provider credential; requires ai.provider.read. */
+    getProviderJson(input: ExtensionProviderJsonRequest): Promise<ExtensionProviderJsonResponse>
     invoke(input: Omit<AiGatewayInvokeInput, 'caller'>): Promise<AiGatewayInvokeResult>
     invokeModel(input: {
       model: { providerProfileId: string; modelId: string }

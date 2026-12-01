@@ -16,9 +16,9 @@ flowchart LR
 
 Server 分别组装 Runtime、Kernel 和 Store；Application Runtime 不通过 Kernel 编排业务。Client 通过 API 消费服务，不直接加载 Server、数据库或 Runtime 的运行时代码。
 
-### Workspace 包分层（7 个内部包 + 3 个 Apps）
+### Workspace 包分层（7 个内部包 + 2 个 Apps）
 
-当前仓库收敛为 **7 个高内聚 Workspace 包**（`ai-gateway`、`application-runtime`、`extension-sdk`、`kernel`、`logging`、`loom-ui`、`shared`）与 **3 个应用**（`studio-client`、`studio-server`、`playground`）：
+当前仓库收敛为 **7 个高内聚 Workspace 包**（`ai-gateway`、`application-runtime`、`extension-sdk`、`kernel`、`logging`、`loom-ui`、`shared`）与 **2 个应用**（`studio-client`、`studio-server`）：
 
 - `@loom-studio/kernel` 严守**零上层依赖**（不依赖 `application-runtime` 或 `ai-gateway`），通过 9 个子路径导出底层宿主与存储原语：`./data-engine`、`./document-store`、`./asset-store`、`./secret-store`、`./diagnostics`、`./extension-host`、`./platform`、`./extension-manager`、`./script-runtime`。
 - `@loom-studio/shared` 保持纯 JS 跨端契约与工具（零 Node 依赖），其中 `./tokenizer`、`./tokenizer/async`、`./tokenizer/contracts`（`packages/shared/src/tokenizer*`）由 Client 在隔离 Web Worker 中加载，避免主线程阻塞。
@@ -60,7 +60,7 @@ Server 分别组装 Runtime、Kernel 和 Store；Application Runtime 不通过 K
 已知方法：RPC / 类型速查 → owning source → 所属模块说明
 ```
 
-[任务路由](../guide/workspace-development.md)、[RPC 导航](../workbench/reference/rpc-methods.md)与[类型速查](../workbench/reference/core-types.md)各有用途；不要求接手任务时逐页通读。
+[任务路由](../guide/workspace-development.md)、[RPC 导航](../reference/rpc-methods.md)与[类型速查](../reference/core-types.md)各有用途；不要求接手任务时逐页通读。
 
 Workspace README 维护包的入口、依赖边界和模块导航。只有内部协作复杂、容易误入其他所有者的模块才增加局部 README，说明：从哪里读起、谁负责哪一步、影响运行的注入/环境/权限前提，以及已有的相关验证。简单模块继续链接源码，不为每个目录生成文档。
 

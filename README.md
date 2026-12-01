@@ -203,8 +203,7 @@ pnpm build:app
 LoomStudio/
 ├── apps/
 │   ├── studio-client/     # 工作台界面
-│   ├── studio-server/     # 本地服务
-│   └── playground/        # 命令行调试入口
+│   └── studio-server/     # 本地服务
 ├── packages/              # 运行逻辑、存储、模型接入与共享组件
 ├── official/              # 随主程序发行的基础内容与内置样例源
 ├── extensions/            # 独立安装或开发的扩展，不由主仓库跟踪

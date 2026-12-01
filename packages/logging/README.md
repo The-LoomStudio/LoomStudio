@@ -52,22 +52,24 @@
 
 敏感键脱敏是第二道保险，不扫描 message，也不能判断任意正文或错误文本是否私密。调用点必须遵守 metadata-only 准入；Prompt、Provider payload、工具参数/结果等证据交给 Observation，不放入普通运行日志。
 
+Console 默认紧凑输出；`verbose: true` 才展示完整结构化字段。`data.detail`、`durationMs`、`usage` 和 `technical` 的生产者约定见正式架构；未知字段留在原始记录，不自动铺满控制台。
+
+Studio 的模型日志由 Application Runtime 的 Observation Store 拥有，保存构建与模型请求证据，并提供有界、可选的跨重启快照。它与本包的运行日志共用 Logs Workspace 入口，但不写入 `LogRecord.data`，也不改变本包 Memory/JSONL 的保留合同。
+
 ## 构建与验证
 
 ```bash
 # 编译 TypeScript 产物
 pnpm --filter @loom-studio/logging build
 
-# 运行跨端日志核心与 JSONL 文件 Sink 单元测试
-pnpm exec vitest run tests/unit/logging
+# 运行跨端日志核心与 JSONL 文件 Sink 单元测试及 lint
+pnpm --filter @loom-studio/logging test
+pnpm --filter @loom-studio/logging lint
 ```
 
 ---
 
-Console 默认紧凑输出；`verbose: true` 才展示完整结构化字段。`data.detail`、`durationMs`、`usage` 和 `technical` 的生产者约定见正式架构；未知字段留在原始记录，不自动铺满控制台。
-
-Studio 的模型日志由 Application Runtime 的 Observation Store 拥有，保存构建与模型请求证据，并提供有界、可选的跨重启快照。它与本包的运行日志共用 Logs Workspace 入口，但不写入 `LogRecord.data`，也不改变本包 Memory/JSONL 的保留合同。
-
 ## 正式文档
 
+- [Platform Architecture](../../docs/architecture/platform/README.md)
 - [Logging Architecture 完整日志架构](../../docs/architecture/platform/logging.md)

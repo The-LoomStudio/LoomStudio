@@ -29,6 +29,8 @@ Kernel 与 Extension RPC 必须注册到同一个 Runtime Registry，并通过 `
 
 **命名规范**：`<namespace>.<past-tense-or-state>` (如 `data.changed`)。严禁使用诸如 `update`, `onProviderData` 这种意义不明的动词。
 > **特别注意**：`data.changed` 仅仅是一个数据库提交失效通知（轻量化小纸条），不要用它来驱动特定的上层业务逻辑（例如"收到 data.changed 就认为对话生成完毕"是极其错误的设计）。上层逻辑应该触发或监听专门的领域事件，如 `run.completed`。
+>
+> 客户端通过 `subscribeDataCommits` 监听文档类变更时，`entityType` 必须匹配服务端真实发射的 `'airp.*'` 前缀（如 `'airp.cardSource'`、`'airp.providerProfile'`、`'airp.textTransformRule'`），并兼容大事务折叠后的 `'documents.*'`（以及 `data.overflow === true` 重刷）；对依赖 `invalidateQueries` 自动重刷的 `@tanstack/react-query` 查询，不要误设为 `enabled: false`（默认 `refetchType: 'active'` 会跳过 disabled query）。
 
 ## 5. Application Runtime 的领域切片
 

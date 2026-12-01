@@ -108,7 +108,7 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
               presetResourceId: resource.id,
               toolId: definition.id,
               orderIndex,
-              defaultEnabled: false,
+              defaultEnabled: definition.id === 'official/declare_narrative',
               ...(definition.prompt?.activation ? { activation: structuredClone(definition.prompt.activation) } : {}),
               ...(definition.prompt?.provider ? { provider: { ...definition.prompt.provider } } : {}),
               ...(definition.input.kind !== 'structured' && definition.prompt?.content ? { content: { ...definition.prompt.content } } : {}),
@@ -272,7 +272,7 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
         createdAt: ctx.now(),
         updatedAt: ctx.now(),
       }
-      const result = await importPromptResourceContent(ctx, content, artifact.scriptAttachments ?? [], requestContext, artifact.textTransformRules, artifact.loreMounts)
+      const result = await importPromptResourceContent(ctx, content, artifact.scriptAttachments ?? [], requestContext, artifact.textTransformRules, artifact.loreMounts, artifact.defaultToolsEnabled)
       return { resource: fromStoredResource(result.resource), mutation: { changesetId: result.commit.changesetId } }
     },
 
@@ -483,6 +483,7 @@ async function importPromptResourceContent(
   requestContext?: RuntimeRequestContext,
   textTransformRules?: Array<Omit<TextTransformRuleDraft, 'owner'>>,
   loreMounts?: NonNullable<import('../prompt/prompt-resource-types.js').PromptResourceArtifact['loreMounts']>,
+  defaultToolsEnabled = true,
 ): Promise<PromptResourceMutationResult> {
   if ((attachments.length > 0 || textTransformRules?.length) && !ctx.blobs) throw new Error('Blob Store is required to import Loom Script attachments')
   const preparedResults = await Promise.allSettled(attachments.map(async attachment => {
@@ -573,7 +574,8 @@ async function importPromptResourceContent(
     if (content.resourceKind === 'preset') {
       for (const [orderIndex, definition] of ctx.agentTools.list().entries()) {
         resourceTx.addPresetToolMount({
-          presetResourceId: resource.id, toolId: definition.id, orderIndex, defaultEnabled: false,
+          presetResourceId: resource.id, toolId: definition.id, orderIndex,
+          defaultEnabled: defaultToolsEnabled !== false && definition.id === 'official/declare_narrative',
           ...(definition.prompt?.activation ? { activation: structuredClone(definition.prompt.activation) } : {}),
           ...(definition.prompt?.provider ? { provider: { ...definition.prompt.provider } } : {}),
           ...(definition.input.kind !== 'structured' && definition.prompt?.content ? { content: { ...definition.prompt.content } } : {}),

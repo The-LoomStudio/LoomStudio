@@ -1,11 +1,7 @@
-# 快速参考字典 (Reference)
+# 外部参考与审计准备 (Workbench Reference)
 
-这里存放高频查阅的"字典式"内容。供 AI 和开发者按需搜索。
+本目录保存外部生态/竞品架构对照参考，以及专项审计准备笔记；现行全仓速查字典（`rpc-methods.md`、`document-types.md`、`core-types.md`、`dependency-graph.md`）已晋升至 [`../../reference/`](../../reference/README.md)。
 
-- [`rpc-methods.md`](rpc-methods.md) — 方法族到 Handler / Runtime 的导航及旧名称辨析，不复制完整 Schema
-- [`document-types.md`](document-types.md) — 当前 Document 类型注册与独立 Store 边界
-- [`core-types.md`](core-types.md) — TypeScript 核心类型与概念速查
-- [`dependency-graph.md`](dependency-graph.md) — 工作区 Package 依赖关系图
 - [`sillytavern-architecture-reference.md`](sillytavern-architecture-reference.md) — SillyTavern Prompt Builder、Runtime 与 Session 隔离历史参考
 - [`st-extension-rendering-engram-the-world-reference.md`](st-extension-rendering-engram-the-world-reference.md) — Engram 与 The World 的 UI 挂载、样式边界及 Loom Renderer / 宿主能力映射
 - [`oh-my-pi-architecture-and-engineering-reference.md`](oh-my-pi-architecture-and-engineering-reference.md) — oh-my-pi 与 LoomStudio 的 Agent Runtime、生态和工程实践对照审计

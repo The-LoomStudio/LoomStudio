@@ -1,8 +1,8 @@
-# `@loom-studio/asset-store`
+# `@loom-studio/kernel/asset-store`
 
-> **状态**：Active Package Guide / Current Source Is Authority
+> **状态**：Active Module Guide / Current Source Is Authority
 
-`@loom-studio/asset-store` 是 Loom Studio 的媒体资产与导入产物元数据管理层。它在共享 SQLite 中维护业务资产关系，并通过稳定 ID 与本包 `blobs/` 模块协同管理底层不可变字节。
+`@loom-studio/kernel/asset-store` 是 Loom Studio 的媒体资产与导入产物元数据管理子模块。它在共享 SQLite 中维护业务资产关系，并通过稳定 ID 与本目录 `blobs/` 模块协同管理底层不可变字节。
 
 ## 业务使命与双轨资产模型
 
@@ -44,7 +44,7 @@ Package 主入口为 [`src/index.ts`](./index.ts)：
 
 ## 依赖职责
 
-唯一 Workspace 运行依赖 `@loom-studio/data-engine` 拥有 SQLite 连接和事务。Blob 的 [`src/blobs/store.ts`](./blobs/store.ts) 使用原生 `node:crypto` 计算 SHA-256，使用 `node:fs`、`node:stream` 和 `pipeline` 写入 staging 并 finalize；不需要另一套对象存储 SDK、ZIP parser 或媒体转码器。
+同包内的 [`@loom-studio/kernel/data-engine`](../data-engine/README.md) 拥有 SQLite 连接和事务。Blob 的 [`src/blobs/store.ts`](./blobs/store.ts) 使用原生 `node:crypto` 计算 SHA-256，使用 `node:fs`、`node:stream` 和 `pipeline` 写入 staging 并 finalize；不需要另一套对象存储 SDK、ZIP parser 或媒体转码器。
 
 Blob 是不可变原始字节，SQLite 是引用与可查询 metadata。删除业务引用不自动删除字节；当前没有引用计数或完整物理 GC。路径由 Server 注入，Store 不从用户 Home 或应用代码目录推导存储根。
 
@@ -52,7 +52,7 @@ Blob 是不可变原始字节，SQLite 是引用与可查询 metadata。删除�
 
 ```bash
 # 编译 TypeScript 产物
-pnpm --filter @loom-studio/asset-store build
+pnpm --filter @loom-studio/kernel build
 
 # 运行资产存储单元测试
 pnpm exec vitest run tests/unit/asset-store

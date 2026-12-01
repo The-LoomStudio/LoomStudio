@@ -2,9 +2,9 @@
 
 为了保证文档不仅对于人类开发者清晰易读，也对 AI 辅助开发极其友好，Loom Studio 采用 **"Stable & Workbench (正式发布与草稿台)" 双轨制** 文档架构。
 
-我们废弃了早期的数字编号分类法，现在整个文档库按以下五类内容组织。Reference 尚未整体晋升，目前物理存放在 Workbench 中。
+我们废弃了早期的数字编号分类法，现在整个文档库按以下五类内容组织。
 
-**接手具体任务时，从[需求词与源码路由](guide/workspace-development.md)开始，不必顺序通读以下五类文档。** 已知 API 名称可直接查 [RPC 导航](workbench/reference/rpc-methods.md)；想确认某个概念属于谁，查[类型入口](workbench/reference/core-types.md)。
+**接手具体任务时，从[需求词与源码路由](guide/workspace-development.md)开始，不必顺序通读以下五类文档。** 已知 API 名称可直接查 [RPC 导航](reference/rpc-methods.md)；想确认某个概念属于谁，查[类型入口](reference/core-types.md)。
 
 ## 1. 📘 Guide: 开发者行为规范
 
@@ -23,18 +23,16 @@
 
 ## 2. 📖 Reference: 快速参考字典
 
-**当前入口: [`workbench/reference/README.md`](workbench/reference/README.md)**
+**入口: [`reference/README.md`](reference/README.md)**
 
-不需要通读，直接按需搜索的速查手册。开发中最常被查阅的参考内容。
-
-Reference 当前仍位于 Workbench，尚未整体晋升为正式文档；如与实现冲突，以当前代码和 Architecture 为准。
+不需要通读，直接按需搜索的速查手册。开发中最常被查阅的参考内容，与当前主干注册表和代码对齐；外部竞品调研与审计准备材料保留在 [`workbench/reference/`](workbench/reference/README.md)。
 
 移动、重命名或新增文档后运行 `pnpm check:docs`，验证内部路径大小写、页内锚点，以及 Workbench / Archive 的索引和生命周期契约。
 
-- [`workbench/reference/rpc-methods.md`](workbench/reference/rpc-methods.md) — RPC 方法族、Handler 与参数合同导航，不复制完整 Schema
-- [`workbench/reference/document-types.md`](workbench/reference/document-types.md) — Document 类型注册与领域 Store 边界
-- [`workbench/reference/core-types.md`](workbench/reference/core-types.md) — TypeScript 核心类型与概念速查
-- [`workbench/reference/dependency-graph.md`](workbench/reference/dependency-graph.md) — 工作区 Package 依赖关系图
+- [`reference/rpc-methods.md`](reference/rpc-methods.md) — RPC 方法族、Handler 与参数合同导航，不复制完整 Schema
+- [`reference/document-types.md`](reference/document-types.md) — Document 类型注册与领域 Store 边界
+- [`reference/core-types.md`](reference/core-types.md) — TypeScript 核心类型与概念速查
+- [`reference/dependency-graph.md`](reference/dependency-graph.md) — 工作区 Package 依赖关系图
 
 ## 3. 📐 Architecture: 正式架构说明书
 

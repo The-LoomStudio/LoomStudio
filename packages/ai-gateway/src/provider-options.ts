@@ -12,6 +12,9 @@ const openAIOptions = z.strictObject({
     .optional(),
   promptCacheKey: z.string().optional(),
 })
+const openAIResponsesOptions = openAIOptions.extend({
+  reasoningSummary: z.enum(['auto', 'concise', 'detailed']).optional(),
+})
 const anthropicOptions = z.strictObject({
   thinking: z
     .discriminatedUnion('type', [
@@ -41,10 +44,13 @@ export function parseProviderOptions(
   const parsed =
     kind === 'openai'
       ? openAIOptions.parse(input)
-      : kind === 'anthropic'
-        ? anthropicOptions.parse(input)
-        : kind === 'google'
-          ? googleOptions.parse(input)
-          : compatibleOptions.parse(input)
-  return { [kind]: parsed as JsonObject }
+      : kind === 'openai-responses'
+        ? openAIResponsesOptions.parse(input)
+        : kind === 'anthropic'
+          ? anthropicOptions.parse(input)
+          : kind === 'google'
+            ? googleOptions.parse(input)
+            : compatibleOptions.parse(input)
+  const namespace = kind === 'openai-responses' ? 'openai' : kind
+  return { [namespace]: parsed as JsonObject }
 }

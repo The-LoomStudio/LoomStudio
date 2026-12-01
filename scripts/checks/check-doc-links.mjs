@@ -10,6 +10,7 @@ import {
 const scriptsRoot = import.meta.dirname
 const repositoryRoot = path.resolve(scriptsRoot, '../..')
 const docsRoot = path.join(repositoryRoot, 'docs')
+const archiveRoot = path.join(docsRoot, 'archive')
 const workspaceRoots = ['apps', 'packages', 'extensions']
   .map((directory) => path.join(repositoryRoot, directory))
   .filter((directory) => existsSync(directory))
@@ -158,6 +159,27 @@ function markdownFileForAnchor(targetPath) {
   return null
 }
 
+function isArchiveTarget(targetPath) {
+  return (
+    targetPath === archiveRoot ||
+    targetPath.startsWith(`${archiveRoot}${path.sep}`)
+  )
+}
+
+function forbidsArchiveLinks(markdownFile) {
+  return (
+    markdownFile === path.join(repositoryRoot, 'README.md') ||
+    markdownFile.startsWith(`${path.join(docsRoot, 'guide')}${path.sep}`) ||
+    markdownFile.startsWith(
+      `${path.join(docsRoot, 'architecture')}${path.sep}`,
+    ) ||
+    (markdownFile.startsWith(
+      `${path.join(repositoryRoot, 'packages')}${path.sep}`,
+    ) &&
+      path.basename(markdownFile) === 'README.md')
+  )
+}
+
 collectMarkdownFiles(docsRoot)
 markdownFiles.push(path.join(repositoryRoot, 'README.md'))
 for (const workspaceRoot of workspaceRoots) {
@@ -221,6 +243,9 @@ for (const markdownFile of markdownFiles) {
       reason = 'missing target'
     } else if (!hasExactPathCase(targetPath)) {
       reason = 'path casing does not match the filesystem'
+    } else if (forbidsArchiveLinks(markdownFile) && isArchiveTarget(targetPath)) {
+      reason =
+        'formal docs, root README, and package READMEs must not link to git-ignored docs/archive/'
     } else if (rawFragment) {
       let decodedFragment = rawFragment
 

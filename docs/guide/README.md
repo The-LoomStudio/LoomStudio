@@ -28,4 +28,4 @@
 
 当前实现边界从 [`docs/architecture/README.md`](../architecture/README.md) 进入。各分类 README 是正式事实索引。
 
-- **[Loom Studio 历史架构白皮书](../archive/discussion/whitepaper-v0.md)** — 保存早期愿景、术语和约束演进；它不是“终极蓝图”，也不会整体晋升。遇到冲突时以当前 Architecture 和代码为准。
+- **Loom Studio 历史架构白皮书（`docs/archive/discussion/whitepaper-v0.md`）** — 保存早期愿景、术语和约束演进；它不是“终极蓝图”，也不会整体晋升。遇到冲突时以当前 Architecture 和代码为准。

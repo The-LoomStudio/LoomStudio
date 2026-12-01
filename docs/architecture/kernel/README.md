@@ -182,6 +182,6 @@ callRpc(method, params, context)
 - Event Bus 从进程内模型升级为其他投递模型；
 - Kernel 开始或停止公开某项平台服务。
 
-历史设计材料保留在 [`讨论归档`](../../archive/discussion/README.md) 中；新的开放问题和实施范围由 [Plan](../../workbench/plans/README.md) 承接。
+历史设计材料保留在 讨论归档（`docs/archive/discussion/README.md`） 中；新的开放问题和实施范围由 [Plan](../../workbench/plans/README.md) 承接。
 
 `data.changed` 保持单帧轻量广播（`version: 2`），不再进行分片发送与客户端重组。Extension 侧的 `extensions.data.changed` 派生通知直接消费前置 `DataCommitOperationScope`（`cardId / timelineId / installationId`）完成授权范围过滤，无需在事件桥接层逐片反查数据库。

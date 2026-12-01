@@ -1,6 +1,6 @@
 import { attachmentMessage } from './message-attachments.js'
 import type { AgentStore, AgentTranscriptEntry, AgentTranscriptEntryData } from '../data/index.js'
-import type { ChatMessage } from '@loom-studio/shared'
+import type { ChatMessage, ProviderReplayState } from '@loom-studio/shared'
 import { renderLoomContentToolResult } from './content-transport.js'
 import { renderToolResult } from './tool-result-text.js'
 
@@ -23,24 +23,29 @@ export function projectSessionHistory(
   const nativeIds = new Set<string>()
   const blocks: SessionHistoryBlock[] = []
   let pendingProviderReasoning: string[] = []
+  let pendingProviderReplay: ProviderReplayState | undefined
   const add = (entry: AgentTranscriptEntry, messages: ChatMessage[], toolEvidence?: SessionHistoryBlock['toolEvidence']) => {
     if (messages.length) blocks.push({ entry, messages, ...(toolEvidence?.length ? { toolEvidence } : {}) })
   }
   // Provider-native reasoning is not replayed as assistant text, but some
   // thinking models require it alongside the matching tool calls or reply.
-  const attachProviderReasoning = (messages: ChatMessage[]): ChatMessage[] => {
-    if (pendingProviderReasoning.length === 0) return messages
+  const attachProviderReasoning = (messages: ChatMessage[], stepReplay?: ProviderReplayState): ChatMessage[] => {
+    const replay = stepReplay ?? pendingProviderReplay
+    if (pendingProviderReasoning.length === 0 && !replay) return messages
     const index = messages.findIndex(message => message.role === 'assistant')
     if (index < 0) return messages
     const assistant = messages[index]!
     if (assistant.role !== 'assistant') return messages
+    const reasoning = [assistant.reasoning_content, ...pendingProviderReasoning]
+      .filter((value): value is string => Boolean(value))
+      .join('\n')
     messages[index] = {
       ...assistant,
-      reasoning_content: [assistant.reasoning_content, ...pendingProviderReasoning]
-        .filter((value): value is string => Boolean(value))
-        .join('\n'),
+      ...(reasoning ? { reasoning_content: reasoning } : {}),
+      ...(replay ? { providerReplay: replay } : {}),
     }
     pendingProviderReasoning = []
+    pendingProviderReplay = undefined
     return messages
   }
   for (let index = 0; index < entries.length; index++) {
@@ -53,12 +58,18 @@ export function projectSessionHistory(
         const messages: ChatMessage[] = data.role === 'user'
           ? [attachmentMessage(text, data.attachments)]
           : [{ role: data.role, content: text }]
-        if (data.role === 'assistant') attachProviderReasoning(messages)
-        else pendingProviderReasoning = []
+        if (data.role === 'assistant') attachProviderReasoning(messages, data.providerReplay)
+        else {
+          pendingProviderReasoning = []
+          pendingProviderReplay = undefined
+        }
         add(record, messages)
       }
     } else if (data.kind === 'reasoning') {
-      if (data.source === 'provider-native' && data.content.trim()) pendingProviderReasoning.push(data.content)
+      if (data.source === 'provider-native') {
+        if (data.content.trim()) pendingProviderReasoning.push(data.content)
+        if (data.providerReplay) pendingProviderReplay = data.providerReplay
+      }
       if (data.replay === 'assistant-content' && data.content.trim()) {
         const dialect = data.dialect && (/^[A-Za-z][A-Za-z0-9_.-]*$/.test(data.dialect) ? data.dialect : 'reasoning')
         add(record, [{ role: 'assistant', content: dialect ? `<${dialect}>${data.content}</${dialect}>` : data.content }])
@@ -121,7 +132,11 @@ export function projectSessionHistory(
             + (result ? `\n${renderToolResult(result)}` : ''),
         })
       }
-      add(record, attachProviderReasoning(messages), toolEvidence)
+      const groupReplay = group.find(item => item.call.providerReplay)?.call.providerReplay
+      const stepReplay = groupReplay && native.length
+        ? remapReplayToolCallIds(groupReplay, native.map(({ call }, position) => [call.providerItemId!, messages[0]?.role === 'assistant' ? messages[0].tool_calls?.[position]?.id : undefined] as const))
+        : groupReplay
+      add(record, attachProviderReasoning(messages, stepReplay), toolEvidence)
     } else if (data.kind === 'tool-result' && !consumed.has(data.invocationId)) {
       add(record, [{
         role: 'assistant',
@@ -164,6 +179,24 @@ export async function readSessionHistory(
 export function summaryRetiredThrough(summary: AgentTranscriptEntry): number {
   return summary.entry.kind === 'work-summary'
     ? summary.entry.boundary.retiredThroughSequence : 0
+}
+
+function remapReplayToolCallIds(
+  replay: ProviderReplayState,
+  pairs: Array<readonly [string, string | undefined]>,
+): ProviderReplayState {
+  const renamed = new Map(pairs.filter((pair): pair is [string, string] => Boolean(pair[1]) && pair[0] !== pair[1]))
+  if (renamed.size === 0 || !Array.isArray(replay.content)) return replay
+  return {
+    ...replay,
+    content: replay.content.map(part => {
+      if (!part || typeof part !== 'object' || Array.isArray(part) || part.type !== 'tool-call' || typeof part.toolCallId !== 'string') {
+        return part
+      }
+      const nextId = renamed.get(part.toolCallId)
+      return nextId ? { ...part, toolCallId: nextId } : part
+    }),
+  }
 }
 
 function escapeAttribute(value: string): string {

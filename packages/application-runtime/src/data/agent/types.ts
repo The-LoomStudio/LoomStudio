@@ -3,7 +3,7 @@ import type {
   DataCommitFact,
   SqliteDataTransaction,
 } from '@loom-studio/kernel/data-engine'
-import type { ChatAttachment, JsonObject, JsonValue } from '@loom-studio/shared'
+import type { ChatAttachment, JsonObject, JsonValue, ProviderReplayState } from '@loom-studio/shared'
 import type { TokenCount, TokenUsage } from '@loom-studio/shared/tokenizer/contracts'
 
 export type SessionSummaryPolicy = {
@@ -85,6 +85,7 @@ export type AgentTranscriptEntryData = { streamId?: string } & (
       interjectionRequestId?: string
       state?: AgentMessageState
       continuesEntryId?: string
+      providerReplay?: ProviderReplayState
     }
   | {
       kind: 'reasoning'
@@ -95,6 +96,7 @@ export type AgentTranscriptEntryData = { streamId?: string } & (
       rawRef?: string
       visibility: 'collapsed' | 'hidden' | 'visible'
       replay: 'omit' | 'assistant-content'
+      providerReplay?: ProviderReplayState
     }
   | {
       kind: 'request-measurement'
@@ -131,6 +133,7 @@ export type AgentTranscriptEntryData = { streamId?: string } & (
       providerCallId?: string
       providerItemId?: string
       status: AgentToolInvocationStatus
+      providerReplay?: ProviderReplayState
     }
   | {
       kind: 'tool-result'

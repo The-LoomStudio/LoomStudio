@@ -4,10 +4,11 @@ Loom Studio 当前采用 **Package / Module / Instance** 三层 Extension 模型
 
 Extension Package 允许零 Module，仅携带声明式资源。静态贡献声明不是已导入资源、已授予能力或实际激活实例的证明；资源型 Extension 不要求空脚本或虚构运行实例。
 
-当前已实现 Server Module Host、Package Catalog、Client Module Host、Renderer Surface、Manifest Command / Action Placement 与 Extension Catalog / Data SSE。Client Module 可以被发现、保存 desired state、从同源受控 URL 加载，并通过正式 Context 注册 Renderer Contribution 与 Command Handler。通用跨端 Event Transport 与不可信代码沙箱尚未实现。
+当前已实现 Server Module Host、Package Catalog、Client Module Host、Renderer Surface、Manifest Command / Action Placement、Composer 提交文本转换与 Extension Catalog / Data SSE。Client Module 可以被发现、保存 desired state、从同源受控 URL 加载，并通过正式 Context 注册 Renderer Contribution、Command Handler 与 Composer Transform。通用跨端 Event Transport 与不可信代码沙箱尚未实现。
 
 本文对应当前实现与可执行验证：
 
+- [`packages/extension-sdk/README.md`](../../../packages/extension-sdk/README.md)（SDK 作者合同与模块入口）
 - [`packages/extension-sdk/src/index.ts`](../../../packages/extension-sdk/src/index.ts)
 - [`packages/kernel/src/extension-host/index.ts`](../../../packages/kernel/src/extension-host/index.ts)（`@loom-studio/kernel/extension-host`）
 - [`packages/kernel/src/extension-manager/`](../../../packages/kernel/src/extension-manager/)（`@loom-studio/kernel/extension-manager`）
@@ -17,7 +18,7 @@ Extension Package 允许零 Module，仅携带声明式资源。静态贡献声�
 - [`scripts/dev/verify-server-extension.ts`](../../../scripts/dev/verify-server-extension.ts)
 - [`tests/integration/studio-server/extension-install.test.ts`](../../../tests/integration/studio-server/extension-install.test.ts)
 
-Client Renderer Host、Surface 与 UI 生命周期见 [`client-renderer-host.md`](client-renderer-host.md)。单文件 Script 的 Metadata、Mount、版本采用、后台执行与 Sandbox 合同见 [`loom-script-runtime.md`](loom-script-runtime.md)。
+Client Renderer Host、Surface 与 UI 生命周期见 [`client-renderer-host.md`](client-renderer-host.md)。单文件 Script 的 Metadata、Mount、版本采用、后台执行与 Sandbox 合同见 [`loom-script-runtime.md`](loom-script-runtime.md)，示例说明见 [`examples/scene-background-card.md`](examples/scene-background-card.md)。
 
 ## 1. 三层身份
 
@@ -205,7 +206,7 @@ Server Module 通过 `activate(ctx)` 获得当前实例绑定的 capability faca
 
 Host 不暴露 Kernel、SQL connection 或内部 Registry，也不保存插件业务状态。
 
-Client Module 通过 `activate(ctx)` 获得 Renderer 注册与打开、Manifest Command Handler 注册、Package-owned Record 读取、Config 读写与订阅、Style 工厂注册、State / History 读取、Package namespace RPC、Asset / Package File URL、Logger、Identity 与 `AbortSignal`。Action Placement 由 Manifest 静态声明并由 Host 投影；Client Host 同样不暴露 Kernel、SQL、Application Store 或全局 Registry。完整合同见 [`client-renderer-host.md`](client-renderer-host.md)。
+Client Module 通过 `activate(ctx)` 获得 Renderer 注册与打开、Manifest Command Handler 注册、Composer 提交文本转换注册、Package-owned Record 读取、Config 读写与订阅、Style 工厂注册、State / History 读取、Package namespace RPC、Asset / Package File URL、Logger、Identity 与 `AbortSignal`。Action Placement 由 Manifest 静态声明并由 Host 投影；Client Host 同样不暴露 Kernel、SQL、Application Store 或全局 Registry。完整合同见 [`client-renderer-host.md`](client-renderer-host.md)。
 
 `ctx.rpc.call()` 只用于调用 Extension RPC。它拒绝 `studioReservedNamespaces`（`system`、`events`、`docs`、`extensions`、`diagnostics`、`application`、`logs`、`studio`），插件不能借通用 RPC 绕过 Host capability。前端与客户端桥接调用非平台命名空间的动态扩展方法时，统一经单个 `extensions.invoke` tRPC 网关进入 Kernel（原 `docs.*` RPC、`kernel.invoke` 与 `extensions.callPackageRpc` 已移除）。Application 领域能力通过明确的 typed capability 开放；当前包括 Scoped Storage 与 Portable Payload，不把全部 Studio RPC 默认交给插件。
 

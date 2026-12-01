@@ -7,7 +7,7 @@ import type {
 } from '@loom-studio/shared'
 
 export type AiProviderKind =
-  'openai' | 'anthropic' | 'google' | 'openai-compatible'
+  'openai' | 'openai-responses' | 'anthropic' | 'google' | 'openai-compatible'
 
 export type AiProviderConfig = {
   kind: AiProviderKind
@@ -52,6 +52,7 @@ export type AiGatewayResult = {
   message: AssistantChatMessage
   text: string
   reasoning?: string
+  providerReplay?: { kind: AiProviderKind; content: JsonValue }
   toolCallErrors?: Record<string, { code: string; message: string }>
   model: string
   provider: string

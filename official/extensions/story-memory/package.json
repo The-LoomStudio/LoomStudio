@@ -6,9 +6,11 @@
   "scripts": { "build": "node build.mjs", "check:types": "tsc -p tsconfig.json" },
   "dependencies": {
     "@loom-studio/ui": "workspace:*",
-    "@loom-studio/extension-sdk": "workspace:*",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "lucide-react": "^1.17.0"
+  },
+  "devDependencies": {
+    "@loom-studio/extension-sdk": "workspace:*"
   }
 }

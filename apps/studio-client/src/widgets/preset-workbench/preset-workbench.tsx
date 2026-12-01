@@ -849,6 +849,21 @@ export function AgentPresetOverview(props: {
   }
   const currentLoreMounts = () => usedLore.map(mount => ({ id: mount.id }))
 
+  const declareNarrativeMount = mountedToolMap.get('official/declare_narrative')
+  const pureRoleplay = !(declareNarrativeMount && declareNarrativeMount.defaultEnabled !== false)
+
+  async function handleTogglePureRoleplay(enabled: boolean) {
+    const targetEnabled = !enabled
+    const next = declareNarrativeMount
+      ? presetMounts.map(mount => mount.toolId === 'official/declare_narrative'
+          ? { ...toPresetToolMountInput(mount), defaultEnabled: targetEnabled }
+          : toPresetToolMountInput(mount))
+      : targetEnabled
+        ? [...presetMounts.map(toPresetToolMountInput), { toolId: 'official/declare_narrative', defaultEnabled: true, orderIndex: presetMounts.length }]
+        : presetMounts.map(toPresetToolMountInput)
+    await props.onReplaceMounts(props.preset.id, next, presetMounts.map(mount => mount.id))
+  }
+
   async function handleToggleTool(tool: AgentToolDefinition) {
     if (pendingToolId) return
     setPendingToolId(tool.id)
@@ -896,6 +911,8 @@ export function AgentPresetOverview(props: {
           preset={props.preset}
           onCreateModel={props.onCreateModel}
           onSave={props.onSaveModel}
+          pureRoleplay={pureRoleplay}
+          onTogglePureRoleplay={handleTogglePureRoleplay}
           t={props.t}
           renderModelPicker={input => <AgentModelSelection {...input} modelProfiles={props.modelProfiles}
             providerAccounts={props.providerAccounts} onListModels={props.onListModels} t={props.t} />}

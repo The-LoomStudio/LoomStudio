@@ -13,7 +13,7 @@
 - `issues/` — 已知缺陷与待确认事项。
 - `plans/` — 演进计划与改进路线图；统一状态入口见 [`plans/README.md`](plans/README.md)。
 - [`drafts/`](drafts/README.md) — 暂不实施、未来按明确需求重新评估的构想，不属于当前施工路线。
-- `reference/` — 外部参考材料（如 SillyTavern 架构总结等）。
+- `reference/` — 外部竞品参考材料与历史审计准备笔记（现行全仓速查字典已晋升至 [`../reference/`](../reference/README.md)）。
 - [`../archive/`](../archive/) — 唯一历史归档库；Workbench 内不再维护第二套 Archive。
 
 ## 状态解释

@@ -6,13 +6,20 @@ Kernel 是业务无感知的平台协调层：组装平台服务、维护进程�
 
 ## 公共入口
 
-当前 Package 只有 [`src/index.ts`](./src/index.ts) 一个源码入口，主要公开：
+本包通过 `package.json#exports` 提供 10 个公共入口（禁止 deep-import 未导出内部文件）：
 
-- `createKernel()`、`Kernel` 与 `CreateKernelOptions`；
-- `createEventBus()` 和 Event Definition/emit/subscribe 类型；
-- Kernel/Extension RPC context、handler 与 registration handle；
-- Extension Management adapter；
-- Public Surface 与 Introspection 类型。
+| 子路径 | 源码入口 | 职责与说明 |
+|---|---|---|
+| `.` | [`src/index.ts`](./src/index.ts) | `createKernel()`、`Kernel`、`createEventBus()`、RPC context/handler/registry、Extension Management adapter 与 Introspection 类型 |
+| `./data-engine` | [`src/data-engine/index.ts`](./src/data-engine/index.ts) | 业务无关 SQLite 基础层（连接、FIFO 读写、事务、Commit Journal）；详见 [data-engine](./src/data-engine/README.md) |
+| `./document-store` | [`src/document-store/index.ts`](./src/document-store/index.ts) | 通用版本化文档存储（历史快照、差异对比、乐观并发与回滚）；详见 [document-store](./src/document-store/README.md) |
+| `./asset-store` | [`src/asset-store/index.ts`](./src/asset-store/index.ts) | 媒体资产与导入产物元数据管理，协同不可变 Blob 存储与 ZIP 校验；详见 [asset-store](./src/asset-store/README.md) |
+| `./secret-store` | [`src/secret-store/index.ts`](./src/secret-store/index.ts) | 系统凭据双层隔离存储（Keyring 后端、受控借用与清理队列）；详见 [secret-store](./src/secret-store/README.md) |
+| `./diagnostics` | [`src/diagnostics/index.ts`](./src/diagnostics/index.ts) | 平台级非阻塞运行时诊断与错误收集注册表；详见 [diagnostics](./src/diagnostics/README.md) |
+| `./extension-host` | [`src/extension-host/index.ts`](./src/extension-host/index.ts) | Server Extension Module 的 Node.js 宿主与实例生命周期；详见 [extension-host](./src/extension-host/README.md) |
+| `./extension-manager` | [`src/extension-manager/index.ts`](./src/extension-manager/index.ts) | 扩展包下载、ZIP 安装/卸载、开发链接发现与状态存储 |
+| `./script-runtime` | [`src/script-runtime/index.ts`](./src/script-runtime/index.ts) | Server Script 运行时与实例生命周期管理 |
+| `./platform` | [`src/platform/index.ts`](./src/platform/index.ts) | 原子 JSON 写入、本地路径解析、进程锁、网络与系统代理配置 |
 
 具体 RPC 方法和参数以源码及运行时 `system.introspect` 为准，不在 README 维护第二份 schema。
 
@@ -44,20 +51,21 @@ Kernel 不拥有 Application Runtime、Provider 选择、Prompt 编译、Narrati
 
 ## 依赖职责
 
-Kernel 只消费 Workspace 平台包：Document Store/Data Engine 提供持久化与提交事实，Extension Host/SDK 提供模块合同与实例生命周期，Diagnostics 收集当前故障，Shared 提供跨端基础类型与标识。没有独立 HTTP、SQLite 驱动或第三方 Event Bus 依赖；进程内 RPC Registry / Event Bus 由本包拥有，网络 adapter 留在 Server。
+Kernel 自身内部子模块提供 Data Engine、Document Store、Asset Store、Secret Store、Diagnostics、Extension Host/Manager、Script Runtime 与 Platform 原语；对外只消费 `@loom-studio/extension-sdk`（模块合同）、`@loom-studio/logging`（结构化日志）与 `@loom-studio/shared`（跨端基础类型与标识），以及 `@napi-rs/keyring`、`fflate`、`semver` 三个外部基础依赖。没有独立 HTTP 框架、第三方 SQLite 驱动或第三方 Event Bus 依赖；进程内 RPC Registry / Event Bus 由本包拥有，网络 adapter 留在 Server。
 
 ## 构建与验证
 
 ```bash
 pnpm --filter @loom-studio/kernel build
-pnpm exec vitest run tests/contract/kernel/kernel-rpc.test.ts
+pnpm --filter @loom-studio/kernel test
+pnpm --filter @loom-studio/kernel lint
 ```
 
-Package 的 `test` 脚本定位根目录 `tests/contract/kernel`；上面的命令只验证 Kernel RPC 对应的单个文件。
+其中 `test` 脚本执行根目录 `tests/contract/kernel` 下的契约测试（也可用 `pnpm exec vitest run tests/contract/kernel/kernel-rpc.test.ts` 定向验证单个文件）。
 
 ## 正式文档
 
 - [Kernel Architecture](../../docs/architecture/kernel/README.md)
+- [Platform Architecture](../../docs/architecture/platform/README.md)
 - [Data Architecture](../../docs/architecture/data/README.md)
 - [Extension Architecture](../../docs/architecture/extensions/README.md)
-- [已退役 Core 原型设计](../../docs/archive/loom-project/retired-core-2026-10-25/studio-integration.md)

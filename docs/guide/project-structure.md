@@ -15,7 +15,7 @@ Loom Studio 使用 `pnpm` workspace 构建 Monorepo。核心代码区域是 `pac
 
 > **核心原则：内层不依赖外层。**
 > `packages/` 内层包 **绝对不可** import `apps/` 或外部特定实现。
-> Application Runtime 编排领域 Store / Gateway，Kernel 提供平台原语；提示词编译直接由 Application 实现。实际允许边界见[架构规则](architecture-rules.md)和[依赖图](../workbench/reference/dependency-graph.md)。
+> Application Runtime 编排领域 Store / Gateway，Kernel 提供平台原语；提示词编译直接由 Application 实现。实际允许边界见[架构规则](architecture-rules.md)和[依赖图](../reference/dependency-graph.md)。
 
 ---
 
@@ -49,21 +49,14 @@ Loom Studio 使用 `pnpm` workspace 构建 Monorepo。核心代码区域是 `pac
 
 ---
 
-## 🧪 实验沙箱: `apps/playground/` 与本地草稿区 `drafts/`
+## 🧪 本地草稿区 `drafts/`
 
-实验与推演逻辑严格划分为两级形态，避免临时试错污染生产代码，也避免有价值的原型资产散失：
+根目录 `drafts/` 是开发者的纯本地极速演算草稿区（Scratchpad），完全被 `.gitignore` 忽略，用于避免临时试错污染生产代码：
 
-1. **`apps/playground/`（受管工程化实验应用）**
-   - 具备完整的 `package.json`、TypeScript 配置与模块划分。
-   - 专用于承载具有长期工程价值与交互推演的实验，例如当前重点推进的 **CodeAct 安全执行沙箱**（`apps/playground/src/codeact/`）、脱机 Kernel 自测与控制流推演。
-   - 局部开发入口：[`apps/playground/README.md`](../../apps/playground/README.md)。
-
-2. **根目录 `drafts/`（本地极速演算草稿区 / Scratchpad）**
-   - 完全被 `.gitignore` 忽略，作为开发者的纯本地草稿纸（原 `Playground/`）。
-   - 适用于单次脚本验证、快速对比与临时转储分析。
-   - **治理生命周期底线**：
-     - **及时转正**：原型成熟后须按架构权责归位（交互实验升格入 `apps/playground/`，测试夹具沉淀至对应扩展如 `extensions/st-data-compat/fixtures/`，静态资源进入 `public/`，生产算法合入对应包）。
-     - **即时清理**：验证完毕或已转正的测试脚本、动辄数十兆的历史转储目录（如 `storage-*`、`diff-recovery-*`），应及时删除，不作为常态资产滞留工作区。
+- 适用于单次脚本验证、快速对比与临时转储分析。
+- **治理生命周期底线**：
+  - **及时转正**：原型成熟后须按架构权责归位（测试夹具沉淀至对应扩展如 `extensions/st-data-compat/fixtures/` 或 `tests/fixtures/`，静态资源进入 `public/`，生产算法合入对应包）。
+  - **即时清理**：验证完毕或已转正的测试脚本、动辄数十兆的历史转储目录（如 `storage-*`、`diff-recovery-*`），应及时删除，不作为常态资产滞留工作区。
 
 ---
 

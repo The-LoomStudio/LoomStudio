@@ -1,13 +1,13 @@
-# `@loom-studio/secret-store`
+# `@loom-studio/kernel/secret-store`
 
-> **状态**：Active Package Guide / Current Source Is Authority
+> **状态**：Active Module Guide / Current Source Is Authority
 
-`@loom-studio/secret-store` 是 Loom Studio 敏感凭据（如大模型 API Key、第三方授权 Token）的安全托管与受控使用层。它实现了 SQLite 元数据管理与真实密钥后端的严格物理隔离。
+`@loom-studio/kernel/secret-store` 是 Loom Studio 敏感凭据（如大模型 API Key、第三方授权 Token）的安全托管与受控使用子模块。它实现了 SQLite 元数据管理与真实密钥后端的严格物理隔离。
 
 ## 业务使命与受控使用模式
 
 在本地多模型工作台中，用户需要配置 OpenAI、Anthropic、Google 等各类供应商的 API 凭据。这些凭据既需要跨重启持久化，又必须受到严格的安全与权限保护。
-`@loom-studio/secret-store` 采用双层隔离架构：
+`@loom-studio/kernel/secret-store` 采用双层隔离架构：
 - **元数据层 (Metadata)**：在共享 SQLite 中维护凭据引用（`secret:<不透明 ID>`）、所属主体（Owner）、用途（Purpose）及生命周期状态（`active` / `pending-delete`）；
 - **凭据后端 (Backend)**：真实明文（`SecretPlaintext`）保存在可插拔后端：
   - `createKeyringSecretBackend()`：生产环境基于操作系统原生凭据链（Keyring/Keychain）；
@@ -51,13 +51,13 @@ Package 主入口为 [`src/index.ts`](./index.ts)：
 
 ## 依赖职责
 
-`@loom-studio/data-engine` 拥有共享 SQLite 的 metadata / cleanup 事务；`@napi-rs/keyring` 只承接系统凭据字节的读写删除，入口为 [`keyring-backend.ts`](./keyring-backend.ts)。两者不能组成单一物理事务，因此本包维护已有意图与补偿清理，不引入另一套密钥文件、环境变量持久化或凭据缓存。Memory backend 是显式注入的临时实现，不是 Keyring 故障时的静默降级。
+[`@loom-studio/kernel/data-engine`](../data-engine/README.md) 拥有共享 SQLite 的 metadata / cleanup 事务；`@napi-rs/keyring` 只承接系统凭据字节的读写删除，入口为 [`keyring-backend.ts`](./keyring-backend.ts)。两者不能组成单一物理事务，因此本模块维护已有意图与补偿清理，不引入另一套密钥文件、环境变量持久化或凭据缓存。Memory backend 是显式注入的临时实现，不是 Keyring 故障时的静默降级。
 
 ## 构建与验证
 
 ```bash
 # 编译 TypeScript 产物
-pnpm --filter @loom-studio/secret-store build
+pnpm --filter @loom-studio/kernel build
 
 # 运行凭据存储单元测试
 pnpm exec vitest run tests/unit/secret-store

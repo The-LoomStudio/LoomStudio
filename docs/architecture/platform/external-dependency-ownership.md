@@ -81,7 +81,7 @@ Server 的 `./trpc` 是仅含 `types` 的 package export，Client 通过 TypeScr
 [`procedure context / error formatter`](../../../apps/studio-server/src/rpc/trpc/context.ts)、
 [`Kernel gateway`](../../../apps/studio-server/src/rpc/trpc/kernel.ts)。
 动态客户端边界另见 [`Client Bridge`](../../../apps/studio-client/README.md)，
-方法导航见 [`RPC Methods`](../../workbench/reference/rpc-methods.md)。
+方法导航见 [`RPC Methods`](../../reference/rpc-methods.md)。
 
 ## 3. 构建与质量依赖
 

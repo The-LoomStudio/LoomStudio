@@ -9,6 +9,7 @@ function getCapabilityLabel(key: string, t: Translator): string {
     'state.read': t('extension.cap.stateRead'),
     'state.write': t('extension.cap.stateWrite'),
     'state.contribute': t('extension.cap.stateContribute'),
+    'composer.submitTransform': t('extension.cap.composerSubmitTransform'),
     'ui.notify': t('extension.cap.uiNotify'),
     'assets.read': t('extension.cap.assetsRead'),
     'assets.publish': t('extension.cap.assetsPublish'),
@@ -58,7 +59,7 @@ function parseCapabilities(module: ManagedExtensionModule, t: Translator): Array
   if (module.requestedEventCapabilities?.length) {
     for (const cap of module.requestedEventCapabilities) {
       const id = `events.subscribe:${cap}`
-      list.push({ id, label: t('extension.enable.eventSubscribe', { name: cap }) })
+      list.push({ id, label: cap === 'usage' ? t('renderer.eventGrantUsage') : t('extension.enable.eventSubscribe', { name: cap }) })
     }
   }
   return list

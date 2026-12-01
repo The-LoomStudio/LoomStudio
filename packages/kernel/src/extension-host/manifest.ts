@@ -1,5 +1,5 @@
 import { extensionToolMountSchema } from '@loom-studio/shared'
-import { rendererSurfaces, rendererInstanceScopes as rendererScopes, sharedStyleParameterDefinitions } from '@loom-studio/extension-sdk'
+import { clientComposerSubmitSurfaces, rendererSurfaces, rendererInstanceScopes as rendererScopes, sharedStyleParameterDefinitions } from '@loom-studio/extension-sdk'
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import type {
@@ -30,6 +30,7 @@ const rendererSurfaceScopes: Record<(typeof rendererSurfaces)[number], readonly 
   'composer.sheet': ['workspace', 'timeline', 'agent-session'],
   'shell.workspace-panel': ['workspace'],
   'shell.focus-surface': ['workspace', 'timeline', 'agent-session'],
+  'statistics.page': ['workspace'],
   'standalone.page': ['workspace', 'timeline', 'agent-session'],
 }
 
@@ -314,11 +315,29 @@ function validateManifest(manifest: Partial<ExtensionManifest>): void {
       if (actionKeys.has(actionKey)) throw new Error(`Manifest Client Action placement must be unique within a module: ${actionKey}`)
       actionKeys.add(actionKey)
     }
+    const composerTransformIds = new Set<string>()
+    for (const transform of moduleManifest.contributes?.composerTransforms ?? []) {
+      if (moduleManifest.runtime !== 'client') throw new Error(`Manifest Composer Transform requires a client module: ${transform.id}`)
+      if (!transform.id || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(transform.id)) throw new Error(`Manifest Composer Transform id is invalid: ${transform.id}`)
+      if (composerTransformIds.has(transform.id)) throw new Error(`Manifest Composer Transform id must be unique within a module: ${transform.id}`)
+      composerTransformIds.add(transform.id)
+      if (!Array.isArray(transform.surfaces) || transform.surfaces.length === 0
+        || new Set(transform.surfaces).size !== transform.surfaces.length
+        || !transform.surfaces.every(surface => clientComposerSubmitSurfaces.includes(surface))) {
+        throw new Error(`Manifest Composer Transform surfaces are invalid: ${transform.id}`)
+      }
+      if (transform.suggestedOrder !== undefined && (!Number.isInteger(transform.suggestedOrder) || Math.abs(transform.suggestedOrder) > 1_000_000)) {
+        throw new Error(`Manifest Composer Transform suggestedOrder is invalid: ${transform.id}`)
+      }
+      if (moduleManifest.capabilities?.['composer.submitTransform'] !== true) {
+        throw new Error(`Manifest Composer Transform requires capabilities.composer.submitTransform: ${transform.id}`)
+      }
+    }
     const eventCapabilities = moduleManifest.capabilities?.['events.subscribe']
     if (eventCapabilities !== undefined && (!Array.isArray(eventCapabilities) || !eventCapabilities.every(value => typeof value === 'string'))) {
       throw new Error(`Module capabilities.events.subscribe must be a string array: ${moduleManifest.id}`)
     }
-    for (const capability of ['assets.publish', 'assets.read', 'ai.invoke', 'macros.provide', 'prompt.process', 'narrative.context.provide', 'narrative.read', 'agent.tasks', 'vfs.provide', 'resources.provide', 'state.contribute', 'state.read', 'state.write', 'state.processContent', 'ui.notify'] as const) {
+    for (const capability of ['assets.publish', 'assets.read', 'ai.invoke', 'ai.profiles.read', 'ai.provider.read', 'macros.provide', 'prompt.process', 'narrative.context.provide', 'narrative.read', 'agent.tasks', 'composer.submitTransform', 'vfs.provide', 'resources.provide', 'state.contribute', 'state.read', 'state.write', 'state.processContent', 'ui.notify'] as const) {
       const requested = moduleManifest.capabilities?.[capability]
       if (requested !== undefined && typeof requested !== 'boolean') {
         throw new Error(`Module capabilities.${capability} must be a boolean: ${moduleManifest.id}`)
@@ -470,6 +489,7 @@ function validateSettingContributions(settings: ExtensionSettingContribution[] |
       throw new Error(`Manifest Setting scope is invalid: ${setting.id}`)
     }
     if (setting.readOnly !== undefined && typeof setting.readOnly !== 'boolean') throw new Error(`Manifest Setting readOnly flag is invalid: ${setting.id}`)
+    if (setting.saveMode !== undefined && setting.saveMode !== 'auto' && setting.saveMode !== 'manual') throw new Error(`Manifest Setting saveMode is invalid: ${setting.id}`)
     if (setting.type === 'boolean') {
       if (typeof setting.default !== 'boolean') throw new Error(`Manifest Setting default must be boolean: ${settingId}`)
       continue

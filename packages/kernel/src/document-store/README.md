@@ -1,17 +1,17 @@
-# `@loom-studio/document-store`
+# `@loom-studio/kernel/document-store`
 
-> **状态**：Active Package Guide / Current Source Is Authority
+> **状态**：Active Module Guide / Current Source Is Authority
 
-`@loom-studio/document-store` 是 Loom Studio 的通用版本化文档存储。它为需要完整历史追踪、差异对比、乐观并发控制与原子回滚的文档型数据提供底座支持。
+`@loom-studio/kernel/document-store` 是 Loom Studio 的通用版本化文档存储子模块。它为需要完整历史追踪、差异对比、乐观并发控制与原子回滚的文档型数据提供底座支持。
 
 ## 业务使命与设计定位
 
 不同于高频追加的 Narrative 消息流或树形展开的 Prompt 资源，系统内存在部分需要像 Git Commit 一样进行版本快照与回滚追踪的文档。
-`@loom-studio/document-store` 提供：
+`@loom-studio/kernel/document-store` 提供：
 - **`Document`**：由不透明 ID 唯一标识、以 type 和 owner 表达归属的 JSON 文档；
 - **`Revision`**：递增的版本号与不可变内容快照；
 - **`Changeset`**：跨单文档或多文档写操作的原子变更集；
-- **单一实现**：由 `@loom-studio/data-engine` 驱动的 SQLite 实现；测试/沙箱工厂 `createInMemoryDocumentStore` 创建隔离的 SQLite `:memory:` 实例，创建方须等待 `close()`。
+- **单一实现**：由 `@loom-studio/kernel/data-engine` 驱动的 SQLite 实现；测试/沙箱工厂 `createInMemoryDocumentStore` 创建隔离的 SQLite `:memory:` 实例，创建方须等待 `close()`。
 
 ---
 
@@ -21,7 +21,7 @@
    - `write()` 接受 `expectedVersion: 'new' | number`，`delete()` 接受数值版本；参数在 API 中可选，省略时不做版本比较。需要并发保护的消费者必须显式传入基线，冲突返回 `document.conflict` 并回滚所在事务；
    - 成功事务生成 Changeset ID 与 Commit Fact；ID 是不透明标识，不是全局递增序号，不能据此推断提交顺序。
 2. **拒绝全量业务数据泛滥（Scope Limitation）**：
-   - **本包不承载全部业务数据**。高频的 Narrative 时间线、Agent 会话与 Prompt Resource 树均由 `@loom-studio/application-data` 专职处理；
+   - **本模块不承载全部业务数据**。高频的 Narrative 时间线、Agent 会话与 Prompt Resource 树均由 `@loom-studio/application-runtime/data` 专职处理；
    - 严禁将非版本化、超大二进制或高频纯瞬时状态存入本包。
 
 ---
@@ -48,13 +48,13 @@ Store 本身提供 `subscribeCommits()`，可直接作为 Data Commit Source；�
 
 ## 依赖职责
 
-本包复用 `@loom-studio/data-engine` 的连接、FIFO、schema 初始化、事务和提交日志；`@loom-studio/shared` 提供跨端 JSON/标识等基础合同。SQLite 运行能力来自 Engine 使用的 Node `node:sqlite`，不是独立第三方数据库驱动。本包只实现 Document 版本与回滚语义，不重复拥有连接、Commit Journal 或领域 Store。
+本模块复用 [`@loom-studio/kernel/data-engine`](../data-engine/README.md) 的连接、FIFO、schema 初始化、事务和提交日志；`@loom-studio/shared` 提供跨端 JSON/标识等基础合同。SQLite 运行能力来自 Engine 使用的 Node `node:sqlite`，不是独立第三方数据库驱动。本模块只实现 Document 版本与回滚语义，不重复拥有连接、Commit Journal 或领域 Store。
 
 ## 构建与验证
 
 ```bash
 # 编译 TypeScript 产物
-pnpm --filter @loom-studio/document-store build
+pnpm --filter @loom-studio/kernel build
 
 # 运行文档存储契约与 SQLite 测试
 pnpm exec vitest run tests/unit/document-store

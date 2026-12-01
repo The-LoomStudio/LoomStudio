@@ -9,13 +9,9 @@
     ".": {
       "entry": [
         "examples/loom-scripts/*.js",
-        "tests/probes/**/*.ts",
         "tests/extensions/**/*.test.ts",
         "tests/stress/**/*.test.ts"
       ]
-    },
-    "apps/playground": {
-      "entry": ["src/index.ts", "src/codeact/*.ts"]
     },
     "packages/application-runtime": {
       "entry": ["src/index.ts", "src/agents/codeact/sandbox-worker.ts"]

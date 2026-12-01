@@ -126,6 +126,7 @@ export const messages = {
   'agent.profile.delivery': 'Delivery',
   'agent.profile.deliveryStream': 'Stream',
   'agent.profile.deliveryComplete': 'Complete',
+  'agent.profile.pureRoleplay': 'Pure RP direct narrative (disables declare_narrative tool)',
   'agent.profile.defaultPreset': 'Default Agent preset (created on save)',
   'agent.profile.selectModel': 'Select a model',
   'agent.profile.presetUnavailable': 'Preset unavailable: {{id}}',

@@ -569,6 +569,7 @@ async function runToolLoop(
         ...decodedProviderMessage,
         content: providerResult.message.content,
         ...(providerResult.reasoning ? { reasoning_content: providerResult.reasoning } : {}),
+        ...(providerResult.providerReplay ? { providerReplay: providerResult.providerReplay } : {}),
       }
       checkpointMessages = [...stepMessages, providerMessage]
       input.ctx.observations?.capture(() => {
@@ -581,10 +582,14 @@ async function runToolLoop(
       })
 
       const stepEntries: AgentTranscriptEntryData[] = []
+      const replayOnInvocation = invocationPairs.length > 0 ? providerResult.providerReplay : undefined
+      const replayOnMessage = !replayOnInvocation && contentScan.text.trim() ? providerResult.providerReplay : undefined
+      const replayOnReasoning = !replayOnInvocation && !replayOnMessage ? providerResult.providerReplay : undefined
       streamedReasoning = providerResult.reasoning ?? streamedReasoning
       if (streamedReasoning) stepEntries.push({ kind: 'reasoning', content: streamedReasoning,
         source: 'provider-native', visibility: 'collapsed', replay: 'omit',
         ...(providerResult.providerCallId ? { providerCallId: providerResult.providerCallId } : {}),
+        ...(replayOnReasoning ? { providerReplay: replayOnReasoning } : {}),
       })
       if (!invocationPairs.length && providerResult.finishReason === 'length' && !providerResult.message.content?.trim())
         throw Object.assign(new Error('Provider reached its output limit without assistant text or tool calls; automatic continuation stopped.'), { code: 'agent.provider_no_progress' })
@@ -614,9 +619,10 @@ async function runToolLoop(
             continuesEntryId: continuationAssistantEntryId,
           } : {}),
           ...(['length', 'error'].includes(providerResult.finishReason ?? '') ? { state: 'partial' as const } : {}),
+          ...(replayOnMessage ? { providerReplay: replayOnMessage } : {}),
         })
       }
-      for (const pair of invocationPairs) {
+      for (const [pairIndex, pair] of invocationPairs.entries()) {
         const exposedName =
           pair.transport === 'native-function'
             ? pair.call.function.name
@@ -632,6 +638,7 @@ async function runToolLoop(
           providerCallId: pair.invocation.providerCallId,
           providerItemId: pair.invocation.providerItemId,
           status: 'proposed',
+          ...(pairIndex === 0 && replayOnInvocation ? { providerReplay: replayOnInvocation } : {}),
         })
       }
       if (narrativeOutput && providerResult.finishReason === 'length' && !invocationPairs.length) pendingAssistantContent += providerResult.message.content ?? ''
@@ -1009,14 +1016,17 @@ async function runToolLoop(
     if (input.toolExecutionScope) mountMessageAttachments(input.toolExecutionScope, input.ctx.mediaAssets,
       [...visibleAttachments, ...pending.flatMap(item => item.entry.attachments ?? [])],
       tools.some(tool => tool.definition.id === 'official/codeact' || tool.definition.id === 'official/codeact_json'))
-    const messages: ChatMessage[] = pending.flatMap(item => [
-      { role: 'system' as const, content: item.entry.mode === 'narrative'
-        ? (session.narrativeMode === 'automatic'
-          ? '本条用户输入来自正文入口，当前为自动正文模式：后续普通 Assistant 文本成为剧情正文。工具调用、工具结果和 reasoning 仍是工作过程。既有工具权限继续有效。'
-          : '本条用户输入来自正文入口，当前为声明式写作模式：declare_narrative 只声明下一条普通 Assistant 文本为正文；未声明的回复不自动成为正文。既有工具权限继续有效。')
-        : '本条用户输入来自讨论入口，作为讨论与指导处理，不自动将回复作为正文。既有工具权限与写作规则继续有效。' },
-      attachmentMessage(item.entry.content, item.entry.attachments),
-    ])
+    const isDeclaredMode = narrativeOutput?.mode === 'declared'
+    const messages: ChatMessage[] = pending.flatMap(item => {
+      const msg = attachmentMessage(item.entry.content, item.entry.attachments)
+      if (item.entry.mode === 'narrative' && !isDeclaredMode) return [msg]
+      return [
+        { role: 'system' as const, content: item.entry.mode === 'narrative'
+          ? '本条用户输入来自正文入口，当前为声明式写作模式：declare_narrative 只声明下一条普通 Assistant 文本为正文；未声明的回复不自动成为正文。既有工具权限继续有效。'
+          : '本条用户输入来自讨论入口，作为讨论与指导处理，不自动将回复作为正文。既有工具权限与写作规则继续有效。' },
+        msg,
+      ]
+    })
     const source = input.toolExecutionScope?.narrativeSource
     const previousCursor = source?.cursorNodeId
     const entries: AgentTranscriptEntryData[] = []

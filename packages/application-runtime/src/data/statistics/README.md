@@ -1,6 +1,6 @@
 # Application Statistics
 
-本目录提供 Dashboard 使用的持久化统计 Store。它位于 `@loom-studio/application-data` 公共入口，但不属于 Agent Transcript 或 Provider Observation：它记录请求用量和被接受的用户交互，以便汇总和分组查询。
+本目录提供 Dashboard 使用的持久化统计 Store。它位于 `@loom-studio/application-runtime/data` 公共入口，但不属于 Agent Transcript 或 Provider Observation：它记录请求用量和被接受的用户交互，以便汇总和分组查询。
 
 ## 注入与采集边界
 
@@ -13,4 +13,4 @@
 ## 阅读入口与验证
 
 - [`store.ts`](./store.ts)：表结构、采集/恢复、查询聚合及交互记录合同。
-- [`dashboard-statistics.test.ts`](../../../../../tests/unit/data-engine/dashboard-statistics.test.ts)：重启后用量保留、模拟记录筛选和交互统计的现有验证入口。
+- [`dashboard-statistics.test.ts`](../../../../../tests/unit/kernel/dashboard-statistics.test.ts)：重启后用量保留、模拟记录筛选和交互统计的现有验证入口。

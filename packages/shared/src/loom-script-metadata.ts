@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { parseDocument, stringify } from 'yaml'
 
-export const rendererSurfaces = ['shell.background', 'narrative.entry.inline', 'narrative.timeline.tail', 'memory.panel', 'agent.message.inline', 'agent.session.tail', 'composer.sheet', 'shell.workspace-panel', 'shell.focus-surface', 'standalone.page'] as const
+export const rendererSurfaces = ['shell.background', 'narrative.entry.inline', 'narrative.timeline.tail', 'memory.panel', 'agent.message.inline', 'agent.session.tail', 'composer.sheet', 'shell.workspace-panel', 'shell.focus-surface', 'statistics.page', 'standalone.page'] as const
 export const rendererInstanceScopes = ['workspace', 'timeline', 'agent-session', 'node', 'message'] as const
 export const loomScriptRuntimeSchema = z.enum(['declarative', 'client-sandbox', 'client', 'client-worker', 'server'])
 export type LoomScriptRuntime = z.infer<typeof loomScriptRuntimeSchema>
@@ -131,7 +131,7 @@ const headerStart = '// ==LoomScript=='
 const headerEnd = '// ==/LoomScript=='
 const singles = new Set(['format', 'id', 'name', 'version', 'runtime'])
 const repeated = new Set(['capability', 'contribution', 'require', 'setting', 'tag'])
-const capabilities = new Set(['configs.read', 'configs.write', 'state.read', 'state.write', 'state.contribute', 'state.processContent', 'ui.notify', 'macros.provide', 'prompt.process', 'narrative.context.provide', 'narrative.read', 'agent.tasks', 'vfs.provide', 'assets.read', 'assets.publish', 'ai.invoke', 'runtime.client', 'runtime.client-worker', 'runtime.server', 'events.subscribe:state', 'events.subscribe:narrative', 'events.subscribe:agent', 'events.subscribe:diagnostics', 'events.subscribe:platform-data', 'events.subscribe:documents'])
+const capabilities = new Set(['configs.read', 'configs.write', 'state.read', 'state.write', 'state.contribute', 'state.processContent', 'ui.notify', 'macros.provide', 'prompt.process', 'narrative.context.provide', 'narrative.read', 'agent.tasks', 'vfs.provide', 'assets.read', 'assets.publish', 'ai.invoke', 'ai.profiles.read', 'ai.provider.read', 'runtime.client', 'runtime.client-worker', 'runtime.server', 'events.subscribe:state', 'events.subscribe:narrative', 'events.subscribe:agent', 'events.subscribe:diagnostics', 'events.subscribe:platform-data', 'events.subscribe:documents', 'events.subscribe:usage'])
 export function parseLoomScriptSource(source: string): ParsedLoomScriptMetadata {
   if (/^\uFEFF?---\r?\n/.test(source)) return parseMarkdownRuleSource(source)
   const lines = source.split(/\r?\n/)
@@ -260,16 +260,40 @@ export function loomScriptMediaType(fileName: string): 'text/javascript' | 'text
   return fileName.endsWith('.md') ? 'text/markdown' : 'text/javascript'
 }
 
-/** Only the header is YAML. The body is sliced from the original source, never reserialized. */
-function parseMarkdownRuleSource(source: string): ParsedLoomScriptMetadata {
-  const opening = /^\uFEFF?---\r?\n/.exec(source)!
+export type MarkdownRuleSourceParts = {
+  openingDelimiter: string
+  frontmatter: string
+  closingDelimiter: string
+  body: string
+}
+
+/** Split a Markdown rule into raw, non-serialized slices so UI editors can preserve the author's exact source. */
+export function splitMarkdownRuleSource(source: string): MarkdownRuleSourceParts | undefined {
+  const opening = /^\uFEFF?---\r?\n/.exec(source)
+  if (!opening) return undefined
   const remainder = source.slice(opening[0].length)
   const closing = /^---[ \t]*(?:\r?\n|$)/m.exec(remainder)
-  if (!closing) throw new Error('Markdown rule frontmatter closing delimiter is missing')
-  const document = parseDocument(remainder.slice(0, closing.index), { uniqueKeys: true })
+  if (!closing) return undefined
+  return {
+    openingDelimiter: opening[0],
+    frontmatter: remainder.slice(0, closing.index),
+    closingDelimiter: closing[0],
+    body: remainder.slice(closing.index + closing[0].length),
+  }
+}
+
+export function joinMarkdownRuleSource(parts: MarkdownRuleSourceParts): string {
+  return `${parts.openingDelimiter}${parts.frontmatter}${parts.closingDelimiter}${parts.body}`
+}
+
+/** Only the header is YAML. The body is sliced from the original source, never reserialized. */
+function parseMarkdownRuleSource(source: string): ParsedLoomScriptMetadata {
+  const parts = splitMarkdownRuleSource(source)
+  if (!parts) throw new Error('Markdown rule frontmatter closing delimiter is missing')
+  const document = parseDocument(parts.frontmatter, { uniqueKeys: true })
   if (document.errors.length) throw new Error(`Invalid rule frontmatter: ${document.errors[0]!.message}`)
   const header = markdownRuleHeader.parse(document.toJS({ maxAliasCount: 0 }))
-  const body = remainder.slice(closing.index + closing[0].length)
+  const body = parts.body
   const effect: ScriptTextTransformRule['effect'] = header.action === 'promote-reasoning'
     ? { kind: 'promote-reasoning', contentGroup: header.content_group, visibility: header.visibility, replay: header.replay, dialect: header.dialect }
     : header.action === 'mark' ? { kind: 'mark', markerType: header.marker_type } : { kind: 'replace', replacement: body }

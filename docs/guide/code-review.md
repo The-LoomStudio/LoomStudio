@@ -9,7 +9,7 @@
 如果一个 PR 触犯了以下红线，无条件要求重构：
 
 1. **Kernel 层被污染**：`packages/kernel` 内部出现了 `chat`, `messages`, `prompt`, `agent` 相关的概念。Kernel 必须保持完全的业务无感知。
-2. **反向依赖**：内核包 import 了应用包（例如 `packages/document-store` import 了 `packages/application-runtime`）。
+2. **反向依赖**：内核包 import 了应用包（例如 `packages/kernel` import 了 `@loom-studio/application-runtime` 或 `@loom-studio/ai-gateway`）。
 4. **客户端绕过 Transport**：`apps/studio-client` 中存在任何试图跳过 HTTP/WS 接口去直接访问系统文件系统或内核对象的代码。
 
 ## 设计意图检查
@@ -30,7 +30,7 @@
 4. **shared 是否保持纯净**：`shared/` 不 import `features`、`widgets`、`pages`、`app`。
 5. **facade 是否继续膨胀**：`app/use-studio-state.ts` 只能组合 feature hooks。新增领域时优先新建或扩展对应 feature hook。
 6. **测试是否覆盖抽出的模型逻辑**：非平庸纯函数、排序、映射、树 mutation 至少要有一个最小 runnable check。
-7. **是否绕开已有能力所有者**：缓存型 server state 优先 TanStack Query，本地布局与偏好使用 Zustand，无界集合检查 TanStack Virtual，菜单复用 Radix；例外应能说明现有能力为何不适用。
+7. **是否绕开已有能力所有者**：缓存型 server state 优先 TanStack Query（`subscribeDataCommits` 需匹配 `'airp.*'`/`'documents.*'` 且依赖自动失效的 Query 不设 `enabled: false`），本地布局与偏好使用 Zustand，无界集合检查 TanStack Virtual，菜单复用 Radix；存量一次性弹窗预览与局部编辑表单中的 `useEffect` 拉取按触及渐进迁移，例外应能说明现有能力为何不适用。
 
 如果以上任何一项需要“先暂时这样”，必须在 `docs/workbench/issues/` 写成议题，说明限制、风险和后续关闭条件。
 

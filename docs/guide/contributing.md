@@ -9,7 +9,7 @@
 
 ## 2. 熟悉项目结构
 
-先通过 [Workspace 开发入口](workspace-development.md)定位目标模块，读取局部 README 与相关行为合同。需要全仓视野时再看[仓库目录地图](project-structure.md)，涉及跨包依赖时查看 [Package 依赖图](../workbench/reference/dependency-graph.md)；不要求每次微小修改先通读全仓文档。
+先通过 [Workspace 开发入口](workspace-development.md)定位目标模块，读取局部 README 与相关行为合同。需要全仓视野时再看[仓库目录地图](project-structure.md)，涉及跨包依赖时查看 [Package 依赖图](../reference/dependency-graph.md)；不要求每次微小修改先通读全仓文档。
 
 ## 3. 认领任务与设计
 

@@ -26,6 +26,7 @@
 当前已晋升专题：
 
 - [`logging.md`](logging.md) — Server/Client 统一结构化运行日志、Memory/Console/JSONL Sink、扩展 Logger、历史查询、诊断复制，以及 Application 模型观测与可选快照保留边界。
+- [`configuration-and-env.md`](configuration-and-env.md) — 本地运行路径解析（`resolveLoomStudioLocalPaths`）、环境变量清单及应用设置/凭据边界。
 - [`external-dependency-ownership.md`](external-dependency-ownership.md) — 第三方依赖的能力所有权、状态边界、构建工具与当前未形成的技术合同。
 
-AI Gateway、Credential 等旧设计保留在 [`历史讨论归档`](../../archive/discussion/platform/README.md)，不能替代上表中当前包的实现入口。后续演进与未决合同由 [Plan](../../workbench/plans/README.md) 承接。
+AI Gateway、Credential 等旧设计保留在 历史讨论归档（`docs/archive/discussion/platform/README.md`），不能替代上表中当前包的实现入口。后续演进与未决合同由 [Plan](../../workbench/plans/README.md) 承接。

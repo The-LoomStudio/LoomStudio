@@ -2,7 +2,7 @@
 
 更新于 2026-11-04。供后续 Agent 直接接手浏览器审计；入口见[前端专项](audit-frontend.md)，问题输出见[审计流程](audit-workflow.md)。本文保存可复用方法，不是开放缺陷清单，也不额外授权业务写入或修复。
 
-以下操作在本项目 Chrome + `mcp__cua_repl.js` 会话中实际使用过。浏览器 ID、端口、对象句柄、源码行号与协议支持均可能变化，接手时读取当前工具文档和现场，不复制旧句柄。相关案例见[持续 CDP 审计](../archive/issues/frontend-cdp-investigation-2026-11-04.md)；历史结果不证明当前构建仍如此。
+以下操作在本项目 Chrome + `mcp__cua_repl.js` 会话中实际使用过。浏览器 ID、端口、对象句柄、源码行号与协议支持均可能变化，接手时读取当前工具文档和现场，不复制旧句柄。相关案例见持续 CDP 审计（`docs/archive/issues/frontend-cdp-investigation-2026-11-04.md`）；历史结果不证明当前构建仍如此。
 
 ## 1. 接入与每轮执行节奏
 

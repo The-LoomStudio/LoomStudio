@@ -1,8 +1,8 @@
-# `@loom-studio/extension-host`
+# `@loom-studio/kernel/extension-host`
 
-> **状态**：Active Package Guide / Current Source Is Authority
+> **状态**：Active Module Guide / Current Source Is Authority
 
-Extension Host 是 Server Extension Module 的 Node.js 宿主实现。它位于 `packages/extension-sdk/extension-host/`，但拥有独立 `package.json`、public export 和 Workspace Package identity；它不是 `@loom-studio/extension-sdk/extension-host` 子路径。
+Extension Host 是 Server Extension Module 的 Node.js 宿主实现，作为 `@loom-studio/kernel/extension-host` 子路径对外导出（不是 `@loom-studio/extension-sdk` 的子路径）。
 
 ## 公共入口
 
@@ -53,7 +53,7 @@ Host 提供的 Timeline / Narrative / Agent Task / VFS 等业务能力由 Server
 ## 构建与验证
 
 ```bash
-pnpm --filter @loom-studio/extension-host build
+pnpm --filter @loom-studio/kernel build
 pnpm exec vitest run tests/contract/extension-host
 ```
 

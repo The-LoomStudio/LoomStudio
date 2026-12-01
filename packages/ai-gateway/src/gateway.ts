@@ -19,6 +19,7 @@ import type {
   AiGatewayRun,
   AiGatewayResult,
   AiProviderConfig,
+  AiProviderKind,
 } from './types.js'
 
 export function createAiGateway() {
@@ -85,6 +86,7 @@ async function executeComplete(input: AiGatewayRequest, abortSignal: AbortSignal
     rawFinishReason: result.rawFinishReason,
     usage: result.usage,
     response: result.response,
+    responseMessages: result.response.messages,
     raw: rawResponse ?? toJsonValue({ rawFinishReason: result.rawFinishReason, providerMetadata: result.providerMetadata, warnings: result.warnings }),
   })
 }
@@ -106,6 +108,7 @@ async function executeStream(input: AiGatewayRequest, runId: string, abortSignal
     if (part.type === 'finish') finished = true
   }
   if (!finished) throw new Error('Provider stream ended before completion')
+  const response = await result.response
   return buildGatewayResult(input, {
     text: await result.text,
     reasoning: await result.reasoningText,
@@ -113,7 +116,8 @@ async function executeStream(input: AiGatewayRequest, runId: string, abortSignal
     finishReason: await result.finishReason,
     rawFinishReason: await result.rawFinishReason,
     usage: await result.usage,
-    response: await result.response,
+    response,
+    responseMessages: response.messages,
     raw: toJsonValue({ rawFinishReason: await result.rawFinishReason, providerMetadata: await result.providerMetadata, warnings: await result.warnings }),
   })
 }
@@ -134,6 +138,7 @@ function prepareRequest(input: AiGatewayRequest, abortSignal: AbortSignal, deliv
     // canonical transcript does not retain yet, so keep this opt-in narrow.
     messages: toModelMessages(
       input.messages,
+      input.provider.kind,
       shouldReplayReasoningContent(input, tools),
     ),
     allowSystemInMessages: true as const,
@@ -157,6 +162,7 @@ function buildGatewayResult(input: AiGatewayRequest, result: {
     outputTokenDetails?: { reasoningTokens?: number }
   }
   response: { id?: string; modelId?: string; headers?: Record<string, string> }
+  responseMessages?: ModelMessage[]
   raw: JsonValue
 }): AiGatewayResult {
   const measuredUsage = normalizeUsage(result.usage)
@@ -179,10 +185,12 @@ function buildGatewayResult(input: AiGatewayRequest, result: {
   if (!message.content && !message.tool_calls && result.finishReason !== 'length') {
     throw new Error('Provider assistant response did not include content or tool calls')
   }
+  const providerReplay = extractProviderReplay(result.responseMessages, input.provider.kind)
   return {
     message,
     text: result.text,
     ...(result.reasoning ? { reasoning: result.reasoning } : {}),
+    ...(providerReplay ? { providerReplay } : {}),
     ...(Object.keys(toolCallErrors).length ? { toolCallErrors } : {}),
     provider: input.provider.name ?? input.provider.kind,
     model: result.response.modelId ?? input.modelId,
@@ -266,6 +274,7 @@ function createModel(provider: AiProviderConfig, modelId: string) {
     ...(provider.fetch ? { fetch: provider.fetch } : {}),
   }
   if (provider.kind === 'openai') return createOpenAI(settings).chat(modelId)
+  if (provider.kind === 'openai-responses') return createOpenAI(settings).responses(modelId)
   if (provider.kind === 'anthropic') return createAnthropic(settings)(modelId)
   if (provider.kind === 'google')
     return createGoogleGenerativeAI(settings)(modelId)
@@ -325,8 +334,31 @@ function shouldReplayReasoningContent(
       message.role === 'assistant' && typeof message.reasoning_content === 'string')
 }
 
+function extractProviderReplay(
+  messages: ModelMessage[] | undefined,
+  providerKind: AiProviderKind,
+): AiGatewayResult['providerReplay'] {
+  if (!messages?.length) return undefined
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]
+    if (!message || message.role !== 'assistant' || !Array.isArray(message.content) || message.content.length === 0) continue
+    const carriesProviderState = message.content.some(part => {
+      if (!part || typeof part !== 'object') return false
+      if (part.type === 'reasoning') return true
+      return 'providerOptions' in part && Boolean(part.providerOptions)
+    })
+    if (!carriesProviderState) return undefined
+    // Strip undefined keys rather than turning them into null so AI SDK schemas accept the replayed parts.
+    const serialized = JSON.parse(JSON.stringify(message.content)) as JsonValue
+    if (!Array.isArray(serialized) || serialized.length === 0) return undefined
+    return { kind: providerKind, content: serialized }
+  }
+  return undefined
+}
+
 function toModelMessages(
   messages: AiGatewayRequest['messages'],
+  providerKind: AiProviderKind,
   replayReasoningContent: boolean,
 ): ModelMessage[] {
   const toolNames = new Map<string, string>()
@@ -349,8 +381,25 @@ function toModelMessages(
       return { role: 'user', content: message.content }
     }
     if (message.role === 'assistant') {
-      if (!message.content && !message.tool_calls?.length) {
+      if (!message.content && !message.tool_calls?.length && !message.providerReplay) {
         throw new Error(`Provider assistant message cannot be empty: messages[${index}]`)
+      }
+      const replay = message.providerReplay
+      if (replay?.kind === providerKind && Array.isArray(replay.content) && replay.content.length > 0) {
+        for (const call of message.tool_calls ?? []) {
+          if (call.type === 'function' && call.id.trim() && call.function.name.trim()) {
+            toolNames.set(call.id, call.function.name)
+          }
+        }
+        for (const part of replay.content) {
+          if (isObject(part) && part.type === 'tool-call' && typeof part.toolCallId === 'string' && typeof part.toolName === 'string') {
+            toolNames.set(part.toolCallId, part.toolName)
+          }
+        }
+        return {
+          role: 'assistant',
+          content: replay.content as Extract<ModelMessage, { role: 'assistant' }>['content'],
+        }
       }
       const content: Array<
         | { type: 'text'; text: string }

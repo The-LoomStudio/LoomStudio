@@ -35,11 +35,11 @@
     "test:extensions": "LOOM_TEST_SCOPE=extensions vitest run",
     "test:extensions:typecheck": "tsc -p tests/extensions/tsconfig.json --incremental false",
     "test:fast": "LOOM_TEST_SCOPE=fast vitest run",
+    "test:runtime": "LOOM_TEST_SCOPE=runtime vitest run",
     "test:server": "LOOM_TEST_SCOPE=server vitest run",
     "test:client": "LOOM_TEST_SCOPE=client vitest run",
     "test:real": "LOOM_TEST_SCOPE=real vitest run",
     "test:stress": "LOOM_TEST_SCOPE=stress vitest run",
-    "test:probes": "LOOM_TEST_SCOPE=probes vitest run",
     "verify:server-extension": "pnpm --filter @loom-studio/weather-station-test-extension build && tsx scripts/dev/verify-server-extension.ts",
     "measure:prompt-resource-storage": "tsx scripts/dev/measure-prompt-resource-storage.ts",
     "refactor:migrate-imports": "tsx scripts/dev/migrate-imports.ts",
@@ -50,8 +50,7 @@
     "dev:client": "node scripts/dev/dev-with-packages.mjs client",
     "dev:client:lan": "node scripts/dev/dev-with-packages.mjs client --lan",
     "preview:client": "pnpm --filter @loom-studio/studio-client build && pnpm --filter @loom-studio/studio-client exec vite preview --config vite.config.ts --host 127.0.0.1 --port 18013 --strictPort",
-    "preview:client:lan": "pnpm --filter @loom-studio/studio-client build && pnpm --filter @loom-studio/studio-client exec vite preview --config vite.config.ts --host 0.0.0.0 --port 18013 --strictPort",
-    "playground": "pnpm --filter @loom-studio/playground start"
+    "preview:client:lan": "pnpm --filter @loom-studio/studio-client build && pnpm --filter @loom-studio/studio-client exec vite preview --config vite.config.ts --host 0.0.0.0 --port 18013 --strictPort"
   },
   "devDependencies": {
     "@babel/core": "8.0.5",

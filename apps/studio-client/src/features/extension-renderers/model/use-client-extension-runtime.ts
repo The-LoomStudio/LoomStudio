@@ -8,6 +8,7 @@ import type { ManagedClientExtensionModule, ManagedClientExtensionPackage, Manag
 import type { StudioApi } from '../../../shared/api/studio-api.js'
 import { invalidateCardMedia } from '../../../shared/lib/card-media.js'
 import { createClientExtensionHost, type ClientExtensionDataApi, type ClientTimelineParticipation } from './client-extension-host.js'
+import type { ComposerSubmitTransformRegistry } from './composer-submit-transform-registry.js'
 import type { ClientRendererHost } from '../../../shared/extension-renderer-runtime/client-renderer-host.js'
 import { createRendererSessionHost } from './renderer-session.js'
 import { migrateOfficialBackground } from './resolve-background.js'
@@ -49,6 +50,7 @@ export function useClientExtensionRuntime(input: {
   logger: Logger
   clientLogs: MemoryLogSink
   notify(owner: string, input: ClientNotification): void
+  composerTransforms?: ComposerSubmitTransformRegistry
 }) {
   const queryClient = useContext(QueryClientContext)
   const data = useMemo(() => createClientExtensionDataApi(input.api), [input.api])
@@ -64,7 +66,8 @@ export function useClientExtensionRuntime(input: {
     queryLogs: (packageId, query, installationId) => queryExtensionLogs({ current: input.clientLogs }, packageId, query, 'client', installationId),
     appearance: { setBackground: setAppearanceBackground, scoped: { set: setScopedBackground, clear: clearScopedBackground } },
     notify: input.notify,
-  }), [data, input.rendererHost, input.logger, input.clientLogs, input.notify, sessionHost, setAppearanceBackground, setScopedBackground, clearScopedBackground])
+    composerTransforms: input.composerTransforms,
+  }), [data, input.rendererHost, input.logger, input.clientLogs, input.notify, input.composerTransforms, sessionHost, setAppearanceBackground, setScopedBackground, clearScopedBackground])
   const [packages, setPackages] = useState<ManagedExtensionPackage[]>([])
   const [cardPackages, setCardPackages] = useState<ManagedExtensionPackage[]>([])
   const [error, setError] = useState<Error>()

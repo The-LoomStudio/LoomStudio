@@ -93,4 +93,4 @@ cmdk 关闭内置过滤和排序，防止正文命中被标题过滤掉。错误
 
 Store 测试覆盖搜索、中文、目录分页与事务内索引维护；Runtime 测试覆盖携带 / 关联边界、扩展多安装、范围与排序；Client 定向测试覆盖 Token、缓存、键盘 / IME、持久恢复和高亮生命周期。真实大型资源库性能不属于这些测试的证明范围。
 
-实现过程和各轮检查记录保留于[已归档计划](../../archive/plans/global-resource-search-plan.md)。导航状态合同见[Navigation and Routing](../ui/navigation-and-routing.md)。
+实现过程和各轮检查记录保留于已归档计划（`docs/archive/plans/global-resource-search-plan.md`）。导航状态合同见[Navigation and Routing](../ui/navigation-and-routing.md)。

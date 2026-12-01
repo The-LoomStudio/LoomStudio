@@ -12,7 +12,7 @@ Architecture / Application / UI:
 
 ## 前端源码路线
 
-从 [Client README](../../../apps/studio-client/README.md#源码导航与-fsd-架构规范)进入本项目 FSD 分层、状态归属与依赖用法，再按其中的模块导航阅读 App、Feature 或共享 API 的局部说明。分层规约维护在 Client README；本目录维护跨模块宿主合同，不复制第二份 FSD 规则。
+从 [Client README](../../../apps/studio-client/README.md#源码导航与-fsd-架构规范)进入本项目 FSD 分层、状态归属与依赖用法，再按其中的模块导航阅读 App、Feature 或共享 API 的局部说明。分层规约维护在 Client README；领域无关的原子级 UI 设计系统组件库入口见 [`packages/loom-ui/README.md`](../../../packages/loom-ui/README.md)（`@loom-studio/ui`）。本目录维护跨模块宿主合同，不复制第二份 FSD 规则。
 
 需要先了解前后端怎样协作时，读取[系统总览](../system-overview.md)。第一方业务的草稿、提交与正文渲染边界仍在 [Application UI](../application/ui/README.md)。
 
@@ -40,6 +40,6 @@ Architecture / Application / UI:
 
 当前路线从 [UI Plan 索引](../../workbench/plans/ui/README.md) 进入。以下材料分别保留历史依据和当前草稿，归档候选不自动成为待办：
 
-- [Workspace 与 Motion 历史设计](../../archive/discussion/ui/widget-workspace-and-motion-v0.md)
+- Workspace 与 Motion 历史设计（`docs/archive/discussion/ui/widget-workspace-and-motion-v0.md`）
 - [提示词资源 Diff 早期草稿](../../workbench/drafts/prompt-resource-diff-mode-v0.md)
-- [第一方 UI 历史设计](../../archive/discussion/application/ui/README.md)
+- 第一方 UI 历史设计（`docs/archive/discussion/application/ui/README.md`）

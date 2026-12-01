@@ -87,9 +87,9 @@ External Source
 ## 当前与历史文档
 
 - [`injection-and-inline-expansion.md`](injection-and-inline-expansion.md) — Anchor / Slot 与宏的消费边界，以及 Agent 主动读取的领域交界；
-- [退役 Core 概览](../../../archive/loom-project/retired-core-2026-10-25/README.md) — 已退役原型：Loom Core 定位、设计原则、非目标与 public surface；
-- [退役 Core 执行模型](../../../archive/loom-project/retired-core-2026-10-25/execution-model.md) — 已退役原型：Fragment、Pass、Registry、错误和 Owner Tracking；
-- [退役 Core Trace 与 Replay](../../../archive/loom-project/retired-core-2026-10-25/trace-and-replay.md) — 已退役原型：Mutation、Trace v1、Diagnostic、Replay 与 DevTool 边界；
-- [退役 Core 集成边界](../../../archive/loom-project/retired-core-2026-10-25/studio-integration.md) — 已退役原型集成：PromptBuild、Loom Runner、Kernel 与 Provider 集成边界。
+- 退役 Core 概览（`docs/archive/loom-project/retired-core-2026-10-25/README.md`） — 已退役原型：Loom Core 定位、设计原则、非目标与 public surface；
+- 退役 Core 执行模型（`docs/archive/loom-project/retired-core-2026-10-25/execution-model.md`） — 已退役原型：Fragment、Pass、Registry、错误和 Owner Tracking；
+- 退役 Core Trace 与 Replay（`docs/archive/loom-project/retired-core-2026-10-25/trace-and-replay.md`） — 已退役原型：Mutation、Trace v1、Diagnostic、Replay 与 DevTool 边界；
+- 退役 Core 集成边界（`docs/archive/loom-project/retired-core-2026-10-25/studio-integration.md`） — 已退役原型集成：PromptBuild、Loom Runner、Kernel 与 Provider 集成边界。
 
-Structure / Source / Capability、Skeleton、Activation 和动态投影等历史设计保留于 [`讨论归档`](../../../archive/discussion/application/prompt/README.md)，当前演进由 [Plan](../../../workbench/plans/README.md) 承接。只有已经与实现一致的部分才会逐项晋升。
+Structure / Source / Capability、Skeleton、Activation 和动态投影等历史设计保留于 讨论归档（`docs/archive/discussion/application/prompt/README.md`），当前演进由 [Plan](../../../workbench/plans/README.md) 承接。只有已经与实现一致的部分才会逐项晋升。

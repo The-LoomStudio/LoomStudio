@@ -43,7 +43,7 @@ export function createStoryMemory(ctx) {
   async function view(target) {
     const [all, head] = await Promise.all([records(target), latest()]);
     const config = await policy(target, all);
-    const batches = all.filter(item => item.recordType === BATCH);
+    const batches = all.filter(item => item.recordType === BATCH && item.data.branchId === target.branchId);
     const byId = new Map(batches.map(item => [item.id, item]));
     const validity = new Map();
     async function valid(record, visiting = new Set()) {
@@ -163,14 +163,20 @@ export function createStoryMemory(ctx) {
       record = await acceptTaskResult(target, record, controller.signal.aborted ? { ...result, state: 'cancelled', reason: '已取消。' } : result);
     } catch (error) {
       // A failed draft write must not acknowledge or discard the host's durable result.
-      record = await write(target, record, { ...record.data, status: controller.signal.aborted ? 'cancelled' : 'failed',
-        error: controller.signal.aborted ? '已取消。' : message(error) });
+      try {
+        const { sessionId: _drop, ...baseData } = record.data;
+        const nextData = invoked ? record.data : baseData;
+        record = await write(target, record, { ...nextData, status: controller.signal.aborted ? 'cancelled' : 'failed',
+          error: controller.signal.aborted ? '已取消。' : message(error) });
+      } catch { /* preserve original error when record write conflicts */ }
     } finally {
       try {
         if (task.sessionId && !invoked) {
           await ctx.agentTasks.dispose(task.sessionId);
-          const { sessionId: _sessionId, ...data } = record.data;
-          record = await write(target, record, data);
+          if (record.data.sessionId === task.sessionId) {
+            const { sessionId: _sessionId, ...data } = record.data;
+            try { record = await write(target, record, data); } catch { /* ignore stale version */ }
+          }
         }
       } finally { activeJobs.delete(jobId); }
     }
@@ -183,7 +189,8 @@ export function createStoryMemory(ctx) {
       const state = await view(target);
       if (automatic && !state.config.value.enabled) return;
       // Recovery is explicit: a persisted task is never silently rerun after restart.
-      if (state.batches.some(item => state.validity.get(item.id) && ['pending', 'running', 'draft'].includes(item.data.status))) {
+      if (state.batches.some(item => item.data.level === level && state.validity.get(item.id)
+        && ['pending', 'running', 'draft'].includes(item.data.status))) {
         if (!automatic) throw new Error('已有待处理批次，请先确认、重试或丢弃该草稿。');
         return;
       }
@@ -207,8 +214,10 @@ export function createStoryMemory(ctx) {
           return;
         }
         const sample = await ctx.narrative.read({ selection: { kind: 'floors', from: fromFloor, through: throughFloor } });
-        if (!sample.complete || sample.missingFloors?.length || sample.nodes.length !== throughFloor - fromFloor + 1)
+        if (!sample.complete || sample.missingFloors?.length || sample.nodes.length !== throughFloor - fromFloor + 1) {
+          if (automatic) return;
           throw new Error(`第 ${fromFloor}–${throughFloor} 楼来源不完整，未生成摘要。`);
+        }
         data = { level: 1, fromFloor, throughFloor, source: sample.source, budget: state.config.value.lv1Budget };
       } else if (level === 2) {
         // Freeze the earliest contiguous resident LV1 group; never include a later group across LV2.
@@ -261,6 +270,7 @@ export function createStoryMemory(ctx) {
   async function confirm(target, { id, version }) {
     return locked(target, async () => {
       const record = await readBatch(target, id, version);
+      if (record.data.branchId !== target.branchId) throw new Error('请在创建此任务的分支确认。');
       if (record.data.status !== 'draft' || activeJobs.has(id)) throw new Error('只能确认已完成的草稿。');
       const state = await view(target);
       if (!state.validity.get(id)) throw new Error('来源已变化，不能确认旧草稿。');
@@ -389,7 +399,8 @@ export function remapArchive({ recordType, data, recordIds, idMap }) {
 export function activate(ctx) {
   const service = createStoryMemory(ctx);
   ctx.archives.registerRecords({ id: 'official.story-memory.archive', version: 1, remap: remapArchive });
-  ctx.narrativeContext.register({ id: 'official.story-memory.context', resolve: service.projection });
+  ctx.narrativeContext.register({ id: 'official.story-memory.context', resolve: service.projection,
+    onSessionHandoff: ({ timelineId, branchId }) => service.activity({ kind: 'run-completed', timelineId, branchId, nodeId: null }) });
   ctx.vfs.register({ id: 'official.story-memory.files', root: '/story-memory', resolve: service.files });
   ctx.narrative.subscribe(service.activity);
   for (const method of ['status', 'prepare', 'revise', 'confirm', 'discard', 'cancel', 'configure', 'source']) {

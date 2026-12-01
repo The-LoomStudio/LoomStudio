@@ -126,6 +126,7 @@ export const messages = {
   'agent.profile.delivery': '出力方式',
   'agent.profile.deliveryStream': 'ストリーミング出力',
   'agent.profile.deliveryComplete': '一括出力',
+  'agent.profile.pureRoleplay': '純粋 RP 直接本文出力（declare_narrative ツールを無効化）',
   'agent.profile.defaultPreset': 'デフォルト Agent プリセット（保存時に作成）',
   'agent.profile.selectModel': 'モデルを選択',
   'agent.profile.presetUnavailable': 'プリセットが利用できません：{{id}}',

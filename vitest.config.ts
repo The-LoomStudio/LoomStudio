@@ -6,12 +6,10 @@ const defaultTestInclude = [
   'tests/unit/**/*.test.ts',
   'tests/contract/**/*.test.ts',
   'tests/integration/**/*.test.ts',
-  'tests/regression/**/*.test.ts',
 ]
 const defaultTestExclude = [
   '**/node_modules/**',
   '**/dist/**',
-  'tests/probes/**/*.test.ts',
   'tests/stress/**/*.test.ts',
 ]
 function resolveScopedInclude(scope?: string): string[] {
@@ -19,7 +17,19 @@ function resolveScopedInclude(scope?: string): string[] {
     case 'fast':
       return [
         'tests/unit/shared/**/*.test.ts',
+        'tests/unit/logging/**/*.test.ts',
+        'tests/unit/ai-gateway/**/*.test.ts',
+        'tests/unit/extension-sdk/**/*.test.ts',
+        'tests/unit/loom-ui/**/*.test.ts',
+        'tests/unit/kernel/**/*.test.ts',
         'tests/contract/**/*.test.ts',
+      ]
+    case 'runtime':
+      return [
+        'tests/unit/application-runtime/**/*.test.ts',
+        'tests/integration/application-runtime/**/*.test.ts',
+        'tests/integration/application-data/**/*.test.ts',
+        'tests/integration/platform/**/*.test.ts',
       ]
     case 'server':
       return [
@@ -35,8 +45,6 @@ function resolveScopedInclude(scope?: string): string[] {
       ]
     case 'stress':
       return ['tests/stress/**/*.test.ts']
-    case 'probes':
-      return ['tests/probes/**/*.test.ts']
     case 'extensions':
       return ['tests/extensions/**/*.test.ts']
     case undefined:
@@ -82,7 +90,9 @@ export default defineConfig({
     },
   },
   test: {
-    setupFiles: [resolvePath('./tests/support/client/load-locales.ts')],
+    setupFiles: !testScope || testScope === 'client'
+      ? [resolvePath('./tests/support/client/load-locales.ts')]
+      : [],
     include: scopedTestInclude,
     exclude: testScope ? ['**/node_modules/**', '**/dist/**'] : defaultTestExclude,
     passWithNoTests: false,

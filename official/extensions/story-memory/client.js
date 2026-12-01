@@ -87,13 +87,13 @@ var y = (...e) => e.filter((e, t, n) => !!e && e.trim() !== "" && n.indexOf(e) =
 	cy: "12",
 	r: "3",
 	key: "1v7zrd"
-}]]), P = O("x", [["path", {
+}]]), te = O("x", [["path", {
 	d: "M18 6 6 18",
 	key: "1bl5f8"
 }], ["path", {
 	d: "m6 6 12 12",
 	key: "d8bk6v"
-}]]), F = {
+}]]), P = {
 	pending: "准备中",
 	running: "生成中",
 	draft: "待确认",
@@ -102,7 +102,7 @@ var y = (...e) => e.filter((e, t, n) => !!e && e.trim() !== "" && n.indexOf(e) =
 	cancelled: "已取消",
 	interrupted: "已中断",
 	discarded: "已丢弃"
-}, I = (e) => e.valid ? e.resident ? "常驻注入" : e.published ? "等待探索" : F[e.status] ?? e.status : "来源已变化", L = (e) => `${e.fromFloor}–${e.throughFloor} 楼`, R = [
+}, F = (e) => e.valid ? e.resident ? "常驻注入" : e.published ? "等待探索" : P[e.status] ?? e.status : "来源已变化", I = (e) => `${e.fromFloor}–${e.throughFloor} 楼`, L = [
 	[
 		"batchFloors",
 		"每批正文楼数",
@@ -145,13 +145,31 @@ var y = (...e) => e.filter((e, t, n) => !!e && e.trim() !== "" && n.indexOf(e) =
 		100,
 		64e3
 	]
-];
+], R = (e) => ({
+	enabled: e.enabled,
+	batchFloors: String(e.batchFloors),
+	bufferFloors: String(e.bufferFloors),
+	lv1Budget: String(e.lv1Budget),
+	lv2Count: String(e.lv2Count),
+	lv2Tokens: String(e.lv2Tokens),
+	lv2Budget: String(e.lv2Budget)
+});
 function z({ snapshot: e, busy: t, save: n }) {
-	let [r, i] = o(e.policy), [a] = o(e.policyVersion);
-	return /* @__PURE__ */ v("form", {
+	let [r, a] = o(() => R(e.policy));
+	return i(() => {
+		a(R(e.policy));
+	}, [e.policyVersion]), /* @__PURE__ */ v("form", {
 		className: "settings",
-		onSubmit: (e) => {
-			e.preventDefault(), n(r, a);
+		onSubmit: (t) => {
+			t.preventDefault(), n({
+				enabled: r.enabled,
+				batchFloors: Number(r.batchFloors),
+				bufferFloors: Number(r.bufferFloors),
+				lv1Budget: Number(r.lv1Budget),
+				lv2Count: Number(r.lv2Count),
+				lv2Tokens: Number(r.lv2Tokens),
+				lv2Budget: Number(r.lv2Budget)
+			}, e.policyVersion);
 		},
 		children: [
 			/* @__PURE__ */ _("header", {
@@ -167,7 +185,7 @@ function z({ snapshot: e, busy: t, save: n }) {
 							label: "自动准备摘要",
 							checked: r.enabled,
 							disabled: t,
-							onChange: (e) => i({
+							onChange: (e) => a({
 								...r,
 								enabled: e
 							})
@@ -175,10 +193,10 @@ function z({ snapshot: e, busy: t, save: n }) {
 					}),
 					["原文总结 · LV1", "分层压缩 · LV2"].map((e, n) => /* @__PURE__ */ v("section", {
 						className: "settingsGroup",
-						children: [/* @__PURE__ */ _("h3", { children: e }), R.slice(n * 3, n * 3 + 3).map(([e, n, a, o, s]) => /* @__PURE__ */ _(l, {
+						children: [/* @__PURE__ */ _("h3", { children: e }), L.slice(n * 3, n * 3 + 3).map(([e, n, i, o, s]) => /* @__PURE__ */ _(l, {
 							id: `memory-${e}`,
 							label: n,
-							description: a,
+							description: i,
 							children: (n) => /* @__PURE__ */ _(p, {
 								...n,
 								name: e,
@@ -186,12 +204,15 @@ function z({ snapshot: e, busy: t, save: n }) {
 								pattern: "[0-9]+",
 								required: !0,
 								disabled: t,
-								value: String(r[e]),
-								onChange: (t) => i({
+								value: r[e],
+								onChange: (t) => a({
 									...r,
-									[e]: Number(t.target.value)
+									[e]: t.target.value
 								}),
-								onBlur: (e) => e.target.setCustomValidity(Number(e.target.value) < o || Number(e.target.value) > s ? `请输入 ${o}–${s} 之间的整数` : ""),
+								onBlur: (e) => {
+									let t = e.target.value.trim(), n = Number(t);
+									e.target.setCustomValidity(!/^\d+$/.test(t) || n < o || n > s ? `请输入 ${o}–${s} 之间的整数` : "");
+								},
 								onInput: (e) => e.currentTarget.setCustomValidity("")
 							})
 						}, e))]
@@ -217,42 +238,45 @@ function z({ snapshot: e, busy: t, save: n }) {
 	});
 }
 function B({ call: e, timelineId: t }) {
-	let n = a(null), [r, s] = o(), [p, h] = o(""), [y, b] = o(""), [x, S] = o(!1), [C, w] = o(), [T, E] = o("dashboard"), [D, O] = o(""), [F, R] = o("all"), [B, V] = o({}), [H, U] = o(), [W, G] = o(!1), K = a(!0), q = a(!1), J = a(!1);
+	let n = a(null), [r, s] = o(), [p, h] = o(""), [y, b] = o(""), [x, S] = o(!1), [C, w] = o(), [T, E] = o("dashboard"), [D, O] = o(""), [P, L] = o("all"), [R, B] = o({}), [V, H] = o(), [U, W] = o(!1), G = a(!0), K = a(!1), q = a(!1), J = a(!1);
 	async function Y() {
-		if (!J.current) {
-			J.current = !0;
+		if (!q.current) {
+			q.current = !0;
 			try {
 				let t = await e("status");
-				K.current && (s(t), b(""));
+				G.current && (s(t), b(""));
 			} catch (e) {
-				K.current && b(e instanceof Error ? e.message : String(e));
+				G.current && b(e instanceof Error ? e.message : String(e));
 			} finally {
-				J.current = !1;
+				q.current = !1;
 			}
 		}
 	}
 	i(() => {
-		K.current = !0;
+		G.current = !0;
 		let e;
 		async function t() {
-			await Y(), K.current && (e = setTimeout(t, 3e3));
+			clearTimeout(e), !document.hidden && (await Y(), G.current && !document.hidden && (e = setTimeout(t, J.current ? 3e3 : 1e4)));
 		}
-		return t(), () => {
-			K.current = !1, clearTimeout(e);
+		let n = () => {
+			document.hidden ? clearTimeout(e) : t();
+		};
+		return document.addEventListener("visibilitychange", n), t(), () => {
+			G.current = !1, clearTimeout(e), document.removeEventListener("visibilitychange", n);
 		};
 	}, [e]);
 	async function X(t, n = {}) {
-		if (q.current && t !== "cancel") return;
+		if (K.current && t !== "cancel") return;
 		let r = t !== "cancel";
-		r && (q.current = !0, S(!0)), h("");
+		r && (K.current = !0, S(!0)), h("");
 		try {
 			let r = await e(t, n);
-			if (!K.current) return;
+			if (!G.current) return;
 			r?.id && (w(r.id), E("detail")), t === "prepare" && !r && h("当前没有可生成的新批次，请查看已有摘要的处理状态。"), t === "configure" && E("list"), await Y();
 		} catch (e) {
-			K.current && h(e instanceof Error ? e.message : String(e));
+			G.current && h(e instanceof Error ? e.message : String(e));
 		} finally {
-			r && (q.current = !1, K.current && S(!1));
+			r && (K.current = !1, G.current && S(!1));
 		}
 	}
 	i(() => {
@@ -272,8 +296,8 @@ function B({ call: e, timelineId: t }) {
 		};
 		return window.addEventListener("loom:memory-page", e), () => window.removeEventListener("loom:memory-page", e);
 	}, [t]);
-	let Z = r?.batches.find((e) => e.id === C) ?? r?.batches.find((e) => e.status === "draft") ?? r?.batches[0], Q = r?.batches.filter((e) => `${L(e)} ${e.text}`.toLowerCase().includes(D.toLowerCase()) && (F === "all" || F === "draft" && !["confirmed", "discarded"].includes(e.status) || F === "resident" && e.resident || F === "explore" && e.status === "confirmed" && !e.resident && e.valid)) ?? [], $ = r?.batches.some((e) => e.running);
-	return /* @__PURE__ */ v("section", {
+	let Z = r?.batches.find((e) => e.id === C) ?? r?.batches.find((e) => e.status === "draft") ?? r?.batches[0], Q = r?.batches.filter((e) => `${I(e)} ${e.text}`.toLowerCase().includes(D.toLowerCase()) && (P === "all" || P === "draft" && !["confirmed", "discarded"].includes(e.status) || P === "resident" && e.resident || P === "explore" && e.status === "confirmed" && !e.resident && e.valid)) ?? [], $ = !!r?.batches.some((e) => e.running);
+	return J.current = $, /* @__PURE__ */ v("section", {
 		ref: n,
 		className: "memory",
 		"aria-label": "剧情记忆工作台",
@@ -284,7 +308,7 @@ function B({ call: e, timelineId: t }) {
 			children: [/* @__PURE__ */ _("span", { children: p }), /* @__PURE__ */ _(u, {
 				"aria-label": "关闭提示",
 				onClick: () => h(""),
-				children: /* @__PURE__ */ _(P, { size: 14 })
+				children: /* @__PURE__ */ _(te, { size: 14 })
 			})]
 		}), r ? T === "dashboard" ? /* @__PURE__ */ v("main", {
 			className: "dashboard",
@@ -364,8 +388,8 @@ function B({ call: e, timelineId: t }) {
 						}), /* @__PURE__ */ _(f, {
 							ariaLabel: "筛选摘要",
 							size: "compact",
-							activeId: F,
-							onChange: R,
+							activeId: P,
+							onChange: L,
 							items: [
 								{
 									id: "all",
@@ -402,8 +426,8 @@ function B({ call: e, timelineId: t }) {
 								}),
 								/* @__PURE__ */ v("span", {
 									className: "batchIdentity",
-									children: [/* @__PURE__ */ v("strong", { children: ["第 ", L(e)] }), /* @__PURE__ */ v("small", { children: [
-										I(e),
+									children: [/* @__PURE__ */ v("strong", { children: ["第 ", I(e)] }), /* @__PURE__ */ v("small", { children: [
+										F(e),
 										" · ",
 										e.tokenCount,
 										" Token"
@@ -449,7 +473,7 @@ function B({ call: e, timelineId: t }) {
 								"LV",
 								Z.level,
 								" · 第 ",
-								L(Z)
+								I(Z)
 							] }), /* @__PURE__ */ v("p", { children: [
 								Z.tokenCount,
 								" / ",
@@ -460,7 +484,7 @@ function B({ call: e, timelineId: t }) {
 							/* @__PURE__ */ _("span", {
 								className: "badge",
 								"data-invalid": !Z.valid,
-								children: I(Z)
+								children: F(Z)
 							})
 						]
 					}),
@@ -485,29 +509,29 @@ function B({ call: e, timelineId: t }) {
 									/* @__PURE__ */ _("summary", { children: "来源与覆盖范围" }),
 									/* @__PURE__ */ _("p", {
 										className: "muted",
-										children: Z.level === 1 ? `原文第 ${L(Z)}` : `${Z.inputs?.length ?? 0} 份 LV1 摘要 · 第 ${L(Z)}`
+										children: Z.level === 1 ? `原文第 ${I(Z)}` : `${Z.inputs?.length ?? 0} 份 LV1 摘要 · 第 ${I(Z)}`
 									}),
 									/* @__PURE__ */ _(c, {
-										disabled: !Z.valid || W,
+										disabled: !Z.valid || U,
 										onClick: async () => {
-											G(!0);
+											W(!0);
 											try {
 												let t = await e("source", { id: Z.id });
-												K.current && U({
+												G.current && H({
 													id: Z.id,
 													text: t.text
 												});
 											} catch (e) {
-												K.current && h(e instanceof Error ? e.message : String(e));
+												G.current && h(e instanceof Error ? e.message : String(e));
 											} finally {
-												K.current && G(!1);
+												G.current && W(!1);
 											}
 										},
-										children: W ? "正在读取…" : "读取固定来源"
+										children: U ? "正在读取…" : "读取固定来源"
 									}),
-									H?.id === Z.id && /* @__PURE__ */ _("pre", {
+									V?.id === Z.id && /* @__PURE__ */ _("pre", {
 										className: "source",
-										children: H.text
+										children: V.text
 									})
 								]
 							}, Z.id)
@@ -533,10 +557,10 @@ function B({ call: e, timelineId: t }) {
 							label: "修订要求",
 							children: (e) => /* @__PURE__ */ _(m, {
 								...e,
-								value: B[Z.id] ?? "",
+								value: R[Z.id] ?? "",
 								placeholder: "补充遗漏的事件、人物承诺或因果关系…",
-								onChange: (e) => V({
-									...B,
+								onChange: (e) => B({
+									...R,
 									[Z.id]: e.target.value
 								}),
 								rows: 3
@@ -559,7 +583,7 @@ function B({ call: e, timelineId: t }) {
 									onClick: () => void X("revise", {
 										id: Z.id,
 										version: Z.version,
-										input: B[Z.id]?.trim() || "请重新整理完整摘要，保留必要事实与因果，并遵守输出上限。"
+										input: R[Z.id]?.trim() || "请重新整理完整摘要，保留必要事实与因果，并遵守输出上限。"
 									}),
 									children: [
 										"failed",
@@ -614,7 +638,7 @@ function B({ call: e, timelineId: t }) {
 }
 //#endregion
 //#region ui/panel.module.css?inline
-var V = ":host{height:100%;min-height:0;display:flex!important}[data-loom-renderer-shadow-root]{flex:1;min-width:0;min-height:0;display:flex}.memory{min-width:0;min-height:0;color:var(--loom-color-text);font:var(--loom-font-size-2,14px)/1.6 var(--loom-font-family-sans,sans-serif);pointer-events:auto;flex-direction:column;flex:1;display:flex;container-type:inline-size}.memory *{box-sizing:border-box}.memory h2,.memory h3,.memory p{margin:0}.memory h2{font-size:var(--loom-font-size-3,16px);font-weight:600}.memory h3{font-size:var(--loom-font-size-2,14px);font-weight:600}.toolbar,.summary,.actions,.detailHeading,.footer,.notice,.switchRow{align-items:center;gap:10px;display:flex}.toolbar{flex-wrap:wrap;flex:none;padding:10px 16px}.summary{flex-wrap:wrap;flex:1}.summary>span,.muted,.detailHeading p,.settingsBody p{color:var(--loom-color-text-muted);font-size:var(--loom-font-size-1,12px)}.actions{flex-wrap:wrap;gap:4px}.notice{color:var(--loom-color-danger);background:var(--loom-color-surface-subtle);border-radius:var(--loom-radius-control);margin:8px 16px;padding:8px 12px}.notice>span{overflow-wrap:anywhere;flex:1}.workbench{flex:1;grid-template-columns:280px minmax(0,1fr);min-height:0;display:grid}.sidebar{border-right:1px solid var(--loom-color-divider);flex-direction:column;min-height:0;display:flex}.filters{flex-direction:column;gap:12px;padding:12px 12px 0;display:flex}.list{flex:1;min-height:0;padding:8px;overflow:auto}.batch[data-loom-ui-button]{text-align:left;border-radius:var(--loom-radius-control);justify-content:flex-start;gap:10px;width:100%;padding:12px 10px}.batch[aria-current=true]{background:var(--loom-color-accent-soft)}.batch:hover{background:var(--loom-color-surface-subtle)}.batchIdentity{flex-direction:column;flex:1;gap:3px;min-width:0;display:flex}.batchIdentity small{color:var(--loom-color-text-muted);font-weight:400;font-size:var(--loom-font-size-1,12px)}.level{font-size:var(--loom-font-size-1,12px);color:var(--loom-color-accent)}.listEmpty{color:var(--loom-color-text-muted);padding:16px}.sidebarFoot{font-size:var(--loom-font-size-1,12px);color:var(--loom-color-text-muted);border-top:1px solid var(--loom-color-divider);justify-content:space-between;align-items:center;padding:10px 12px;display:flex}.detail,.settings{flex-direction:column;flex:1;min-width:0;min-height:0;display:flex}.detailHeading{border-bottom:1px solid var(--loom-color-divider);flex:none;padding:16px 20px}.detailHeading>div{flex:1;min-width:0}.detailHeading p{margin-top:3px}.badge{font-size:var(--loom-font-size-1,12px);background:var(--loom-color-surface-subtle);border-radius:var(--loom-radius-control);white-space:nowrap;padding:3px 8px}.badge[data-invalid=true],.warning{color:var(--loom-color-danger)}.body{flex:1;min-height:0;padding:20px 24px;overflow:auto}.text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85}.warning{margin-bottom:16px!important}.sources{border-top:1px solid var(--loom-color-divider);margin-top:28px;padding-top:12px}.sources summary{cursor:pointer;color:var(--loom-color-text-muted);margin-bottom:10px}.source{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--loom-color-surface-subtle);max-height:320px;font-size:var(--loom-font-size-1,12px);padding:12px;overflow:auto}.review{border-top:1px solid var(--loom-color-divider);flex:none;padding:14px 20px}.reviewActions{flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;display:flex}.reviewActions>span{flex:1}.review textarea{resize:vertical;max-height:180px}.empty{text-align:center;color:var(--loom-color-text-muted);flex-direction:column;align-items:center;gap:14px;margin:auto;padding:32px 24px;display:flex}.empty h2{color:var(--loom-color-text)}.empty small{font-size:var(--loom-font-size-1,12px)}.settingsBody{flex:1;min-height:0;padding:20px 24px;overflow:auto}.switchRow{justify-content:space-between;max-width:760px;padding-bottom:20px}.settingsGroup{border-top:1px solid var(--loom-color-divider);grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;max-width:760px;padding:20px 0;display:grid}.settingsGroup h3{grid-column:1/-1}.presetHint{background:var(--loom-color-surface-subtle);border-radius:var(--loom-radius-control);align-items:flex-start;gap:12px;max-width:760px;padding:16px;display:flex}.presetHint svg{flex:none;margin-top:3px}.footer{border-top:1px solid var(--loom-color-divider);flex:none;justify-content:space-between;padding:12px 20px}.back[data-loom-ui-icon-button]{display:none}@container (width<=639px){.workbench{grid-template-columns:minmax(0,1fr)}.memory[data-page=list] .detail,.memory[data-page=detail] .sidebar{display:none}.back[data-loom-ui-icon-button]{display:inline-flex}.sidebar{border-right:0}.settingsGroup{grid-template-columns:1fr}.summary>span{display:none}.body,.settingsBody{padding:16px}}.toolbar{align-items:stretch;gap:8px;padding:8px 12px}.summary{grid-template-columns:16px minmax(0,1fr);align-items:center;gap:4px 8px;display:grid}.summary>svg{width:16px;height:16px}.summary>strong{font-size:var(--loom-font-size-2,14px);font-weight:500}.summary>span{font-size:var(--loom-font-size-1,12px);grid-column:2}.actions{flex-wrap:nowrap;gap:4px;width:100%}.actions svg{flex:none;width:14px;height:14px}.actions>button{font-size:var(--loom-font-size-1,12px);white-space:nowrap;padding:5px 6px}.actions>button:last-child{margin-left:auto}.toolbar{background:var(--loom-color-surface-subtle);border-radius:0 0 12px 12px;margin:0 12px 8px;padding:8px 10px 10px}.summary{flex-basis:100%;grid-template-columns:minmax(0,1fr);gap:3px}.summary>svg{display:none}.summary>span{grid-column:1;display:block}.actions{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px;align-items:center;gap:2px;display:grid}.actions>button{justify-content:center;min-width:0;padding:5px 2px;font-size:12px;line-height:1.4}.actions>button:last-child{margin:0}.actions svg{width:13px!important;height:13px!important}.filters{padding-top:4px}.pageTabs{flex:none;gap:4px;padding:4px 16px;display:flex}.pageTabs button{width:36px;height:34px;color:var(--loom-color-text-muted);cursor:pointer;background:0 0;border:0;border-radius:8px;place-items:center;display:grid}.pageTabs button[aria-selected=true]{background:var(--loom-color-accent-soft);color:var(--loom-color-accent)}.pageTabs button:focus-visible{outline:2px solid var(--loom-color-accent)}.dashboard{flex:1;min-height:0;padding:16px;overflow:auto}.dashboardCard{background:var(--loom-color-surface-subtle);border-radius:14px;flex-direction:column;gap:16px;padding:20px;display:flex}.metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;display:grid}.metrics>div{flex-direction:column;gap:4px;display:flex}.metrics strong{font-size:24px;font-weight:600}.metrics span{color:var(--loom-color-text-muted);font-size:12px}.dashboardActions{flex-wrap:wrap;gap:8px;display:flex}.settings{gap:16px;padding:16px;overflow:auto}.settings>._detailHeading_10qet_8{border:0;padding:0 4px}.settingsBody{flex-direction:column;flex:none;gap:16px;padding:0;display:flex;overflow:visible}.switchRow,.settingsGroup,.presetHint{background:var(--loom-color-surface-subtle);border:0;border-radius:14px;max-width:none;margin:0;padding:20px}.settings>._footer_10qet_8{border:0;padding:0 4px}";
+var V = ":host{height:100%;min-height:0;display:flex!important}[data-loom-renderer-shadow-root]{flex:1;min-width:0;min-height:0;display:flex}.memory{min-width:0;min-height:0;color:var(--loom-color-text);font:var(--loom-font-size-2,14px)/1.6 var(--loom-font-family-sans,sans-serif);pointer-events:auto;flex-direction:column;flex:1;display:flex;container-type:inline-size}.memory *{box-sizing:border-box}.memory h2,.memory h3,.memory p{margin:0}.memory h2{font-size:var(--loom-font-size-3,16px);font-weight:600}.memory h3{font-size:var(--loom-font-size-2,14px);font-weight:600}.actions,.detailHeading,.footer,.notice,.switchRow{align-items:center;gap:10px;display:flex}.muted,.detailHeading p,.settingsBody p{color:var(--loom-color-text-muted);font-size:var(--loom-font-size-1,12px)}.actions{flex-wrap:wrap;gap:4px}.notice{color:var(--loom-color-danger);background:var(--loom-color-surface-subtle);border-radius:var(--loom-radius-control);margin:8px 16px;padding:8px 12px}.notice>span{overflow-wrap:anywhere;flex:1}.workbench{flex:1;grid-template-columns:280px minmax(0,1fr);min-height:0;display:grid}.sidebar{border-right:1px solid var(--loom-color-divider);flex-direction:column;min-height:0;display:flex}.filters{flex-direction:column;gap:12px;padding:12px 12px 0;display:flex}.list{flex:1;min-height:0;padding:8px;overflow:auto}.batch[data-loom-ui-button]{text-align:left;border-radius:var(--loom-radius-control);justify-content:flex-start;gap:10px;width:100%;padding:12px 10px}.batch[aria-current=true]{background:var(--loom-color-accent-soft)}.batch:hover{background:var(--loom-color-surface-subtle)}.batchIdentity{flex-direction:column;flex:1;gap:3px;min-width:0;display:flex}.batchIdentity small{color:var(--loom-color-text-muted);font-weight:400;font-size:var(--loom-font-size-1,12px)}.level{font-size:var(--loom-font-size-1,12px);color:var(--loom-color-accent)}.listEmpty{color:var(--loom-color-text-muted);padding:16px}.sidebarFoot{font-size:var(--loom-font-size-1,12px);color:var(--loom-color-text-muted);border-top:1px solid var(--loom-color-divider);justify-content:space-between;align-items:center;padding:10px 12px;display:flex}.detail,.settings{flex-direction:column;flex:1;min-width:0;min-height:0;display:flex}.detailHeading{border-bottom:1px solid var(--loom-color-divider);flex:none;padding:16px 20px}.detailHeading>div{flex:1;min-width:0}.detailHeading p{margin-top:3px}.badge{font-size:var(--loom-font-size-1,12px);background:var(--loom-color-surface-subtle);border-radius:var(--loom-radius-control);white-space:nowrap;padding:3px 8px}.badge[data-invalid=true],.warning{color:var(--loom-color-danger)}.body{flex:1;min-height:0;padding:20px 24px;overflow:auto}.text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85}.warning{margin-bottom:16px!important}.sources{border-top:1px solid var(--loom-color-divider);margin-top:28px;padding-top:12px}.sources summary{cursor:pointer;color:var(--loom-color-text-muted);margin-bottom:10px}.source{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--loom-color-surface-subtle);max-height:320px;font-size:var(--loom-font-size-1,12px);padding:12px;overflow:auto}.review{border-top:1px solid var(--loom-color-divider);flex:none;padding:14px 20px}.reviewActions{flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;display:flex}.reviewActions>span{flex:1}.review textarea{resize:vertical;max-height:180px}.empty{text-align:center;color:var(--loom-color-text-muted);flex-direction:column;align-items:center;gap:14px;margin:auto;padding:32px 24px;display:flex}.empty h2{color:var(--loom-color-text)}.empty small{font-size:var(--loom-font-size-1,12px)}.settingsBody{flex:1;min-height:0;padding:20px 24px;overflow:auto}.switchRow{justify-content:space-between;max-width:760px;padding-bottom:20px}.settingsGroup{border-top:1px solid var(--loom-color-divider);grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;max-width:760px;padding:20px 0;display:grid}.settingsGroup h3{grid-column:1/-1}.presetHint{background:var(--loom-color-surface-subtle);border-radius:var(--loom-radius-control);align-items:flex-start;gap:12px;max-width:760px;padding:16px;display:flex}.presetHint svg{flex:none;margin-top:3px}.footer{border-top:1px solid var(--loom-color-divider);flex:none;justify-content:space-between;padding:12px 20px}.back[data-loom-ui-icon-button]{display:none}@container (width<=639px){.workbench{grid-template-columns:minmax(0,1fr)}.memory[data-page=list] .detail,.memory[data-page=detail] .sidebar{display:none}.back[data-loom-ui-icon-button]{display:inline-flex}.sidebar{border-right:0}.settingsGroup{grid-template-columns:1fr}.body,.settingsBody{padding:16px}}.filters{padding-top:4px}.dashboard{flex:1;min-height:0;padding:16px;overflow:auto}.dashboardCard{background:var(--loom-color-surface-subtle);border-radius:14px;flex-direction:column;gap:16px;padding:20px;display:flex}.metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;display:grid}.metrics>div{flex-direction:column;gap:4px;display:flex}.metrics strong{font-size:24px;font-weight:600}.metrics span{color:var(--loom-color-text-muted);font-size:12px}.dashboardActions{flex-wrap:wrap;gap:8px;display:flex}.settings{gap:16px;padding:16px;overflow:auto}.settings>._detailHeading_1egvp_8{border:0;padding:0 4px}.settingsBody{flex-direction:column;flex:none;gap:16px;padding:0;display:flex;overflow:visible}.switchRow,.settingsGroup,.presetHint{background:var(--loom-color-surface-subtle);border:0;border-radius:14px;max-width:none;margin:0;padding:20px}.settings>._footer_1egvp_8{border:0;padding:0 4px}";
 //#endregion
 //#region ui/entry.tsx
 function H(e) {

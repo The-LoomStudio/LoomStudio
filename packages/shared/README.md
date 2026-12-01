@@ -31,13 +31,27 @@
 
 ## 公共入口
 
-Package 主入口为 [`src/index.ts`](./src/index.ts)：
+Package 通过 `package.json#exports` 提供 11 个公共入口；客户端按需引入子路径可避免在浏览器启动阶段提前加载全量边界 Schema 或词表：
 
-- 原语工具：`createId()`、`nowIso()`、`serializeError()`、`isRecord()`、`isJsonObject()`；
-- 宏工具：`renderVariableMacros()`、`createVariableRenderContext()`、`canonicalMacroName()`；
-- 资源引用：`parseResourceReference()`、`formatResourceReference()`、`parseEntityReference()`、`formatEntityReference()`、`parseResourceLink()`；
-- 挂载与显示元数据 Schema：`loreMountSchema`、`listLoreMountsInputSchema`、`replaceLoreMountsInputSchema`、`promptResourceDisplayMetadataSchema`；
-- 核心类型：`JsonValue`、`SerializedError`、`ChatMessage`、`ResourceReference`、`LoreMount`、`CardDirectoryCatalog` 等。
+| 子路径 | 源码入口 | 职责与说明 |
+|---|---|---|
+| `.` | [`src/index.ts`](./src/index.ts) | 聚合导出基础原语（`createId`、`nowIso`、`serializeError`）、核心类型、`global-search`、`player-state`、`package-resource-summary`、`resource-reference` 与常用 Schema |
+| `./id` | [`src/id.ts`](./src/id.ts) | 轻量唯一 ID 生成器（浏览器启动等场景专用，避免加载 Zod Schema） |
+| `./macros` | [`src/macros.ts`](./src/macros.ts) | 变量宏渲染引擎（`renderVariableMacros`、`createVariableRenderContext`、`canonicalMacroName`） |
+| `./chat` | [`src/chat.ts`](./src/chat.ts) | 对话消息与附件基础契约（配合 `chat-attachments.ts`） |
+| `./state-contribution` | [`src/state-contribution.ts`](./src/state-contribution.ts) | 扩展/卡片状态贡献契约 |
+| `./resource-directories` | [`src/resource-directories.ts`](./src/resource-directories.ts) | 卡片与资源目录结构类型（`CardDirectoryCatalog` 等） |
+| `./tool-mounts` | [`src/tool-mount-contracts.ts`](./src/tool-mount-contracts.ts) | Tool 挂载契约 Schema |
+| `./loom-scripts` | [`src/loom-script-contracts.ts`](./src/loom-script-contracts.ts) | Loom Script 契约与元数据边界 |
+| `./tokenizer` | [`src/tokenizer/index.ts`](./src/tokenizer/index.ts) | 同步纯文本 Token 计数（`countText`，基于 `gpt-tokenizer` `o200k_base`）；详见 [tokenizer/README.md](./src/tokenizer/README.md) |
+| `./tokenizer/async` | [`src/tokenizer/async-counter.ts`](./src/tokenizer/async-counter.ts) | 异步/Worker 隔离排队计数接口（扩展宿主与浏览器 Worker 适用） |
+| `./tokenizer/contracts` | [`src/tokenizer/contracts.ts`](./src/tokenizer/contracts.ts) | 纯类型与倍率辅助（不加载词表，适合 SDK/接口层） |
+
+## 外部依赖边界
+
+- `zod`：定义跨端可复用的输入/输出边界 Schema；不持有业务持久化或目标存在性校验。
+- `yaml`：支撑轻量跨端资源与脚本元数据编解码契约。
+- `gpt-tokenizer`：仅由 `./tokenizer` 与 `./tokenizer/async` 子入口按需加载，不污染主入口或 `./id`。
 
 ---
 
@@ -47,12 +61,14 @@ Package 主入口为 [`src/index.ts`](./src/index.ts)：
 # 编译 TypeScript 产物
 pnpm --filter @loom-studio/shared build
 
-# 运行跨端基础单元测试
-pnpm exec vitest run tests/unit/shared
+# 运行跨端基础单元测试与 lint
+pnpm --filter @loom-studio/shared test
+pnpm --filter @loom-studio/shared lint
 ```
 
 ---
 
 ## 正式文档
 
+- [Platform Architecture](../../docs/architecture/platform/README.md)
 - [External Dependency Ownership 跨端纯契约约定](../../docs/architecture/platform/external-dependency-ownership.md)

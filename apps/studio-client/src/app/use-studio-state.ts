@@ -3,6 +3,7 @@ import { useAgentTools } from '../features/agent-presets/model/use-agent-tools.j
 import { useUserProfilesQuery } from '../features/user-profiles/model/use-user-profiles-query.js'
 import { usePlayerProfileQuery } from '../features/user-profiles/model/use-player-profile-query.js'
 import { useNewStoryExtensions } from '../features/extension-renderers/ui/new-story-extensions.js'
+import type { ComposerSubmitTransformRegistry } from '../features/extension-renderers/model/composer-submit-transform-registry.js'
 import { readStudioLocale, saveStudioLocale } from '../features/onboarding/model/onboarding-preferences.js'
 import { createStudioTrpcClient } from '../shared/api/trpc-client.js'
 import type { Logger } from '@loom-studio/logging'
@@ -31,7 +32,7 @@ export type HistoryAssetTarget = {
   layoutId: 'preset' | 'resources'
 }
 
-export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger) {
+export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, composerTransforms?: ComposerSubmitTransformRegistry) {
   const [locale, updateLocale] = useState<Locale>(readStudioLocale)
   function setLocale(next: Locale) {
     void operations.runLatest('settings', async ({ isCurrent }) => {
@@ -118,8 +119,12 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger) 
   const selectedAgentPreset = agentPresets.agentPresets.find(profile => profile.id === agentPresets.selectedAgentPresetId)
   const activationFacts = useMemo(() => createActivationFacts(activationControl), [activationControl])
   const newStoryExtensions = useNewStoryExtensions(api, t)
+  const applyComposerSubmitTransforms = useMemo(() => composerTransforms
+    ? (transformInput: Parameters<ComposerSubmitTransformRegistry['apply']>[0]) => composerTransforms.apply(transformInput).content
+    : undefined, [composerTransforms])
   const narrativeRuntime = useNarrativeRuntime({
     chooseStoryExtensions: newStoryExtensions.choose,
+    applyComposerSubmitTransforms,
     activationFacts,
     getMacroSelections: (timelineId, branchId) => macroSelection.getSelections(timelineId, branchId),
     api,

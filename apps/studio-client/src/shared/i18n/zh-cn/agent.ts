@@ -124,6 +124,7 @@ export const messages = {
   'agent.profile.delivery': '输出方式',
   'agent.profile.deliveryStream': '流式输出',
   'agent.profile.deliveryComplete': '完整输出',
+  'agent.profile.pureRoleplay': '纯 RP 直出正文（关闭 declare_narrative 工具）',
   'agent.profile.defaultPreset': '默认 Agent 预设（保存时创建）',
   'agent.profile.selectModel': '选择模型',
   'agent.profile.presetUnavailable': '预设不可用：{{id}}',

@@ -9,6 +9,11 @@ export type ChatToolCall = {
   }
 }
 
+export type ProviderReplayState = {
+  kind: string
+  content: import('./index.js').JsonValue
+}
+
 export type ChatMessage =
   | { role: 'system' | 'developer'; content: string }
   | { role: 'user'; content: string; attachments?: ChatAttachment[] }
@@ -22,6 +27,12 @@ export type ChatMessage =
        * assistant-visible content.
        */
       reasoning_content?: string
+      /**
+       * Opaque AI SDK assistant content parts (including providerOptions such as
+       * Google thoughtSignature, OpenAI Responses itemId/reasoningEncryptedContent,
+       * or Anthropic thinking signatures) preserved for same-provider replay.
+       */
+      providerReplay?: ProviderReplayState
     }
   | { role: 'tool'; tool_call_id: string; content: string }
 

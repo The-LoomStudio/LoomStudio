@@ -12,7 +12,7 @@
 2. 涉及跨模块行为时，读取该领域 Architecture；需要确认当前施工范围时再查 [Plan 索引](../workbench/plans/README.md)或 [Issue 索引](../workbench/issues/README.md)。
 3. 确认一个当前实现入口、相关调用者和一项覆盖风险的验证。文档与源码冲突时，以源码与可执行证据确认事实，不能拿候选设计覆盖实际行为。
 
-已经知道包名时直接进入下方 Workspace README；已知方法名时进入 [RPC 导航](../workbench/reference/rpc-methods.md)或[类型导航](../workbench/reference/core-types.md)。只有需要全仓视野时才读[仓库目录地图](project-structure.md)。
+已经知道包名时直接进入下方 Workspace README；已知方法名时进入 [RPC 导航](../reference/rpc-methods.md)或[类型导航](../reference/core-types.md)。只有需要全仓视野时才读[仓库目录地图](project-structure.md)。
 
 ## 文档分工
 
@@ -45,7 +45,7 @@ Architecture 维护系统关系与跨模块合同；Workspace README 维护包�
 
 | 需求词 / 旧名称 | 当前概念与边界 | 第一源码入口 | 行为合同 |
 |---|---|---|---|
-| 聊天、正文、剧情、分支、开场白、多开场、Swipe | Timeline 根 Session 保存权威内容历史，Narrative Node 为正文与分支投影；多开场初始化与运行时 Swipe 不是同一能力 | [narrative-runtime.ts](../../packages/application-runtime/src/runtime/narrative-runtime.ts) | [当前开场与 Swipe Plan](../archive/plans/opening-swipes-and-runtime-swipe-plan.md) |
+| 聊天、正文、剧情、分支、开场白、多开场、Swipe | Timeline 根 Session 保存权威内容历史，Narrative Node 为正文与分支投影；多开场初始化与运行时 Swipe 不是同一能力 | [narrative-runtime.ts](../../packages/application-runtime/src/runtime/narrative-runtime.ts) | [Runtime 与 Session](../architecture/application/agent/runtime-and-session.md) |
 | 主写作、主对话、Agent 聊天、会话恢复、继续、重试 | Timeline 根 Session 与独立辅助 Session 分开；预设切换保留根 Session 历史，Run 恢复依持久检查点；旧 `agent-runtime` Feature 不再是入口 | [use-narrative-runtime.ts](../../apps/studio-client/src/features/narrative-runtime/model/use-narrative-runtime.ts)、[run-recovery.ts](../../packages/application-runtime/src/agents/run-recovery.ts) | [Runtime 与 Session](../architecture/application/agent/runtime-and-session.md) |
 | Agent Profile、智能体配置、预设、Agent Preset | Agent Profile 已取消；Preset 是 Prompt Resource 执行定义，不等于 Provider Profile | [use-agent-presets.ts](../../apps/studio-client/src/features/prompt-resources/model/use-agent-presets.ts) | [Agent 身份](../architecture/application/agent/README.md) |
 | 世界书、设定、Lore、挂载 | 内容资源 / Lore Mount；不是应用偏好或 Provider 设置 | [prompt-runtime.ts](../../packages/application-runtime/src/runtime/prompt-runtime.ts) | [资源归属与使用配置](../architecture/application/prompt-build/README.md#资源归属与使用配置) |
@@ -77,7 +77,6 @@ Architecture 维护系统关系与跨模块合同；Workspace README 维护包�
 | 通用 UI 原语组件（Button/Field/Input）与图标集                   | [`packages/loom-ui/README.md`](../../packages/loom-ui/README.md)                                           | [`architecture/ui/`](../architecture/ui/)                   |
 | Extension 作者侧 Manifest、Activation Context 与 Capability 类型 | [`packages/extension-sdk/README.md`](../../packages/extension-sdk/README.md)                               | [`architecture/extensions/`](../architecture/extensions/)   |
 | Server Extension 与 Script 的加载、授权与统一 Host 生命周期      | [`packages/kernel/src/extension-host/README.md`](../../packages/kernel/src/extension-host/README.md) | [`architecture/extensions/`](../architecture/extensions/)   |
-| 本地独立命令行沙箱、Kernel CRUD 与 CodeAct 快速自测              | [`apps/playground/README.md`](../../apps/playground/README.md)                                             | [`architecture/kernel/`](../architecture/kernel/)           |
 | 跨端共享类型、通用契约与 PromptResource 规范                      | [`packages/shared/README.md`](../../packages/shared/README.md)                                             | [系统总览](../architecture/system-overview.md)               |
 | 系统级非阻塞错误、告警与领域诊断收集                              | [`packages/kernel/src/diagnostics/README.md`](../../packages/kernel/src/diagnostics/README.md)                                   | [`architecture/platform/logging.md`](../architecture/platform/logging.md) |
 
@@ -104,7 +103,7 @@ rg --no-ignore -l -F 'Setting' docs/archive/discussion
 
 - 高频入口使用可点击的相对 Markdown 链接；类型/方法清单以源码注册表为准，不在多个文档手抄 Schema。
 - 文件移动时更新所属局部 README；跨模块合同变化时更新 Architecture 和必要摘要，不以“见源码”掩盖已知矛盾。
-- `pnpm check:docs` 当前只扫描 `docs/**/*.md` 的链接与生命周期，不校验根 README、Workspace README，也不验证行内代码路径或行为事实。局部 README 改动须另外核对链接与对应符号。
+- `pnpm check:docs` 校验 `docs/`、根 `README.md` 与 `apps/` / `packages/` / `extensions/` 下 `README.md` 的相对路径、大小写与标题锚点（并禁止 `docs/guide/`、`docs/architecture/`、根 `README.md` 与 `packages/*/README.md` 链接到被 Git 忽略的 `docs/archive/`），以及 `docs/workbench/` 与 `docs/archive/` 的生命周期声明和索引可达性；它不验证代码块内的行内路径或实际运行行为。局部 README 改动仍须另外核对符号事实。
 - 文档导航验证只证明可定位；测试文件存在、构建通过和真实行为验证不是同一件事。最小执行方式见[测试准则](testing.md)。
 
 ## 开发入口

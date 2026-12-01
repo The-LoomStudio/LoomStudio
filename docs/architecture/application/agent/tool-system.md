@@ -238,4 +238,4 @@ toolMounts:
     defaultEnabled: true
 ```
 
-工具缺少执行注册、模块未激活或权限不足仍由现有执行边界处理，安装成功不能被描述为实际调用一定成功。其他资源的引用能力见[跨资源核对记录](../../../archive/issues/extension-cross-resource-references.md)。
+工具缺少执行注册、模块未激活或权限不足仍由现有执行边界处理，安装成功不能被描述为实际调用一定成功。其他资源的引用能力见跨资源核对记录（`docs/archive/issues/extension-cross-resource-references.md`）。

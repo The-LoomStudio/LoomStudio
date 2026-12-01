@@ -10,6 +10,8 @@ export function AgentModelEditor(props: {
   t: Translator
   onSave(input: Parameters<StudioApi['agentPresets']['update']>[0]): Promise<PromptResource>
   onCreateModel(accountId: string, modelId: string): Promise<void>
+  pureRoleplay?: boolean
+  onTogglePureRoleplay?: (enabled: boolean) => Promise<void>
 }) {
   const [committed, setCommitted] = useState<PromptResource>()
   const [pending, setPending] = useState(false)
@@ -64,6 +66,27 @@ export function AgentModelEditor(props: {
         onChange={event => void save(current.model, event.target.checked ? 'stream' : 'complete')} />
       <span>{props.t('agent.profile.deliveryStream')}</span>
     </label>
+    {props.onTogglePureRoleplay ? <label className={styles.toolCheckbox}>
+      <input type="checkbox" checked={Boolean(props.pureRoleplay)} disabled={pending}
+        onChange={event => {
+          const checked = event.target.checked
+          void (async () => {
+            if (saving.current) return
+            saving.current = true
+            setPending(true)
+            setError(undefined)
+            try {
+              await props.onTogglePureRoleplay!(checked)
+            } catch (caught) {
+              setError(caught instanceof Error ? caught.message : String(caught))
+            } finally {
+              saving.current = false
+              setPending(false)
+            }
+          })()
+        }} />
+      <span>{props.t('agent.profile.pureRoleplay')}</span>
+    </label> : null}
     <fieldset className={styles.approvals} disabled={pending}>
       <legend>{props.t('agent.approvalSettings')}</legend>
       <p>{props.t('agent.approvalSettingsHint')}</p>

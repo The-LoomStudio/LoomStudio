@@ -827,6 +827,7 @@ function toApplicationGatewayResult(result: Awaited<ReturnType<ReturnType<typeof
     message: result.message,
     text: result.text,
     ...(result.reasoning ? { reasoning: result.reasoning } : {}),
+    ...(result.providerReplay ? { providerReplay: result.providerReplay } : {}),
     ...(result.toolCallErrors ? { toolCallErrors: result.toolCallErrors } : {}),
     provider: result.provider,
     model: result.model,

@@ -66,7 +66,7 @@ if (!root) {
 
 async function startStudioClient(rootElement: HTMLElement): Promise<void> {
   const reactRoot = createRoot(rootElement)
-  if (import.meta.env.DEV && (window.location.pathname === '/dev/preview/regex' || window.location.pathname === '/dev/preview/picker')) {
+  if (import.meta.env.DEV && window.location.pathname.startsWith('/dev/preview/')) {
     const { DevPreview } = await import('./dev-preview/preview-entry.js')
     reactRoot.render(<><DevPreview pathname={window.location.pathname} /><StartupReady /></>)
     return

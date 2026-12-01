@@ -1,1 +1,6 @@
-:root { --loom-color-accent: #65dfbd; --loom-color-accent-strong: #a2f5dc; }
+:root {
+  --loom-color-accent: #65dfbd;
+  --loom-color-accent-strong: #a2f5dc;
+  --loom-color-accent-soft: color-mix(in srgb, #65dfbd 16%, var(--loom-color-surface, transparent));
+  --loom-color-accent-foreground: #111111;
+}

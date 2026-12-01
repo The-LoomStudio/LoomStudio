@@ -26,7 +26,7 @@ Studio Application 是 Loom Studio 第一方内建的 AIRP 领域层。它定义
 | [`state-and-variables.md`](state-and-variables.md)     | Global / Timeline State、EC 初始化、Extension Contribution、Revision、Macro 与 Undo   | State v1 核心运行链已晋升                              |
 | [`ui/`](ui/) | 第一方 AIRP 的草稿/冲突、Timeline 提交与正文窗口生命周期 | 已实现合同；其他页面设计仍在 Workbench |
 
-Application 的演进与开放问题由 [Plan](../../workbench/plans/README.md) 承接；旧领域设计保留于 [`历史讨论归档`](../../archive/discussion/application/README.md)，不作为当前合同。
+Application 的演进与开放问题由 [Plan](../../workbench/plans/README.md) 承接；旧领域设计保留于 历史讨论归档（`docs/archive/discussion/application/README.md`），不作为当前合同。
 
 ## 资源包与 Agent Preset
 

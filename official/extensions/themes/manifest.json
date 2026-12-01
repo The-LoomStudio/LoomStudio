@@ -6,6 +6,12 @@
   "icon": "./icon.png",
   "description": "经典配色与极简黑白主题，包含界面及代码高亮颜色；样式增强独立选择。",
   "author": "Loom Studio",
+  "tags": [
+    "themes",
+    "styles",
+    "appearance",
+    "official"
+  ],
   "engines": {
     "studio": "^0.1.0"
   },
@@ -159,7 +165,20 @@
         "css": "./motion.css",
         "moduleId": "motion",
         "supportsCssOnly": true,
-        "nativeMotion": "disable"
+        "nativeMotion": "disable",
+        "parameters": [
+          {
+            "id": "panel-enter-duration",
+            "label": "面板进入时长",
+            "variable": "--extension-panel-enter-duration",
+            "type": "number",
+            "default": 480,
+            "min": 160,
+            "max": 800,
+            "step": 20,
+            "unit": "ms"
+          }
+        ]
       },
       {
         "id": "mint",

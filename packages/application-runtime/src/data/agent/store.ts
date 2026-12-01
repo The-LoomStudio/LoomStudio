@@ -786,6 +786,13 @@ function entryFromRow(row: unknown): AgentTranscriptEntry {
   }
 }
 
+function validateOptionalProviderReplay(value: unknown): void {
+  if (value === undefined) return
+  if (!isRecord(value) || typeof value.kind !== 'string' || !value.kind.trim() || value.content === undefined) {
+    throw new AgentStoreError('agent.entry_invalid', 'Invalid providerReplay payload')
+  }
+}
+
 function validateTranscriptEntry(
   value: unknown,
   toolInvocations?: ToolInvocationState,
@@ -878,6 +885,7 @@ function validateTranscriptEntry(
         'agent.message_state_invalid',
         'Agent message state must be partial or complete',
       )
+    validateOptionalProviderReplay(value.providerReplay)
     return
   }
   if (value.kind === 'reasoning') {
@@ -889,6 +897,7 @@ function validateTranscriptEntry(
     if (value.replay !== 'omit' && value.replay !== 'assistant-content')
       throw new AgentStoreError('agent.reasoning_replay_invalid', 'Agent reasoning replay policy is invalid')
     validateOptionalId(value.providerCallId as string | undefined, 'providerCallId')
+    validateOptionalProviderReplay(value.providerReplay)
     return
   }
   if (value.kind === 'provider-observation') {
@@ -959,6 +968,7 @@ function validateTranscriptEntry(
         'agent.tool_raw_input_invalid',
         'Tool invocation raw input must be a string',
       )
+    validateOptionalProviderReplay(value.providerReplay)
     if (
       ![
         'proposed',

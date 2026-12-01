@@ -235,6 +235,7 @@ function assertPromptResourceArtifact(value: unknown): asserts value is PromptRe
   if (value.useCardText !== undefined && typeof value.useCardText !== 'boolean') throw new Error('Invalid Preset card text selection')
   if (value.useGlobalLore !== undefined && typeof value.useGlobalLore !== 'boolean') throw new Error('Invalid Preset global Lore selection')
   if (value.useGlobalText !== undefined && typeof value.useGlobalText !== 'boolean') throw new Error('Invalid Preset global text selection')
+  if (value.defaultToolsEnabled !== undefined && typeof value.defaultToolsEnabled !== 'boolean') throw new Error('Invalid Preset defaultToolsEnabled selection')
   if (value.loreMounts !== undefined && (!Array.isArray(value.loreMounts) || value.resourceKind !== 'preset'
     || value.loreMounts.some(reference => !isObject(reference)
       || (reference.kind !== 'package' && reference.kind !== 'external')
