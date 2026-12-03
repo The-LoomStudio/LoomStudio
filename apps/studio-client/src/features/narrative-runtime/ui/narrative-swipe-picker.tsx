@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { useId, useState } from 'react'
 import { Button, Dialog } from '@loom-studio/ui'
 import { RotateCcw } from 'lucide-react'
@@ -42,14 +43,14 @@ export function NarrativeSwipePicker(props: {
       onGenerateNext={canGenerate ? () => generate('swipe') : undefined}
       onPrevious={() => props.onSelect(candidates[index - 1].id)}
       onNext={() => props.onSelect(candidates[index + 1].id)} onChoose={() => setOpen(true)} /> : null}
-    <Dialog open={open} title={t('swipe.choose')} onClose={() => setOpen(false)}>
+    <Dialog closeLabel={defaultDialogT('common.close')} open={open} title={t('swipe.choose')} onClose={() => setOpen(false)}>
       <div className={styles.choices}>{candidates.map((candidate, i) => <label className={styles.option} key={candidate.id}>
         <input type="radio" name={groupId} checked={candidate.id === swipe.selectedCandidateId} disabled={!canSelect}
           onChange={() => { props.onSelect(candidate.id); setOpen(false) }} />
         <span>{i + 1}. {candidate.status === 'failed' ? t('swipe.noBody') : candidate.preview}</span>
       </label>)}</div>
     </Dialog>
-    <Dialog open={confirm} title={t('swipe.regenerate')} onClose={() => setConfirm(false)}
+    <Dialog closeLabel={defaultDialogT('common.close')} open={confirm} title={t('swipe.regenerate')} onClose={() => setConfirm(false)}
       actions={<Button disabled={!canGenerate} onClick={() => { setConfirm(false); props.onGenerate('regenerate', true) }}>{t('swipe.regenerate')}</Button>}>
       <p>{t('swipe.sessionChanged')}</p>
     </Dialog>

@@ -260,4 +260,8 @@ export const messages = {
   'renderer.workspace.bannerDesc': '현재 설치된 버전 v{{version}}',
   'renderer.workspace.updating': '업데이트 중…',
   'renderer.workspace.updateNow': '지금 업데이트',
+  'renderer.copyRefreshFailed': "복사본은 저장되었지만 리소스 목록 새로고침에 실패했습니다",
+  'renderer.inspector.title': "정규식 실행 검사기",
+  'renderer.inspector.loading': "실행 검사기를 불러오는 중…",
+  'participation.description': "현재 이야기에서 실행되는 확장을 관리합니다. 새 이야기에서는 시작할 때 별도로 선택합니다.",
 } satisfies Record<keyof typeof zhCN, string>

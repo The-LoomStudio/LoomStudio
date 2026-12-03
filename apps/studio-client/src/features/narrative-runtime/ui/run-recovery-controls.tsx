@@ -30,7 +30,7 @@ export function RunRecoveryControls(props: RunRecoveryControlsProps) {
         {recovery.refreshFailed ? <span>{props.t('runRecovery.refreshFailed')}</span> : null}
       </div>
       <div className={styles.actions}>
-      {recovery.error ? <InfoDialog title="查看错误详情"><p>{recovery.error}</p></InfoDialog> : null}
+      {recovery.error ? <InfoDialog title={props.t('misc.error.viewDetails')}><p>{recovery.error}</p></InfoDialog> : null}
       {disconnected || recovery.refreshFailed ? (
         <IconButton size="small"
           aria-label={reconnectLabel}

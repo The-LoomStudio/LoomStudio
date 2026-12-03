@@ -73,6 +73,7 @@ export function MacroInspectorPanel(props: MacroInspectorPanelProps) {
       {props.error ? <div className={styles.errorBanner} role="alert">{props.error}</div> : null}
       <div className={styles.macroInspectorBody}>
         <MasterDetailWorkbench
+      t={props.t}
           dataComponent="macro-inspector-workbench"
           detailMinWidth={220}
           mobilePane={mobilePane}

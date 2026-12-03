@@ -260,4 +260,8 @@ export const messages = {
   'renderer.workspace.bannerDesc': '現在インストール済み v{{version}}',
   'renderer.workspace.updating': '更新中…',
   'renderer.workspace.updateNow': '今すぐ更新',
+  'renderer.copyRefreshFailed': "コピーは保存されましたが、リソース一覧の更新に失敗しました",
+  'renderer.inspector.title': "正規表現実行インスペクター",
+  'renderer.inspector.loading': "実行インスペクターを読み込み中…",
+  'participation.description': "この物語で実行する拡張を管理します。新しい物語では開始時に別途選択します。",
 } satisfies Record<keyof typeof zhCN, string>

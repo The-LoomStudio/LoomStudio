@@ -176,4 +176,6 @@ export const messages = {
   'common.cancel': 'Cancel',
   'common.confirmTitle': 'Confirm Action',
   'common.confirmDelete': 'Confirm Delete',
-} satisfies Record<keyof typeof zhCN, string>
+  'navigation.returnToReading': 'Return to reading',
+  'navigation.closeToReading': 'Close page and return to reading',
+}

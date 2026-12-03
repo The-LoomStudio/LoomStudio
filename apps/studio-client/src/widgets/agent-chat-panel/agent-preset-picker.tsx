@@ -45,7 +45,7 @@ export function AgentPresetPicker(props: {
           extensionInstallationId(item.packageId, item.target ?? { kind: 'global' }) ===
             (origin.installationId ?? extensionInstallationId(origin.packageId, { kind: 'global' })),
       )
-      const scope = identity?.target?.kind === 'card' ? '角色' : identity || !origin.installationId ? '全局' : '安装来源未解析'
+      const scope = identity?.target?.kind === 'card' ? props.t('preset.picker.card') : identity || !origin.installationId ? props.t('preset.picker.global') : props.t('preset.picker.unresolvedSource')
       return {
         id: `${origin.packageId}:${origin.installationId ?? ''}`,
         label: `${identity?.displayName ?? origin.packageId} · ${scope}`,
@@ -55,8 +55,8 @@ export function AgentPresetPicker(props: {
       }
     }
     return origin?.kind === 'builtin'
-      ? { id: 'builtin', label: '官方 · Loom Studio', shortLabel: '官方', iconUrl: undefined, kind: 'builtin' }
-      : { id: 'personal', label: '我的预设', shortLabel: '个人', iconUrl: undefined, kind: 'personal' }
+      ? { id: 'builtin', label: props.t('preset.picker.officialStudio'), shortLabel: props.t('preset.picker.official'), iconUrl: undefined, kind: 'builtin' }
+      : { id: 'personal', label: props.t('preset.picker.personalPresets'), shortLabel: props.t('preset.picker.personal'), iconUrl: undefined, kind: 'personal' }
   }
 
   // 聚合所有不重复的来源集合（驱动左侧分类栏）
@@ -134,7 +134,7 @@ export function AgentPresetPicker(props: {
         data-loom-component="catalog-preset-popover"
       >
         <header className={styles.popoverHeader}>
-          <h2 className={styles.popoverTitle}>选择预设</h2>
+          <h2 className={styles.popoverTitle}>{props.t('preset.picker.title')}</h2>
           <button
             type="button"
             className={styles.closeButton}
@@ -147,17 +147,17 @@ export function AgentPresetPicker(props: {
 
         <div className={styles.pickerContainer}>
           {/* 左侧来源/分类侧栏 */}
-          <aside className={styles.rail} aria-label="预设来源导航">
+          <aside className={styles.rail} aria-label={props.t('preset.picker.sourceNav')}>
             <button
               type="button"
               className={styles.railButton}
               data-active={activeSourceId === 'all' || undefined}
-              title="全部预设"
-              aria-label="全部预设"
+              title={props.t('preset.picker.allPresets')}
+              aria-label={props.t('preset.picker.allPresets')}
               onClick={() => setActiveSourceId('all')}
             >
               <span className={styles.railIcon}><Layers size={16} /></span>
-              <span className={styles.railText}>全部</span>
+              <span className={styles.railText}>{props.t('preset.picker.all')}</span>
             </button>
 
             <div className={styles.railDivider} />
@@ -197,8 +197,8 @@ export function AgentPresetPicker(props: {
               <SearchField
                 autoFocus
                 value={query}
-                placeholder="搜索预设名称或模型…"
-                aria-label="搜索预设"
+                placeholder={props.t('preset.picker.searchPlaceholder')}
+                aria-label={props.t('preset.picker.searchAria')}
                 clearLabel={props.t('agent.clearSearch')}
                 onChange={event => setQuery(event.target.value)}
                 onClear={() => setQuery('')}
@@ -208,7 +208,7 @@ export function AgentPresetPicker(props: {
             <div className={styles.itemList} role="listbox">
               {filteredProfiles.length === 0 ? (
                 <p className={styles.empty}>
-                  {props.profiles.length ? '没有匹配的预设' : props.t('agent.profile.configureFirst')}
+                  {props.profiles.length ? props.t('agent.noMatchingPresets') : props.t('agent.profile.configureFirst')}
                 </p>
               ) : null}
 
@@ -235,7 +235,7 @@ export function AgentPresetPicker(props: {
                           ? [provider?.displayName ?? profile.model.providerProfileId, profile.model.modelId]
                               .filter(Boolean)
                               .join(' · ')
-                          : '未绑定模型'
+                          : props.t('preset.picker.unboundModel')
 
                         const providerBaseUrl = typeof provider?.config.baseUrl === 'string' ? provider.config.baseUrl : ''
                         const providerBrand = provider
@@ -282,8 +282,8 @@ export function AgentPresetPicker(props: {
                                 <button
                                   type="button"
                                   className={styles.editIconButton}
-                                  title={`在工作台中编辑「${profile.rootNode.label}」`}
-                                  aria-label={`在工作台中编辑 ${profile.rootNode.label}`}
+                                  title={props.t('preset.picker.editNamed', { name: profile.rootNode.label })}
+                                  aria-label={props.t('preset.picker.edit', { name: profile.rootNode.label })}
                                   onClick={e => {
                                     e.stopPropagation()
                                     props.onOpenWorkbench?.(profile.id, profile.rootNode.id)
@@ -296,7 +296,7 @@ export function AgentPresetPicker(props: {
 
                               <span className={styles.checkSlot} aria-hidden="true">
                                 {isCurrentSelected ? (
-                                  <Check size={15} className={styles.selectedCheck} aria-label="已选中" />
+                                  <Check size={15} className={styles.selectedCheck} aria-label={props.t('preset.picker.selected')} />
                                 ) : null}
                               </span>
                             </div>

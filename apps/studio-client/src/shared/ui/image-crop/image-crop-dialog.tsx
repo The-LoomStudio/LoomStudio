@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../i18n/index.js'
 import { Button, Dialog, Slider } from '@loom-studio/ui'
 import { RotateCcw, RotateCw, ZoomIn } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
@@ -215,7 +216,7 @@ function ImageCropDialogContent(props: ImageCropDialogProps & { file: File }) {
 
   const sliderValue = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom))
 
-  return <Dialog
+  return <Dialog closeLabel={defaultDialogT('common.close')}
     className={styles.dialog}
     dismissible={!processing}
     open

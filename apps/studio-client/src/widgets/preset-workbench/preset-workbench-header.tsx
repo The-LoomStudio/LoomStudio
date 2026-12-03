@@ -42,7 +42,7 @@ export function PresetWorkbenchHeader(props: {
   return (
     <ContextAssetHeader
       Icon={definition.Icon}
-      title={isLibrary ? '预设库' : props.t(definition.labelKey)}
+      title={isLibrary ? props.t('preset.workbench.library') : props.t(definition.labelKey)}
       breadcrumbs={breadcrumbs}
       resources={isLibrary ? [] : presetResources}
       selectedResourceId={isLibrary ? undefined : props.selectedResourceId ?? selectedResource?.id}

@@ -10,6 +10,7 @@ import { createClientExtensionDataApi } from '../../extension-renderers/model/us
 import { createLoomScriptRendererRuntime } from '../runtime/loom-script-renderer-runtime.js'
 import { createClientScriptRuntime } from './client-script-runtime.js'
 import { sceneScriptDevelopment } from './scene-script-development.js'
+import { t as defaultT, type Translator } from '../../../shared/i18n/index.js'
 
 type RendererRuntimeInput = Parameters<typeof createLoomScriptRendererRuntime>[0]
 type Resolution = Awaited<ReturnType<StudioApi['loomScripts']['reconcileRuntime']>>
@@ -26,8 +27,10 @@ export function useScriptRuntime(input: {
   notify(owner: string, notification: ClientNotification): void
   onResolved?(result: Resolution): void
   onInspectScript?(scriptId?: string): void
+  t?: Translator
 }) {
   const latest = useRef(input)
+  const t = input.t ?? defaultT
   latest.current = input
   const runtime = useMemo(() => ({
     active: false,
@@ -50,10 +53,11 @@ export function useScriptRuntime(input: {
       logger: input.logger,
       listBackgrounds: () => latest.current.listBackgrounds(),
       notify: (...args) => latest.current.notify(...args),
+      t,
     }),
-  }), [input.rendererHost, input.api, input.logger])
+  }), [input.rendererHost, input.api, input.logger, t])
 
-  const inspectAction = (scriptId?: string) => latest.current.onInspectScript ? { label: '查看脚本', onClick: () => latest.current.onInspectScript?.(scriptId) } : undefined
+  const inspectAction = (scriptId?: string) => latest.current.onInspectScript ? { label: t('scripts.runtime.inspect'), onClick: () => latest.current.onInspectScript?.(scriptId) } : undefined
 
   const reconcile = useCallback(async () => {
     runtime.renderer.reconcile(runtime.mounts.filter(mount => mount.script.runtime === 'client-sandbox').map(mount => ({ ...mount, script: { ...mount.script, contributions: mount.script.contributions.filter(item => item.kind === 'renderer') } })))
@@ -61,7 +65,7 @@ export function useScriptRuntime(input: {
     if (!runtime.active) return
     for (const diagnostic of runtime.client.host.diagnostics()) {
       const script = runtime.mounts.find(mount => mount.mountId === diagnostic.moduleId)?.script
-      notify.failure(script ? `脚本「${script.name}」运行失败` : '客户端脚本运行失败', diagnostic.message, { id: `loom-script-client:${diagnostic.moduleId}:${diagnostic.code}`, action: inspectAction(script?.id) })
+      notify.failure(script ? t('scripts.runtime.clientFailedNamed', { name: script.name }) : t('scripts.runtime.clientFailed'), diagnostic.message, { id: `loom-script-client:${diagnostic.moduleId}:${diagnostic.code}`, action: inspectAction(script?.id) })
     }
   }, [runtime])
 
@@ -88,17 +92,17 @@ export function useScriptRuntime(input: {
         if (!runtime.active || request !== runtime.request) return
         runtime.resolvedKey = key
         for (const mount of result.unavailableMounts) {
-          if (mount.enabled) notify.warning('已启用的脚本不可用', { description: mount.reason === 'script-missing' ? '原脚本已不存在，请检查脚本绑定。' : '脚本所属扩展未安装，请检查扩展安装状态。', details: mount.message, id: `loom-script-unavailable:${mount.mountId}`, action: inspectAction(mount.reason === 'script-missing' ? undefined : mount.scriptDocumentId) })
+          if (mount.enabled) notify.warning(t('scripts.runtime.enabledUnavailable'), { description: t(mount.reason === 'script-missing' ? 'scripts.runtime.scriptMissing' : 'scripts.runtime.extensionMissing'), details: mount.message, id: `loom-script-unavailable:${mount.mountId}`, action: inspectAction(mount.reason === 'script-missing' ? undefined : mount.scriptDocumentId) })
         }
         for (const instance of result.serverInstances ?? []) {
           if (instance.state === 'active') continue
-          const message = instance.diagnostics.map(diagnostic => diagnostic.message).join('\n') || `脚本 ${instance.mountId}：${instance.state}`
+          const message = instance.diagnostics.map(diagnostic => diagnostic.message).join('\n') || t('scripts.runtime.instanceStatus', { id: instance.mountId, state: instance.state })
           const script = result.mounts.find(mount => mount.mountId === instance.mountId)?.script
-          notify.failure(script ? `脚本「${script.name}」未正常运行` : '服务端脚本未正常运行', message, { id: `loom-script-server:${instance.mountId}`, action: inspectAction(script?.id) })
+          notify.failure(script ? t('scripts.runtime.serverFailedNamed', { name: script.name }) : t('scripts.runtime.serverFailed'), message, { id: `loom-script-server:${instance.mountId}`, action: inspectAction(script?.id) })
         }
         latest.current.onResolved?.(result)
       } catch (error) {
-        if (runtime.active && request === runtime.request) notify.failure('脚本运行配置加载失败', error, { id: 'loom-script-resolution', action: inspectAction() })
+        if (runtime.active && request === runtime.request) notify.failure(t('scripts.runtime.configLoadFailed'), error, { id: 'loom-script-resolution', action: inspectAction() })
       }
     })()
     runtime.pending = { key, promise }
@@ -111,7 +115,7 @@ export function useScriptRuntime(input: {
   useEffect(() => {
     runtime.active = true
     const unsubscribeDevelopment = import.meta.env.DEV ? sceneScriptDevelopment.subscribe(() => {
-      void reconcile().catch(error => { if (runtime.active) notify.failure('脚本运行同步失败', error, { action: inspectAction() }) })
+      void reconcile().catch(error => { if (runtime.active) notify.failure(t('scripts.runtime.syncFailed'), error, { action: inspectAction() }) })
     }) : undefined
     const pruneContext = () => {
       const scope = input.rendererHost.scopeSnapshot()
@@ -125,7 +129,7 @@ export function useScriptRuntime(input: {
         return true
       })
       // Removing a scope aborts its old Host before waiting for the next resolver request.
-      void reconcile().catch(error => { if (runtime.active) notify.failure('脚本运行同步失败', error, { action: inspectAction() }) })
+      void reconcile().catch(error => { if (runtime.active) notify.failure(t('scripts.runtime.syncFailed'), error, { action: inspectAction() }) })
       void refresh()
     }
     const unsubscribeScope = input.rendererHost.subscribe(pruneContext)
@@ -136,7 +140,7 @@ export function useScriptRuntime(input: {
       events: {
         'extensions.changed': () => { void refresh(true) },
         'extensions.data.changed': () => {
-          void runtime.client.host.notifyStateChanged().catch(error => { if (runtime.active) notify.failure('脚本运行同步失败', error, { action: inspectAction() }) })
+          void runtime.client.host.notifyStateChanged().catch(error => { if (runtime.active) notify.failure(t('scripts.runtime.syncFailed'), error, { action: inspectAction() }) })
           void refresh(true)
         },
       },

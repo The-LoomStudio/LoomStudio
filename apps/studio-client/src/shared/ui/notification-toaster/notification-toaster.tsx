@@ -1,9 +1,11 @@
+import { t as defaultDialogT } from '../../i18n/index.js'
 import { Dialog, Button } from '@loom-studio/ui'
 import { useNotificationDetails } from '../../notifications/notification-details-store.js'
 import { Toaster } from 'sonner'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import 'sonner/dist/styles.css'
 import { tryWriteClipboardText } from '../../browser/clipboard.js'
+import { t } from '../../i18n/index.js'
 import styles from './notification-toaster.module.scss'
 
 export function NotificationToaster(props: { label: string }) {
@@ -56,9 +58,9 @@ export function NotificationToaster(props: { label: string }) {
         visibleToasts={4}
       />
     </div>
-    {detail && <Dialog open title={detail.title} closeLabel="关闭" onClose={close}>
+    {detail && <Dialog open title={detail.title} closeLabel={t('misc.toast.close')} onClose={close}>
       <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '60vh', overflow: 'auto' }}>{detail.text}</pre>
-      <Button onClick={() => { void tryWriteClipboardText(detail.text) }}>复制技术详情</Button>
+      <Button onClick={() => { void tryWriteClipboardText(detail.text) }}>{t('misc.toast.copyDetails')}</Button>
     </Dialog>}
     </>
   )

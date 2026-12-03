@@ -1,3 +1,4 @@
+import { t } from '../../../shared/i18n/index.js'
 import { canPlacePromptNode, createId, isPromptMessageSequence } from '@loom-studio/shared'
 import type { ContextAssetNode } from '../../../entities/index.js'
 import { createDefaultProjection } from './context-asset-default-projection.js'
@@ -161,7 +162,7 @@ export function addContextAssetMessageSequenceNode(nodes: ContextAssetNode[], pa
   if (!root || flattenContextAssetNodes([root]).some(isPromptMessageSequence)) return undefined
   const placement = contextMessageUnitPlacement(nodes, parentId)
   if (!placement) return undefined
-  const node: ContextAssetNode = { id: makeId(), kind: 'virtual', category: 'preset', label: '会话历史',
+  const node: ContextAssetNode = { id: makeId(), kind: 'virtual', category: 'preset', label: t('misc.tree.sessionHistory'),
     capabilities: { targetAnchorId: '@chat.session' } }
   return { asset: node, ...placement }
 }

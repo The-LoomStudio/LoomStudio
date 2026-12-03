@@ -150,8 +150,8 @@ describe.each(['en-US', 'zh-CN'] as const)('State/Text accessibility (%s)', loca
     const html = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ScriptManagementPanel, {
       endpoint: 'test', api: createScriptManagementPreviewApi(), onScriptsChanged: noop, t,
     })))
-    expect(html).toMatch(/<button[^>]*aria-label="导入脚本或规则"[^>]*type="button"/)
-    expect(html).toMatch(/<input[^>]*type="file"[^>]*aria-label="导入脚本"/)
+    expect(html).toMatch(new RegExp(`<button[^>]*aria-label="${t('scripts.tools.import')}"[^>]*type="button"`))
+    expect(html).toMatch(new RegExp(`<input[^>]*type="file"[^>]*aria-label="${t('scripts.tools.importAria')}"`))
     expect(html).toContain('accept=".loom.js,.js,.md,text/javascript,text/markdown"')
   })
 

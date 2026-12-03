@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Dialog } from '@loom-studio/ui'
 import type { JsonValue } from '@loom-studio/shared'
@@ -125,7 +126,7 @@ export function CardPackageUpdateDialog(props: {
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) }
     finally { committing.current = false; setBusy(false) }
   }
-  return <Dialog open title={t('character.update.dialogTitle')} layout="workbench" className={styles.dialog} dismissible={!busy && !copyBusy} onClose={props.onClose} actions={<>
+  return <Dialog closeLabel={defaultDialogT('common.close')} open title={t('character.update.dialogTitle')} layout="workbench" className={styles.dialog} dismissible={!busy && !copyBusy} onClose={props.onClose} actions={<>
     <span className={styles.result}>{applied ? t('character.update.statusSaved') : unresolved ? t('character.update.statusPending', { count: unresolved }) : t('character.update.statusOneTime')}</span>
     <Button variant="ghost" disabled={busy || copyBusy} onClick={props.onClose}>{applied ? t('character.update.close') : t('character.update.cancelUpdate')}</Button>
     {!applied && !!unresolved && <Button variant="secondary" disabled={busy || copyBusy} onClick={() => setResolutions(Object.fromEntries(items.map(item => [item.id, { choice: 'incoming' as const }])))}>{t('character.update.useAllIncoming')}</Button>}

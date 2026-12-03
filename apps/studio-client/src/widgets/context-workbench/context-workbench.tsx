@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { useWorkbenchView } from '../../shared/studio-shell/use-workbench-view.js'
 import { ResourceUnavailable } from '../../shared/ui/resource-unavailable/resource-unavailable.js'
 import type { ResourceSearchReveal } from '../../shared/lib/search-match.js'
@@ -301,6 +302,7 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
   return (
     <>
     <AssetWorkbenchLayout
+      t={props.t}
       deferHiddenDetail
       explorerWidth={explorerLayout.explorerWidth}
       hasSelection={hasDetailSelection}
@@ -432,7 +434,7 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
         />
       </div>
     </AssetWorkbenchLayout>
-    <Dialog
+    <Dialog closeLabel={defaultDialogT('common.close')}
       open={Boolean(pendingDelete)}
       role="alertdialog"
       title={props.t('promptResource.deleteConfirmTitle')}
@@ -498,7 +500,7 @@ function ResourceBindingDialog(props: {
   }
 
   return (
-    <Dialog closeOnBackdrop description={props.description} open={props.open} title={props.title} onClose={props.onClose}>
+    <Dialog closeLabel={defaultDialogT('common.close')} closeOnBackdrop description={props.description} open={props.open} title={props.title} onClose={props.onClose}>
       <div className={styles.bindingEditor}>
         {error ? <p role="alert">{error}</p> : null}
         <div className={styles.globalLoreOptions}>

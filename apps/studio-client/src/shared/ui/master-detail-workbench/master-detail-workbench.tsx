@@ -6,6 +6,7 @@ import type { MobilePagePanRequest } from './mobile-page-pan.js'
 import { ChevronLeft } from 'lucide-react'
 import { WindowColumnLayout, type WindowColumnDefinition } from '../window-column-layout/window-column-layout.js'
 import { useStudioLayoutStore } from '../../studio-shell/studio-layout-store.js'
+import { t as defaultT, type Translator } from '../../i18n/index.js'
 import styles from './master-detail-workbench.module.scss'
 
 const NARROW_BREAKPOINT = 640
@@ -34,9 +35,11 @@ export type MasterDetailWorkbenchProps = {
   hideBackBar?: boolean
   deferHiddenDetail?: boolean
   navigationScope?: 'workspace' | 'local'
+  t?: Translator
 }
 
 export function MasterDetailWorkbench(props: MasterDetailWorkbenchProps) {
+  const t = props.t ?? defaultT
   const pageActive = useContext(MobileTabPageActive)
   const panelActive = useContext(StudioPanelActive)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -210,10 +213,10 @@ export function MasterDetailWorkbench(props: MasterDetailWorkbenchProps) {
               setMobilePane('master')
               props.onBack?.()
             }}
-            aria-label={props.backLabel ?? '返回列表'}
+            aria-label={props.backLabel ?? t('misc.workbench.backToList')}
           >
             <ChevronLeft aria-hidden="true" size={16} />
-            <span>{props.backLabel ?? '返回列表'}</span>
+            <span>{props.backLabel ?? t('misc.workbench.backToList')}</span>
           </button>
         </div>
       ) : null}
@@ -228,7 +231,7 @@ export function MasterDetailWorkbench(props: MasterDetailWorkbenchProps) {
           content: masterPane,
           id: 'master',
           minSize: props.masterMinWidth ?? 180,
-          resizeLabel: singlePane ? undefined : props.resizeLabel ?? '调整侧栏宽度',
+          resizeLabel: singlePane ? undefined : props.resizeLabel ?? t('misc.workbench.resizeSidebar'),
           size: currentMasterWidth,
         },
         {

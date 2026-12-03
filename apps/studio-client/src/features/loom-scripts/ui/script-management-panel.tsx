@@ -172,7 +172,7 @@ export function ScriptManagementPanel(props: {
     try { await operation() } catch (cause) { setError(readError(cause)) } finally { setBusy(false) }
   }
   async function canReplaceDraft() {
-    const accepted = !dirty && !settingsDirty && dirtyRuleUsageMounts.size === 0 || await confirm('放弃尚未保存的脚本或配置修改？')
+    const accepted = !dirty && !settingsDirty && dirtyRuleUsageMounts.size === 0 || await confirm(props.t('scripts.confirm.discardDraft'))
     if (accepted) setSettingsDrafts({})
     return accepted
   }
@@ -195,7 +195,7 @@ export function ScriptManagementPanel(props: {
   async function startNew(rule = false) {
     if (!await canReplaceDraft()) return
     requestRef.current++
-    setDraft({ owner: creationOwner, fileName: rule ? 'rule.md' : 'script.loom.js', source: rule ? createTextRuleScriptTemplate() : createScriptTemplate(), savedSource: '', savedFileName: '' })
+    setDraft({ owner: creationOwner, fileName: rule ? 'rule.md' : 'script.loom.js', source: rule ? createTextRuleScriptTemplate(props.t) : createScriptTemplate(props.t), savedSource: '', savedFileName: '' })
     setDetailTab('source')
     setMobilePane('detail')
     setError('')
@@ -250,12 +250,12 @@ export function ScriptManagementPanel(props: {
       setSettingsDrafts(current => { const next = { ...current }; delete next[mount.id]; return next })
       await load()
       props.onScriptsChanged()
-      notify.success(draft.script!.runtime === 'declarative' ? '配置已保存并生效。' : '配置已保存，刷新脚本后生效。')
+      notify.success(props.t(draft.script!.runtime === 'declarative' ? 'scripts.saveSettings.declarative' : 'scripts.saveSettings.refresh'))
     })
   }
   async function removeMount(mount: LoomScriptMount) {
     if (!props.api.removeMount) return
-    if (settingsDrafts[mount.id] && !sameSettings(settingsDrafts[mount.id]!, mount.settings ?? {}) && !await confirm('放弃此范围尚未保存的配置并恢复继承？')) return
+    if (settingsDrafts[mount.id] && !sameSettings(settingsDrafts[mount.id]!, mount.settings ?? {}) && !await confirm(props.t('scripts.confirm.discardScopeConfig'))) return
     await run(async () => {
       await props.api.removeMount!({ mountId: mount.id, expectedVersion: mount.version })
       setSettingsDrafts(current => { const next = { ...current }; delete next[mount.id]; return next })
@@ -279,7 +279,7 @@ export function ScriptManagementPanel(props: {
       props.onScriptsChanged()
       await load()
       const failures = results.flatMap(result => result.status === 'rejected' ? [readError(result.reason)] : [])
-      if (failures.length) throw new Error(`有 ${failures.length} 个范围未能停用：${failures.join('；')}`)
+      if (failures.length) throw new Error(props.t('scripts.stopFailures', { count: failures.length, errors: failures.join('; ') }))
     })
   }
   async function addMount(adoptionTarget: LoomScriptMountTarget) {
@@ -289,9 +289,12 @@ export function ScriptManagementPanel(props: {
       await load()
     })
   }
+  function ownerKindLabel(owner: LoomScriptOwner): string {
+    return props.t(({ user: 'scripts.owner.user', card: 'scripts.owner.card', extension: 'scripts.owner.extension', workspace: 'scripts.owner.workspace', preset: 'scripts.owner.preset' } as const)[owner.kind])
+  }
   function ownerLabel(owner: LoomScriptOwner) {
     const name = props.getOwnerName?.(owner)
-    return name ? `${({ user: '个人', card: '角色', extension: '扩展', workspace: '工作区', preset: '预设' })[owner.kind]} · ${name}` : scriptOwnerLabel(owner)
+    return name ? props.t('scripts.owner.label', { kind: ownerKindLabel(owner), name }) : scriptOwnerLabel(owner, props.t)
   }
   function declaredOrder(script: LoomScript): number {
     const rule = script.contributions.find(item => item.kind === 'text-transform')
@@ -337,7 +340,7 @@ export function ScriptManagementPanel(props: {
   }
   async function deleteScript() {
     if (!draft?.script || !props.api.remove || !await canReplaceDraft()) return
-    if (!await confirm({ title: '删除脚本', message: `删除“${draft.script.name}”及其采用配置？`, danger: true })) return
+    if (!await confirm({ title: props.t('scripts.deleteTitle'), message: props.t('scripts.deleteConfirm', { name: draft.script.name }), danger: true })) return
     const script = draft.script
     await run(async () => { await props.api.remove!({ scriptDocumentId: script.id, expectedVersion: script.version }); setDraft(undefined); setMobilePane('master'); await load(); props.onScriptsChanged() })
   }
@@ -354,9 +357,9 @@ export function ScriptManagementPanel(props: {
       const id = script.id
       entries.set(id, { script, parent: ownerId })
       const count = mounts.filter(mount => mount.scriptDocumentId === script.id && mount.enabled).length
-      return { id, kind: 'entry', label: script.name, meta: `${count ? `${count} 个范围已启用` : '未启用'} · v${script.version}${script.tags?.length ? ` · ${script.tags.join(' · ')}` : ''}` }
+      return { id, kind: 'entry', label: script.name, meta: `${count ? props.t('scripts.owner.enabledRanges', { count }) : props.t('scripts.owner.notEnabled')} · v${script.version}${script.tags?.length ? ` · ${script.tags.join(' · ')}` : ''}` }
     })
-    const label = props.getOwnerName?.(owner) ?? ownerLabel(owner).replace(/^(个人|角色|扩展|工作区|预设)[：·\s]+/, '')
+    const label = props.getOwnerName?.(owner) ?? scriptOwnerLabel(owner, props.t).replace(/^[^:：]+[：:]\s*/, '')
     return [{ id: ownerId, kind: 'folder', label, children }]
   })
   // Sections follow the persisted order, including repeated kinds after a cross-source move.
@@ -365,7 +368,7 @@ export function ScriptManagementPanel(props: {
   for (const node of nodes) {
     const owner = JSON.parse(node.id.slice(6)) as LoomScriptOwner
     if (owner.kind !== previousKind) {
-      sections.push({ id: `section:${node.id}`, isSection: true, label: ({ user: '个人', card: '角色', extension: '扩展', workspace: '工作区', preset: '预设' })[owner.kind], children: [] })
+      sections.push({ id: `section:${node.id}`, isSection: true, label: ownerKindLabel(owner), children: [] })
       previousKind = owner.kind
     }
     sections[sections.length - 1]!.children!.push(node)
@@ -381,36 +384,36 @@ export function ScriptManagementPanel(props: {
   }
 
 
-  return <MasterDetailWorkbench navigationScope="local" defaultMasterWidth={260} mobilePane={mobilePane} onMobilePaneChange={setMobilePane} hasSelection={Boolean(draft)}
+  return <MasterDetailWorkbench navigationScope="local" defaultMasterWidth={260} t={props.t} mobilePane={mobilePane} onMobilePaneChange={setMobilePane} hasSelection={Boolean(draft)}
     master={<div data-loom-mobile-tab-scope="" className={styles.sidebar}>
       {props.header}
       <div data-loom-mobile-tab-scope="" className={styles.mobileFilters}>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="small">{scopeTab === 'card' ? '当前角色' : scopeTab === 'user' ? '全局' : '单独选择'}<ChevronDown size={14} /></Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="small">{props.t(scopeTab === 'card' ? 'scripts.scope.card' : scopeTab === 'user' ? 'scripts.scope.global' : 'scripts.scope.select')}<ChevronDown size={14} /></Button></DropdownMenuTrigger>
           <DropdownMenuContent>
-            <DropdownMenuItem disabled={!props.cardId} onSelect={() => void changeScope('card')}>当前角色</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void changeScope('user')}>全局</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void changeScope('select')}>单独选择</DropdownMenuItem>
+            <DropdownMenuItem disabled={!props.cardId} onSelect={() => void changeScope('card')}>{props.t('scripts.scope.card')}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void changeScope('user')}>{props.t('scripts.scope.global')}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void changeScope('select')}>{props.t('scripts.scope.select')}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        {!props.category && <Tabs<'rules' | 'runtime'> ariaLabel="脚本分类" size="compact" activeId={filter} onChange={setFilter}
-          items={[{ id: 'rules', label: '正则' }, { id: 'runtime', label: '脚本' }]} />}
+        {!props.category && <Tabs<'rules' | 'runtime'> ariaLabel={props.t('scripts.filter.aria')} size="compact" activeId={filter} onChange={setFilter}
+          items={[{ id: 'rules', label: props.t('scripts.filter.rules') }, { id: 'runtime', label: props.t('scripts.filter.runtime') }]} />}
       </div>
       <div data-loom-mobile-tab-scope="" style={{ display: 'contents' }}>
       <div className={styles.toolbar}>
         <div className={styles.scope}>
-          <Tabs ariaLabel="脚本查看范围" size="compact" activeId={scope.startsWith('owner:') ? 'select' : scope} onChange={id => void changeScope(id)}
-            items={[{ id: 'card', label: '当前角色', disabled: !props.cardId }, { id: 'user', label: '全局' }, { id: 'select', label: '单独选择' }]} />
+          <Tabs ariaLabel={props.t('scripts.scope.aria')} size="compact" activeId={scope.startsWith('owner:') ? 'select' : scope} onChange={id => void changeScope(id)}
+            items={[{ id: 'card', label: props.t('scripts.scope.card'), disabled: !props.cardId }, { id: 'user', label: props.t('scripts.scope.global') }, { id: 'select', label: props.t('scripts.scope.select') }]} />
 
         </div>
       </div>
       <div data-loom-mobile-tab-scope="" style={{ display: 'contents' }}>
-      {!props.category && <Tabs<'rules' | 'runtime'> className={styles.filterTabs} ariaLabel="脚本分类" activeId={filter} onChange={setFilter}
-        items={[{ id: 'rules', label: '正则' }, { id: 'runtime', label: '脚本' }]} />}
+      {!props.category && <Tabs<'rules' | 'runtime'> className={styles.filterTabs} ariaLabel={props.t('scripts.filter.aria')} activeId={filter} onChange={setFilter}
+        items={[{ id: 'rules', label: props.t('scripts.filter.rules') }, { id: 'runtime', label: props.t('scripts.filter.runtime') }]} />}
       {(scope === 'select' || scopeOwner) && <div className={styles.sourcePicker}>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="small" className={styles.sourceTrigger} disabled={busy} aria-label="选择脚本来源">
-            <span>{scopeOwner ? ownerLabel(scopeOwner) : '选择角色、预设或扩展'}</span><ChevronDown size={14} aria-hidden="true" />
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="small" className={styles.sourceTrigger} disabled={busy} aria-label={props.t('scripts.source.select')}>
+            <span>{scopeOwner ? ownerLabel(scopeOwner) : props.t('scripts.source.hint')}</span><ChevronDown size={14} aria-hidden="true" />
           </Button></DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             {[...new Map([...(props.scopes ?? []).map(item => item.owner), ...scripts.map(script => script.owner)].map(owner => [JSON.stringify(owner), owner])).entries()].map(([key, owner]) => <DropdownMenuItem key={key} onSelect={() => void changeScope(`owner:${key}`)}>{ownerLabel(owner)}</DropdownMenuItem>)}
@@ -418,14 +421,14 @@ export function ScriptManagementPanel(props: {
         </DropdownMenu>
       </div>}
       <div className={styles.tools}>
-        {filter === 'rules' && props.onInspect && <IconButton size="small" aria-label="运行检查器" title="运行检查器" onClick={props.onInspect}><ScanSearch size={16} aria-hidden="true" /></IconButton>}
-        <IconButton size="small" disabled={busy || scope === 'select'} aria-label={filter === 'rules' ? '新建规则' : '新建脚本'} title={filter === 'rules' ? '新建规则' : '新建脚本'} onClick={() => void startNew(filter === 'rules')}><Plus size={16} aria-hidden="true" /></IconButton>
-        <IconButton size="small" disabled={busy || scope === 'select'} aria-label="导入脚本或规则" title="导入脚本或规则" onClick={() => inputRef.current?.click()}><SquareArrowRightEnter size={16} aria-hidden="true" /></IconButton>
-        <input ref={inputRef} hidden type="file" accept=".loom.js,.js,.md,text/javascript,text/markdown" aria-label="导入脚本" onChange={event => { const file = event.target.files?.[0]; event.currentTarget.value = ''; if (file) void importFile(file) }} />
+        {filter === 'rules' && props.onInspect && <IconButton size="small" aria-label={props.t('scripts.tools.inspect')} title={props.t('scripts.tools.inspect')} onClick={props.onInspect}><ScanSearch size={16} aria-hidden="true" /></IconButton>}
+        <IconButton size="small" disabled={busy || scope === 'select'} aria-label={props.t(filter === 'rules' ? 'scripts.tools.newRule' : 'scripts.tools.newScript')} title={props.t(filter === 'rules' ? 'scripts.tools.newRule' : 'scripts.tools.newScript')} onClick={() => void startNew(filter === 'rules')}><Plus size={16} aria-hidden="true" /></IconButton>
+        <IconButton size="small" disabled={busy || scope === 'select'} aria-label={props.t('scripts.tools.import')} title={props.t('scripts.tools.import')} onClick={() => inputRef.current?.click()}><SquareArrowRightEnter size={16} aria-hidden="true" /></IconButton>
+        <input ref={inputRef} hidden type="file" accept=".loom.js,.js,.md,text/javascript,text/markdown" aria-label={props.t('scripts.tools.importAria')} onChange={event => { const file = event.target.files?.[0]; event.currentTarget.value = ''; if (file) void importFile(file) }} />
       </div>
       <div className={styles.search}>
-        <SearchField clearLabel="清除搜索" onClear={() => setSearch('')} aria-label="搜索脚本名称、标识或标签" placeholder="搜索名称、标识或标签" value={search} onChange={event => setSearch(event.target.value)} />
-        {tags.length > 0 && <select aria-label="按脚本标签筛选" value={tag} onChange={event => setTag(event.target.value)}><option value="">全部标签</option>{tags.map(value => <option key={value} value={value}>{value}</option>)}</select>}
+        <SearchField clearLabel={props.t('scripts.search.clear')} onClear={() => setSearch('')} aria-label={props.t('scripts.search.aria')} placeholder={props.t('scripts.search.placeholder')} value={search} onChange={event => setSearch(event.target.value)} />
+        {tags.length > 0 && <select aria-label={props.t('scripts.filter.tagAria')} value={tag} onChange={event => setTag(event.target.value)}><option value="">{props.t('scripts.filter.allTags')}</option>{tags.map(value => <option key={value} value={value}>{value}</option>)}</select>}
       </div>
       <div className={styles.tree}>
         <FileTree onMoveNode={props.api.reorder ? (id, targetId, position) => { void moveNode(id, targetId, position) } : undefined}
@@ -433,14 +436,14 @@ export function ScriptManagementPanel(props: {
           canDrop={(id, targetId, position) => !busy && !search && !tag && position !== 'inside' && (id.startsWith('owner:') && targetId.startsWith('owner:')
             ? canOrderScripts(orderedOwners.flatMap(([, owner]) => ownerScripts(owner).map(script => script.id)))
             : Boolean(entries.get(id) && entries.get(targetId) && entries.get(id)!.parent === entries.get(targetId)!.parent && canOrderScripts(ownerScripts(entries.get(id)!.script.owner).map(script => script.id))))}
-          ariaLabel="脚本" nodes={sections} selectedId={[...entries].find(([, item]) => item.script.id === draft?.script?.id)?.[0]}
+          ariaLabel={props.t('scripts.tree.aria')} nodes={sections} selectedId={[...entries].find(([, item]) => item.script.id === draft?.script?.id)?.[0]}
           expandedIds={folderIds.filter(id => !collapsedIds.includes(id))} onExpandedIdsChange={ids => setCollapsedIds(folderIds.filter(id => !ids.includes(id)))}
           isMuted={node => {
             if (node.isSection || node.kind === 'folder') return false
             const script = entries.get(node.id)?.script
             return script ? !mounts.some(mount => mount.scriptDocumentId === script.id && mount.enabled) : false
           }}
-          moreActionsLabel="更多操作" getDisclosureLabel={node => node.label} getDragLabel={node => node.label}
+          moreActionsLabel={props.t('scripts.tree.moreActions')} getDisclosureLabel={node => node.label} getDragLabel={node => node.label}
           renderIcon={node => node.kind === 'folder' ? <Folder size={14} aria-hidden="true" /> : <Code2 size={14} aria-hidden="true" />}
           renderTrailing={node => {
             const script = entries.get(node.id)?.script
@@ -448,123 +451,124 @@ export function ScriptManagementPanel(props: {
             const enabled = mounts.some(mount => mount.scriptDocumentId === script.id && mount.enabled)
             const mount = orderingMount(script)
             const canEnable = mount && script.requestedCapabilities.every(capability => mount.grantedCapabilities.includes(capability))
-            const label = enabled ? `停用 ${node.label} 的所有范围` : canEnable ? `启用 ${node.label}` : `配置并启用 ${node.label}`
+            const label = enabled ? props.t('scripts.toggle.disableAllFor', { name: node.label }) : canEnable ? props.t('scripts.toggle.enableNamed', { name: node.label }) : props.t('scripts.toggle.configureAndEnable', { name: node.label })
             return <button type="button" className={styles.treeToggle} disabled={busy} aria-label={label} title={label} aria-pressed={enabled}
               onClick={event => { event.stopPropagation(); if (enabled) void stopScript(script.id); else if (canEnable) void changeMount(mount, { enabled: true }); else void selectScript(script) }}>
               {enabled ? <ToggleRight aria-hidden="true" /> : <ToggleLeft aria-hidden="true" />}
             </button>
           }}
           onSelect={node => { const script = entries.get(node.id)?.script; if (script) void selectScript(script) }} />
-        {visible && catalog.isPending ? <p role="status">正在读取脚本目录…</p> : null}
-        {catalog.error ? <p role="alert">{readError(catalog.error)} <button type="button" onClick={() => void catalog.refetch()}>重试</button></p> : null}
-        {!catalog.isPending && !catalog.error && !scripts.length ? <p className={styles.muted}>暂无脚本。新建或导入后，再授权并启用。</p> : null}
-        {scripts.length > 0 && !visibleScripts.length ? <p className={styles.muted}>此范围内没有匹配的脚本。调整范围、搜索词或标签。</p> : null}
+        {visible && catalog.isPending ? <p role="status">{props.t('scripts.loading')}</p> : null}
+        {catalog.error ? <p role="alert">{readError(catalog.error)} <button type="button" onClick={() => void catalog.refetch()}>{props.t('scripts.retry')}</button></p> : null}
+        {!catalog.isPending && !catalog.error && !scripts.length ? <p className={styles.muted}>{props.t('scripts.empty')}</p> : null}
+        {scripts.length > 0 && !visibleScripts.length ? <p className={styles.muted}>{props.t('scripts.noMatches')}</p> : null}
       </div>
-      <p className={styles.sortHint}>拖动来源组与条目调整管理列表顺序。</p>
-      <details className={styles.examples}><summary>示例脚本</summary><Button size="small" variant="ghost" disabled={busy || scope === 'select'} onClick={() => void startSceneExample()}>新建场景卡示例</Button></details>
+      <p className={styles.sortHint}>{props.t('scripts.sortHint')}</p>
+      <details className={styles.examples}><summary>{props.t('scripts.examples')}</summary><Button size="small" variant="ghost" disabled={busy || scope === 'select'} onClick={() => void startSceneExample()}>{props.t('scripts.example.newSceneCard')}</Button></details>
       </div></div>
     </div>}>
     <div data-loom-mobile-tab-scope="" className={styles.detail}>
-      {previewOpen && draft && props.api.preview && <Suspense fallback={null}><TextRulePreviewDialog key={draft.script?.id ?? 'new'} source={draft.source} previewContext={props.previewContext} name={draft.script?.name ?? '新规则'} onPreview={props.api.preview} t={props.t} onClose={() => setPreviewOpen(false)} /></Suspense>}
+      {previewOpen && draft && props.api.preview && <Suspense fallback={null}><TextRulePreviewDialog key={draft.script?.id ?? 'new'} source={draft.source} previewContext={props.previewContext} name={draft.script?.name ?? props.t('scripts.newRule')} onPreview={props.api.preview} t={props.t} onClose={() => setPreviewOpen(false)} /></Suspense>}
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       {draft ? <>
         <header className={styles.heading}>
-          <div className={styles.title}><h3>{draft.script?.name ?? '新脚本'}</h3><small>{ownerLabel(draft.owner)} · {draft.script ? `v${draft.script.version}` : '未保存'}{dirty && draft.script ? ' · 有未保存修改' : ''}</small></div>
+          <div className={styles.title}><h3>{draft.script?.name ?? props.t('scripts.newScript')}</h3><small>{ownerLabel(draft.owner)} · {draft.script ? `v${draft.script.version}` : props.t('scripts.unsaved')}{dirty && draft.script ? ` · ${props.t('scripts.unsavedChanges')}` : ''}</small></div>
           <div className={styles.actions}>
-            {draft.script && <InfoDialog key={draft.script.id} title="来源与标识"><dl><dt>来源</dt><dd>{ownerLabel(draft.owner)}</dd><dt>文档</dt><dd>{draft.script.id}</dd><dt>Metadata</dt><dd>{draft.script.metadataId}</dd></dl></InfoDialog>}
-            {props.api.preview && (draft.fileName.endsWith('.md') || draft.script?.contributions.some(item => item.kind === 'text-transform')) && <Button size="small" variant="ghost" onClick={() => setPreviewOpen(true)}>实时预览</Button>}
-            {enabledMounts.length > 0 && <Button size="small" variant="ghost" disabled={busy} onClick={() => void stopScript(draft.script!.id)}><Power size={14} aria-hidden="true" />全部停用</Button>}
-            <Button size="small" variant="ghost" disabled={busy || !draft.script || !props.api.remove} onClick={() => void deleteScript()}>删除</Button>
+            {draft.script && <InfoDialog key={draft.script.id} title={props.t('scripts.sourceIdentity')}><dl><dt>{props.t('scripts.source')}</dt><dd>{ownerLabel(draft.owner)}</dd><dt>{props.t('scripts.document')}</dt><dd>{draft.script.id}</dd><dt>Metadata</dt><dd>{draft.script.metadataId}</dd></dl></InfoDialog>}
+            {props.api.preview && (draft.fileName.endsWith('.md') || draft.script?.contributions.some(item => item.kind === 'text-transform')) && <Button size="small" variant="ghost" onClick={() => setPreviewOpen(true)}>{props.t('scripts.livePreview')}</Button>}
+            {enabledMounts.length > 0 && <Button size="small" variant="ghost" disabled={busy} onClick={() => void stopScript(draft.script!.id)}><Power size={14} aria-hidden="true" />{props.t('scripts.disableAll')}</Button>}
+            <Button size="small" variant="ghost" disabled={busy || !draft.script || !props.api.remove} onClick={() => void deleteScript()}>{props.t('scripts.delete')}</Button>
             <Button size="small" disabled={busy || !dirty} onClick={() => void save()}>{props.t('textTransform.save')}</Button>
-            <IconButton size="small" disabled={busy} aria-label="关闭脚本详情" onClick={() => void closeDetail()}><X size={16} aria-hidden="true" /></IconButton>
+            <IconButton size="small" disabled={busy} aria-label={props.t('scripts.closeDetail')} onClick={() => void closeDetail()}><X size={16} aria-hidden="true" /></IconButton>
           </div>
         </header>
         <Tabs<'run' | 'source'>
           className={styles.tabs}
-          ariaLabel="脚本详情"
+          ariaLabel={props.t('scripts.detailTabs')}
           activeId={detailTab}
           onChange={setDetailTab}
-          items={[{ id: 'run', label: draftIsRule ? '规则与启用' : '运行与授权' }, { id: 'source', label: `源码${dirty ? ' ·' : ''}` }]}
+          items={[{ id: 'run', label: props.t(draftIsRule ? 'scripts.tab.rulesAndEnable' : 'scripts.tab.runAndGrant') }, { id: 'source', label: props.t('scripts.tab.source', { dirty: dirty ? props.t('scripts.tab.sourceDirty') : '' }) }]}
         />
         <div className={styles.content}>
         {detailTab === 'run' ? draft.script ? <>
-          <div className={styles.sectionHeading}><h4>启用范围</h4><span className={styles.muted}>{draft.script.runtime}</span></div>
-          <p className={styles.muted}>同一脚本只运行一次，角色配置优先于全局。角色明确关闭时，会覆盖全局启用；关闭不会删除脚本或授权。</p>
-          {!selectedMounts.length && <p className={styles.empty}>尚未添加启用范围。选择下方的全局或当前角色开始配置。</p>}
+          <div className={styles.sectionHeading}><h4>{props.t('scripts.enabledRanges')}</h4><span className={styles.muted}>{draft.script.runtime}</span></div>
+          <p className={styles.muted}>{props.t('scripts.rangeHint')}</p>
+          {!selectedMounts.length && <p className={styles.empty}>{props.t('scripts.noRanges')}</p>}
           {selectedMounts.map(mount => {
-            const label = props.getOwnerName?.(mount.target) ? ownerLabel(mount.target) : mountTargetLabel(mount.target, props.cardId)
+            const label = props.getOwnerName?.(mount.target) ? ownerLabel(mount.target) : mountTargetLabel(mount.target, props.cardId, props.t)
             const missing = draft.script!.requestedCapabilities.filter(capability => !mount.grantedCapabilities.includes(capability))
             const independentRules = draft.script!.contributions.some(contribution => contribution.kind !== 'renderer' && !contribution.requiresCode)
             const settings = settingsSnapshots[mount.id]
             const settingsLoading = Boolean(props.api.getSettings && (settingsPending || !settings))
-            return <section className={styles.mount} key={mount.id} aria-label={`${label}脚本配置`}>
+            return <section className={styles.mount} key={mount.id} aria-label={props.t('scripts.mountConfigAria', { name: label })}>
               <div className={styles.mountHeading}>
-                <div><strong>{label}</strong><div className={styles.muted}>{mount.enabled ? '已启用' : '已停用'}{mount.adoptedDocumentVersion !== undefined ? ` · 采用 v${mount.adoptedDocumentVersion}` : ''}</div></div>
+                <div><strong>{label}</strong><div className={styles.muted}>{props.t(mount.enabled ? 'scripts.status.enabled' : 'scripts.status.disabled')}{mount.adoptedDocumentVersion !== undefined ? props.t('scripts.adoptedVersion', { version: mount.adoptedDocumentVersion }) : ''}</div></div>
                 <div className={styles.actions}>
-                  <IconButton size="small" disabled={busy || !mount.enabled} aria-label={`刷新${label}脚本实例`} onClick={() => void run(async () => { await props.api.refreshMount({ mountId: mount.id, expectedVersion: mount.version }); await load(); props.onScriptsChanged() })}><RefreshCw size={15} aria-hidden="true" /></IconButton>
-                  <button type="button" className={styles.treeToggle} aria-pressed={mount.enabled} disabled={busy || (!mount.enabled && missing.length > 0 && !independentRules)} aria-label={`${label}启用脚本`} onClick={() => void changeMount(mount, { enabled: !mount.enabled })}>
+                  <IconButton size="small" disabled={busy || !mount.enabled} aria-label={props.t('scripts.refreshMountNamed', { name: label })} onClick={() => void run(async () => { await props.api.refreshMount({ mountId: mount.id, expectedVersion: mount.version }); await load(); props.onScriptsChanged() })}><RefreshCw size={15} aria-hidden="true" /></IconButton>
+                  <button type="button" className={styles.treeToggle} aria-pressed={mount.enabled} disabled={busy || (!mount.enabled && missing.length > 0 && !independentRules)} aria-label={props.t('scripts.enableScriptNamed', { name: label })} onClick={() => void changeMount(mount, { enabled: !mount.enabled })}>
                     {mount.enabled ? <ToggleRight aria-hidden="true" /> : <ToggleLeft aria-hidden="true" />}
                   </button>
                 </div>
               </div>
-              {missing.length > 0 && <p className={styles.muted}>{independentRules ? '独立声明规则可以先启用；代码运行仍需授权。' : `还需确认 ${missing.length} 项权限，展开下方授权后即可启用。`}</p>}
-              {mount.enabled && mount.adoptedDocumentVersion !== undefined && mount.adoptedDocumentVersion !== draft.script!.version && <p className={styles.muted}>已保存新版，刷新此实例后生效。</p>}
+              {missing.length > 0 && <p className={styles.muted}>{independentRules ? props.t('scripts.independentRuleHint') : props.t('scripts.missingPermissions', { count: missing.length })}</p>}
+              {mount.enabled && mount.adoptedDocumentVersion !== undefined && mount.adoptedDocumentVersion !== draft.script!.version && <p className={styles.muted}>{props.t('scripts.savedNewVersion')}</p>}
               {settings?.validationError && <p role="alert" className={styles.error}>{settings.validationError}</p>}
-              {settings?.definitions.length ? <p className={styles.muted}>配置声明来自 v{settings.documentVersion}{settings.documentVersion !== settings.adoptedDocumentVersion && mount.enabled ? '；刷新后采用此版本。' : ''}</p> : null}
+              {settings?.definitions.length ? <p className={styles.muted}>{props.t('scripts.settingsVersion', { version: settings.documentVersion })}{settings.documentVersion !== settings.adoptedDocumentVersion && mount.enabled ? props.t('scripts.settingsVersionPending') : ''}</p> : null}
               {props.promptResourceApi && props.onNavigate && settings?.ruleDefaults && <RelatedLore
+                t={props.t}
                 references={settings.ruleDefaults.flatMap(item => item.rule.loreRefs ?? [])} api={props.promptResourceApi}
                 onNavigate={props.onNavigate} onChanged={props.onRelatedResourceChanged ?? props.onScriptsChanged} />}
               {!!settings?.ruleDefaults?.length && <RuleUsageFields key={`${mount.id}:${mount.version}`} mountId={mount.id} rules={settings.ruleDefaults}
-                saved={mount.ruleUsage ?? {}} disabled={busy || settingsLoading} onDirtyChange={onRuleUsageDirtyChange} onSave={ruleUsage => changeMount(mount, { ruleUsage })} />}
+                saved={mount.ruleUsage ?? {}} disabled={busy || settingsLoading} onDirtyChange={onRuleUsageDirtyChange} onSave={ruleUsage => changeMount(mount, { ruleUsage })} t={props.t} />}
               <ScriptSettingsFields immediate={draft.script!.runtime === 'declarative'} definitions={settings?.definitions ?? draft.script!.settings ?? []} values={settingsDrafts[mount.id] ?? settings?.saved ?? mount.settings ?? {}}
                 inherited={settings?.inherited}
                 dirty={settingsDrafts[mount.id] !== undefined && !sameSettings(settingsDrafts[mount.id]!, mount.settings ?? {})}
                 disabled={busy || settingsLoading} pendingApply={mount.enabled && Boolean(settings?.effective && !sameSettings(settings.effective, settings.adopted ?? {}))}
-                onChange={settings => setSettingsDrafts(current => ({ ...current, [mount.id]: settings }))} onSave={() => void saveSettings(mount)}
+                onChange={settings => setSettingsDrafts(current => ({ ...current, [mount.id]: settings }))} onSave={() => void saveSettings(mount)} t={props.t}
                 onDiscard={() => setSettingsDrafts(current => { const next = { ...current }; delete next[mount.id]; return next })} />
-              {(!draftIsRule || draft.script!.requestedCapabilities.length > 0) && <details className={styles.permissions}><summary>能力授权 · {missing.length ? `${missing.length} 项待确认` : '已确认'}</summary>
-                <fieldset disabled={busy || mount.enabled}><legend className={styles.muted}>{mount.enabled ? '停用此范围后可修改授权。' : '逐项确认脚本请求的能力。'}</legend>{draft.script!.requestedCapabilities.length ? draft.script!.requestedCapabilities.map(capability => <label key={capability} className={styles.grant}>
+              {(!draftIsRule || draft.script!.requestedCapabilities.length > 0) && <details className={styles.permissions}><summary>{props.t('scripts.permissionSummary', { status: missing.length ? props.t('scripts.permissionPending', { count: missing.length }) : props.t('scripts.permissionsConfirmed') })}</summary>
+                <fieldset disabled={busy || mount.enabled}><legend className={styles.muted}>{props.t(mount.enabled ? 'scripts.permissionsLocked' : 'scripts.permissionsPrompt')}</legend>{draft.script!.requestedCapabilities.length ? draft.script!.requestedCapabilities.map(capability => <label key={capability} className={styles.grant}>
                   <input type="checkbox" checked={mount.grantedCapabilities.includes(capability)} onChange={event => void changeMount(mount, { grantedCapabilities: event.target.checked ? [...mount.grantedCapabilities, capability] : mount.grantedCapabilities.filter(value => value !== capability) })} /> {scriptCapabilityLabel(capability)}
-                </label>) : <p className={styles.muted}>此脚本未申请额外能力。</p>}</fieldset>
+                </label>) : <p className={styles.muted}>{props.t('scripts.noExtraCapabilities')}</p>}</fieldset>
               </details>}
-              {import.meta.env.DEV && draft.script?.metadataId === sceneScriptMetadataId && <details className={styles.permissions}><summary>开发联调</summary><label className={styles.grant}>
-                <input type="checkbox" checked={sceneScriptDevelopment.enabled(mount.id)} onChange={event => sceneScriptDevelopment.setEnabled(mount.id, event.target.checked)} />跟随仓库场景卡热更新（仅当前页面）
+              {import.meta.env.DEV && draft.script?.metadataId === sceneScriptMetadataId && <details className={styles.permissions}><summary>{props.t('scripts.devIntegration')}</summary><label className={styles.grant}>
+                <input type="checkbox" checked={sceneScriptDevelopment.enabled(mount.id)} onChange={event => sceneScriptDevelopment.setEnabled(mount.id, event.target.checked)} />{props.t('scripts.sceneHotReload')}
               </label></details>}
-              {props.api.removeMount && <div className={styles.removeScope}><Button size="small" variant="ghost" disabled={busy} onClick={() => void removeMount(mount)}>{mount.target.kind === 'card' ? '移除角色覆盖，恢复继承' : '移除此范围'}</Button><small className={styles.muted}>只移除此范围的启用和配置，不删除脚本。</small></div>}
+              {props.api.removeMount && <div className={styles.removeScope}><Button size="small" variant="ghost" disabled={busy} onClick={() => void removeMount(mount)}>{props.t(mount.target.kind === 'card' ? 'scripts.removeCardOverride' : 'scripts.removeRange')}</Button><small className={styles.muted}>{props.t('scripts.removeRangeHint')}</small></div>}
             </section>
           })}
           <div className={styles.actions}>
-            {!selectedMounts.some(mount => mount.target.kind === 'user') && <Button size="small" variant="ghost" disabled={busy} onClick={() => void addMount({ kind: 'user' })}><Plus size={14} aria-hidden="true" />添加到全局</Button>}
-            {props.cardId && !selectedMounts.some(mount => mount.target.kind === 'card' && mount.target.cardId === props.cardId) && <Button size="small" variant="ghost" disabled={busy} onClick={() => void addMount({ kind: 'card', cardId: props.cardId! })}><Plus size={14} aria-hidden="true" />添加到当前角色</Button>}
+            {!selectedMounts.some(mount => mount.target.kind === 'user') && <Button size="small" variant="ghost" disabled={busy} onClick={() => void addMount({ kind: 'user' })}><Plus size={14} aria-hidden="true" />{props.t('scripts.addGlobal')}</Button>}
+            {props.cardId && !selectedMounts.some(mount => mount.target.kind === 'card' && mount.target.cardId === props.cardId) && <Button size="small" variant="ghost" disabled={busy} onClick={() => void addMount({ kind: 'card', cardId: props.cardId! })}><Plus size={14} aria-hidden="true" />{props.t('scripts.addCurrentCard')}</Button>}
           </div>
 
-        </> : <p className={styles.muted}>保存脚本后，可添加启用范围并授权。保存不会自动启动。</p> : <>
-          <div className={styles.sourceToolbar}><span className={styles.muted}>编辑原脚本 · {ownerLabel(draft.owner)}</span><Button size="small" variant="ghost" disabled={busy || !draft.script} onClick={() => void run(async () => { const { artifact } = await props.api.export(draft.script!.id); downloadBlob(new Blob([artifact.source], { type: loomScriptMediaType(artifact.fileName) }), artifact.fileName) })}><Download size={14} aria-hidden="true" />导出已保存版本</Button></div>
+        </> : <p className={styles.muted}>{props.t('scripts.saveToConfigure')}</p> : <>
+          <div className={styles.sourceToolbar}><span className={styles.muted}>{props.t('scripts.sourceToolbar', { owner: ownerLabel(draft.owner) })}</span><Button size="small" variant="ghost" disabled={busy || !draft.script} onClick={() => void run(async () => { const { artifact } = await props.api.export(draft.script!.id); downloadBlob(new Blob([artifact.source], { type: loomScriptMediaType(artifact.fileName) }), artifact.fileName) })}><Download size={14} aria-hidden="true" />{props.t('scripts.exportSaved')}</Button></div>
           <LoomScriptSourceFields key={draft.script?.id ?? `new-script-${requestRef.current}`} fileName={draft.fileName} source={draft.source} disabled={busy} t={props.t}
             onFileNameChange={fileName => setDraft({ ...draft, fileName })} onSourceChange={source => setDraft({ ...draft, source })} />
         </>}
         </div>
-      </> : <div className={styles.empty}><Code2 size={28} aria-hidden="true" /><p>选择脚本管理启用范围，或新建、导入脚本。</p><p className={styles.muted}>使用列表右侧开关启停脚本；需要授权时会打开详情。</p></div>}
+      </> : <div className={styles.empty}><Code2 size={28} aria-hidden="true" /><p>{props.t('scripts.emptyDetailTitle')}</p><p className={styles.muted}>{props.t('scripts.emptyDetailHint')}</p></div>}
     </div>
   </MasterDetailWorkbench>
 }
 
-function mountTargetLabel(target: LoomScriptMountTarget, cardId?: string): string {
-  if (target.kind === 'user') return '全局'
-  if (target.kind === 'card') return target.cardId === cardId ? '当前角色' : `其他角色 · ${target.cardId}`
-  if (target.kind === 'workspace') return `工作区 · ${target.workspaceId}`
-  return `预设 · ${target.presetId}`
+function mountTargetLabel(target: LoomScriptMountTarget, cardId: string | undefined, t: Translator): string {
+  if (target.kind === 'user') return t('scripts.target.global')
+  if (target.kind === 'card') return target.cardId === cardId ? t('scripts.target.currentCard') : t('scripts.target.otherCard', { id: target.cardId })
+  if (target.kind === 'workspace') return t('scripts.target.workspace', { id: target.workspaceId })
+  return t('scripts.target.preset', { id: target.presetId })
 }
 
 function sameTarget(left: LoomScriptMountTarget, right: LoomScriptMountTarget) { return JSON.stringify(left) === JSON.stringify(right) }
 function sameSettings(left: LoomScriptSettings, right: LoomScriptSettings) { return Object.keys(left).length === Object.keys(right).length && Object.entries(left).every(([key, value]) => right[key] === value) }
 function readError(cause: unknown) { return cause instanceof Error ? cause.message : String(cause) }
-function scriptOwnerLabel(owner: LoomScriptOwner): string {
-  if (owner.kind === 'user') return '个人脚本'
-  if (owner.kind === 'card') return `角色：${owner.cardId}`
-  if (owner.kind === 'extension') return `扩展包：${owner.packageId}`
-  if (owner.kind === 'workspace') return `工作区：${owner.workspaceId}`
-  return `预设：${owner.presetId}`
+function scriptOwnerLabel(owner: LoomScriptOwner, t: Translator): string {
+  if (owner.kind === 'user') return t('scripts.ownerLabel.user')
+  if (owner.kind === 'card') return t('scripts.ownerLabel.card', { id: owner.cardId })
+  if (owner.kind === 'extension') return t('scripts.ownerLabel.extension', { id: owner.packageId })
+  if (owner.kind === 'workspace') return t('scripts.ownerLabel.workspace', { id: owner.workspaceId })
+  return t('scripts.ownerLabel.preset', { id: owner.presetId })
 }
 
 function scriptMatchesFilter(script: LoomScript, filter: 'rules' | 'runtime') {

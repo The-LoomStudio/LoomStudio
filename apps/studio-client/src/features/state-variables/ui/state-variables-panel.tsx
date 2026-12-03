@@ -226,7 +226,7 @@ export function StateVariablesPanel(props: Props) {
     } catch (cause) {
       const message = readError(cause)
       if (mountedRef.current && sourceRef.current === source && saveRequestRef.current === request) setActionError(message)
-      notify.failure('保存状态变量失败', message)
+      notify.failure(props.t('misc.save.stateVariableFailed'), message)
     } finally {
       if (mountedRef.current && sourceRef.current === source && saveRequestRef.current === request) {
         saveRequestRef.current = undefined
@@ -459,6 +459,7 @@ export function StateVariablesPanel(props: Props) {
     <section className={styles.panel} data-loom-component="state-variables-panel">
       {error ? <div className={styles.errorBanner} role="alert">{error}</div> : null}
       <MasterDetailWorkbench
+      t={props.t}
         defaultMasterWidth={280}
         backLabel={props.t('stateAuthoring.backToList')}
         resizeLabel={props.t('stateVariables.resizeSidebar')}

@@ -299,7 +299,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
     const activeExecution = [...communication.discussions].reverse().find(execution => execution.runId === props.activeRun?.runId)
       ?? (round.execution.runId === props.activeRun?.runId ? round.execution : communication.execution)
     const activity = latest && communication === round.communications.at(-1)
-      ? props.connecting ? '正在连接' : props.activeRun ? executionActivity(activeExecution) : undefined
+      ? props.connecting ? props.t('narrative.timeline.connecting') : props.activeRun ? executionActivity(activeExecution) : undefined
       : undefined
     if (!communication.execution.steps.length && !communication.discussions.length && !activity) return null
     const expanded = expandedCommunication[key] ?? false
@@ -309,7 +309,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
         pauseFollowing()
         setExpandedCommunication(value => ({ ...value, [key]: !expanded }))
       }}>
-        <span>Agent 对话</span>
+        <span>{props.t('narrative.timeline.agentConversation')}</span>
         {!expanded && activity && <span className={styles.communicationActivity} role="status">{activity}</span>}
         <ChevronDown className={styles.communicationChevron} data-expanded={expanded} aria-hidden="true" />
       </button>
@@ -544,7 +544,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
               const latest = item.index === rounds.length - 1
               return <div key={round.id} data-index={item.index} ref={virtualizer.measureElement}
                 className={styles.virtualRow} style={{ top: `${item.start - scrollMargin}px` }}>
-                <section aria-label={round.number ? `第 ${round.number} 轮` : '创作准备'}>
+                <section aria-label={round.number ? props.t('narrative.timeline.round', { round: round.number }) : props.t('narrative.timeline.preparation')}>
                   {round.communications.filter(group => !group.anchorNodeId).map(group => <div key={group.id}>
                     {renderCommunication(round, group, latest)}
                   </div>)}
@@ -582,7 +582,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
         {props.tail ? <div className={styles.tail} data-loom-surface="narrative.timeline.tail">{props.tail}</div> : null}
         </div>
       </div>
-      {!smooth.following && (props.actionsHost ? createPortal(<Button size="small" className={styles.returnLatestButton} aria-label="回到最新" title="回到最新" onClick={returnToLatest}><ChevronDown aria-hidden="true" /><span className={styles.returnLatestLabel}>回到最新</span></Button>, props.actionsHost) : <div className={styles.returnLatest}><Button size="small" className={styles.returnLatestButton} aria-label="回到最新进度" title="回到最新进度" onClick={returnToLatest}><ChevronDown aria-hidden="true" /><span className={styles.returnLatestLabel}>回到最新进度</span></Button></div>)}
+      {!smooth.following && (props.actionsHost ? createPortal(<Button size="small" className={styles.returnLatestButton} aria-label={props.t('narrative.timeline.backToLatest')} title={props.t('narrative.timeline.backToLatest')} onClick={returnToLatest}><ChevronDown aria-hidden="true" /><span className={styles.returnLatestLabel}>{props.t('narrative.timeline.backToLatest')}</span></Button>, props.actionsHost) : <div className={styles.returnLatest}><Button size="small" className={styles.returnLatestButton} aria-label={props.t('narrative.timeline.backToLatestProgress')} title={props.t('narrative.timeline.backToLatestProgress')} onClick={returnToLatest}><ChevronDown aria-hidden="true" /><span className={styles.returnLatestLabel}>{props.t('narrative.timeline.backToLatestProgress')}</span></Button></div>)}
       <NarrativeTimelineNavigator
         activeId={activeEntryId}
         items={navigatorItems}

@@ -169,7 +169,7 @@ describe('missing context projections', () => {
     ;(catalog.props.onConfigure as (id: string) => void)('preset')
     const overview = child(root(), 'AgentPresetOverview')
     const renderOverview = instance(() => renderElement(overview))
-    const directory = elements(renderOverview()).find(item => item.props.ariaLabel === '工具来源目录')!
+    const directory = elements(renderOverview()).find(item => item.props.ariaLabel === t('preset.workbench.toolSourceTreeAria'))!
     const flatten = (nodes: FileTreeNode[]): FileTreeNode[] => nodes.flatMap(node => [node, ...flatten(node.children ?? [])])
     const unavailable = flatten(directory.props.nodes as FileTreeNode[]).filter(node => node.id.startsWith('unavailable:'))
     const actions = (directory.props.getBatchActions as (nodes: FileTreeNode[]) => Array<{ id: string; run(nodes: FileTreeNode[]): Promise<void> }>)(unavailable)

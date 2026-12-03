@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../shared/i18n/index.js'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Dialog, TextInput } from '@loom-studio/ui'
@@ -105,7 +106,7 @@ export function StudioTimelineActions({ state, navigation, cardId, busy, onDelet
       onDeleteStory={() => openDialog('delete-story')}
       onDeleteCharacter={() => openDialog('delete-character')} />
     {error && !dialog ? <p role="alert">{error}</p> : null}
-    <Dialog open={dialog === 'rename' || dialog === 'delete-story'} dismissible={!pending} closeOnBackdrop onClose={() => setDialog(undefined)}
+    <Dialog closeLabel={defaultDialogT('common.close')} open={dialog === 'rename' || dialog === 'delete-story'} dismissible={!pending} closeOnBackdrop onClose={() => setDialog(undefined)}
       title={dialog === 'rename' ? t('sessions.rename') : t('sessions.confirmDeleteTitle')}
       description={dialog === 'delete-story' ? t('sessions.confirmDeleteTimeline', { title: timeline?.title ?? t('sessions.untitledTimeline') }) : undefined}
       actions={<><Button disabled={pending} onClick={() => setDialog(undefined)}>{t('character.cancel')}</Button>

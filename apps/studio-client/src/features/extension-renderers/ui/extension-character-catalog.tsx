@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { useEffect, useState } from 'react'
 import { Button, Dialog } from '@loom-studio/ui'
 import type { StudioApi } from '../../../shared/api/studio-api.js'
@@ -60,7 +61,7 @@ export function ExtensionCharacterCatalog(props: {
         </div>
       </div>
     </article>)}
-    {preview ? <Dialog open title={props.t('renderer.characters.confirmTitle')} dismissible={!busy} onClose={() => setPreview(undefined)} actions={<>
+    {preview ? <Dialog closeLabel={defaultDialogT('common.close')} open title={props.t('renderer.characters.confirmTitle')} dismissible={!busy} onClose={() => setPreview(undefined)} actions={<>
       <Button disabled={busy} onClick={() => setPreview(undefined)}>{props.t('renderer.remote.cancel')}</Button>
       <Button disabled={busy || preview.blockers.length > 0} onClick={() => void importCharacter()}>{props.t(preview.importedCards.length ? 'renderer.characters.addAnother' : 'renderer.characters.add')}</Button>
     </>}>

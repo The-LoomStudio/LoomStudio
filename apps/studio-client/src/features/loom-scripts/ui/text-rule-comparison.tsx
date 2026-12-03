@@ -13,11 +13,11 @@ export function TextRuleComparison(props: {
 }) {
   const [view, setView] = useState<'text' | 'render'>('text')
   return <div className={styles.comparison}>
-    <section><header><h3>原文本</h3><span>可直接编辑</span></header>
-      <textarea aria-label="原文本" value={props.input} disabled={props.disabled} onChange={event => props.onInputChange(event.target.value)} />
-      <label className={styles.position}>输入位置 {props.position} / {props.input.length}<input aria-label="流式切片位置" type="range" min={0} max={props.input.length} value={props.position} disabled={props.disabled} onChange={event => props.onPositionChange(Number(event.target.value))} /></label>
+    <section><header><h3>{props.t('scripts.comparison.original')}</h3><span>{props.t('scripts.comparison.editable')}</span></header>
+      <textarea aria-label={props.t('scripts.comparison.originalAria')} value={props.input} disabled={props.disabled} onChange={event => props.onInputChange(event.target.value)} />
+      <label className={styles.position}>{props.t('scripts.comparison.position', { position: props.position, length: props.input.length })}<input aria-label={props.t('scripts.comparison.positionAria')} type="range" min={0} max={props.input.length} value={props.position} disabled={props.disabled} onChange={event => props.onPositionChange(Number(event.target.value))} /></label>
     </section>
-    <section><header><h3>处理结果</h3><Tabs activeId={view} onChange={setView} ariaLabel="结果查看方式" items={[{ id: 'text', label: '替换文本' }, { id: 'render', label: '原生渲染' }]} /></header>
+    <section><header><h3>{props.t('scripts.comparison.result')}</h3><Tabs activeId={view} onChange={setView} ariaLabel={props.t('scripts.comparison.viewAria')} items={[{ id: 'text', label: props.t('scripts.comparison.view.text') }, { id: 'render', label: props.t('scripts.comparison.view.render') }]} /></header>
       <div className={styles.output} data-regex-lab-output="">{view === 'text' ? <pre>{props.output}</pre> : <MessageContent role="assistant" value={props.output} streaming={props.streaming} codeBlockLabels={messageCodeBlockLabels(props.t)} />}</div>
       <div className={styles.status} role="status">{props.status}</div>
     </section>

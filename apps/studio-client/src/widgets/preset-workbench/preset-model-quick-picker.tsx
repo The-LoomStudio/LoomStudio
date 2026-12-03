@@ -42,7 +42,7 @@ export function PresetModelQuickPicker(props: PresetModelQuickPickerProps) {
   )
   const currentModelLabel = currentModel?.modelId
     ? `${currentAccount?.displayName ?? currentModel.providerProfileId} · ${currentModel.modelId}`
-    : '选择模型'
+    : props.t('agent.profile.selectModel')
   const currentAccountBaseUrl = typeof currentAccount?.config.baseUrl === 'string' ? currentAccount.config.baseUrl : ''
   const currentAccountBrand = currentAccount
     ? resolveProviderBrand(currentAccount.displayName, currentAccountBaseUrl, currentAccount.providerExtensionId)
@@ -150,22 +150,22 @@ export function PresetModelQuickPicker(props: PresetModelQuickPickerProps) {
             <button
               type="button"
               className={styles.modelInlineButton}
-              title={`为「${props.preset.rootNode.label}」更换模型（当前：${currentModelLabel}）`}
-              aria-label={`预设模型: ${currentModelLabel}`}
+              title={props.t('preset.modelPicker.changeNamed', { name: props.preset.rootNode.label, model: currentModelLabel })}
+              aria-label={props.t('preset.modelPicker.aria', { model: currentModelLabel })}
             >
               {brand ? (
                 <ModelBrandIcon brand={brand} fallback={<Bot size={16} />} />
               ) : (
                 <Bot size={16} />
               )}
-              <span>{currentModel?.modelId ?? '选择模型'}</span>
+              <span>{currentModel?.modelId ?? props.t('agent.profile.selectModel')}</span>
             </button>
           ) : (
             <button
               type="button"
               className={styles.modelIconButton}
-              title={`绑定模型: ${currentModelLabel}`}
-              aria-label={`绑定模型: ${currentModelLabel}`}
+              title={props.t('preset.modelPicker.bindNamed', { model: currentModelLabel })}
+              aria-label={props.t('preset.modelPicker.bindNamed', { model: currentModelLabel })}
             >
               {brand ? (
                 <ModelBrandIcon brand={brand} fallback={<Bot size={16} />} />
@@ -184,7 +184,7 @@ export function PresetModelQuickPicker(props: PresetModelQuickPickerProps) {
           data-loom-component="preset-model-quick-popover"
         >
           <header className={styles.popoverHeader}>
-            <h2 className={styles.popoverTitle}>绑定模型</h2>
+            <h2 className={styles.popoverTitle}>{props.t('preset.modelPicker.title')}</h2>
             <button
               type="button"
               className={styles.closeButton}
@@ -197,17 +197,17 @@ export function PresetModelQuickPicker(props: PresetModelQuickPickerProps) {
 
           <div className={styles.pickerContainer}>
             {/* 1. 分类侧栏 */}
-            <aside className={styles.rail} aria-label="模型来源导航">
+            <aside className={styles.rail} aria-label={props.t('preset.modelPicker.nav')}>
               <button
                 type="button"
                 className={styles.railButton}
                 data-active={activeAccountId === 'all' || undefined}
-                title="全部账号与模型"
-                aria-label="全部账号与模型"
+                title={props.t('preset.modelPicker.allAccountsModels')}
+                aria-label={props.t('preset.modelPicker.allAccountsModels')}
                 onClick={() => setActiveAccountId('all')}
               >
                 <span className={styles.railIcon}><Layers size={14} /></span>
-                <span className={styles.railText}>全部</span>
+                <span className={styles.railText}>{props.t('preset.modelPicker.all')}</span>
               </button>
 
               <div className={styles.railDivider} />
@@ -249,7 +249,7 @@ export function PresetModelQuickPicker(props: PresetModelQuickPickerProps) {
               {currentModel && (
                 <div className={styles.currentBar}>
                   <div className={styles.currentInfo}>
-                    <span className={styles.currentLabel}>当前:</span>
+                    <span className={styles.currentLabel}>{props.t('preset.modelPicker.current')}</span>
                     <span className={styles.currentIcon}>
                       {brand ? (
                         <ModelBrandIcon brand={brand} fallback={<Bot size={13} />} />
@@ -310,7 +310,7 @@ export function PresetModelQuickPicker(props: PresetModelQuickPickerProps) {
                             disabled={pending || section.catalog?.loading}
                             onClick={() => void loadModels(section.account.id)}
                           >
-                            {section.catalog?.loading ? '正在获取…' : '获取模型'}
+                            {section.catalog?.loading ? props.t('preset.modelPicker.fetching') : props.t('preset.modelPicker.fetch')}
                           </Button>
                         </div>
                       </div>

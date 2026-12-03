@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { Dialog } from '@loom-studio/ui'
 import type { Translator } from '../../../shared/i18n/index.js'
 import styles from './card-delete-confirmation.module.scss'
@@ -21,7 +22,7 @@ export function CardDeleteConfirmation(props: {
   t: Translator
 }) {
   return (
-    <Dialog
+    <Dialog closeLabel={defaultDialogT('common.close')}
       actions={(
         <>
           <button disabled={props.busy} type="button" onClick={props.onCancel}>{props.t('character.cancel')}</button>

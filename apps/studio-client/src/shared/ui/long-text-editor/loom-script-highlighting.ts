@@ -1,13 +1,14 @@
 import { StateField, type EditorState } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
+import { t as defaultT } from '../../i18n/index.js'
 
-const fieldHelp: Record<string, string> = {
-  format: '脚本文件格式版本', id: '作者指定的稳定标识', name: '脚本显示名称', version: '作者版本号',
-  runtime: '代码运行环境；纯声明规则无需启动代码', capability: '脚本申请的宿主能力',
-  require: '外部代码依赖', tag: '用于搜索和分类的作者标签',
-  setting: '向用户开放的配置项：平台保存用户值，不修改这里的默认值',
-  contribution: '脚本向平台注册的渲染器、文本规则或提取器',
-  text: '多行文本块，可由规则的替换内容引用',
+const fieldHelp: Record<string, Parameters<typeof defaultT>[0]> = {
+  format: 'misc.metadata.formatVersion', id: 'misc.metadata.stableId', name: 'misc.metadata.displayName', version: 'misc.metadata.authorVersion',
+  runtime: 'misc.metadata.runtime', capability: 'misc.metadata.capabilities',
+  require: 'misc.metadata.externalDependencies', tag: 'misc.metadata.tags',
+  setting: 'misc.metadata.settings',
+  contribution: 'misc.metadata.contributions',
+  text: 'misc.metadata.textBlocks',
 }
 
 /** Metadata remains a JavaScript comment, with an additional readable declaration layer. */
@@ -34,7 +35,7 @@ function metadataDecorations(state: EditorState): DecorationSet {
     if (declaration) {
       const name = declaration[1]!
       const from = line.from + line.text.indexOf(name)
-      marks.push(Decoration.mark({ class: 'cm-loom-metadata-field', attributes: { title: fieldHelp[name.slice(1)] ?? 'Metadata 字段' } }).range(from, from + name.length))
+      marks.push(Decoration.mark({ class: 'cm-loom-metadata-field', attributes: { title: fieldHelp[name.slice(1)] ? defaultT(fieldHelp[name.slice(1)]!) : defaultT('misc.metadata.fields') } }).range(from, from + name.length))
       if (contentStart < line.length) marks.push(Decoration.mark({ class: 'cm-loom-metadata-value' }).range(line.from + contentStart, line.to))
     }
     // JSON values may span several commented lines. Highlight only tokens, without interpreting code.

@@ -1,3 +1,4 @@
+import { t as translate } from '../../../shared/i18n/index.js'
 import type { AgentSession, AgentTranscriptEntry, InvokeAgentTurnResult } from '../../../entities/index.js'
 import type { AgentMutationApproval, StudioApi } from '../../../shared/api/studio-api.js'
 
@@ -89,10 +90,10 @@ export async function releasePrimaryRun(api: StudioApi, sessionId: string): Prom
   const inspected = inspectSessionRunStatus(transcript.entries)
   if (!inspected.runId) return
   const run = await api.agentSessions.runState(inspected.runId)
-  if (run.state === 'running') throw new Error('生成期间不能切换主写作对话')
+  if (run.state === 'running') throw new Error(translate('narrative.observer.cannotSwitchWhileGenerating'))
   if (run.state !== 'suspended') return
   const abandoned = await api.agentSessions.abandonRun(run.runId)
-  if (!abandoned.accepted) throw new Error('旧任务放弃失败，主写作对话未切换')
+  if (!abandoned.accepted) throw new Error(translate('narrative.observer.abandonFailed'))
 }
 
 export async function runAgentTurn(

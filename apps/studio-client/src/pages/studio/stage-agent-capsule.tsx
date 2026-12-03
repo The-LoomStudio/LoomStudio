@@ -22,7 +22,7 @@ export const StageAgentCapsule = forwardRef<HTMLButtonElement, StageAgentCapsule
     <button
       ref={ref}
       aria-expanded={props.open}
-      aria-label={`${props.open ? '关闭' : '打开'} Agent 面板`}
+      aria-label={props.t('misc.agentPanel.named', { name: props.open ? props.t('misc.agentPanel.close') : props.t('misc.agentPanel.open') })}
       className={[
         styles.stageAgentCapsule,
         props.open ? styles.stageAgentCapsuleOpen : '',

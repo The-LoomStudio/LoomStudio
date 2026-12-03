@@ -179,7 +179,7 @@ export function useMacroAuthoring(sources: MacroAuthoringSource[], t: Translator
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause)
       if (mountedRef.current) setError(message)
-      notify.failure('保存宏失败', message)
+      notify.failure(t('misc.save.macroFailed'), message)
     } finally {
       if (mountedRef.current) setSavingSourceId(undefined)
     }
@@ -330,6 +330,7 @@ export function MacroAuthoringWorkbench(props: {
 
   return (
     <MasterDetailWorkbench
+      t={props.t}
       resizeLabel={props.t('stateVariables.resizeSidebar')}
       backLabel={props.t('stateAuthoring.backToList')}
       defaultMasterWidth={280}

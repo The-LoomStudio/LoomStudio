@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { useRef, useState } from 'react'
 import { Bot, Check, Layers, Server, X } from 'lucide-react'
 import { Button, Dialog, SearchField } from '@loom-studio/ui'
@@ -104,17 +105,17 @@ export function AgentModelPicker(props: {
       data-loom-component="catalog-model-picker"
     >
       {/* 1. Left Sidebar (带标题和图标的分类侧栏，同底色通透) */}
-      <aside className={styles.rail} aria-label="提供商与账号导航">
+      <aside className={styles.rail} aria-label={props.t('misc.modelPicker.providerNav')}>
         <button
           type="button"
           className={styles.railButton}
           data-active={activeAccountId === 'all' || undefined}
-          title="全部账号与模型"
-          aria-label="全部账号与模型"
+          title={props.t('preset.modelPicker.allAccountsModels')}
+          aria-label={props.t('preset.modelPicker.allAccountsModels')}
           onClick={() => setActiveAccountId('all')}
         >
           <span className={styles.railIcon}><Layers size={14} /></span>
-          <span className={styles.railText}>全部</span>
+          <span className={styles.railText}>{props.t('preset.modelPicker.all')}</span>
         </button>
 
         <div className={styles.railDivider} />
@@ -152,7 +153,7 @@ export function AgentModelPicker(props: {
         {props.current && (
           <div className={styles.currentBar}>
             <div className={styles.currentInfo}>
-              <span className={styles.currentLabel}>当前:</span>
+              <span className={styles.currentLabel}>{props.t('preset.modelPicker.current')}</span>
               <span className={styles.currentIcon}>
                 {currentBrand ? (
                   <ModelBrandIcon brand={currentBrand} fallback={<Bot size={13} />} />
@@ -220,8 +221,8 @@ export function AgentModelPicker(props: {
                       onClick={() => void load(section.account.id)}
                     >
                       {section.catalog?.loading
-                        ? '正在获取…'
-                        : '获取模型'}
+                        ? props.t('preset.modelPicker.fetching')
+                        : props.t('preset.modelPicker.fetch')}
                     </Button>
                   </div>
                 </div>

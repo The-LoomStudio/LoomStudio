@@ -176,4 +176,6 @@ export const messages = {
   'common.cancel': 'キャンセル',
   'common.confirmTitle': '操作確認',
   'common.confirmDelete': '削除の確認',
-} satisfies Record<keyof typeof zhCN, string>
+  'navigation.returnToReading': '本文に戻る',
+  'navigation.closeToReading': 'ページを閉じて本文に戻る',
+}

@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { InfoDialog } from '../../shared/ui/info-dialog/info-dialog.js'
 import { SearchHighlight as Highlight } from '../../shared/ui/search-highlight.js'
 import { globalSearchResourceValue, globalSearchScopeValue } from '../../features/global-search/model/global-search-model.js'
@@ -51,7 +52,7 @@ export function GlobalSearchDialog({ open, search, recent, t, onClose, onOpenPan
     : search.mode === 'types' ? search.types.length > 0 : search.navigation.length + items.length > 0
 
   return (
-    <Dialog open={open || presented} onClose={onClose} title={t('search.title')} closeOnBackdrop
+    <Dialog closeLabel={defaultDialogT('common.close')} open={open || presented} onClose={onClose} title={t('search.title')} closeOnBackdrop
       className={`${styles.dialog} ${!open ? styles.closing : ''}`}
       headerActions={search.diagnostics?.length ? <InfoDialog title={t('promptResource.invalidResources')}>
         {search.diagnostics.map(item => <section key={item.resourceId}><h3>{item.resourceId}</h3><p>{item.message}</p></section>)}

@@ -115,11 +115,11 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
     const coverage = props.summaryCoverage
     if (coverage && coverage.retiredThroughSequence > 0) {
       pending.push({ id: 'summary-retired-start', sourceThroughSequence: 0, adopted: false,
-        content: <div className={styles.contextBoundary}><strong>已由摘要替代的历史</strong><span>会话消息 #1–#{coverage.messages.retired} 及对应工具记录不再以原文注入，仍可在此查阅。</span></div> })
+        content: <div className={styles.contextBoundary}><strong>{props.t('narrative.agentChat.summaryReplaced')}</strong><span>{props.t('narrative.agentChat.summaryMessages', { to: coverage.messages.retired })} {props.t('narrative.agentChat.summaryTools')}</span></div> })
       pending.push({ id: 'summary-retired-end', sourceThroughSequence: coverage.retiredThroughSequence, adopted: false,
-        content: <div className={styles.contextBoundary}><strong>{coverage.sourceThroughSequence > coverage.retiredThroughSequence ? '原文缓冲区' : '以下保留原文'}</strong><span>此前的工作由会话摘要接续；以下工作仍保留完整上下文。</span></div> })
+        content: <div className={styles.contextBoundary}><strong>{coverage.sourceThroughSequence > coverage.retiredThroughSequence ? props.t('narrative.agentChat.sourceBuffer') : props.t('narrative.agentChat.keepSource')}</strong><span>{props.t('narrative.agentChat.continued')}</span></div> })
       if (coverage.sourceThroughSequence > coverage.retiredThroughSequence) pending.push({ id: 'summary-buffer-end', sourceThroughSequence: coverage.sourceThroughSequence, adopted: false,
-        content: <div className={styles.contextBoundary}><strong>交接后新增工作</strong><span>以上为此次交接保留的缓冲区；以下是后续新工作。</span></div> })
+        content: <div className={styles.contextBoundary}><strong>{props.t('narrative.agentChat.afterHandoff')}</strong><span>{props.t('narrative.agentChat.bufferHint')}</span></div> })
     }
     pending.sort((a, b) => a.sourceThroughSequence - b.sourceThroughSequence)
     for (const item of base) {
@@ -178,7 +178,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
           onRename={props.onRenameSession} />
         <div className={styles.sessionActions}>
           {props.onOpenMemory && <button className={styles.sessionAction} type="button" disabled={!props.session || props.sessionReady === false}
-            title="会话记忆" aria-label="会话记忆" onClick={props.onOpenMemory}><BookOpen aria-hidden="true" /></button>}
+            title={props.t('narrative.agentChat.sessionMemory')} aria-label={props.t('narrative.agentChat.sessionMemory')} onClick={props.onOpenMemory}><BookOpen aria-hidden="true" /></button>}
           <button className={styles.sessionAction} type="button" disabled={props.busy || (!props.onCreateSession && !props.onNewSession)}
             title={props.t('agent.sessionNew')} aria-label={props.t('agent.sessionNew')}
             onClick={() => props.onCreateSession ? setCreateOpen(true) : props.onNewSession?.()}>
@@ -191,7 +191,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
             onClick={() => {
               void (async () => {
                 if (props.session && await confirm({
-                  title: '删除会话',
+                  title: props.t('narrative.agentChat.deleteSession'),
                   message: props.t('sessions.confirmDeleteSession', {
                     title: props.session.title ?? props.t('sessions.untitledAgentSession'),
                   }),
@@ -215,7 +215,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
         onClose={() => setCreateOpen(false)}
       /> : null}
 
-      {!smooth.following && <button type="button" className={styles.followLatest} onClick={smooth.resume}><ChevronDown aria-hidden="true" />回到最新进度</button>}
+      {!smooth.following && <button type="button" className={styles.followLatest} onClick={smooth.resume}><ChevronDown aria-hidden="true" />{props.t('narrative.agentChat.backToLatest')}</button>}
       <div className={styles.conversation} ref={conversationRef} aria-busy={props.displayProjection?.refreshing}
         onScroll={onScroll}>
         <div className={styles.conversationContent} ref={contentRef}>
@@ -256,7 +256,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
               content = <details style={{ margin: '10px 16px', fontSize: 'var(--loom-font-size-2)' }}>
                 <summary>{item.label}</summary>
                 <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.content}</p>
-                <button type="button" onClick={props.onOpenMemory}>查看当前生效摘要</button>
+                <button type="button" onClick={props.onOpenMemory}>{props.t('narrative.agentChat.viewActiveSummary')}</button>
               </details>
             }
             if (item.kind === 'reasoning') {
@@ -265,6 +265,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
                   key={rowKey}
                   open={expansion.isOpen(item.id, initiallyOpen(item.id))}
                   followWork
+                  t={props.t}
                   streaming={props.activeRun?.status === 'running'}
                   onInspect={smooth.pause}
                   onToggle={() => { smooth.pause(); expansion.toggle(item.id, initiallyOpen(item.id)) }}
@@ -332,8 +333,8 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
           previewLabel={props.t('composer.preview')}
           retryLabel={props.t('composer.retry')}
           sendLabel={props.t('agent.send')}
-          pauseLabel={summaryControl?.state === 'running' ? '终止总结' : props.t('agent.run.pause')}
-          resumeLabel={summaryControl?.state === 'suspended' ? '继续总结' : props.t('agent.run.resume')}
+          pauseLabel={summaryControl?.state === 'running' ? props.t('narrative.agentChat.terminateSummary') : props.t('agent.run.pause')}
+          resumeLabel={summaryControl?.state === 'suspended' ? props.t('narrative.agentChat.continueSummary') : props.t('agent.run.resume')}
           runStatus={summaryControl && summaryControl.state !== 'idle' ? summaryControl.state : disconnected ? 'idle' : props.busy || props.activeRun?.status === 'running' ? 'running' : props.activeRun?.status === 'suspended' ? 'suspended' : 'idle'}
           stopAction={summaryControl?.state === 'running'}
           onPause={summaryControl?.state === 'running' ? summaryControl.stop : props.onPauseRun}
@@ -371,6 +372,7 @@ function AgentReasoningBlock(props: {
   onToggle(): void
   followWork?: boolean
   onInspect?(): void
+  t: Translator
 }) {
   const open = props.open
 
@@ -397,7 +399,7 @@ function AgentReasoningBlock(props: {
       </button>
 
       <ToolCollapse open={open} className={styles.reasoningCollapse}>
-          {props.followWork ? <StreamingViewport label="思考内容" active={open} streaming={props.streaming} onInspect={props.onInspect}>
+          {props.followWork ? <StreamingViewport label={props.t('narrative.agentChat.reasoningContent')} active={open} streaming={props.streaming} onInspect={props.onInspect}>
             {sentences.map((line, idx) => <p key={idx} className={styles.reasoningSentence}>{line}</p>)}
           </StreamingViewport> : <div className={styles.reasoningViewport}>
             {sentences.map((line, idx) => (
@@ -466,7 +468,7 @@ function AgentTranscriptEntry(props: {
   return (
     <article aria-busy={props.displayContent === undefined && props.displayProjectionPending} className={`${styles.message} ${styles[props.role]}`}>
       {props.role === 'user' && props.userIdentity ? <header className={styles.userIdentity}><UserIdentity {...props.userIdentity} /></header> : null}
-      {props.interjectionStatus ? <small role="status">{props.interjectionStatus === 'discarded' ? '未接入（已放弃）' : props.interjectionStatus === 'pending' ? '待接入' : '已接入'}</small> : null}
+      {props.interjectionStatus ? <small role="status">{props.interjectionStatus === 'discarded' ? props.t('misc.sessions.status.discarded') : props.interjectionStatus === 'pending' ? props.t('misc.sessions.status.pending') : props.t('misc.sessions.status.applied')}</small> : null}
       <div className={styles.messageSurface}>
         {props.rendererHost && props.agentSessionId ? (
           <RendererNodeMountHost
@@ -484,7 +486,7 @@ function AgentTranscriptEntry(props: {
         )}
       </div>
       <MessageAttachments align={props.role === 'user' ? 'end' : 'start'} t={props.t} attachments={props.message.entry.kind === 'message' || props.message.entry.kind === 'user-interjection' ? props.message.entry.attachments : undefined} />
-      {props.onReviseInput ? <ConversationMessageAction label="编辑用户输入" onClick={() => setEditing(true)}><Pencil aria-hidden="true" /></ConversationMessageAction> : null}
+      {props.onReviseInput ? <ConversationMessageAction label={props.t('narrative.agentChat.editUserInput')} onClick={() => setEditing(true)}><Pencil aria-hidden="true" /></ConversationMessageAction> : null}
       {props.showChrome !== false && (
         <ConversationMessageChrome
           actions={(
