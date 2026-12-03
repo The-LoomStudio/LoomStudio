@@ -81,12 +81,12 @@ export function UserResourcesPanel(props: {
     {props.invalidResources?.length ? <div role="alert">
       <p>{props.t('promptResource.invalidResources')}</p>
       {props.invalidResources.map(resource => <div key={resource.id}><span>{resource.label} · {resource.resourceKind}</span><InfoDialog title={resource.label}>
-        <dl><dt>ID</dt><dd>{resource.id}</dd><dt>版本</dt><dd>{resource.version}</dd></dl><p>{resource.error}</p>
+        <dl><dt>ID</dt><dd>{resource.id}</dd><dt>{props.t('misc.userResources.version')}</dt><dd>{resource.version}</dd></dl><p>{resource.error}</p>
       </InfoDialog></div>)}
       <p>{props.t('promptResource.invalidResourcesHelp')}</p>
       <Button onClick={() => { void props.onRefresh?.().catch(() => undefined) }}>{props.t('appError.reload')}</Button>
     </div> : null}
-    <div className={styles.search}><SearchField aria-label="搜索我的资源" placeholder="搜索我的资源" clearLabel="清除搜索" value={query} onChange={event => setQuery(event.target.value)} onClear={() => setQuery('')} /></div>
+    <div className={styles.search}><SearchField aria-label={props.t('misc.userResources.search')} placeholder={props.t('misc.userResources.search')} clearLabel={props.t('misc.userResources.clear')} value={query} onChange={event => setQuery(event.target.value)} onClear={() => setQuery('')} /></div>
     {nodes.map(group => {
       const items = (group.children ?? []).filter(item => `${group.label} ${item.label}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
       if (query.trim() && !items.length) return null
@@ -111,11 +111,11 @@ export function UserResourcesPanel(props: {
               }}
             />
           })}
-          {!items.length && <p className={styles.empty}>暂无{group.label}</p>}
+          {!items.length && <p className={styles.empty}>{props.t('misc.userResources.emptyPrefix')}{group.label}</p>}
         </div>
       </details>
     })}
-    {query.trim() && !nodes.some(group => group.children?.some(item => `${group.label} ${item.label}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))) && <p className={styles.empty}>没有匹配的资源</p>}
+    {query.trim() && !nodes.some(group => group.children?.some(item => `${group.label} ${item.label}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))) && <p className={styles.empty}>{props.t('misc.userResources.noMatches')}</p>}
 
   </section>
 }

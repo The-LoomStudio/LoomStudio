@@ -1,7 +1,9 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { InfoDialog } from '../../shared/ui/info-dialog/info-dialog.js'
 import { useWorkbenchView } from '../../shared/studio-shell/use-workbench-view.js'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Button, Dialog, SearchField, Tabs } from '@loom-studio/ui'
+import { formatDate, formatNumber, t as defaultT, type MessageKey, type Translator } from '../../shared/i18n/index.js'
 import { ArrowLeft, ArrowUpRight, Bot, ChartNoAxesCombined, ChevronRight, Database, HardDrive, Layers3, MessageSquare, Server, Sparkles } from 'lucide-react'
 import { resolveModelBrand, resolveProviderBrand } from '../../features/provider-settings/model/model-brand.js'
 import { ModelBrandIcon } from '../../features/provider-settings/ui/model-brand-icon.js'
@@ -18,22 +20,33 @@ type Props = {
   onViewChange?(view: DashboardView): void
   onCreateBackup?(): Promise<void> | void
   creatingBackup?: boolean
+  t?: Translator
 }
 type Detail = { kind: 'provider' | 'card' | 'storage'; id: string }
-const number = (value: number) => value.toLocaleString('zh-CN')
+const number = (value: number) => formatNumber(value)
 const tokens = (value: number) => value >= 1000000 ? `${(value / 1000000).toFixed(2)}M` : value >= 1000 ? `${(value / 1000).toFixed(1)}k` : number(value)
 const bytes = (value: number) => value >= 1024 ** 3 ? `${(value / 1024 ** 3).toFixed(2)} GiB` : `${(value / 1024 ** 2).toFixed(value ? 1 : 0)} MiB`
 const totalTokens = (row: UsageRow) => row.total ?? row.input + row.output
 const toneStyle = (tone: DashboardTone) => ({ '--category-color': `var(--dashboard-${tone})` }) as CSSProperties
 export const dashboardViews = [
-  { id: 'overview', label: '概览' }, { id: 'usage', label: '模型用量' },
-  { id: 'play', label: '游玩统计' }, { id: 'resources', label: '资源' }, { id: 'storage', label: '数据与存储' },
+  { id: 'overview', label: 'dashboard.views.overview' }, { id: 'usage', label: 'dashboard.views.usage' },
+  { id: 'play', label: 'dashboard.views.play' }, { id: 'resources', label: 'dashboard.views.resources' }, { id: 'storage', label: 'dashboard.views.storage' },
 ] as const
 
-const resourceGroups = [
-  { title: '创作素材', ids: ['character', 'resource', 'preset', 'media'] },
-  { title: '扩展与处理', ids: ['extensions', 'scripts', 'text-transform', 'extractors'] },
-  { title: '故事与会话', ids: ['timelines', 'sessions'] },
+const builtinViewKeys = [
+  'dashboard.views.overview', 'dashboard.views.usage', 'dashboard.views.play', 'dashboard.views.resources', 'dashboard.views.storage',
+] as const
+function localizeViews(views: readonly DashboardViewItem[], t: Translator): readonly DashboardViewItem[] {
+  const labels: Record<string, typeof builtinViewKeys[number]> = {
+    overview: builtinViewKeys[0], usage: builtinViewKeys[1], play: builtinViewKeys[2], resources: builtinViewKeys[3], storage: builtinViewKeys[4],
+  }
+  return views.map(item => labels[item.id] ? { ...item, label: t(labels[item.id]) } : item)
+}
+
+const resourceGroups: Array<{ title: MessageKey; ids: string[] }> = [
+  { title: 'dashboard.resourceGroup.creative', ids: ['character', 'resource', 'preset', 'media'] },
+  { title: 'dashboard.resourceGroup.extensions', ids: ['extensions', 'scripts', 'text-transform', 'extractors'] },
+  { title: 'dashboard.resourceGroup.stories', ids: ['timelines', 'sessions'] },
 ]
 
 function CharacterAvatar({ row }: { row: PlayRow }) {
@@ -44,12 +57,13 @@ function CharacterAvatar({ row }: { row: PlayRow }) {
 }
 
 export function DashboardDialog(props: Props & { open: boolean; onClose(): void; view?: DashboardView; headerActions?: ReactNode; detailContent?: ReactNode }) {
-  const views = props.views ?? dashboardViews
+  const t = props.t ?? defaultT
+  const views = useMemo(() => localizeViews(props.views ?? dashboardViews, t), [props.views, t])
   const [storedView, setStoredView] = useWorkbenchView<DashboardView>('dashboard.tab', 'overview', views.map(item => item.id))
   const view = props.view ?? storedView
   const extensionView = isDashboardExtensionView(view)
   const snapshot = !extensionView && (view === 'resources' || view === 'storage')
-  const rangeHelp = props.data.collectionStartedAt ? `用量与发送记录始于 ${new Date(props.data.collectionStartedAt).toLocaleDateString()}，此前的数据未补录。` : undefined
+  const rangeHelp = props.data.collectionStartedAt ? t('dashboard.rangeHelpStarted', { date: formatDate(props.data.collectionStartedAt) }) : undefined
   const changeView = (next: DashboardView) => {
     if (props.view === undefined) setStoredView(next)
     props.onViewChange?.(next)
@@ -83,14 +97,16 @@ export function DashboardDialog(props: Props & { open: boolean; onClose(): void;
     if (action.kind !== 'calls') actionTriggeredRef.current = true
     props.onAction(action)
   }
-  return <Dialog open={props.open} onClose={props.onClose} title={<span className={styles.dialogTitle}><span>统计</span><span className={styles.headerMeta} title={snapshot || extensionView ? undefined : rangeHelp}>{extensionView ? '扩展统计' : snapshot ? '当前快照' : props.data.rangeLabel}</span></span>} titleIcon={<ChartNoAxesCombined size={19} />} layout="workbench" className={styles.dialog} headerActions={props.headerActions}>
+  return <Dialog closeLabel={defaultDialogT('common.close')} open={props.open} onClose={props.onClose} title={<span className={styles.dialogTitle}><span>{t('dashboard.title')}</span><span className={styles.headerMeta} title={snapshot || extensionView ? undefined : rangeHelp}>{extensionView ? t('dashboard.extension.badge') : snapshot ? t('dashboard.snapshot') : props.data.rangeLabel}</span></span>} titleIcon={<ChartNoAxesCombined size={19} />} layout="workbench" className={styles.dialog} headerActions={props.headerActions}>
     {initialLoading && <div className={styles.empty} role="status">{props.data.notices?.map(notice => <p key={notice}>{notice}</p>)}</div>}
     {props.detailContent}
-    <div style={initialLoading || props.detailContent ? { display: 'none' } : { height: '100%', minHeight: 0 }}><DashboardPanel view={view} views={views} extensionContent={props.extensionContent} data={props.data} period={props.period} onPeriodChange={props.onPeriodChange} onAction={handleAction} onViewChange={changeView} onCreateBackup={props.onCreateBackup} creatingBackup={props.creatingBackup} /></div>
+    <div style={initialLoading || props.detailContent ? { display: 'none' } : { height: '100%', minHeight: 0 }}><DashboardPanel view={view} views={views} extensionContent={props.extensionContent} data={props.data} period={props.period} onPeriodChange={props.onPeriodChange} onAction={handleAction} onViewChange={changeView} onCreateBackup={props.onCreateBackup} creatingBackup={props.creatingBackup} t={t} /></div>
   </Dialog>
 }
 
-export function DashboardPanel({ data, period, views = dashboardViews, extensionContent, onPeriodChange, onAction, onViewChange, onCreateBackup, creatingBackup, view }: Props & { view: DashboardView; views?: readonly DashboardViewItem[] }) {
+export function DashboardPanel({ data, period, views: rawViews = dashboardViews, extensionContent, onPeriodChange, onAction, onViewChange, onCreateBackup, creatingBackup, view, t: propT }: Props & { view: DashboardView; views?: readonly DashboardViewItem[] }) {
+  const t = propT ?? defaultT
+  const views = localizeViews(rawViews, t)
   const [detail, setDetail] = useState<Detail>()
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<'sends' | 'activeDays'>('sends')
@@ -185,9 +201,9 @@ export function DashboardPanel({ data, period, views = dashboardViews, extension
   function navigate(next: DashboardView) { setDetail(undefined); onViewChange?.(next) }
 
   if (isDashboardExtensionView(view)) {
-    return <section className={styles.panel} aria-label="统计">
-      <div className={styles.navigation}><Tabs items={views} activeId={view} onChange={navigate} ariaLabel="Dashboard 视图" /></div>
-      <div className={`${styles.scroll} ${styles.extensionScroll}`}>{extensionContent ?? <Empty title="扩展统计不可用" description="对应的扩展页面没有注册或已被禁用。" />}</div>
+    return <section className={styles.panel} aria-label={t('dashboard.title')}>
+      <div className={styles.navigation}><Tabs items={views} activeId={view} onChange={navigate} ariaLabel={t('dashboard.views.aria')} /></div>
+      <div className={`${styles.scroll} ${styles.extensionScroll}`}>{extensionContent ?? <Empty title={t('dashboard.extension.unavailableTitle')} description={t('dashboard.extension.unavailableDescription')} />}</div>
     </section>
   }
 
@@ -196,64 +212,64 @@ export function DashboardPanel({ data, period, views = dashboardViews, extension
     return <button type="button" key={row.id} className={styles.providerRow} onClick={event => open({ kind: 'provider', id: row.id }, event.currentTarget)} style={toneStyle(row.tone)}>
       <span className={styles.tableEntityIcon}><ModelBrandIcon brand={brand} fallback={<Bot size={15} />} /></span>
       <span className={styles.rowCopy}><strong>{row.model}</strong><small>{row.provider}</small><span className={styles.meter}><i style={{ width: `${data.usage.some(item => totalTokens(item) > 0) ? totalTokens(row) / (data.usage.reduce((sum, item) => sum + totalTokens(item), 0) || 1) * 100 : 0}%` }} /></span></span>
-      <span className={styles.rowValue}><strong>{row.totalReported === 0 ? '—' : tokens(totalTokens(row))}</strong><small>{compact ? `${Math.round(totalTokens(row) / (data.usage.reduce((sum, item) => sum + totalTokens(item), 0) || 1) * 100)}%` : `${number(row.requests)} 次请求`}</small></span><ChevronRight size={14} />
+      <span className={styles.rowValue}><strong>{row.totalReported === 0 ? '—' : tokens(totalTokens(row))}</strong><small>{compact ? `${Math.round(totalTokens(row) / (data.usage.reduce((sum, item) => sum + totalTokens(item), 0) || 1) * 100)}%` : t('dashboard.requests', { count: number(row.requests) })}</small></span><ChevronRight size={14} />
     </button>
   })}</div>
 
   const playList = (rows: PlayRow[]) => rows.length ? <div>{rows.map((row, index) => <button type="button" key={row.id} className={styles.playRow} onClick={event => open({ kind: 'card', id: row.id }, event.currentTarget)}>
     <span className={styles.rank}>{String(index + 1).padStart(2, '0')}</span><CharacterAvatar row={row} />
-    <span className={styles.rowCopy}><strong>{row.name}</strong><small>{row.stories.length} 个故事 · {number(row.sends)} 次发送</small></span><span className={styles.rowValue}><strong>{number(row.sends)} 次发送</strong><small>发送 {row.activeDays} 天</small></span><ChevronRight size={14} />
-  </button>)}</div> : <Empty title={search ? '没有找到匹配的角色' : '还没有游玩记录'} description={search ? '试试角色名称或故事关键词。' : '开始一段故事后，在这里回看你的足迹。'} />
+    <span className={styles.rowCopy}><strong>{row.name}</strong><small>{t('dashboard.play.summary', { stories: number(row.stories.length), sends: number(row.sends) })}</small></span><span className={styles.rowValue}><strong>{t('dashboard.play.sends', { count: number(row.sends) })}</strong><small>{t('dashboard.play.activeDays', { count: number(row.activeDays) })}</small></span><ChevronRight size={14} />
+  </button>)}</div> : <Empty title={search ? t('dashboard.play.emptySearchTitle') : t('dashboard.play.emptyTitle')} description={search ? t('dashboard.play.emptySearchDescription') : t('dashboard.play.emptyDescription')} />
 
-  return <section className={styles.panel} aria-label="统计">
-    <div className={styles.navigation}><Tabs items={views} activeId={view} onChange={navigate} ariaLabel="Dashboard 视图" /><div className={styles.period}>{view === 'usage' && data.collectionStartedAt && <InfoDialog title="统计口径"><p>从 {new Date(data.collectionStartedAt).toLocaleDateString()} 开始记录，不补录此前用量。只统计提供商报告的 Token，包含重试和未采用的生成。</p></InfoDialog>}
-      {view === 'storage' || view === 'resources' ? null : <><span className={styles.periodLabel}>统计范围</span><select aria-label="统计时间范围" value={period} onChange={event => onPeriodChange(event.target.value as DashboardPeriod)}><option value="7">本周 (周一至周日)</option><option value="30">最近 30 天</option><option value="all">全部记录</option></select></>}
+  return <section className={styles.panel} aria-label={t('dashboard.title')}>
+    <div className={styles.navigation}><Tabs items={views} activeId={view} onChange={navigate} ariaLabel={t('dashboard.views.aria')} /><div className={styles.period}>{view === 'usage' && data.collectionStartedAt && <InfoDialog title={t('dashboard.rangeHelpTitle')}><p>{t('dashboard.rangeHelpText', { date: formatDate(data.collectionStartedAt) })}</p></InfoDialog>}
+      {view === 'storage' || view === 'resources' ? null : <><span className={styles.periodLabel}>{t('dashboard.rangeLabel')}</span><select aria-label={t('dashboard.rangeAria')} value={period} onChange={event => onPeriodChange(event.target.value as DashboardPeriod)}><option value="7">{t('dashboard.range.thisWeek')}</option><option value="30">{t('dashboard.range.last30Days')}</option><option value="all">{t('dashboard.range.all')}</option></select></>}
     </div></div>
     <div className={styles.scroll}>
       {detailTitle ? <div className={styles.detail}>
-        <Button size="small" variant="ghost" onClick={() => setDetail(undefined)}><ArrowLeft size={15} />返回{views.find(item => item.id === view)?.label}</Button>
-        <div className={styles.detailHeading}><div><span className={styles.eyebrow}>{selectedStorage ? 'STORAGE' : selectedCard ? 'PLAY ACTIVITY' : 'MODEL USAGE'}</span><h2 tabIndex={-1} ref={heading}>{detailTitle}</h2><p>{selectedStorage?.description ?? selectedCard?.subtitle ?? selectedProvider?.model}</p></div>
-          {(!selectedStorage || selectedStorage.action) && selectedCard?.canOpen !== false && <Button onClick={() => onAction({ kind: detail!.kind, id: selectedProvider?.providerProfileId ?? detail!.id, label: selectedStorage?.action ?? (selectedCard ? '打开角色' : '配置提供商') })}><ArrowUpRight size={16} />{selectedStorage?.action ?? (selectedCard ? '打开角色' : '配置提供商')}</Button>}
+        <Button size="small" variant="ghost" onClick={() => setDetail(undefined)}><ArrowLeft size={15} />{t('dashboard.backTo', { view: views.find(item => item.id === view)?.label ?? '' })}</Button>
+        <div className={styles.detailHeading}><div><span className={styles.eyebrow}>{selectedStorage ? t('dashboard.eyebrow.storage') : selectedCard ? t('dashboard.eyebrow.play') : t('dashboard.eyebrow.usage')}</span><h2 tabIndex={-1} ref={heading}>{detailTitle}</h2><p>{selectedStorage?.description ?? selectedCard?.subtitle ?? selectedProvider?.model}</p></div>
+          {(!selectedStorage || selectedStorage.action) && selectedCard?.canOpen !== false && <Button onClick={() => onAction({ kind: detail!.kind, id: selectedProvider?.providerProfileId ?? detail!.id, label: selectedStorage?.action ?? (selectedCard ? t('dashboard.action.openCharacter') : t('dashboard.action.configureProvider')) })}><ArrowUpRight size={16} />{selectedStorage?.action ?? (selectedCard ? t('dashboard.action.openCharacter') : t('dashboard.action.configureProvider'))}</Button>}
         </div>
         {selectedProvider && <>
-          <div className={styles.metrics}><Metric label="输入 Token" value={selectedProvider.inputReported === 0 ? '—' : tokens(selectedProvider.input)} note="已报告" icon={<Layers3 />} /><Metric label="输出 Token" value={selectedProvider.outputReported === 0 ? '—' : tokens(selectedProvider.output)} note="已报告" icon={<Sparkles />} /><Metric label="请求次数" value={number(selectedProvider.requests)} note="总请求数" icon={<MessageSquare />} /><Metric label="未报告用量" value={number(selectedProvider.unreported)} note="未返回数据" icon={<ChartNoAxesCombined />} /></div>
-          <Section title="用量构成" subtitle={data.rangeLabel}><div className={styles.tokenSplit} role="img" aria-label={`输入 ${number(selectedProvider.input)}，输出 ${number(selectedProvider.output)} Token`}><span style={{ flex: selectedProvider.input }} /><span style={{ flex: selectedProvider.output }} /></div><div className={styles.chartCaption}><span className={styles.inputLegend}>输入 {tokens(selectedProvider.input)}</span><span className={styles.outputLegend}>输出 {tokens(selectedProvider.output)}</span></div><Button size="small" onClick={() => onAction({ kind: 'calls', id: selectedProvider.providerProfileId ?? selectedProvider.id, label: '查看调用记录' })}>查看调用记录<ArrowUpRight size={14} /></Button></Section>
+          <div className={styles.metrics}><Metric label={t('dashboard.metric.inputTokens')} value={selectedProvider.inputReported === 0 ? '—' : tokens(selectedProvider.input)} note={t('dashboard.metric.reported')} icon={<Layers3 />} /><Metric label={t('dashboard.metric.outputTokens')} value={selectedProvider.outputReported === 0 ? '—' : tokens(selectedProvider.output)} note={t('dashboard.metric.reported')} icon={<Sparkles />} /><Metric label={t('dashboard.metric.requests')} value={number(selectedProvider.requests)} note={t('dashboard.metric.totalRequests')} icon={<MessageSquare />} /><Metric label={t('dashboard.metric.unreportedUsage')} value={number(selectedProvider.unreported)} note={t('dashboard.metric.noData')} icon={<ChartNoAxesCombined />} /></div>
+          <Section title={t('dashboard.section.usageBreakdown')} subtitle={data.rangeLabel}><div className={styles.tokenSplit} role="img" aria-label={t('dashboard.composition.aria', { input: number(selectedProvider.input), output: number(selectedProvider.output) })}><span style={{ flex: selectedProvider.input }} /><span style={{ flex: selectedProvider.output }} /></div><div className={styles.chartCaption}><span className={styles.inputLegend}>{t('dashboard.legend.input', { value: tokens(selectedProvider.input) })}</span><span className={styles.outputLegend}>{t('dashboard.legend.output', { value: tokens(selectedProvider.output) })}</span></div><Button size="small" onClick={() => onAction({ kind: 'calls', id: selectedProvider.providerProfileId ?? selectedProvider.id, label: t('dashboard.action.viewCalls') })}>{t('dashboard.action.viewCalls')}<ArrowUpRight size={14} /></Button></Section>
         </>}
         {selectedCard && <>
-          <div className={styles.metrics}><Metric label="用户发送" value={number(selectedCard.sends)} note="所选时间范围内" icon={<MessageSquare />} /><Metric label="发送天数" value={number(selectedCard.activeDays)} note="有接受用户发送的日期" icon={<ChartNoAxesCombined />} /><Metric label="相关故事" value={number(selectedCard.stories.length)} note="当前保留的故事" icon={<Layers3 />} /></div>
-          <Section title="继续你的故事" subtitle={data.rangeLabel}>{selectedCard.stories.map(story => <div className={styles.storyRow} key={story.id}><span className={styles.rowCopy}><strong>{story.name}</strong><small>{number(story.sends)} 次发送 · 最近更新 {story.updated}</small></span><Button size="small" onClick={() => onAction({ kind: 'story', id: story.id, label: `继续游玩 · ${story.name}` })}>继续游玩<ArrowUpRight size={14} /></Button></div>)}</Section>
+          <div className={styles.metrics}><Metric label={t('dashboard.metric.userSends')} value={number(selectedCard.sends)} note={t('dashboard.metric.selectedRange')} icon={<MessageSquare />} /><Metric label={t('dashboard.metric.sendingDays')} value={number(selectedCard.activeDays)} note={t('dashboard.metric.daysWithSends')} icon={<ChartNoAxesCombined />} /><Metric label={t('dashboard.metric.relatedStories')} value={number(selectedCard.stories.length)} note={t('dashboard.metric.retainedStories')} icon={<Layers3 />} /></div>
+          <Section title={t('dashboard.section.continueStory')} subtitle={data.rangeLabel}>{selectedCard.stories.map(story => <div className={styles.storyRow} key={story.id}><span className={styles.rowCopy}><strong>{story.name}</strong><small>{t('dashboard.story.summary', { sends: number(story.sends), updated: story.updated })}</small></span><Button size="small" onClick={() => onAction({ kind: 'story', id: story.id, label: t('dashboard.action.continueNamed', { name: story.name }) })}>{t('dashboard.action.continuePlaying')}<ArrowUpRight size={14} /></Button></div>)}</Section>
         </>}
         {selectedStorage && <>
-          <div className={styles.storageHero}><HardDrive size={26} /><strong>{bytes(selectedStorage.bytes)}</strong><span>占应用文件总量 {(selectedStorage.bytes / (storageBytes || 1) * 100).toFixed(1)}%</span></div>
-          <Section title={selectedStorage.id === 'database' ? '数据库明细' : '占用明细'}>
-            <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>内容</th>{selectedStorage.items.some(item => item.count !== undefined) && <th>记录 / 文件</th>}<th>{selectedStorage.id === 'database' ? '逻辑页占用' : '文件大小'}</th></tr></thead><tbody>{selectedStorage.items.map(item => <tr key={item.name}><td><strong>{item.name}</strong>{item.description && <small>{item.description}</small>}</td>{selectedStorage.items.some(item => item.count !== undefined) && <td>{item.count === undefined ? '—' : number(item.count)}</td>}<td>{bytes(item.bytes)}</td></tr>)}</tbody></table></div>
+          <div className={styles.storageHero}><HardDrive size={26} /><strong>{bytes(selectedStorage.bytes)}</strong><span>{t('dashboard.storage.percentOfApp', { percent: (selectedStorage.bytes / (storageBytes || 1) * 100).toFixed(1) })}</span></div>
+          <Section title={selectedStorage.id === 'database' ? t('dashboard.storage.databaseDetails') : t('dashboard.storage.usageDetails')}>
+            <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>{t('dashboard.table.content')}</th>{selectedStorage.items.some(item => item.count !== undefined) && <th>{t('dashboard.table.recordsFiles')}</th>}<th>{selectedStorage.id === 'database' ? t('dashboard.table.logicalPages') : t('dashboard.table.fileSize')}</th></tr></thead><tbody>{selectedStorage.items.map(item => <tr key={item.name}><td><strong>{item.name}</strong>{item.description && <small>{item.description}</small>}</td>{selectedStorage.items.some(item => item.count !== undefined) && <td>{item.count === undefined ? '—' : number(item.count)}</td>}<td>{bytes(item.bytes)}</td></tr>)}</tbody></table></div>
           </Section>
         </>}
       </div> : <>
         {view === 'overview' && <>
-          <div className={styles.metrics}><Metric label="已报告 Token" value={totalKnown ? tokens(data.usage.reduce((sum, row) => sum + totalTokens(row), 0)) : '—'} note={`${inputKnown ? tokens(input) : '—'} 输入 / ${outputKnown ? tokens(output) : '—'} 输出`} icon={<Sparkles />} /><Metric label="用户发送" value={number(sends)} note={`${data.play.length} 个游玩角色`} icon={<MessageSquare />} /><Metric label="模型调用" value={number(requests)} note="宿主调用" icon={<ChartNoAxesCombined />} /><Metric label="应用文件大小" value={data.storage.length ? bytes(storageBytes) : '—'} note="文件大小" icon={<HardDrive />} /></div>
+          <div className={styles.metrics}><Metric label={t('dashboard.metric.reportedTokens')} value={totalKnown ? tokens(data.usage.reduce((sum, row) => sum + totalTokens(row), 0)) : '—'} note={t('dashboard.metric.reportedSplit', { input: inputKnown ? tokens(input) : '—', output: outputKnown ? tokens(output) : '—' })} icon={<Sparkles />} /><Metric label={t('dashboard.metric.userSends')} value={number(sends)} note={t('dashboard.metric.playedCharacters', { count: number(data.play.length) })} icon={<MessageSquare />} /><Metric label={t('dashboard.metric.modelCalls')} value={number(requests)} note={t('dashboard.metric.hostCalls')} icon={<ChartNoAxesCombined />} /><Metric label={t('dashboard.metric.appFileSize')} value={data.storage.length ? bytes(storageBytes) : '—'} note={t('dashboard.table.fileSize')} icon={<HardDrive />} /></div>
           <div className={styles.overviewGrid}>
-            <Section title="用量趋势" action={<More onClick={() => navigate('usage')} />}><UsageChart days={data.days} /></Section>
-            <Section title="用量来源" subtitle={`${number(requests)} 次请求`} action={<More onClick={() => navigate('usage')} />}>{data.usage.length ? providerList(true) : <Empty title="还没有模型用量" description="有调用记录后，这里会展示用量来源。" />}{unreported ? <p className={styles.note}>{unreported} 次请求未返回用量数据</p> : null}</Section>
-            <Section title="最近的故事足迹" action={<More onClick={() => navigate('play')} />}>{playList(data.play.slice(0, 3))}</Section>
-            <Section title="数据存储" action={<More onClick={() => navigate('storage')} />}><StorageBar groups={data.storage} onSelect={(group, button) => open({ kind: 'storage', id: group.id }, button)} /></Section>
+            <Section title={t('dashboard.section.usageTrend')} action={<More t={t} onClick={() => navigate('usage')} />}><UsageChart days={data.days} t={t} /></Section>
+            <Section title={t('dashboard.section.usageSources')} subtitle={t('dashboard.requests', { count: number(requests) })} action={<More t={t} onClick={() => navigate('usage')} />}>{data.usage.length ? providerList(true) : <Empty title={t('dashboard.empty.noUsageTitle')} description={t('dashboard.empty.noUsageDescription')} />}{unreported ? <p className={styles.note}>{t('dashboard.note.unreportedRequests', { count: number(unreported) })}</p> : null}</Section>
+            <Section title={t('dashboard.section.recentStoryTrail')} action={<More t={t} onClick={() => navigate('play')} />}>{playList(data.play.slice(0, 3))}</Section>
+            <Section title={t('dashboard.section.storage')} action={<More t={t} onClick={() => navigate('storage')} />}><StorageBar groups={data.storage} t={t} onSelect={(group, button) => open({ kind: 'storage', id: group.id }, button)} /></Section>
           </div>
         </>}
         {view === 'usage' && <>
-          <div className={styles.metrics}><Metric label="输入 Token" value={inputKnown ? tokens(input) : '—'} note="已报告" icon={<Layers3 />} /><Metric label="输出 Token" value={outputKnown ? tokens(output) : '—'} note="已报告" icon={<Sparkles />} /><Metric label="模型请求" value={number(requests)} note="总请求数" icon={<MessageSquare />} /><Metric label="未报告用量" value={number(unreported)} note="未返回数据" icon={<ChartNoAxesCombined />} /></div>
-          <Section title="用量" action={<div className={styles.sectionActions}>
-            {usageGrouping === 'model' && <select className={styles.cleanSelect} aria-label="筛选提供商" value={providerFilter} onChange={event => setProviderFilter(event.target.value)}>
-              <option value="all">全部提供商</option>
+          <div className={styles.metrics}><Metric label={t('dashboard.metric.inputTokens')} value={inputKnown ? tokens(input) : '—'} note={t('dashboard.metric.reported')} icon={<Layers3 />} /><Metric label={t('dashboard.metric.outputTokens')} value={outputKnown ? tokens(output) : '—'} note={t('dashboard.metric.reported')} icon={<Sparkles />} /><Metric label={t('dashboard.metric.modelRequests')} value={number(requests)} note={t('dashboard.metric.totalRequests')} icon={<MessageSquare />} /><Metric label={t('dashboard.metric.unreportedUsage')} value={number(unreported)} note={t('dashboard.metric.noData')} icon={<ChartNoAxesCombined />} /></div>
+          <Section title={t('dashboard.section.usage')} action={<div className={styles.sectionActions}>
+            {usageGrouping === 'model' && <select className={styles.cleanSelect} aria-label={t('dashboard.filter.providerAria')} value={providerFilter} onChange={event => setProviderFilter(event.target.value)}>
+              <option value="all">{t('dashboard.filter.allProviders')}</option>
               {providerOptions.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>}
-            <div className={styles.viewToggle} role="group" aria-label="用量分组方式">
-              <button type="button" className={styles.viewToggleBtn} data-active={usageGrouping === 'model'} onClick={() => setUsageGrouping('model')}>按模型</button>
-              <button type="button" className={styles.viewToggleBtn} data-active={usageGrouping === 'provider'} onClick={() => setUsageGrouping('provider')}>按提供商</button>
+            <div className={styles.viewToggle} role="group" aria-label={t('dashboard.filter.groupingAria')}>
+              <button type="button" className={styles.viewToggleBtn} data-active={usageGrouping === 'model'} onClick={() => setUsageGrouping('model')}>{t('dashboard.filter.byModel')}</button>
+              <button type="button" className={styles.viewToggleBtn} data-active={usageGrouping === 'provider'} onClick={() => setUsageGrouping('provider')}>{t('dashboard.filter.byProvider')}</button>
             </div>
           </div>}>
-            <UsageChart days={data.days} grouping={usageGrouping} />
+            <UsageChart days={data.days} grouping={usageGrouping} t={t} />
             {data.usage.length ? <div className={styles.tableWrap} style={{ marginTop: 18 }}><table className={styles.table}>
-              <thead><tr><th>{usageGrouping === 'model' ? '模型 / 提供商' : '提供商'}</th><th>输入 Token</th><th>输出 Token</th><th>请求</th><th>未报告</th><th><span className={styles.srOnly}>操作</span></th></tr></thead>
+              <thead><tr><th>{usageGrouping === 'model' ? t('dashboard.table.modelProvider') : t('dashboard.table.provider')}</th><th>{t('dashboard.table.inputTokens')}</th><th>{t('dashboard.table.outputTokens')}</th><th>{t('dashboard.table.requests')}</th><th>{t('dashboard.table.unreported')}</th><th><span className={styles.srOnly}>{t('dashboard.table.actions')}</span></th></tr></thead>
               <tbody>
                 {usageGrouping === 'model' ? data.usage.filter(row => providerFilter === 'all' || (row.providerProfileId ?? row.provider) === providerFilter).map(row => {
                   const brand = resolveModelBrand(row.model) ?? resolveProviderBrand(row.providerProfileId ?? row.provider)
@@ -263,54 +279,54 @@ export function DashboardPanel({ data, period, views = dashboardViews, extension
                     <td>{row.outputReported === 0 ? '—' : tokens(row.output)}</td>
                     <td>{number(row.requests)}</td>
                     <td>{row.unreported || '—'}</td>
-                    <td><Button size="small" aria-label={`查看 ${row.model} 明细`} onClick={event => open({ kind: 'provider', id: row.id }, event.currentTarget)}>明细<ChevronRight size={14} /></Button></td>
+                    <td><Button size="small" aria-label={t('dashboard.action.viewNamedDetails', { name: row.model })} onClick={event => open({ kind: 'provider', id: row.id }, event.currentTarget)}>{t('dashboard.action.details')}<ChevronRight size={14} /></Button></td>
                   </tr>
                 }) : providerAggregated.map(row => {
                   const brand = resolveProviderBrand(row.providerProfileId ?? row.provider)
                   return <tr key={row.id}>
-                    <td><div className={styles.tableEntity}><span className={styles.tableEntityIcon}><ModelBrandIcon brand={brand} fallback={<Server size={15} />} /></span><div className={styles.tableEntityText}><strong className={styles.tableEntityPrimary}>{row.provider}</strong><small className={styles.tableEntitySecondary}>{row.modelsCount} 个模型</small></div></div></td>
+                    <td><div className={styles.tableEntity}><span className={styles.tableEntityIcon}><ModelBrandIcon brand={brand} fallback={<Server size={15} />} /></span><div className={styles.tableEntityText}><strong className={styles.tableEntityPrimary}>{row.provider}</strong><small className={styles.tableEntitySecondary}>{t('dashboard.metric.modelsCount', { count: number(row.modelsCount) })}</small></div></div></td>
                     <td>{row.inputReported === 0 ? '—' : tokens(row.input)}</td>
                     <td>{row.outputReported === 0 ? '—' : tokens(row.output)}</td>
                     <td>{number(row.requests)}</td>
                     <td>{row.unreported || '—'}</td>
-                    <td><Button size="small" aria-label={`配置 ${row.provider}`} onClick={() => onAction({ kind: 'provider', id: row.providerProfileId ?? row.id, label: `配置 ${row.provider}` })}>配置<ArrowUpRight size={14} /></Button></td>
+                    <td><Button size="small" aria-label={t('dashboard.action.configureNamed', { name: row.provider })} onClick={() => onAction({ kind: 'provider', id: row.providerProfileId ?? row.id, label: t('dashboard.action.configureNamed', { name: row.provider }) })}>{t('dashboard.action.configure')}<ArrowUpRight size={14} /></Button></td>
                   </tr>
                 })}
               </tbody>
-            </table></div> : <Empty title="还没有模型用量" description="当前没有模型调用记录。" />}
+            </table></div> : <Empty title={t('dashboard.empty.noUsageTitle')} description={t('dashboard.empty.noCalls')} />}
           </Section>
         </>}
         {view === 'play' && <>
-          <div className={styles.metrics}><Metric label="游玩角色" value={number(data.play.length)} note="所选时间范围内" icon={<Layers3 />} /><Metric label="用户发送" value={number(sends)} note="不含工具与内部记录" icon={<MessageSquare />} /><Metric label="相关故事" value={number(data.play.reduce((sum, row) => sum + row.stories.length, 0))} note="当前保留的故事" icon={<ChartNoAxesCombined />} /></div>
-          <Section title="角色足迹"><div className={styles.filters}><SearchField value={search} onChange={event => setSearch(event.target.value)} onClear={() => setSearch('')} clearLabel="清空角色搜索" aria-label="搜索角色" placeholder="搜索角色…" /><select aria-label="角色排序" value={sort} onChange={event => setSort(event.target.value as 'sends' | 'activeDays')}><option value="activeDays">按发送天数</option><option value="sends">按发送次数</option></select></div>{playList(characters)}</Section>
+          <div className={styles.metrics}><Metric label={t('dashboard.metric.playedCharactersLabel')} value={number(data.play.length)} note={t('dashboard.metric.selectedRange')} icon={<Layers3 />} /><Metric label={t('dashboard.metric.userSends')} value={number(sends)} note={t('dashboard.metric.excludesTools')} icon={<MessageSquare />} /><Metric label={t('dashboard.metric.relatedStories')} value={number(data.play.reduce((sum, row) => sum + row.stories.length, 0))} note={t('dashboard.metric.retainedStories')} icon={<ChartNoAxesCombined />} /></div>
+          <Section title={t('dashboard.section.characterTrail')}><div className={styles.filters}><SearchField value={search} onChange={event => setSearch(event.target.value)} onClear={() => setSearch('')} clearLabel={t('dashboard.search.clearCharacter')} aria-label={t('dashboard.search.character')} placeholder={t('dashboard.search.characterPlaceholder')} /><select aria-label={t('dashboard.sort.characterAria')} value={sort} onChange={event => setSort(event.target.value as 'sends' | 'activeDays')}><option value="activeDays">{t('dashboard.sort.byActiveDays')}</option><option value="sends">{t('dashboard.sort.bySends')}</option></select></div>{playList(characters)}</Section>
         </>}
-        {view === 'resources' && <Section title="内部资源">
+        {view === 'resources' && <Section title={t('dashboard.resources.internal')}>
           {data.resources?.length ? <div className={styles.resourceGroups}>{resourceGroups.map(group => {
             const items = group.ids.flatMap(id => data.resources?.filter(item => item.id === id) ?? [])
             if (!items.length) return null
             return <section className={styles.resourceGroup} key={group.title}>
-              <h3>{group.title}</h3>
-              <table className={`${styles.table} ${styles.resourceTable}`} aria-label={group.title}>
-                <thead><tr><th scope="col">类型</th><th scope="col">数量</th><th scope="col"><span className={styles.srOnly}>操作</span></th></tr></thead>
+              <h3>{t(group.title)}</h3>
+              <table className={`${styles.table} ${styles.resourceTable}`} aria-label={t(group.title)}>
+                <thead><tr><th scope="col">{t('dashboard.table.type')}</th><th scope="col">{t('dashboard.table.count')}</th><th scope="col"><span className={styles.srOnly}>{t('dashboard.table.action')}</span></th></tr></thead>
                 <tbody>{items.map(item => <tr key={item.id}>
                   <td><strong>{item.label}</strong>{item.detail && <small>{item.detail}</small>}</td>
                   <td><strong>{number(item.count)}</strong><span className={styles.resourceUnit}>{item.unit}</span></td>
-                  <td>{item.id !== 'media' && <Button size="small" variant="ghost" aria-label={`管理${item.label}`} onClick={() => onAction({ kind: 'resource', id: item.id, label: item.label })}>管理<ArrowUpRight size={14} /></Button>}</td>
+                  <td>{item.id !== 'media' && <Button size="small" variant="ghost" aria-label={t('dashboard.resource.manageNamed', { name: item.label })} onClick={() => onAction({ kind: 'resource', id: item.id, label: item.label })}>{t('dashboard.resource.manage')}<ArrowUpRight size={14} /></Button>}</td>
                 </tr>)}</tbody>
               </table>
             </section>
-          })}</div> : <Empty title="暂无资源" description="创建或导入资源后，可在这里查看数量。" />}
+          })}</div> : <Empty title={t('dashboard.empty.noResourcesTitle')} description={t('dashboard.empty.noResourcesDescription')} />}
         </Section>}
         {view === 'storage' && <>
           <Section
-            title="应用存储"
-            subtitle={`服务端文件快照 · ${data.storageUpdatedAt}`}
-            action={onCreateBackup ? <Button size="small" disabled={creatingBackup} onClick={() => void onCreateBackup()}>{creatingBackup ? '备份中…' : '备份数据库'}</Button> : undefined}
-          ><div className={styles.storageHero}><HardDrive size={26} /><strong>{data.storage.length ? bytes(storageBytes) : '—'}</strong><span>数据目录磁盘剩余 {data.diskFreeBytes === undefined ? '—' : bytes(data.diskFreeBytes)}</span></div><StorageBar groups={data.storage} onSelect={(group, button) => open({ kind: 'storage', id: group.id }, button)} /></Section>
-          <Section title="分类管理">{data.storage.length ? data.storage.map(group => <button type="button" className={styles.storageRow} key={group.id} onClick={event => open({ kind: 'storage', id: group.id }, event.currentTarget)} style={toneStyle(group.tone)}><span className={styles.dot} /><span className={styles.rowCopy}><strong>{group.name}</strong><small>{group.description}</small></span><span className={styles.rowValue}><strong>{bytes(group.bytes)}</strong><small>{(group.bytes / (storageBytes || 1) * 100).toFixed(1)}%</small></span><ChevronRight size={15} /></button>) : <Empty title="暂无存储快照" description="获取快照后，可查看各类文件的大小与内容。" />}</Section>
+            title={t('dashboard.section.appStorage')}
+            subtitle={t('dashboard.storage.snapshotSubtitle', { time: data.storageUpdatedAt })}
+            action={onCreateBackup ? <Button size="small" disabled={creatingBackup} onClick={() => void onCreateBackup()}>{creatingBackup ? t('dashboard.action.backingUp') : t('dashboard.action.backupDatabase')}</Button> : undefined}
+          ><div className={styles.storageHero}><HardDrive size={26} /><strong>{data.storage.length ? bytes(storageBytes) : '—'}</strong><span>{t('dashboard.storage.diskFree', { size: data.diskFreeBytes === undefined ? '—' : bytes(data.diskFreeBytes) })}</span></div><StorageBar groups={data.storage} t={t} onSelect={(group, button) => open({ kind: 'storage', id: group.id }, button)} /></Section>
+          <Section title={t('dashboard.section.categoryManagement')}>{data.storage.length ? data.storage.map(group => <button type="button" className={styles.storageRow} key={group.id} onClick={event => open({ kind: 'storage', id: group.id }, event.currentTarget)} style={toneStyle(group.tone)}><span className={styles.dot} /><span className={styles.rowCopy}><strong>{group.name}</strong><small>{group.description}</small></span><span className={styles.rowValue}><strong>{bytes(group.bytes)}</strong><small>{(group.bytes / (storageBytes || 1) * 100).toFixed(1)}%</small></span><ChevronRight size={15} /></button>) : <Empty title={t('dashboard.empty.noStorageTitle')} description={t('dashboard.empty.noStorageDescription')} />}</Section>
         </>}
       </>}
-      {!!data.notices?.length && <aside className={styles.notices} aria-label="统计状态" role="status">{data.notices.map(notice => <p key={notice}>{notice}</p>)}</aside>}
+      {!!data.notices?.length && <aside className={styles.notices} aria-label={t('dashboard.noticesAria')} role="status">{data.notices.map(notice => <p key={notice}>{notice}</p>)}</aside>}
 
     </div>
   </section>
@@ -322,10 +338,10 @@ function Metric({ label, value, note, icon }: { label: string; value: string; no
 function Section({ title, subtitle, action, children }: { title: string; subtitle?: string; action?: ReactNode; children: ReactNode }) {
   return <section className={styles.section}><header className={styles.sectionHeader}><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{action}</header>{children}</section>
 }
-function More({ onClick }: { onClick(): void }) { return <Button size="small" variant="ghost" onClick={onClick}>查看全部<ArrowUpRight size={14} /></Button> }
+function More({ onClick, t = defaultT }: { onClick(): void; t?: Translator }) { return <Button size="small" variant="ghost" onClick={onClick}>{t('dashboard.action.viewAll')}<ArrowUpRight size={14} /></Button> }
 function Empty({ title, description }: { title: string; description: string }) { return <div className={styles.empty}><Database size={24} /><strong>{title}</strong><p>{description}</p></div> }
 
-function UsageChart({ days, grouping = 'model' }: { days: UsageDay[]; grouping?: 'model' | 'provider' }) {
+function UsageChart({ days, grouping = 'model', t = defaultT }: { days: UsageDay[]; grouping?: 'model' | 'provider'; t?: Translator }) {
   const [selection, setSelection] = useState<string>()
   const selectedDay = useMemo(() => {
     if (selection) {
@@ -341,7 +357,7 @@ function UsageChart({ days, grouping = 'model' }: { days: UsageDay[]; grouping?:
   }, [days, selection])
   const max = Math.max(...days.map(day => day.total ?? day.input + day.output), 1)
 
-  if (!days.length) return <Empty title="还没有用量趋势" description="模型调用后的已报告用量会按日期汇总。" />
+  if (!days.length) return <Empty title={t('dashboard.empty.noTrendTitle')} description={t('dashboard.empty.noTrendDescription')} />
 
   const getSlices = (day: UsageDay) => {
     if (grouping === 'provider') {
@@ -356,7 +372,7 @@ function UsageChart({ days, grouping = 'model' }: { days: UsageDay[]; grouping?:
   return <div className={styles.chartContainer}>
     <div className={styles.chartMain}>
       <div className={styles.chartToolbar}>
-        <span className={styles.chartScale}>峰值 {tokens(max)}</span>
+        <span className={styles.chartScale}>{t('dashboard.chart.peak', { value: tokens(max) })}</span>
       </div>
       <div className={styles.plot} style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
         {days.map(day => {
@@ -368,7 +384,7 @@ function UsageChart({ days, grouping = 'model' }: { days: UsageDay[]; grouping?:
             key={day.date}
             className={styles.day}
             aria-pressed={isSelected}
-            aria-label={`${day.date}，输入 ${number(day.input)}，输出 ${number(day.output)} Token，${day.requests} 次请求`}
+            aria-label={t('dashboard.chart.dayAria', { date: day.date, input: number(day.input), output: number(day.output), requests: number(day.requests) })}
             title={`${day.date} · ${tokens(dayVal)} Tokens`}
             onClick={() => setSelection(day.date)}
           >
@@ -397,7 +413,7 @@ function UsageChart({ days, grouping = 'model' }: { days: UsageDay[]; grouping?:
     <div className={styles.chartSidePanel}>
       <div className={styles.sideHeader}>
         <strong>{selectedDay ? selectedDay.date.replace(/-/g, '/') : '—'}</strong>
-        <span>{selectedDay ? `${selectedDay.requests} 次请求` : ''}</span>
+        <span>{selectedDay ? t('dashboard.requests', { count: number(selectedDay.requests) }) : ''}</span>
       </div>
       {slices.length > 0 ? (
         <div className={styles.sliceList}>
@@ -420,19 +436,19 @@ function UsageChart({ days, grouping = 'model' }: { days: UsageDay[]; grouping?:
         </div>
       ) : (
         <div className={styles.sliceEmpty}>
-          <span>{selectedDay && selectedTotal > 0 ? (grouping === 'provider' ? '未细分提供商' : '未细分模型') : '当天无用量消耗'}</span>
+          <span>{selectedDay && selectedTotal > 0 ? (grouping === 'provider' ? t('dashboard.chart.noProviderBreakdown') : t('dashboard.chart.noModelBreakdown')) : t('dashboard.chart.noUsageDay')}</span>
         </div>
       )}
       <div className={styles.sideTotal}>
-        <span>当天总计</span>
+        <span>{t('dashboard.chart.dayTotal')}</span>
         <strong>{tokens(selectedTotal)}</strong>
       </div>
     </div>
   </div>
 }
 
-function StorageBar({ groups, onSelect }: { groups: StorageGroup[]; onSelect(group: StorageGroup, button: HTMLButtonElement): void }) {
+function StorageBar({ groups, onSelect, t = defaultT }: { groups: StorageGroup[]; onSelect(group: StorageGroup, button: HTMLButtonElement): void; t?: Translator }) {
   const total = groups.reduce((sum, group) => sum + group.bytes, 0)
-  if (!groups.length) return <Empty title="暂无存储快照" description="快照将展示应用文件的分类占用。" />
-  return <div className={styles.storageChart}><div className={styles.storageBar} aria-label="应用存储分类占比">{groups.map(group => <button type="button" key={group.id} style={{ ...toneStyle(group.tone), flex: group.bytes / (total || 1) }} title={`${group.name} · ${bytes(group.bytes)}`} aria-label={`${group.name} ${bytes(group.bytes)}，查看明细`} onClick={event => onSelect(group, event.currentTarget)} />)}</div><div className={styles.legend}>{groups.map(group => <button type="button" key={group.id} style={toneStyle(group.tone)} onClick={event => onSelect(group, event.currentTarget)}><span className={styles.dot} /><span>{group.name}</span><strong>{bytes(group.bytes)}</strong></button>)}</div></div>
+  if (!groups.length) return <Empty title={t('dashboard.chart.storageEmptyTitle')} description={t('dashboard.chart.storageEmptyDescription')} />
+  return <div className={styles.storageChart}><div className={styles.storageBar} aria-label={t('dashboard.chart.storageBarAria')}>{groups.map(group => <button type="button" key={group.id} style={{ ...toneStyle(group.tone), flex: group.bytes / (total || 1) }} title={`${group.name} · ${bytes(group.bytes)}`} aria-label={t('dashboard.chart.storageItemAria', { name: group.name, size: bytes(group.bytes) })} onClick={event => onSelect(group, event.currentTarget)} />)}</div><div className={styles.legend}>{groups.map(group => <button type="button" key={group.id} style={toneStyle(group.tone)} onClick={event => onSelect(group, event.currentTarget)}><span className={styles.dot} /><span>{group.name}</span><strong>{bytes(group.bytes)}</strong></button>)}</div></div>
 }

@@ -3,6 +3,7 @@ import type { JsonValue as ClientJsonValue } from '@loom-studio/shared'
 import { isJsonObject } from '@loom-studio/shared'
 import type { Card, StateSnapshot, StateTarget } from '../../../entities/index.js'
 import type { FileTreeNode } from '../../../shared/ui/file-tree/file-tree-model.js'
+import { t } from '../../../shared/i18n/index.js'
 import type { Translator } from '../../../shared/i18n/index.js'
 
 type StatePropertyType = 'number' | 'string' | 'boolean' | 'null' | 'other'
@@ -28,12 +29,12 @@ export function yamlToObject(text: string, label = 'State YAML'): Record<string,
   try {
     parsed = YAML.parse(text)
   } catch (cause) {
-    throw new Error(`${label} 语法错误: ${cause instanceof Error ? cause.message : String(cause)}`, { cause })
+    throw new Error(t('misc.state.syntaxError', { path: label, message: cause instanceof Error ? cause.message : String(cause) }), { cause })
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new Error(`${label} 必须是一个对象/映射结构`)
+    throw new Error(t('misc.state.mustBeObject', { path: label }))
   }
-  if (!isYamlJsonValue(parsed)) throw new Error(`${label} 只能包含 JSON 值（有限数字、字符串、布尔值、null、数组和对象）`)
+  if (!isYamlJsonValue(parsed)) throw new Error(t('misc.state.jsonOnly', { path: label }))
   return parsed as Record<string, ClientJsonValue>
 }
 

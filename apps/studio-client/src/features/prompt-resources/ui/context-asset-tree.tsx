@@ -1,7 +1,7 @@
 import { isPromptMessageSequence } from '@loom-studio/shared'
 import { Anchor, Book, Bot, Code2, Cog, Copy, Cpu, FileText, Folder, FolderOpen, FolderPlus, MessageSquare, MessagesSquare, Pencil, Plus, Trash2, UserRound, Wrench } from 'lucide-react'
 import type { ContextAssetNode } from '../../../entities/index.js'
-import type { Translator } from '../../../shared/i18n/index.js'
+import { t as defaultT, type Translator } from '../../../shared/i18n/index.js'
 import type { MenuAction } from '@loom-studio/ui'
 export { resolveVirtualDisplayName } from '../model/context-asset-tree.js'
 
@@ -81,7 +81,7 @@ export function readContextAssetBadgeInfo(
   return { tone, label: t('context.activation.badgeAiSearch') }
 }
 
-export function renderContextAssetTreeIcon(node: ContextAssetAppearance, expanded: boolean) {
+export function renderContextAssetTreeIcon(node: ContextAssetAppearance, expanded: boolean, t: Translator = defaultT) {
   if (node.kind === 'slot') return null
   if (node.id.endsWith(':tools')) return <Wrench aria-hidden="true" />
   if (node.id.endsWith(':model')) return <Cpu aria-hidden="true" />
@@ -112,12 +112,12 @@ export function renderContextAssetTreeIcon(node: ContextAssetAppearance, expande
   }
 
   const baseTitle = tone === 'always'
-    ? '常驻 (Always)'
+    ? t('misc.context.activation.alwaysTitle')
     : tone === 'conditional'
-      ? '条件/关键词触发 (Conditional)'
-      : '无条件/靠AI检索 (Manual / Search)'
+      ? t('misc.context.activation.conditionalTitle')
+      : t('misc.context.activation.manualTitle')
 
-  const toneTitle = isEnabled ? baseTitle : `${baseTitle} (已禁用)`
+  const toneTitle = isEnabled ? baseTitle : `${baseTitle}${t('misc.context.activation.disabledSuffix')}`
 
   if (node.kind === 'script') {
     return (

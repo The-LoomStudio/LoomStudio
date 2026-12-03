@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { useId, useState } from 'react'
 import { Check } from 'lucide-react'
 import { Dialog, Textarea } from '@loom-studio/ui'
@@ -37,7 +38,7 @@ export function OpeningPicker(props: {
       onPrevious={() => props.onChange({ kind: 'card', id: candidates[index - 1].id })}
       onNext={() => props.onChange({ kind: 'card', id: candidates[index + 1].id })}
       onChoose={() => setOpen(true)} />
-    <Dialog open={open} title={props.t('character.chooseOpening')} onClose={() => setOpen(false)}>
+    <Dialog closeLabel={defaultDialogT('common.close')} open={open} title={props.t('character.chooseOpening')} onClose={() => setOpen(false)}>
       <div className={styles.choices}>
         {choices.map(({ choice, label }) => {
           const selected = choice.kind === props.choice.kind

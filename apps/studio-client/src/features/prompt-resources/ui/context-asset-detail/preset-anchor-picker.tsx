@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../../shared/i18n/index.js'
 import { useState } from 'react'
 import { Anchor, Check } from 'lucide-react'
 import { Dialog, SearchField } from '@loom-studio/ui'
@@ -25,7 +26,7 @@ export function PresetAnchorPicker(props: {
   ) : []
 
   return (
-    <Dialog className={styles.anchorDialog} closeOnBackdrop open title={props.t('context.anchorPicker.title')} onClose={props.onClose}>
+    <Dialog closeLabel={defaultDialogT('common.close')} className={styles.anchorDialog} closeOnBackdrop open title={props.t('context.anchorPicker.title')} onClose={props.onClose}>
       <div className={styles.anchorPicker}>
         <nav className={styles.anchorPresets} aria-label={props.t('context.anchorPicker.presets')}>
           <span className={styles.anchorSectionTitle}>{props.t('context.anchorPicker.presets')}</span>

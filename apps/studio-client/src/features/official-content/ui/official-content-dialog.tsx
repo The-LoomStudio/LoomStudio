@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Dialog, IconButton } from '@loom-studio/ui'
 import { Download, PackagePlus, RefreshCw, X } from 'lucide-react'
@@ -117,7 +118,7 @@ export function OfficialContentDialog(props: {
   }
 
   return (
-    <Dialog open title={props.t('official.builtin')} onClose={props.onClose}
+    <Dialog closeLabel={defaultDialogT('common.close')} open title={props.t('official.builtin')} onClose={props.onClose}
       showCloseButton={false} headerActions={<IconButton aria-label={props.t('character.cancel')} title={props.t('character.cancel')} onClick={props.onClose}><X aria-hidden="true" /></IconButton>}>
       <div className={styles.content} aria-busy={busy}>
         <div className={styles.toolbar}>

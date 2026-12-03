@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { Bot, Check, ChevronRight, Copy, Plus, Server, Trash2, Wrench } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { ModelProfile, ProviderAccount } from '../../entities/index.js'

@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { ExtensionIcon, presetIconUrl, useExtensionIdentities } from '../../../shared/ui/extension-icon/extension-icon.js'
 import { useState } from 'react'
 import { Bot, Check, Plus, X } from 'lucide-react'
@@ -47,7 +48,7 @@ export function AgentSessionCreateDialog(props: {
     }
   }
 
-  return <Dialog open title={props.t('agent.createSession')} className={styles.dialog} dismissible={!busy}
+  return <Dialog closeLabel={defaultDialogT('common.close')} open title={props.t('agent.createSession')} className={styles.dialog} dismissible={!busy}
     onClose={props.onClose}
     showCloseButton={false} headerActions={<IconButton aria-label={props.t('agent.closeCreateSession')} title={props.t('agent.close')} disabled={busy} onClick={props.onClose}>
       <X size={16} aria-hidden="true" />

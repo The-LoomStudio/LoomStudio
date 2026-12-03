@@ -6,6 +6,7 @@ import { parseResourceLink } from '@loom-studio/shared'
 import { remarkLoomDialogue } from './dialogue-markdown.js'
 import { MarkdownCodeBlock, type MarkdownCodeBlockLabels } from './markdown-code-block.js'
 import { prepareLoomMarkdown, readLoomToken } from './markdown-content-model.js'
+import { t } from '../../i18n/index.js'
 import styles from './markdown-content.module.scss'
 
 const SafeHtmlMarkdown = lazy(() => import('./safe-html-markdown.js'))
@@ -15,7 +16,7 @@ const markdownComponents: Components = {
   a: ({ children, href, title }) => {
     if (href?.startsWith('loom-resource:')) {
       const reference = parseResourceLink(href)
-      if (!reference) return <span title="无效的资源引用">{children}</span>
+      if (!reference) return <span title={t('misc.markdown.invalidResourceRef')}>{children}</span>
       const Icon = reference.kind === 'state' ? Database
         : reference.kind === 'script' ? FileCode2
         : reference.kind === 'prompt-resource' || reference.type === 'resource' ? FileText

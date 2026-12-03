@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { MessageAttachments } from '../../features/attachments/message-attachments.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { notify } from '../../shared/notifications/index.js'
@@ -466,6 +467,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
   return (
     <div className={styles.panel} data-loom-component="sessions-panel">
       <MasterDetailWorkbench
+      t={props.t}
         navigationScope={props.view ? 'local' : 'workspace'}
         mobilePane={mobilePane}
         onMobilePaneChange={setMobilePane}
@@ -503,8 +505,8 @@ export function SessionsPanel(props: SessionsPanelProps) {
                 <span>{isSelectionMode ? props.t('sessions.exitBatchManage') : props.t('sessions.batchManage')}</span>
               </button>
             </div>
-            <div className={styles.scopeRow}><span>{showAll ? '全部角色与独立会话' : props.selectedCardName || '当前角色'}</span>
-              <Button size="small" variant="ghost" onClick={() => { setShowAll(value => !value); setSelectedTimelineIds(new Set()); setSelectedSessionIds(new Set()) }}>{showAll ? '仅当前角色' : '显示全部'}</Button></div>
+            <div className={styles.scopeRow}><span>{showAll ? props.t('misc.sessions.scope.all') : props.selectedCardName || props.t('misc.sessions.scope.current')}</span>
+              <Button size="small" variant="ghost" onClick={() => { setShowAll(value => !value); setSelectedTimelineIds(new Set()); setSelectedSessionIds(new Set()) }}>{showAll ? props.t('misc.sessions.scope.currentOnly') : props.t('misc.sessions.scope.showAll')}</Button></div>
             <nav aria-label={props.t('sessions.views')} className={styles.masterNav}>
             {isSelectionMode ? (
               <div className={styles.batchToolbar}>
@@ -1118,7 +1120,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
           handleOpenSessionInSidebar(session)
         }}
       /> : null}
-      <Dialog
+      <Dialog closeLabel={defaultDialogT('common.close')}
         open={Boolean(pendingDelete)}
         role="alertdialog"
         title={props.t('sessions.confirmDeleteTitle')}
@@ -1137,7 +1139,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
           </>
         )}
       />
-      <Dialog
+      <Dialog closeLabel={defaultDialogT('common.close')}
         open={Boolean(pendingRename)}
         title={props.t('sessions.rename')}
         description={props.t('sessions.renamePrompt')}
@@ -1245,8 +1247,8 @@ function TimelineDetail(props: {
       const notice = [props.t('sessions.archiveImported', { id: result.timelineId }), ...warnings].join('\n')
       setArchiveNotice(notice)
       const options = { details: notice }
-      if (warnings.length) notify.warning('故事已导入，部分附加数据需要检查', options)
-      else notify.success('故事已导入', { details: notice })
+      if (warnings.length) notify.warning(props.t('misc.sessions.importWarning'), options)
+      else notify.success(props.t('misc.sessions.imported'), { details: notice })
       await finishImport(result)
     } catch (error) {
       notify.error(props.t('notify.error.general'), { details: error instanceof Error ? error.message : String(error) })
@@ -1270,7 +1272,7 @@ function TimelineDetail(props: {
       setImportedArchive(imported)
       const notice = props.t('sessions.chatImported', { count: converted.messages.length, id: result.timeline.id })
       setArchiveNotice(notice)
-      notify.success(`已导入 ${converted.messages.length} 条聊天消息`, { details: notice })
+      notify.success(props.t('misc.sessions.importedMessages', { count: converted.messages.length }), { details: notice })
       await finishImport(imported)
     } catch (error) {
       notify.error(props.t('notify.error.general'), { details: error instanceof Error ? error.message : String(error) })
@@ -1493,7 +1495,7 @@ function SessionDetail(props: {
 }) {
   const [view, setView] = useState<'summary' | 'transcript'>(props.initialView ?? 'transcript')
   const [sessionDetailsOpen, setSessionDetailsOpen] = useState(false)
-  const tabs = <PanelTabs activeId={view} ariaLabel="会话详情" items={[{ id: 'transcript', label: '对话记录' }, { id: 'summary', label: '摘要' }]} onChange={setView} />
+  const tabs = <PanelTabs activeId={view} ariaLabel={props.t('misc.sessions.details')} items={[{ id: 'transcript', label: props.t('misc.sessions.transcript') }, { id: 'summary', label: props.t('misc.sessions.summary') }]} onChange={setView} />
 
   const [summaryProgress, setSummaryProgress] = useState<{ through?: number; error?: string }>()
   useEffect(() => {
@@ -1521,19 +1523,19 @@ function SessionDetail(props: {
           <button className={styles.primaryButton} type="button" onClick={props.onOpenSidebar}>
             <span>{props.t('sessions.openInSidebar')}</span><ArrowRight aria-hidden="true" size={13} />
           </button>
-          <DropdownMenu><DropdownMenuTrigger asChild><Button size="small" variant="ghost" aria-label="更多会话操作"><MoreHorizontal size={18} /></Button></DropdownMenuTrigger>
+          <DropdownMenu><DropdownMenuTrigger asChild><Button size="small" variant="ghost" aria-label={props.t('misc.sessions.moreActions')}><MoreHorizontal size={18} /></Button></DropdownMenuTrigger>
             <DropdownMenuContent>
               {props.onRename && <DropdownMenuItem icon={<Pencil size={14} />} onSelect={props.onRename}>{props.t('sessions.rename')}</DropdownMenuItem>}
-              <DropdownMenuItem onSelect={() => setSessionDetailsOpen(true)}>会话详情</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setSessionDetailsOpen(true)}>{props.t('misc.sessions.details')}</DropdownMenuItem>
               {props.onDelete && <DropdownMenuItem tone="danger" icon={<Trash2 size={14} />} onSelect={props.onDelete}>{props.t('sessions.delete')}</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </header>
-      <Dialog open={sessionDetailsOpen} title="会话详情" onClose={() => setSessionDetailsOpen(false)}>
+      <Dialog closeLabel={defaultDialogT('common.close')} open={sessionDetailsOpen} title={props.t('misc.sessions.details')} onClose={() => setSessionDetailsOpen(false)}>
         <p>{profile?.rootNode.label ?? props.session.agentPresetId}</p><p style={{ overflowWrap: 'anywhere' }}>{props.session.id}</p>
       </Dialog>
-      {view === 'summary' ? props.api ? <div className={styles.summaryPane}><SessionMemory api={props.api} sessionId={props.session.id} onSaved={props.onSessionUpdated} navigation={tabs} /></div> : <>{tabs}<p>会话服务不可用。</p></> : <>
+      {view === 'summary' ? props.api ? <div className={styles.summaryPane}><SessionMemory api={props.api} sessionId={props.session.id} onSaved={props.onSessionUpdated} navigation={tabs} t={props.t} /></div> : <>{tabs}<p>{props.t('misc.sessions.serviceUnavailable')}</p></> : <>
       {tabs}
       <div className={styles.infoGrid}>
         <div className={styles.infoCard}>
@@ -1545,10 +1547,10 @@ function SessionDetail(props: {
           <strong>{props.session.entryCount}</strong>
         </div>
         <div className={styles.infoCard}>
-          <span>上次总结 · Session 消息</span>
-          <strong title={summaryProgress?.error}>{!props.api ? '会话服务不可用' : !summaryProgress ? '正在加载…'
-            : summaryProgress.error ? '摘要状态加载失败'
-            : summaryProgress.through === undefined ? '尚未总结' : `已总结至消息 #${summaryProgress.through}`}</strong>
+          <span>{props.t('misc.sessions.lastSummary')}</span>
+          <strong title={summaryProgress?.error}>{!props.api ? props.t('misc.sessions.serviceUnavailable') : !summaryProgress ? props.t('misc.sessions.loading')
+            : summaryProgress.error ? props.t('misc.sessions.summaryStatusFailed')
+            : summaryProgress.through === undefined ? props.t('misc.sessions.notSummarized') : props.t('misc.sessions.summarizedTo', { position: summaryProgress.through })}</strong>
         </div>
         <div className={styles.infoCard}>
           <span>{props.t('sessions.affiliation')}</span>
@@ -1587,7 +1589,7 @@ function SessionDetail(props: {
                   <span>{props.t(item.role === 'assistant' ? 'sessions.messageAssistant' : 'sessions.messageUser')}</span>
                   <small>{formatDate(item.message.createdAt)}</small>
                 </div>
-                {item.interjectionStatus ? <small>{item.interjectionStatus === 'discarded' ? '未接入（已放弃）' : item.interjectionStatus === 'pending' ? '待接入' : '已接入'}</small> : null}
+                {item.interjectionStatus ? <small>{item.interjectionStatus === 'discarded' ? props.t('misc.sessions.status.discarded') : item.interjectionStatus === 'pending' ? props.t('misc.sessions.status.pending') : props.t('misc.sessions.status.applied')}</small> : null}
                 <p className={styles.transcriptEntryContent}>{item.content}</p>
                 <MessageAttachments t={props.t} attachments={item.message.entry.kind === 'message' || item.message.entry.kind === 'user-interjection' ? item.message.entry.attachments : undefined} />
               </div>

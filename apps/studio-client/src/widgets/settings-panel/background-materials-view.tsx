@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import type { UserBackgroundLibrary } from '../../features/backgrounds/model/use-user-backgrounds.js'
 import { BackgroundImportButton } from '../../features/backgrounds/ui/background-import-button.js'
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
@@ -185,7 +186,7 @@ export function BackgroundMaterialsView(props: {
           </div>
         )}
       </div>
-      <Dialog open={!!preview} onClose={() => setPreviewId(null)} closeOnBackdrop
+      <Dialog closeLabel={defaultDialogT('common.close')} open={!!preview} onClose={() => setPreviewId(null)} closeOnBackdrop
         className={styles.previewDialog} title={preview?.name ?? props.t('appearance.preview')}
         showCloseButton={false} headerActions={<IconButton aria-label={props.t('appearance.closePreview')} onClick={() => setPreviewId(null)}><X aria-hidden="true" size={18} /></IconButton>}
         actions={preview ? <Button disabled={props.selectedId === preview.id} onClick={() => { props.onSelect(preview.id); setPreviewId(null) }}>

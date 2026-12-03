@@ -100,7 +100,7 @@ export function AgentComposer(props: AgentComposerProps) {
         pinned={props.pinned}
         previewLabel={props.t('composer.preview')}
         quickActions={props.quickActions}
-        retryLabel={props.inputMode === 'discussion' ? '重试这次沟通' : props.t('swipe.reset')}
+        retryLabel={props.inputMode === 'discussion' ? props.t('misc.composer.retryChat') : props.t('swipe.reset')}
         canRetry={props.canRetryNarrativeInput && !disconnected && !props.runRecoveryBusy}
         onRetry={props.onRetryNarrativeInput}
         sheet={props.composerSheet}
@@ -108,8 +108,8 @@ export function AgentComposer(props: AgentComposerProps) {
         resumeLabel={props.t('agent.run.resume')}
         sendLabel={props.t('composer.send')}
         textareaDisabled={!disconnected && props.narrativeTextareaDisabled}
-        textareaLabel={props.inputMode ? props.inputMode === 'discussion' ? '沟通输入' : '扮演输入' : props.t('composer.inputLabel')}
-        placeholder={props.inputMode ? props.inputMode === 'discussion' ? '告诉 Agent 你想调整哪里……' : '你会怎么做？' : undefined}
+        textareaLabel={props.inputMode ? props.inputMode === 'discussion' ? props.t('misc.composer.chatInput') : props.t('misc.composer.roleplayInput') : props.t('composer.inputLabel')}
+        placeholder={props.inputMode ? props.inputMode === 'discussion' ? props.t('misc.composer.adjustPrompt') : props.t('misc.composer.roleplayPrompt') : undefined}
         unpinLabel={props.t('composer.unpin')}
         onChangeInput={props.onChangeNarrativeInput}
         onHeightChange={props.onHeightChange}

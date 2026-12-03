@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { SearchField } from '@loom-studio/ui'
+import { t as defaultT, type Translator } from '../../i18n/index.js'
 import styles from './catalog-picker.module.scss'
 
 export interface CatalogCategory {
@@ -81,9 +82,11 @@ export interface CatalogPickerProps<T = unknown> {
   /** 是否强制移动端视图（用于 Dev Preview 调试或小屏幕自适应） */
   mobileMode?: boolean
   className?: string
+  t?: Translator
 }
 
 export function CatalogPicker<T = unknown>(props: CatalogPickerProps<T>) {
+  const t = props.t ?? defaultT
   const [query, setQuery] = useState('')
   const [internalCategory, setInternalCategory] = useState<string>(() => {
     return props.activeCategoryId ?? 'all'
@@ -258,7 +261,7 @@ export function CatalogPicker<T = unknown>(props: CatalogPickerProps<T>) {
               type="button"
               className={styles.dialogCloseButton}
               onClick={props.onClose}
-              aria-label="关闭"
+              aria-label={t('misc.catalog.close')}
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -274,7 +277,7 @@ export function CatalogPicker<T = unknown>(props: CatalogPickerProps<T>) {
             onClick={() => setMobileStage('master')}
           >
             <ArrowLeft size={16} aria-hidden="true" />
-            <span>返回列表</span>
+            <span>{t('misc.catalog.backToList')}</span>
           </button>
           <span className={styles.mobileDetailTitle}>{focusedItem?.title}</span>
           {props.onClose && (
@@ -282,7 +285,7 @@ export function CatalogPicker<T = unknown>(props: CatalogPickerProps<T>) {
               type="button"
               className={styles.mobileCloseButton}
               onClick={props.onClose}
-              aria-label="关闭"
+              aria-label={t('misc.catalog.close')}
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -293,18 +296,18 @@ export function CatalogPicker<T = unknown>(props: CatalogPickerProps<T>) {
       <div className={styles.body}>
         {/* 1. Category / Provider Sidebar (左侧分类导航) */}
         {(!isMobile || mobileStage === 'master') && props.categories && props.categories.length > 0 && (
-          <aside className={styles.rail} aria-label="来源与分类导航">
+          <aside className={styles.rail} aria-label={t('misc.catalog.sourceNav')}>
             {/* 顶部的“全部”按钮 */}
             <button
               type="button"
               className={styles.railButton}
               data-active={activeCategory === 'all' || undefined}
-              title="全部来源"
-              aria-label="全部来源"
+              title={t('misc.catalog.allSources')}
+              aria-label={t('misc.catalog.allSources')}
               onClick={() => setCategory('all')}
             >
               <span className={styles.railIcon}><Layers size={14} /></span>
-              <span className={styles.railText}>全部</span>
+              <span className={styles.railText}>{t('misc.catalog.all')}</span>
             </button>
 
             {/* 顶部的“常用星标”按钮 */}
@@ -312,12 +315,12 @@ export function CatalogPicker<T = unknown>(props: CatalogPickerProps<T>) {
               type="button"
               className={styles.railButton}
               data-active={activeCategory === 'favorites' || undefined}
-              title="常用星标"
-              aria-label="常用星标"
+              title={t('misc.catalog.favorites')}
+              aria-label={t('misc.catalog.favorites')}
               onClick={() => setCategory('favorites')}
             >
               <span className={styles.railIcon}><Star size={14} /></span>
-              <span className={styles.railText}>星标</span>
+              <span className={styles.railText}>{t('misc.catalog.starred')}</span>
             </button>
 
             <div className={styles.railDivider} />
@@ -351,9 +354,9 @@ export function CatalogPicker<T = unknown>(props: CatalogPickerProps<T>) {
               <SearchField
                 autoFocus
                 value={query}
-                placeholder={props.searchPlaceholder ?? '搜索名称、ID 或标签…'}
-                aria-label="搜索"
-                clearLabel="清除"
+                placeholder={props.searchPlaceholder ?? t('misc.catalog.searchPlaceholder')}
+                aria-label={t('misc.catalog.searchAria')}
+                clearLabel={t('misc.catalog.clear')}
                 onChange={event => setQuery(event.target.value)}
                 onClear={() => setQuery('')}
               />
@@ -362,7 +365,7 @@ export function CatalogPicker<T = unknown>(props: CatalogPickerProps<T>) {
             <div className={styles.itemList} role="listbox">
               {filteredItems.length === 0 ? (
                 <div className={styles.emptyState}>
-                  {props.emptyMessage ?? '未找到匹配的项'}
+                  {props.emptyMessage ?? t('misc.catalog.noMatches')}
                 </div>
               ) : (
                 groupedSections.map((section, sectionIdx) => {
@@ -422,14 +425,14 @@ export function CatalogPicker<T = unknown>(props: CatalogPickerProps<T>) {
                                   type="button"
                                   className={styles.pinButton}
                                   data-pinned={isPinned || undefined}
-                                  title={isPinned ? '取消收藏' : '设为常用'}
-                                  aria-label={isPinned ? '取消收藏' : '设为常用'}
+                                  title={t(isPinned ? 'misc.catalog.unpin' : 'misc.catalog.pin')}
+                                  aria-label={t(isPinned ? 'misc.catalog.unpin' : 'misc.catalog.pin')}
                                   onClick={e => togglePin(item.id, e)}
                                 >
                                   <Star size={13} fill={isPinned ? 'currentColor' : 'none'} />
                                 </button>
                                 {item.selected && (
-                                  <span className={styles.selectedBadge} title="当前已选">
+                                  <span className={styles.selectedBadge} title={t('misc.catalog.selected')}>
                                     <Check size={16} aria-hidden="true" />
                                   </span>
                                 )}
@@ -451,11 +454,11 @@ export function CatalogPicker<T = unknown>(props: CatalogPickerProps<T>) {
 
         {/* 3. Detail Column (详情面板与操作) */}
         {(!isMobile || mobileStage === 'detail') && props.renderDetail && (
-          <aside className={styles.detail} aria-label="详细信息与配置">
+          <aside className={styles.detail} aria-label={t('misc.catalog.detailsAria')}>
             {focusedItem ? (
               props.renderDetail(focusedItem)
             ) : (
-              <div className={styles.detailEmpty}>请选择一项查看详情</div>
+              <div className={styles.detailEmpty}>{t('misc.catalog.chooseDetail')}</div>
             )}
 
             {isMobile && mobileStage === 'detail' && focusedItem && (
@@ -465,7 +468,7 @@ export function CatalogPicker<T = unknown>(props: CatalogPickerProps<T>) {
                   className={styles.mobileConfirmButton}
                   onClick={() => props.onSelect(focusedItem)}
                 >
-                  确认选用 {focusedItem.title}
+                  {t('misc.catalog.confirmSelect', { name: focusedItem.title })}
                 </button>
               </div>
             )}

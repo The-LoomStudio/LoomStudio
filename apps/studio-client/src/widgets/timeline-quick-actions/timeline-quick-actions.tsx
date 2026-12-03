@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button, IconButton, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@loom-studio/ui'
 import { ArrowUpRight, Check, ChevronDown, GitGraph, Pencil, Plus, Trash2, UserRound, UserRoundX } from 'lucide-react'
+import { t } from '../../shared/i18n/index.js'
 import styles from './timeline-quick-actions.module.scss'
 
 export type TimelineQuickActionsProps = {
@@ -126,7 +127,7 @@ export function TimelineQuickActions(props: TimelineQuickActionsProps) {
           </DropdownMenu></> : null}
           </div>
           <div className={styles.actions}>
-            {props.timeline && props.onOpenWorkspace ? <Button className={styles.workspaceLink} onClick={props.onOpenWorkspace}>打开工作区<ArrowUpRight size={15} aria-hidden="true" /></Button> : null}
+            {props.timeline && props.onOpenWorkspace ? <Button className={styles.workspaceLink} onClick={props.onOpenWorkspace}>{t('misc.timeline.openWorkspace')}<ArrowUpRight size={15} aria-hidden="true" /></Button> : null}
             <div className={styles.storyActions}>
             <Button disabled={props.busy} onClick={props.onNewStory}><Plus size={16} aria-hidden="true" />{props.labels.newStory}</Button>
             {props.timeline ? <Button disabled={props.busy || props.canFork === false} onClick={props.onFork}><GitGraph size={16} aria-hidden="true" />{props.labels.fork}</Button> : null}

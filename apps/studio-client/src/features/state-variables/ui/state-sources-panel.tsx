@@ -122,6 +122,7 @@ export function StateSourcesPanel(props: Props) {
 
   return <section className={styles.panel} aria-busy={!current} data-loom-component="state-sources-panel">
     <MasterDetailWorkbench
+      t={t}
       dataComponent="state-sources-workbench" defaultMasterWidth={280} detailMinWidth={280}
       mobilePane={mobilePane} onMobilePaneChange={setMobilePane}
       backLabel={t('stateAuthoring.backToList')} resizeLabel={t('stateVariables.resizeSidebar')}

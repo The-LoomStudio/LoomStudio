@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../i18n/index.js'
 import { ChevronDown, ChevronRight, Info, GripVertical, MoreHorizontal, X } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { measureFileTreeElement, observeFileTreeOffset } from './file-tree-virtual-scroll.js'
@@ -611,7 +612,7 @@ export function FileTree(props: FileTreeProps) {
         </ContextMenuContent>
       ) : null}
     </ContextMenu>
-    {confirmation ? <Dialog open title={confirmation.action.label} onClose={() => { if (!batchBusy) setConfirmation(undefined) }} dismissible={!batchBusy}
+    {confirmation ? <Dialog closeLabel={defaultDialogT('common.close')} open title={confirmation.action.label} onClose={() => { if (!batchBusy) setConfirmation(undefined) }} dismissible={!batchBusy}
       actions={<><Button disabled={batchBusy} onClick={() => setConfirmation(undefined)}>{t('promptResource.cancel')}</Button><Button variant="danger" disabled={batchBusy} onClick={() => void runBatch(confirmation.action, confirmation.nodes)}>{confirmation.action.label}</Button></>}>
       <p>{t('common.batchConfirm', { count: confirmation.nodes.length })}</p>
       {batchError ? <p role="alert">{batchError}</p> : null}

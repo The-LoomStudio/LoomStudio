@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../shared/i18n/index.js'
 import { ResourceUpdateNotifications } from '../features/resource-updates/ui/resource-update-notifications.js'
 import { ExtensionIdentityContext } from '../shared/ui/extension-icon/extension-icon.js'
 import { AgentMutationApprovalDialog } from '../widgets/agent-chat-panel/agent-mutation-approval-dialog.js'
@@ -48,6 +49,7 @@ import { NotificationToaster } from '../shared/ui/notification-toaster/notificat
 import { ConfirmDialogHost } from '../shared/ui/confirm-dialog/index.js'
 import type { StudioApi } from '../shared/api/studio-api.js'
 import { notify } from '../shared/notifications/index.js'
+import { t as translate } from '../shared/i18n/index.js'
 import { useQueryClient } from '@tanstack/react-query'
 import { createRendererNotifications } from '../shared/extension-renderer-runtime/renderer-notifications.js'
 import { hasCompleteProviderAccount } from '../features/provider-settings/model/provider-account-status.js'
@@ -116,7 +118,7 @@ export function App(props: {
   useEffect(() => applyEffectiveMotion(effectiveMotion), [effectiveMotion])
   const rendererHost = useMemo(() => createClientRendererHost(), [])
   const notifications = useMemo(() => createRendererNotifications((owner, input) => {
-    notify[input.level ?? 'info'](input.message, { description: '扩展通知', details: `来源：${owner}`, duration: 4000 })
+    notify[input.level ?? 'info'](input.message, { description: translate('misc.app.extensionNotification'), details: translate('misc.app.extensionNotificationSource', { source: owner }), duration: 4000 })
   }), [])
   const clientExtensions = useClientExtensionRuntime({
     api: state.clientExtensionApi,
@@ -277,7 +279,7 @@ export function App(props: {
       : undefined,
     refreshToken: uiState.loomScriptRefreshToken,
   })
-  const narrativePresetName = state.agentPresets.find(preset => preset.id === (state.selectedAgentPresetId ?? state.narrativeAgentSession?.agentPresetId))?.rootNode.label ?? '尚未选择预设'
+  const narrativePresetName = state.agentPresets.find(preset => preset.id === (state.selectedAgentPresetId ?? state.narrativeAgentSession?.agentPresetId))?.rootNode.label ?? state.t('misc.app.noPresetSelected')
   const narrativeRounds = useMemo(() => projectTimelineRounds(state.narrativeWorkEntries,
     state.narrativeNodes, narrativePresetName, state.narrativeActiveRun),
   [state.narrativeWorkEntries, state.narrativeNodes, narrativePresetName, state.narrativeActiveRun])
@@ -352,7 +354,7 @@ export function App(props: {
       void navigation.openCardPreview(card.id)
       if (visit.timelineId) notify.info(state.t('recentCharacters.unavailable'))
     } catch (error) {
-      if (request === recentNavigationRequest.current && navigation.isCurrent()) notify.failure('打开历史记录失败', error)
+      if (request === recentNavigationRequest.current && navigation.isCurrent()) notify.failure(state.t('misc.app.historyOpenFailed'), error)
     }
   }
   const composerCommandContext = {
@@ -379,7 +381,7 @@ export function App(props: {
         target: action.target,
         sourceSurface: 'composer.quick-actions',
       }).then(result => {
-        if (result.status === 'failed') notify.failure(`扩展命令「${action.command.title}」执行失败`, result.message)
+        if (result.status === 'failed') notify.failure(state.t('misc.app.extensionCommandFailed', { name: action.command.title }), result.message)
       })
     },
   }))
@@ -400,7 +402,7 @@ export function App(props: {
         type="button"
         onClick={() => {
           void clientExtensions.host.executeCommand({ packageId: action.packageId, moduleId: action.moduleId, commandId: action.command.id, target: action.target, sourceSurface: 'stage.header.actions' }).then(result => {
-            if (result.status === 'failed') notify.failure(`扩展命令「${action.command.title}」执行失败`, result.message)
+            if (result.status === 'failed') notify.failure(state.t('misc.app.extensionCommandFailed', { name: action.command.title }), result.message)
           })
         }}
       >
@@ -439,12 +441,12 @@ export function App(props: {
     if (isProvider) {
       notify.providerError(state.operationError.message, state.t, {
         id: `operation-error-${state.operationError.sequence}`,
-        action: { label: '查看应用日志', onClick: () => { void navigation.openPanel('logs', { search: 'logView=application' }) } },
+        action: { label: state.t('misc.app.viewLogs'), onClick: () => { void navigation.openPanel('logs', { search: 'logView=application' }) } },
       })
     } else {
-      notify.failure('操作未完成', state.operationError.message, {
+      notify.failure(state.t('misc.app.operationIncomplete'), state.operationError.message, {
         id: `operation-error-${state.operationError.sequence}`,
-        action: { label: '查看应用日志', onClick: () => { void navigation.openPanel('logs', { search: 'logView=application' }) } },
+        action: { label: state.t('misc.app.viewLogs'), onClick: () => { void navigation.openPanel('logs', { search: 'logView=application' }) } },
       })
     }
   }, [state.operationError, state.t])
@@ -454,7 +456,7 @@ export function App(props: {
       if (!state.startup.failures.some(failure => failure.area === area)) notify.dismiss(`startup-${area}`)
     }
     for (const { area, error } of state.startup.failures) {
-      notify.failure(`${({ cards: '角色列表', sessions: '会话列表', providers: '模型配置', tools: '工具目录', network: '网络配置' })[area]}加载失败`, error, {
+      notify.failure(state.t('misc.app.loadFailed', { name: state.t(({ cards: 'misc.app.scope.characters', sessions: 'misc.app.scope.sessions', providers: 'misc.app.scope.models', tools: 'misc.app.scope.tools', network: 'misc.app.scope.network' } as const)[area]) }), error, {
         id: `startup-${area}`, duration: Infinity,
         action: { label: state.t('appError.reload'), onClick: () => { void state.startup.retry(area) } },
       })
@@ -470,7 +472,7 @@ export function App(props: {
 
   useEffect(() => {
     if (!state.promptResourceError) { notify.dismiss('prompt-resource-query-error'); return }
-    notify.failure('读取提示词资源失败', state.promptResourceError, { id: 'prompt-resource-query-error', duration: Infinity,
+    notify.failure(state.t('misc.app.readPromptResourcesFailed'), state.promptResourceError, { id: 'prompt-resource-query-error', duration: Infinity,
       action: { label: state.t('appError.reload'), onClick: () => { void state.retryPromptResources().catch(() => undefined) } },
     })
   }, [state.promptResourceError])
@@ -495,6 +497,7 @@ export function App(props: {
   }, [rendererHost, narrativeNavigating, state.agentChatSession?.id, state.narrativeTimeline?.id, state.narrativeTimeline?.createdFrom?.cardId, state.branch?.id, state.branch?.timelineId, state.selectedCardId])
 
   useScriptRuntime({
+    t: state.t,
     onInspectScript: scriptId => { void navigation.openPanel('extensions', { search: new URLSearchParams({ extensionView: 'scripts', scriptFilter: 'runtime', ...(scriptId ? { scriptId } : {}) }).toString() }) },
     api: state.api,
     rendererHost,
@@ -631,8 +634,8 @@ export function App(props: {
       sessionReady={state.agentChatSessionReady}
       profiles={state.agentPresets}
       sessionTail={state.agentChatSession ? (<>
-        <SessionSummaryActivity key={state.agentChatSession.id} api={state.api} sessionId={state.agentChatSession.id}
-          onCoverage={setSummaryCoverage} historyVersion={agentChatBusy ? undefined : state.agentChatMessages.at(-1)?.id} onRows={setSummaryRows} onControl={setSummaryControl} title={state.agentChatSession.title ?? '当前会话'} onUpdate={state.refreshTaskSession}
+        <SessionSummaryActivity key={state.agentChatSession.id} api={state.api} sessionId={state.agentChatSession.id} t={state.t}
+          onCoverage={setSummaryCoverage} historyVersion={agentChatBusy ? undefined : state.agentChatMessages.at(-1)?.id} onRows={setSummaryRows} onControl={setSummaryControl} title={state.agentChatSession.title ?? state.t('misc.app.currentSession')} onUpdate={state.refreshTaskSession}
           onOpen={() => { void navigation.openSessionSummary(state.agentChatSession!.id) }} />
         <RendererSurfaceHost
           host={rendererHost}
@@ -928,7 +931,7 @@ export function App(props: {
 
   return (
     <ExtensionIdentityContext.Provider value={[...clientExtensions.packages, ...clientExtensions.cardPackages]}>
-      <ResourceUpdateNotifications api={state.api.resourceDownloads} endpoint={state.endpoint} ready={overlaysReady} onOpen={() => { void navigation.openPath('/studio/extensions?downloads=1') }} />
+      <ResourceUpdateNotifications t={state.t} api={state.api.resourceDownloads} endpoint={state.endpoint} ready={overlaysReady} onOpen={() => { void navigation.openPath('/studio/extensions?downloads=1') }} />
       {themeController.startupReady ? <StartupReady onDismissed={onStartupDismissed} /> : null}
       <OfficialExtensionSetup api={state.api.extensions} ready={overlaysReady && !assistantGuide && state.startup.ready('cards')} t={state.t}
         onInstalled={async () => {
@@ -946,8 +949,8 @@ export function App(props: {
       {overlaysReady && <>
       {state.newStoryExtensionsDialog}
       {referenceVisited || navigation.referenceUri ? <ContentErrorBoundary resetKey={navigation.referenceUri} fallback={error => navigation.referenceUri ? (
-        <Dialog open onClose={() => { void navigation.closeReference() }} title={state.t('reference.title')}><p role="alert">{error.message}</p></Dialog>
-      ) : null}><Suspense fallback={navigation.referenceUri ? <Dialog open onClose={() => { void navigation.closeReference() }} title={state.t('reference.title')}><StudioPanelLoading /></Dialog> : null}>
+        <Dialog closeLabel={defaultDialogT('common.close')} open onClose={() => { void navigation.closeReference() }} title={state.t('reference.title')}><p role="alert">{error.message}</p></Dialog>
+      ) : null}><Suspense fallback={navigation.referenceUri ? <Dialog closeLabel={defaultDialogT('common.close')} open onClose={() => { void navigation.closeReference() }} title={state.t('reference.title')}><StudioPanelLoading /></Dialog> : null}>
       <ResourceReferenceDialog t={state.t} api={state.api} uri={navigation.referenceUri}
         onClose={() => { void navigation.closeReference() }}
         onNavigate={uri => { void navigation.openUri(uri) }}
@@ -958,9 +961,9 @@ export function App(props: {
       }} />
       </Suspense></ContentErrorBoundary> : null}
       {dashboardVisited ? <ContentErrorBoundary resetKey={dashboardOpen} fallback={error => dashboardOpen ? (
-        <Dialog open onClose={() => setDashboardOpen(false)} title={state.t('dashboard.open')}><p role="alert">{error.message}</p></Dialog>
-      ) : null}><Suspense fallback={dashboardOpen ? <Dialog open onClose={() => setDashboardOpen(false)} title={state.t('dashboard.open')}><StudioPanelLoading /></Dialog> : null}>
-      <StudioDashboard api={state.api} endpoint={state.endpoint} open={dashboardOpen} rendererHost={rendererHost} onClose={() => setDashboardOpen(false)}
+        <Dialog closeLabel={defaultDialogT('common.close')} open onClose={() => setDashboardOpen(false)} title={state.t('dashboard.open')}><p role="alert">{error.message}</p></Dialog>
+      ) : null}><Suspense fallback={dashboardOpen ? <Dialog closeLabel={defaultDialogT('common.close')} open onClose={() => setDashboardOpen(false)} title={state.t('dashboard.open')}><StudioPanelLoading /></Dialog> : null}>
+      <StudioDashboard api={state.api} endpoint={state.endpoint} open={dashboardOpen} rendererHost={rendererHost} t={state.t} onClose={() => setDashboardOpen(false)}
         onAction={action => {
           setDashboardOpen(false)
           if (action.kind === 'story') { void navigation.openNarrative(action.id); return }

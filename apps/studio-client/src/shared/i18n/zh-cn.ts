@@ -15,6 +15,13 @@ import { messages as textTransforms } from './zh-cn/textTransforms.js'
 import { messages as logs } from './zh-cn/logs.js'
 import { messages as notifications } from './zh-cn/notifications.js'
 import { messages as search } from './zh-cn/search.js'
+import { messages as dashboard } from './zh-cn/dashboard.js'
+import { messages as preset } from './zh-cn/preset.js'
+import { messages as downloads } from './zh-cn/downloads.js'
+import { messages as scripts } from './zh-cn/scripts.js'
+import { messages as misc } from './zh-cn/misc.js'
+import { messages as workspace } from './zh-cn/workspace.js'
+import { messages as narrative } from './zh-cn/narrative.js'
 
 export const zhCN = {
   ...common,
@@ -34,4 +41,11 @@ export const zhCN = {
   ...logs,
   ...notifications,
   ...search,
+  ...narrative,
+  ...workspace,
+  ...misc,
+  ...scripts,
+  ...downloads,
+  ...preset,
+  ...dashboard,
 } as const

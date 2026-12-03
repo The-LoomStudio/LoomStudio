@@ -16,6 +16,13 @@ import { messages as logs } from './ko-kr/logs.js'
 import { messages as notifications } from './ko-kr/notifications.js'
 import { messages as search } from './ko-kr/search.js'
 import type { zhCN } from './zh-cn.js'
+import { messages as dashboard } from './ko-kr/dashboard.js'
+import { messages as preset } from './ko-kr/preset.js'
+import { messages as downloads } from './ko-kr/downloads.js'
+import { messages as scripts } from './ko-kr/scripts.js'
+import { messages as misc } from './ko-kr/misc.js'
+import { messages as workspace } from './ko-kr/workspace.js'
+import { messages as narrative } from './ko-kr/narrative.js'
 
 export const koKR = {
   ...common,
@@ -35,4 +42,11 @@ export const koKR = {
   ...logs,
   ...notifications,
   ...search,
+  ...narrative,
+  ...workspace,
+  ...misc,
+  ...scripts,
+  ...downloads,
+  ...preset,
+  ...dashboard,
 } satisfies Record<keyof typeof zhCN, string>

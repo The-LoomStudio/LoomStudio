@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import type { StudioApi } from '../../../shared/api/studio-api.js'
+import { formatDate, formatDateTime, t as defaultT, type Translator } from '../../../shared/i18n/index.js'
 import type { DashboardPeriod, DashboardSnapshot, DashboardTone, DashboardView, UsageDay } from '../../../widgets/dashboard/dashboard-view.js'
 
 const tones: DashboardTone[] = ['accent', 'info', 'success', 'warning', 'pink', 'cyan', 'muted']
@@ -26,7 +27,7 @@ function captureRange(period: DashboardPeriod) {
   return { to: to.toISOString(), ...(period !== 'all' ? { from: from.toISOString() } : {}), timeZone }
 }
 
-export function useDashboard(api: StudioApi, endpoint: string, open: boolean, view: DashboardView = 'overview') {
+export function useDashboard(api: StudioApi, endpoint: string, open: boolean, view: DashboardView = 'overview', t: Translator = defaultT) {
   const [selection, setSelection] = useState(() => ({ period: '30' as DashboardPeriod, revision: 0, open, range: captureRange('30') }))
   const [storageRevision, setStorageRevision] = useState(0)
   // Capture before constructing queries so reopening never subscribes to the previous range first.
@@ -56,14 +57,14 @@ export function useDashboard(api: StudioApi, endpoint: string, open: boolean, vi
   })
   const queries = [usage, play, resources, ...(view === 'storage' ? [storage, database] : [])]
   const notices: string[] = []
-  if (queries.some(query => query.isPending)) notices.push('正在读取统计…')
-  if (queries.some(query => query.isError)) notices.push('部分统计读取失败，请刷新重试。')
+  if (queries.some(query => query.isPending)) notices.push(t('dashboard.notice.loading'))
+  if (queries.some(query => query.isError)) notices.push(t('dashboard.notice.loadFailed'))
   const showUsage = view === 'overview' || view === 'usage'
-  if (showUsage && usage.data?.collectionErrors) notices.push(`存在 ${usage.data.collectionErrors} 次用量采集异常。`)
-  if (showUsage && usage.data?.totals.unreported) notices.push(`${usage.data.totals.unreported} 次调用未返回 Token 数据。`)
-  if (showUsage && usage.data && usage.data.totals.totalReported < usage.data.totals.reported) notices.push('部分调用仅返回了单向 Token 数据。')
-  if (view === 'storage' && database.data?.unavailable) notices.push('当前环境不支持读取 SQLite 表空间明细。')
-  if (view === 'storage' && storage.data && storage.data.volumes.length > 1) notices.push('数据、缓存与日志位于不同磁盘，磁盘剩余仅显示数据目录。')
+  if (showUsage && usage.data?.collectionErrors) notices.push(t('dashboard.notice.collectionErrors', { count: usage.data.collectionErrors }))
+  if (showUsage && usage.data?.totals.unreported) notices.push(t('dashboard.notice.unreportedCalls', { count: usage.data.totals.unreported }))
+  if (showUsage && usage.data && usage.data.totals.totalReported < usage.data.totals.reported) notices.push(t('dashboard.notice.oneWayTokens'))
+  if (view === 'storage' && database.data?.unavailable) notices.push(t('dashboard.notice.sqliteUnavailable'))
+  if (view === 'storage' && storage.data && storage.data.volumes.length > 1) notices.push(t('dashboard.notice.multiDisk'))
   if (view === 'storage') notices.push(...(storage.data?.errors ?? []))
 
   // OpenRouter 鲜明分色系（用于每日模型/提供商堆叠图）
@@ -188,7 +189,7 @@ export function useDashboard(api: StudioApi, endpoint: string, open: boolean, vi
     const dayTotal = day ? (day.total ?? (day.input + day.output)) : 0
     const fallbackSlice = [{
       id: 'default',
-      name: '总用量',
+      name: t('dashboard.data.totalUsage'),
       provider: '',
       total: dayTotal,
       color: slicePalette[0]!,
@@ -207,31 +208,31 @@ export function useDashboard(api: StudioApi, endpoint: string, open: boolean, vi
 
   const data: DashboardSnapshot = {
     rangeLabel: period === '7' && range.from
-      ? `${new Date(range.from).toLocaleDateString()} — ${new Date(new Date(range.from).getTime() + 6 * 86400000).toLocaleDateString()}`
-      : `${range.from ? new Date(range.from).toLocaleDateString() : '采集开始'} — ${new Date(range.to).toLocaleDateString()}`,
+      ? `${formatDate(range.from)} — ${formatDate(new Date(new Date(range.from).getTime() + 6 * 86400000).toISOString())}`
+      : `${range.from ? formatDate(range.from) : t('dashboard.data.collectionStart')} — ${formatDate(range.to)}`,
     collectionStartedAt: usage.data?.collectionStartedAt,
     notices,
     ready: Boolean(usage.data && play.data && resources.data),
     usage: usage.data?.providers.map((row, index) => ({
       id: JSON.stringify([row.id, row.modelId, row.capabilityId]), providerProfileId: row.id, provider: row.name,
-      model: row.modelId ?? row.capabilityId ?? '未报告模型', input: row.input, output: row.output, total: row.total,
+      model: row.modelId ?? row.capabilityId ?? t('dashboard.data.unreportedModel'), input: row.input, output: row.output, total: row.total,
       totalReported: row.totalReported, inputReported: row.inputReported, outputReported: row.outputReported,
       requests: row.requests, unreported: row.unreported, tone: tones[index % tones.length]!,
     })) ?? [],
     days: paddedDays,
     play: play.data?.rows.map((row, index) => ({ id: row.id ?? 'unassociated', name: row.name,
-      subtitle: `最近发送 ${new Date(row.lastSent).toLocaleString()}`, tone: tones[index % tones.length]!, sends: row.sends, activeDays: row.days, canOpen: Boolean(row.available), stories: row.stories.map(story => ({ ...story, name: story.name ?? '未命名故事', updated: new Date(story.updated).toLocaleDateString() })),
+      subtitle: t('dashboard.data.recentSent', { date: formatDateTime(row.lastSent) }), tone: tones[index % tones.length]!, sends: row.sends, activeDays: row.days, canOpen: Boolean(row.available), stories: row.stories.map(story => ({ ...story, name: story.name ?? t('dashboard.data.unnamedStory'), updated: formatDate(story.updated) })),
     })) ?? [],
     resources: resources.data?.items,
-    storageUpdatedAt: storage.data ? new Date(storage.data.asOf).toLocaleString() : '尚未读取',
+    storageUpdatedAt: storage.data ? formatDateTime(storage.data.asOf) : t('dashboard.data.notRead'),
     diskFreeBytes: storage.data?.volumes.find(volume => volume.isDataVolume)?.freeBytes,
     storage: storage.data?.groups.map((group, index) => ({
       id: group.id, name: group.name, bytes: group.bytes, tone: tones[index % tones.length]!,
-      description: group.id === 'database' ? '包含 SQLite 主库及 WAL/SHM 缓存文件' : `${group.files} 个文件`,
-      action: group.id === 'cards' ? '管理角色' : group.id === 'extensions' ? '管理扩展' : group.id === 'logs' ? '打开日志' : '',
+      description: group.id === 'database' ? t('dashboard.data.databaseDescription') : t('dashboard.data.filesCount', { count: group.files }),
+      action: group.id === 'cards' ? t('dashboard.data.manageCharacters') : group.id === 'extensions' ? t('dashboard.data.manageExtensions') : group.id === 'logs' ? t('dashboard.data.openLogs') : '',
       items: group.id === 'database' && database.data && !database.data.unavailable
-        ? [...database.data.tables.map(table => ({ name: table.name, bytes: table.bytes })), { name: '空闲页', description: '数据库内空闲页面', bytes: database.data.freeBytes }]
-        : [{ name: group.name, description: `${group.files} 个文件`, bytes: group.bytes, count: group.files }],
+        ? [...database.data.tables.map(table => ({ name: table.name, bytes: table.bytes })), { name: t('dashboard.data.freePages'), description: t('dashboard.data.freePagesDescription'), bytes: database.data.freeBytes }]
+        : [{ name: group.name, description: t('dashboard.data.filesCount', { count: group.files }), bytes: group.bytes, count: group.files }],
     })) ?? [],
   }
   return {

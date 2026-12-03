@@ -187,7 +187,7 @@ function fixture(kind: 'timeline' | 'session') {
     for (const effect of hooks.effects.splice(0)) effect()
     return tree
   }
-  const allButton = render().find(element => text(element.props.children) === '显示全部' && typeof element.props.onClick === 'function')!
+  const allButton = render().find(element => text(element.props.children) === props.t('misc.sessions.scope.showAll') && typeof element.props.onClick === 'function')!
   ;(allButton.props.onClick as () => void)()
   if (kind === 'session') {
     const select = render().find(element => element.type === 'button'
@@ -276,7 +276,7 @@ describe('Session panel preview source isolation', () => {
     expect(currentText).toContain(currentTitle)
     expect(currentText).not.toContain(otherTitle)
     expect(currentText).not.toContain('STANDALONE_SESSION')
-    const toggle = current.find(element => text(element.props.children) === '显示全部' && typeof element.props.onClick === 'function')!
+    const toggle = current.find(element => text(element.props.children) === props.t('misc.sessions.scope.showAll') && typeof element.props.onClick === 'function')!
     ;(toggle.props.onClick as () => void)()
     const allText = render().map(element => text(element.props.children)).join(' ')
     expect(allText).toContain(otherTitle)
@@ -433,7 +433,7 @@ describe('Session panel preview source isolation', () => {
     if (!detail) throw new Error('Missing Session detail')
     const content = elements((detail.type as (props: Record<string, unknown>) => Element)(detail.props))
     const group = content.find(element => Array.isArray(element.props.tools))
-    expect(group?.props.tools).toMatchObject([{ label: '已read', resultContent: 'Read complete', status: 'success' }])
+    expect(group?.props.tools).toMatchObject([{ label: f.props.t('narrative.transcript.completedPrefix', { name: 'read' }), resultContent: 'Read complete', status: 'success' }])
     expect(content.some(element => element.type === 'p' && element.props.children === 'Hello')).toBe(true)
     expect(content.some(element => element.key === 'state' || element.key === 'observation' || element.key === 'result')).toBe(false)
   })

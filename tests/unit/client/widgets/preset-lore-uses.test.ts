@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, isValidElement, type ReactElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createTranslator } from '../../../../apps/studio-client/src/shared/i18n/index.js'
 import { AgentPresetOverview } from '../../../../apps/studio-client/src/widgets/preset-workbench/preset-workbench.js'
 import type { AgentToolDefinition, Card, PresetToolMount, PromptResource, LoreMount } from '../../../../apps/studio-client/src/entities/index.js'
 import { renderHook } from '../../../support/client/render-hook.js'
@@ -43,7 +44,7 @@ describe('Preset Lore mounts', () => {
       onReplaceLoreMounts: save, onReplaceMounts: vi.fn(), onSaveModel: vi.fn(), onOpenLore: open,
       onDuplicate: vi.fn(), onDelete: vi.fn(), onExport: vi.fn(),
       textTransformsApi: {}, modelProfiles: [], providerAccounts: [],
-      t: (key: string) => key,
+      t: createTranslator('zh-CN'),
     } as unknown as Parameters<typeof AgentPresetOverview>[0]
     const render = renderOverview(props)
     const click = (element: Element) => act(() => (element.props.onClick as () => void)())
@@ -86,7 +87,7 @@ describe('Preset Lore mounts', () => {
       resources: [], loreMounts: [], tools: [tool], toolMounts: [mount], unavailableMounts: [],
       onReplaceMounts: save, onReplaceLoreMounts: vi.fn(), onSaveModel: vi.fn(),
       onDuplicate: vi.fn(), onDelete: vi.fn(), onExport: vi.fn(),
-      textTransformsApi: {}, modelProfiles: [], providerAccounts: [], t: (key: string) => key,
+      textTransformsApi: {}, modelProfiles: [], providerAccounts: [], t: createTranslator('zh-CN'),
     } as unknown as Parameters<typeof AgentPresetOverview>[0]
     const render = renderOverview(props)
     const directory = () => render().find(element => element.props.ariaLabel === '工具来源目录')!
@@ -124,7 +125,7 @@ describe('Preset Lore mounts', () => {
       ], loreMounts: [], tools: [], toolMounts: [], unavailableMounts: [],
       onReplaceLoreMounts: vi.fn(), onReplaceMounts: vi.fn(), onSaveModel: vi.fn(),
       onDuplicate: vi.fn(), onDelete: vi.fn(), onExport: vi.fn(),
-      textTransformsApi: {}, modelProfiles: [], providerAccounts: [], t: (key: string) => key,
+      textTransformsApi: {}, modelProfiles: [], providerAccounts: [], t: createTranslator('zh-CN'),
     } as unknown as Parameters<typeof AgentPresetOverview>[0]
     const render = renderOverview(props)
     const directory = () => render().find(element => element.props.ariaLabel === 'Lore 来源目录')!

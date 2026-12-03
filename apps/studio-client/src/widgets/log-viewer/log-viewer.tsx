@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import type { ReactNode } from 'react'
 import type { LogLevel, LogRecord, MemoryLogSink } from '@loom-studio/logging'
 import { Checkbox, Dialog, IconButton, SearchField, TextInput } from '@loom-studio/ui'
@@ -266,7 +267,7 @@ export function LogViewer(props: {
         <button type="button" disabled={!moduleId && !eventFilter} onClick={() => { setModuleId(''); setEventFilter('') }}>{props.t('logs.clearExtraFilters')}</button>
       </div>
     </Dialog>
-    {report && <Dialog open onClose={closeReport} className={styles.report} title={props.t('logs.report')}
+    {report && <Dialog closeLabel={defaultDialogT('common.close')} open onClose={closeReport} className={styles.report} title={props.t('logs.report')}
       showCloseButton={false} headerActions={<IconButton aria-label={props.t('logs.close')} onClick={closeReport}><X size={16} /></IconButton>}
       actions={<>
         <button type="button" onClick={() => void copyReport()}><Copy size={14} />{props.t(copyState === 'copied' ? 'logs.copied' : 'logs.reportCopy')}</button>

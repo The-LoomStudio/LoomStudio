@@ -6,6 +6,7 @@ import { useDashboard } from '../features/dashboard/model/use-dashboard.js'
 import { useStatisticsExtensionPages } from './use-statistics-extension-pages.js'
 import { isDashboardExtensionView, type DashboardAction, type DashboardView, type DashboardViewItem } from '../widgets/dashboard/dashboard-view.js'
 import { notify } from '../shared/notifications/index.js'
+import { formatDateTime, t as defaultT, type Translator } from '../shared/i18n/index.js'
 import { useWorkbenchView } from '../shared/studio-shell/use-workbench-view.js'
 import { DashboardDialog, dashboardViews } from '../widgets/dashboard/dashboard-panel.js'
 import type { StudioApi } from '../shared/api/studio-api.js'
@@ -18,14 +19,15 @@ function formatBackupSize(sizeBytes: number): string {
   return `${Math.max(1, Math.round(sizeBytes / 1024))} KiB`
 }
 
-export function StudioDashboard(props: { api: StudioApi; endpoint: string; open: boolean; rendererHost?: ClientRendererHost; onClose(): void; onAction(action: DashboardAction): void }) {
+export function StudioDashboard(props: { api: StudioApi; endpoint: string; open: boolean; rendererHost?: ClientRendererHost; onClose(): void; onAction(action: DashboardAction): void; t?: Translator }) {
+  const t = props.t ?? defaultT
   const statisticsExtensions = useStatisticsExtensionPages(props.rendererHost)
   const views = useMemo<readonly DashboardViewItem[]>(() => [
     ...dashboardViews,
     ...statisticsExtensions.map(page => ({ id: page.id, label: page.label })),
   ], [statisticsExtensions])
   const [view, setView] = useWorkbenchView<DashboardView>('dashboard.tab', 'overview', views.map(item => item.id))
-  const dashboard = useDashboard(props.api, props.endpoint, props.open, view)
+  const dashboard = useDashboard(props.api, props.endpoint, props.open, view, t)
   const [providerId, setProviderId] = useState<string>()
   const extensionPage = isDashboardExtensionView(view)
     ? statisticsExtensions.find(page => page.id === view)
@@ -43,11 +45,11 @@ export function StudioDashboard(props: { api: StudioApi; endpoint: string; open:
     backupInFlightRef.current = true
     try {
       const result = await dashboard.createBackup()
-      notify.success(`已创建数据库备份 · ${result.filename}`, {
+      notify.success(t('dashboard.backup.created', { filename: result.filename }), {
         description: `${formatBackupSize(result.sizeBytes)} · ${result.path}`,
       })
     } catch (error) {
-      notify.failure('数据库备份失败', error)
+      notify.failure(t('dashboard.backup.failed'), error)
     } finally {
       backupInFlightRef.current = false
     }
@@ -59,13 +61,13 @@ export function StudioDashboard(props: { api: StudioApi; endpoint: string; open:
     detailContent={providerId && <DashboardCalls api={props.api} endpoint={props.endpoint} open={props.open}
       providerId={providerId} range={dashboard.range} rangeLabel={dashboard.data.rangeLabel}
       providerName={dashboard.data.usage.find(row => row.providerProfileId === providerId)?.provider}
-      onBack={() => setProviderId(undefined)} />}
-    headerActions={isDashboardExtensionView(view) ? undefined : <Button aria-label="刷新统计" title="刷新统计" disabled={dashboard.refreshing} onClick={dashboard.refresh}><RefreshCw size={15} /></Button>} />
+      onBack={() => setProviderId(undefined)} t={t} />}
+    headerActions={isDashboardExtensionView(view) ? undefined : <Button aria-label={t('dashboard.refresh')} title={t('dashboard.refresh')} disabled={dashboard.refreshing} onClick={dashboard.refresh}><RefreshCw size={15} /></Button>} t={t} />
 }
 
 function DashboardCalls(props: {
   api: StudioApi; endpoint: string; open: boolean; providerId: string
-  range: ReturnType<typeof useDashboard>['range']; rangeLabel: string; providerName?: string; onBack(): void
+  range: ReturnType<typeof useDashboard>['range']; rangeLabel: string; providerName?: string; onBack(): void; t: Translator
 }) {
   const calls = useInfiniteQuery({
     queryKey: ['dashboard', props.endpoint, 'calls', props.providerId, props.range],
@@ -74,20 +76,21 @@ function DashboardCalls(props: {
     queryFn: ({ pageParam }) => props.api.dashboard.usageRequests({ ...props.range, providerProfileId: props.providerId, limit: 30, cursor: pageParam }),
     getNextPageParam: page => page.nextCursor,
   })
-  return <section className={styles.scroll} aria-label="调用记录">
-    <Button size="small" variant="ghost" onClick={props.onBack}><ArrowLeft size={15} />返回用量明细</Button>
-    <h2>调用记录</h2><p className={styles.note}>{props.rangeLabel} · {props.providerName}</p>
-    {calls.isPending && <p role="status">正在读取调用记录…</p>}
-    {calls.isError && <p role="alert">调用记录读取失败。<Button size="small" onClick={() => void calls.refetch()}>重试</Button></p>}
+  const statusLabels = { completed: props.t('dashboard.calls.status.completed'), failed: props.t('dashboard.calls.status.failed'), cancelled: props.t('dashboard.calls.status.cancelled'), running: props.t('dashboard.calls.status.running'), unknown: props.t('dashboard.calls.status.unknown') } as Record<string, string>
+  return <section className={styles.scroll} aria-label={props.t('dashboard.calls.aria')}>
+    <Button size="small" variant="ghost" onClick={props.onBack}><ArrowLeft size={15} />{props.t('dashboard.calls.back')}</Button>
+    <h2>{props.t('dashboard.calls.title')}</h2><p className={styles.note}>{props.rangeLabel} · {props.providerName}</p>
+    {calls.isPending && <p role="status">{props.t('dashboard.calls.loading')}</p>}
+    {calls.isError && <p role="alert">{props.t('dashboard.calls.loadFailed')}<Button size="small" onClick={() => void calls.refetch()}>{props.t('dashboard.action.retry')}</Button></p>}
     {calls.data && <div className={styles.tableWrap}><table className={styles.table}>
-      <thead><tr><th>时间 / 模型</th><th>状态</th><th>输入</th><th>输出</th><th>总 Token</th></tr></thead>
+      <thead><tr><th>{props.t('dashboard.calls.timeModel')}</th><th>{props.t('dashboard.calls.status')}</th><th>{props.t('dashboard.calls.input')}</th><th>{props.t('dashboard.calls.output')}</th><th>{props.t('dashboard.calls.totalTokens')}</th></tr></thead>
       <tbody>{calls.data.pages.flatMap(page => page.items).map(call => <tr key={call.id}>
-        <td>{new Date(call.startedAt).toLocaleString()}<small>{call.modelId ?? call.capabilityId ?? '未报告模型'}</small></td>
-        <td>{({ completed: '完成', failed: '失败', cancelled: '取消', running: '进行中', unknown: '结果未知' } as Record<string, string>)[call.status] ?? call.status}</td>
+        <td>{formatDateTime(call.startedAt)}<small>{call.modelId ?? call.capabilityId ?? props.t('dashboard.calls.unknownModel')}</small></td>
+        <td>{statusLabels[call.status] ?? call.status}</td>
         <td>{call.usage?.inputTokens?.toLocaleString() ?? '—'}</td><td>{call.usage?.outputTokens?.toLocaleString() ?? '—'}</td>
         <td>{(call.usage?.totalTokens ?? (call.usage?.inputTokens !== undefined && call.usage.outputTokens !== undefined ? call.usage.inputTokens + call.usage.outputTokens : undefined))?.toLocaleString() ?? '—'}</td>
       </tr>)}</tbody>
-    </table>{calls.data.pages[0]?.items.length === 0 && <p>此范围内没有调用记录。</p>}</div>}
-    {calls.hasNextPage && <Button disabled={calls.isFetchingNextPage} onClick={() => void calls.fetchNextPage()}>加载更多</Button>}
+    </table>{calls.data.pages[0]?.items.length === 0 && <p>{props.t('dashboard.calls.empty')}</p>}</div>}
+    {calls.hasNextPage && <Button disabled={calls.isFetchingNextPage} onClick={() => void calls.fetchNextPage()}>{props.t('dashboard.calls.loadMore')}</Button>}
   </section>
 }

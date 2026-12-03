@@ -2,6 +2,7 @@ import { useNotificationDetails } from './notification-details-store.js'
 import { toast } from 'sonner'
 import type { Translator } from '../i18n/index.js'
 import { formatProviderErrorMessage } from './provider-error.js'
+import { t as translate } from '../i18n/index.js'
 
 export type NotifyOptions = {
   id?: string
@@ -24,7 +25,7 @@ export const notify = {
       description: options?.description,
       duration: options?.duration,
       action: options?.action,
-      cancel: options?.details ? { label: '详情', onClick: () => useNotificationDetails.getState().open(message, options.details!) } : undefined,
+      cancel: options?.details ? { label: translate('misc.notification.details'), onClick: () => useNotificationDetails.getState().open(message, options.details!) } : undefined,
     })
   },
 
@@ -34,7 +35,7 @@ export const notify = {
       description: options?.description,
       duration: options?.duration ?? 6000,
       action: options?.action,
-      cancel: options?.details ? { label: '详情', onClick: () => useNotificationDetails.getState().open(message, options.details!) } : undefined,
+      cancel: options?.details ? { label: translate('misc.notification.details'), onClick: () => useNotificationDetails.getState().open(message, options.details!) } : undefined,
     })
   },
 
@@ -44,7 +45,7 @@ export const notify = {
       description: options?.description,
       duration: options?.duration,
       action: options?.action,
-      cancel: options?.details ? { label: '详情', onClick: () => useNotificationDetails.getState().open(message, options.details!) } : undefined,
+      cancel: options?.details ? { label: translate('misc.notification.details'), onClick: () => useNotificationDetails.getState().open(message, options.details!) } : undefined,
     })
   },
 
@@ -54,18 +55,19 @@ export const notify = {
       description: options?.description,
       duration: options?.duration,
       action: options?.action,
-      cancel: options?.details ? { label: '详情', onClick: () => useNotificationDetails.getState().open(message, options.details!) } : undefined,
+      cancel: options?.details ? { label: translate('misc.notification.details'), onClick: () => useNotificationDetails.getState().open(message, options.details!) } : undefined,
     })
   },
 
   providerError(error: unknown, t?: Translator, options?: NotifyOptions): string | number {
     const formatted = formatProviderErrorMessage(error, t)
+    const translator = t ?? translate
     return toast.error(formatted.title, {
       id: options?.id ?? 'provider-error-active',
       description: options?.description,
       duration: options?.duration ?? 8000,
       action: options?.action,
-      cancel: (options?.details ?? formatted.description) ? { label: '详情', onClick: () => useNotificationDetails.getState().open(formatted.title, options?.details ?? formatted.description!) } : undefined,
+      cancel: (options?.details ?? formatted.description) ? { label: translator('misc.notification.details'), onClick: () => useNotificationDetails.getState().open(formatted.title, options?.details ?? formatted.description!) } : undefined,
     })
   },
 

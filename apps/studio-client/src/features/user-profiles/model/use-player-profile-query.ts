@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { StudioApi } from '../../../shared/api/studio-api.js'
 import type { StateTarget } from '../../../entities/index.js'
 import { notify } from '../../../shared/notifications/index.js'
+import { t } from '../../../shared/i18n/index.js'
 
 export function usePlayerProfileQuery(
   api: StudioApi['states'], endpoint: string,
@@ -17,7 +18,7 @@ export function usePlayerProfileQuery(
     refetchOnWindowFocus: 'always',
   })
   useEffect(() => {
-    if (query.error) notify.failure('读取用户资料失败', query.error)
+    if (query.error) notify.failure(t('misc.profile.loadFailed'), query.error)
   }, [query.error])
   return query
 }

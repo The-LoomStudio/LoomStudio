@@ -1,5 +1,7 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Dialog } from '@loom-studio/ui'
+import { t as defaultT, type Translator } from '../../shared/i18n/index.js'
 import styles from './studio-panel-right.module.scss'
 
 export type StudioPanelRightProps = {
@@ -9,6 +11,7 @@ export type StudioPanelRightProps = {
   open: boolean
   mobile?: boolean
   showMobileHandle?: boolean
+  t?: Translator
   onOpen?(): void
   width?: number
   onClose(): void
@@ -16,6 +19,7 @@ export type StudioPanelRightProps = {
 }
 
 export function StudioPanelRight(props: StudioPanelRightProps) {
+  const t = props.t ?? defaultT
   const panelRef = useRef<HTMLElement>(null)
   const isResizingRef = useRef(false)
   const resizeStartXRef = useRef(0)
@@ -74,8 +78,8 @@ export function StudioPanelRight(props: StudioPanelRightProps) {
   const style: CSSProperties | undefined = props.width ? { width: `${props.width}px` } : undefined
 
   if (props.mobile) return (
-    <Dialog id={props.id ?? 'studio-panel-right'} open={props.open} onClose={props.onClose}
-      title="Agent Session" layout="workbench" mobileOpenHandle={props.showMobileHandle} mobileOpenHandleLabel="打开 Agent Session" onOpen={props.onOpen} className={styles.mobileSession}>
+    <Dialog closeLabel={defaultDialogT('common.close')} id={props.id ?? 'studio-panel-right'} open={props.open} onClose={props.onClose}
+      title="Agent Session" layout="workbench" mobileOpenHandle={props.showMobileHandle} mobileOpenHandleLabel={t('misc.panel.openAgentSession')} onOpen={props.onOpen} className={styles.mobileSession}>
       <div className={styles.body}>{props.children}</div>
       {props.footer ? <footer className={styles.footer}>{props.footer}</footer> : null}
     </Dialog>
@@ -96,7 +100,7 @@ export function StudioPanelRight(props: StudioPanelRightProps) {
         className={styles.resizeHandle}
         role="separator"
         aria-orientation="vertical"
-        aria-label="调整右侧面板宽度"
+        aria-label={t('misc.panel.resizeRight')}
         tabIndex={0}
         aria-valuemin={320}
         aria-valuemax={Math.round(maximumWidth)}

@@ -10,6 +10,7 @@ import { safeLocalStorage } from '../../../shared/browser/safe-local-storage.js'
 import { Button, IconButton } from '@loom-studio/ui'
 import { ArrowUp, CornerDownRight, Check, Copy, Pencil, RotateCcw } from 'lucide-react'
 import { NarrativeExecutionFlow } from './narrative-execution-flow.js'
+import { t as translate } from '../../../shared/i18n/index.js'
 
 import styles from './narrative-communication.module.scss'
 
@@ -70,7 +71,7 @@ export function NarrativeCommunication({ rendererHost, agentSessionId, displayPr
   activeRunId?: string
   actionsDisabled?: boolean
 }) {
-  return <section className={styles.thread} data-communication-current={!!onReply} aria-label={round ? `第 ${round} 轮${selected === undefined ? '' : `候选 ${selected + 1}`}的创作沟通` : '创作准备沟通'}>
+  return <section className={styles.thread} data-communication-current={!!onReply} aria-label={round ? translate('narrative.communication.roundAria', { round, candidate: selected === undefined ? '' : translate('narrative.communication.candidate', { index: selected + 1 }) }) : translate('narrative.communication.preparationAria')}>
     <div className={styles.messages}>
       {[...(candidate.execution.steps.length ? [candidate.execution] : []), ...candidate.discussions]
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -78,7 +79,7 @@ export function NarrativeCommunication({ rendererHost, agentSessionId, displayPr
           <NarrativeExecutionFlow rendererHost={rendererHost} agentSessionId={agentSessionId} displayProjection={displayProjection} execution={execution} reading={false} followWork={followWork} onInspect={onInspect} />
         </div> : <CommunicationExchange rendererHost={rendererHost} agentSessionId={agentSessionId} displayProjection={displayProjection} key={execution.id} execution={execution} connecting={connecting && execution === candidate.discussions.at(-1)} followWork={followWork} onInspect={onInspect}
           disabled={actionsDisabled} onReviseInput={onReviseInput} editRunning={editRunning} onRetryInput={onRetryInput} onContinue={execution.runId === activeRunId ? onContinue : undefined} />)}
-      {communicationMessageCount(candidate) === 0 && candidate.execution.steps.length === 0 && <p className={styles.empty}>在这里讨论写法、提出修改，正文留在上方。</p>}
+      {communicationMessageCount(candidate) === 0 && candidate.execution.steps.length === 0 && <p className={styles.empty}>{translate('narrative.communication.empty')}</p>}
     </div>
     {onSend && <CommunicationInput onSend={onSend} disabled={actionsDisabled} />}
   </section>
@@ -101,11 +102,11 @@ function CommunicationInput({ onSend, disabled }: { onSend(content: string): Pro
   }
   return <form className={styles.inlineReply} onSubmit={event => { event.preventDefault(); void send() }}>
     <CornerDownRight aria-hidden="true" />
-    <textarea aria-label="继续与 Agent 对话" placeholder="继续与 Agent 对话…" rows={1} value={value} disabled={sending}
+    <textarea aria-label={translate('narrative.communication.continueAria')} placeholder={translate('narrative.communication.continuePlaceholder')} rows={1} value={value} disabled={sending}
       onChange={event => setValue(event.target.value)} onKeyDown={event => {
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send() }
       }} />
-    <IconButton type="submit" aria-label="发送沟通" title="发送沟通" disabled={disabled || sending || !value.trim()}><ArrowUp aria-hidden="true" /></IconButton>
+    <IconButton type="submit" aria-label={translate('narrative.communication.send')} title={translate('narrative.communication.send')} disabled={disabled || sending || !value.trim()}><ArrowUp aria-hidden="true" /></IconButton>
     {error && <p role="alert">{error}</p>}
   </form>
 }
@@ -150,32 +151,32 @@ function CommunicationExchange({ rendererHost, agentSessionId, displayProjection
   }
   return <div className={styles.exchange}>
     {(execution.input || execution.inputAttachments?.length) && <div className={styles.user} data-communication-role="user" style={draft ? { width: onReviseInput ? '100%' : draft.width } : undefined}>
-      <span className={styles.speaker}>你{execution.interjectionStatus === 'discarded' ? ' · 未接入（已放弃）' : execution.interjectionStatus === 'pending' ? ' · 待接入' : ''}</span>
+      <span className={styles.speaker}>{translate('narrative.communication.you')}{execution.interjectionStatus === 'discarded' ? ` · ${translate('misc.sessions.status.discarded')}` : execution.interjectionStatus === 'pending' ? ` · ${translate('misc.sessions.status.pending')}` : ''}</span>
       {draft !== undefined && onReviseInput ? <UserInputEditor entryId={execution.inputEntryId!} content={execution.input ?? ''} attachments={execution.inputAttachments}
         pending={execution.interjectionStatus === 'pending'} blocked={!execution.retryable || execution.interjectionStatus !== 'pending' && editRunning} onSave={onReviseInput} onClose={cancel} /> : draft === undefined ? <p ref={bubble} className={styles.bubble}>{execution.input}</p> : <form className={styles.editor} onSubmit={event => {
         event.preventDefault()
         if (draft.content.trim() && draft.content !== execution.input) void retry(draft.content)
       }}>
-        <textarea aria-label="编辑沟通输入" autoFocus value={draft.content} disabled={busy} onChange={event => setDraft({ ...draft, content: event.target.value })} onKeyDown={event => {
+        <textarea aria-label={translate('narrative.communication.editInputAria')} autoFocus value={draft.content} disabled={busy} onChange={event => setDraft({ ...draft, content: event.target.value })} onKeyDown={event => {
           if (event.key === 'Escape' && !busy) { event.preventDefault(); cancel() }
         }} />
-        <div className={styles.actions}><Button size="small" disabled={busy} onClick={cancel}>取消</Button>
-          <Button size="small" type="submit" disabled={busy || disabled || !draft.content.trim() || draft.content === execution.input}>保存并重试</Button></div>
+        <div className={styles.actions}><Button size="small" disabled={busy} onClick={cancel}>{translate('narrative.communication.cancel')}</Button>
+          <Button size="small" type="submit" disabled={busy || disabled || !draft.content.trim() || draft.content === execution.input}>{translate('narrative.communication.saveAndRetry')}</Button></div>
       </form>}
       {draft === undefined && <MessageAttachments align="end" attachments={execution.inputAttachments} />}
       {draft === undefined && <ConversationMessageChrome actions={<>
-        <ConversationMessageAction label={copy.feedback?.status === 'copied' ? '已复制' : copy.feedback?.status === 'failed' ? '复制失败，点击重试' : '复制输入'} onClick={() => { void copy.copy(execution.input!) }}>
+        <ConversationMessageAction label={translate(copy.feedback?.status === 'copied' ? 'narrative.communication.copied' : copy.feedback?.status === 'failed' ? 'narrative.communication.copyFailedRetry' : 'narrative.communication.copyInput')} onClick={() => { void copy.copy(execution.input!) }}>
           {copy.feedback?.status === 'copied' ? <Check /> : <Copy />}
         </ConversationMessageAction>
-        {canEdit && <button ref={editButton} className={styles.messageAction} type="button" aria-label="编辑沟通输入" title="编辑后重试" disabled={busy} onClick={() => {
+        {canEdit && <button ref={editButton} className={styles.messageAction} type="button" aria-label={translate('narrative.communication.editInputAria')} title={translate('narrative.communication.editAndRetry')} disabled={busy} onClick={() => {
           onInspect?.()
           setDraft({ content: execution.input ?? '', width: bubble.current!.getBoundingClientRect().width })
         }}><Pencil /></button>}
       </>} />}
     </div>}
     <div className={styles.assistant} data-communication-role="assistant"><NarrativeExecutionFlow rendererHost={rendererHost} agentSessionId={agentSessionId} displayProjection={displayProjection} execution={execution} connecting={connecting} reading={false} followWork={followWork} onInspect={onInspect} actions={<>
-      {execution.resumable && onContinue && <Button size="small" disabled={busy || disabled} onClick={() => { void retry('', true) }}>继续</Button>}
-      {canEdit && execution.interjectionStatus !== 'pending' && onRetryInput && <ConversationMessageAction label="重试沟通" disabled={busy || disabled} onClick={() => { void retry(execution.input!) }}><RotateCcw /></ConversationMessageAction>}
+      {execution.resumable && onContinue && <Button size="small" disabled={busy || disabled} onClick={() => { void retry('', true) }}>{translate('narrative.communication.continue')}</Button>}
+      {canEdit && execution.interjectionStatus !== 'pending' && onRetryInput && <ConversationMessageAction label={translate('narrative.communication.retry')} disabled={busy || disabled} onClick={() => { void retry(execution.input!) }}><RotateCcw /></ConversationMessageAction>}
     </>} /></div>
     {error && <p role="alert">{error}</p>}
   </div>

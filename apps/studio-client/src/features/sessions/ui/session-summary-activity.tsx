@@ -5,6 +5,7 @@ import { subscribeDataCommits } from '../../../shared/api/data-commit-events.js'
 import type { StudioApi } from '../../../shared/api/studio-api.js'
 import { Button } from '@loom-studio/ui'
 import { AgentToolActionItem } from './agent-tool-blocks.js'
+import { formatDateTime, t as defaultT, type Translator } from '../../../shared/i18n/index.js'
 
 export type SummaryCoverage = Awaited<ReturnType<StudioApi['agentSessions']['memory']>>['coverage']
 export type SummaryRow = { id: string; sourceThroughSequence: number; adopted: boolean; content: ReactNode }
@@ -28,11 +29,13 @@ function readError(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
 }
 
-export function SessionSummaryActivity({ api, sessionId, title, onUpdate, onOpen, onControl, onRows, onCoverage, historyVersion }: {
+export function SessionSummaryActivity({ api, sessionId, title, onUpdate, onOpen, onControl, onRows, onCoverage, historyVersion, t: propT }: {
   api: StudioApi; sessionId: string; title: string; onUpdate(id: string): Promise<void>; onOpen(): void; onControl(control: SummaryControl): void; onRows(value: { sessionId: string; rows: SummaryRow[] }): void
   historyVersion?: string
   onCoverage(value: { sessionId: string; coverage?: SummaryCoverage }): void
+  t?: Translator
 }) {
+  const t = propT ?? defaultT
   const queryClient = useQueryClient()
   const apiScope = getApiScopeId(api)
   const { status, error } = useSessionSummaryStatus(api, sessionId)
@@ -134,22 +137,22 @@ export function SessionSummaryActivity({ api, sessionId, title, onUpdate, onOpen
 
       const current = task.taskId === status.taskId
       const inProgress = current && running
-      const label = inProgress ? action === 'stopping' ? '正在终止总结' : status.state === 'ready' ? '摘要已准备 · 等待采用' : '正在总结 · 等待交接'
-        : task.state === 'adopted' ? '交接摘要已采用' : task.state === 'failed' ? (/cancelled/i.test(task.content) ? '总结已中断' : '总结失败') : '总结未完成'
-      return { id: `summary-position-${task.sourceThroughSequence}`, sourceThroughSequence: task.sourceThroughSequence, adopted: attempts.some(attempt => attempt.state === 'adopted'), content: <aside aria-label={`${title} · 会话交接`}>
-        <AgentToolActionItem id={`summary-position-${task.sourceThroughSequence}`} iconType="file" label={attempts.length > 1 ? `${label} · ${attempts.length} 次尝试` : label}
+      const label = inProgress ? action === 'stopping' ? t('summaryActivity.terminating') : status.state === 'ready' ? t('summaryActivity.ready') : t('summaryActivity.preparing')
+        : task.state === 'adopted' ? t('summaryActivity.adopted') : task.state === 'failed' ? (/cancelled/i.test(task.content) ? t('summaryActivity.interrupted') : t('summaryActivity.failed')) : t('summaryActivity.incomplete')
+      return { id: `summary-position-${task.sourceThroughSequence}`, sourceThroughSequence: task.sourceThroughSequence, adopted: attempts.some(attempt => attempt.state === 'adopted'), content: <aside aria-label={t('summaryActivity.handoffAria', { title })}>
+        <AgentToolActionItem id={`summary-position-${task.sourceThroughSequence}`} iconType="file" label={attempts.length > 1 ? t('summaryActivity.attempts', { label, count: attempts.length }) : label}
           status={inProgress ? 'running' : task.state === 'adopted' ? 'success' : 'error'}
           inputs={attempts.map((attempt, index) => ({
-            label: `${attempts.length > 1 ? `第 ${index + 1} 次 · ` : ''}${new Date(attempt.createdAt).toLocaleString()} · ${attempt.state === 'adopted' ? '已采用' : attempt.state === 'failed' ? '失败或中断' : '进行中'}`,
-            content: `${attempt.content}\n来源截至会话记录 ${attempt.sourceThroughSequence}${attempt.toolArguments ? `\nsubmit_session_summary\n${attempt.toolArguments}` : ''}`,
+            label: t('summaryActivity.attemptIndex', { index: index + 1, time: formatDateTime(attempt.createdAt) }) + ` · ${attempt.state === 'adopted' ? t('summaryActivity.state.adopted') : attempt.state === 'failed' ? t('summaryActivity.state.failed') : t('summaryActivity.state.running')}`,
+            content: `${attempt.content}\n${t('summaryActivity.sourceThrough', { sequence: attempt.sourceThroughSequence })}${attempt.toolArguments ? `\nsubmit_session_summary\n${attempt.toolArguments}` : ''}`,
           }))}
           errorContent={current ? actionError || error || refreshError || status.error : undefined} />
-        {inProgress && <Button size="small" variant="ghost" disabled={action === 'stopping'} onClick={() => { void perform(false) }}>终止总结</Button>}
-        {current && !running && status.state === 'failed' && <Button size="small" variant="ghost" onClick={() => { void perform(true) }}>继续总结</Button>}
-        <Button size="small" variant="ghost" onClick={() => openRef.current()}>查看会话记忆</Button>
+        {inProgress && <Button size="small" variant="ghost" disabled={action === 'stopping'} onClick={() => { void perform(false) }}>{t('summaryActivity.terminate')}</Button>}
+        {current && !running && status.state === 'failed' && <Button size="small" variant="ghost" onClick={() => { void perform(true) }}>{t('summaryActivity.resume')}</Button>}
+        <Button size="small" variant="ghost" onClick={() => openRef.current()}>{t('summaryActivity.viewMemory')}</Button>
       </aside> }
     })
     rowsRef.current({ sessionId, rows })
-  }, [tasks, sessionId, title, status, running, action, actionError, error, refreshError])
+  }, [tasks, sessionId, title, status, running, action, actionError, error, refreshError, t])
   return !tasks.length && (error || refreshError || actionError) ? <p role="alert">{error || refreshError || actionError}</p> : null
 }

@@ -210,13 +210,13 @@ export function CardResourceDirectory(props: {
           }} t={t} /> : null}
     {selectedRule ? <div className={styles.directoryDetail}>
       <h3>{selectedRule.name}</h3>
-      <p>此规则由脚本声明，请在完整脚本中编辑。</p>
+      <p>{props.t('misc.cardResource.ruleByScript')}</p>
       <dl>
-        <dt>正则表达式</dt><dd><code>{selectedRule.matcher.pattern}</code></dd>
-        <dt>标志</dt><dd>{selectedRule.matcher.flags || '—'}</dd>
-        <dt>处理阶段</dt><dd>{selectedRule.phases.join(' · ')}</dd>
+        <dt>{props.t('misc.cardResource.regex')}</dt><dd><code>{selectedRule.matcher.pattern}</code></dd>
+        <dt>{props.t('misc.cardResource.flags')}</dt><dd>{selectedRule.matcher.flags || '—'}</dd>
+        <dt>{props.t('misc.cardResource.phase')}</dt><dd>{selectedRule.phases.join(' · ')}</dd>
       </dl>
-      <button type="button" disabled={!ruleScript} onClick={() => navigate({ folder: 'scripts', item: ruleScript!.id })}>编辑完整脚本</button>
+      <button type="button" disabled={!ruleScript} onClick={() => navigate({ folder: 'scripts', item: ruleScript!.id })}>{props.t('misc.cardResource.editScript')}</button>
     </div> : null}
     {location.item && location.folder === 'scripts' && ownScripts.find(item => item.id === location.item)
       ? <CardScriptEditor key={`${cardId}:${location.item}`} api={api.loomScripts} endpoint={endpoint}

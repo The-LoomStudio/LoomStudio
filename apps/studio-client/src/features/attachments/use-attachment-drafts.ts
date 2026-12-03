@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { chatAttachmentSchema, createId, type ChatAttachment } from '@loom-studio/shared'
 import { safeLocalStorage } from '../../shared/browser/safe-local-storage.js'
+import { t } from '../../shared/i18n/index.js'
 
 export type AttachmentDraft = { id: string; name: string; attachment?: ChatAttachment; error?: string; previewUrl?: string; retryable?: boolean }
 export type AttachmentComposerProps = {
@@ -35,7 +36,7 @@ export function useAttachmentDrafts(scope: string, initial: ChatAttachment[] = [
           const attachment = chatAttachmentSchema.safeParse(item.attachment)
           return [{ id: item.id, name: item.name, ...(attachment.success
             ? { attachment: attachment.data }
-            : { error: typeof item.error === 'string' ? item.error : '上传已中断，请重新选择文件' }) }]
+            : { error: typeof item.error === 'string' ? item.error : t('misc.attachments.uploadInterrupted') }) }]
         })
       } catch {
         safeLocalStorage.removeItem(`loom:attachment-draft:v1:${key}`)
@@ -55,8 +56,8 @@ export function useAttachmentDrafts(scope: string, initial: ChatAttachment[] = [
   }
   function fileInfo(file: File) {
     const kind = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) ? 'image' : /\.(md|markdown|txt)$/i.test(file.name) ? 'text' : undefined
-    if (!kind) throw new Error('支持 PNG、JPEG、WebP、GIF、MD 和 TXT 文件')
-    if (file.size > 32 * 1024 * 1024) throw new Error('每个附件不能超过 32 MiB')
+    if (!kind) throw new Error(t('misc.attachments.supportedTypes'))
+    if (file.size > 32 * 1024 * 1024) throw new Error(t('misc.attachments.maxSize'))
     return { kind, mediaType: kind === 'image' ? file.type : /\.(md|markdown)$/i.test(file.name) ? 'text/markdown' : 'text/plain' } as const
   }
   function release(id: string) {
@@ -82,7 +83,7 @@ export function useAttachmentDrafts(scope: string, initial: ChatAttachment[] = [
         'content-type': info.mediaType, 'x-loom-asset-kind': 'session-attachment', 'x-loom-asset-label': encodeURIComponent(file.name),
       }, body: file })
       const body = await response.json() as { asset?: { id?: string }; error?: { message?: string } }
-      if (!response.ok || !body.asset?.id) throw new Error(body.error?.message ?? '附件上传失败')
+      if (!response.ok || !body.asset?.id) throw new Error(body.error?.message ?? t('misc.attachments.uploadFailedGeneric'))
       if (controller.signal.aborted) return
       const attachment: ChatAttachment = { assetId: body.asset.id, name: file.name, ...info, sizeBytes: file.size }
       updateUpload(id, () => ({ id, name: file.name, attachment }))
@@ -99,13 +100,13 @@ export function useAttachmentDrafts(scope: string, initial: ChatAttachment[] = [
     for (const file of files) {
       try {
         fileInfo(file)
-        if (read(key).length >= 20) throw new Error('每条消息最多 20 个附件')
+        if (read(key).length >= 20) throw new Error(t('misc.attachments.maxCount'))
         const id = createId('attachment', candidate => read(key).some(item => item.id === candidate))
         update(key, list => [...list, { id, name: file.name }])
         tasks.push(upload(key, id, file))
       } catch (error) { rejected.push(`${file.name}：${error instanceof Error ? error.message : String(error)}`) }
     }
-    setNotices(current => ({ ...current, [key]: rejected.length ? `未加入 ${rejected.length} 个文件：${rejected.join('；')}` : '' }))
+    setNotices(current => ({ ...current, [key]: rejected.length ? t('misc.attachments.notAdded', { count: rejected.length, files: rejected.join('; ') }) : '' }))
     await Promise.all(tasks)
   }
   async function retry(id: string, replacement?: File) {

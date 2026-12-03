@@ -1,8 +1,10 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Dialog } from '@loom-studio/ui'
 import type { PromptResourceArtifact } from '../../../entities/workspace.js'
 import { ResourceUpdateReview, type Resolution, type ResourceCopyResult } from './resource-update-review.js'
 import { formatPromptResourceForReview } from './prompt-resource-review-text.js'
+import { t as defaultT, type Translator } from '../../../shared/i18n/index.js'
 import type { ResourceCopyInput } from './package-resource-review-dialog.js'
 import styles from './package-resource-review-dialog.module.scss'
 
@@ -27,7 +29,9 @@ export function PresetPackageUpdateDialog(props: {
   onApplied(): void | Promise<unknown>
   onSaveCopy?(input: ResourceCopyInput): Promise<ResourceCopyResult>
   onOpenCopy?(copy: ResourceCopyResult): void
+  t?: Translator
 }) {
+  const t = props.t ?? defaultT
   const [preview, setPreview] = useState<PresetPackageUpdatePreview>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -47,13 +51,13 @@ export function PresetPackageUpdateDialog(props: {
     return () => { active = false }
   }, [props.api, props.taskId, props.resourceId, revision])
   const item = preview ? {
-    id: preview.resourceId, kind: '预设', title: preview.local.rootNode.label,
-    local: formatPromptResourceForReview(preview.local), incoming: formatPromptResourceForReview(preview.incoming),
+    id: preview.resourceId, kind: t('downloads.review.resourceKind.preset'), title: preview.local.rootNode.label,
+    local: formatPromptResourceForReview(preview.local, t), incoming: formatPromptResourceForReview(preview.incoming, t),
     copyResourceId: preview.resourceId, copyResourceTitle: preview.local.rootNode.label,
   } : undefined
   const unresolved = !!item && item.local !== item.incoming && !resolutions[item.id]
   async function saveCopy(resourceId: string, name: string): Promise<ResourceCopyResult> {
-    if (!props.onSaveCopy || !preview) throw new Error('请重新读取当前预设后再保存副本')
+    if (!props.onSaveCopy || !preview) throw new Error(t('downloads.preset.reloadRequired'))
     setCopyBusy(true)
     try { return await props.onSaveCopy({ resourceId, name, expectedVersion: preview.expectedVersion }) }
     finally { setCopyBusy(false) }
@@ -61,7 +65,7 @@ export function PresetPackageUpdateDialog(props: {
   async function refreshAfterApplied(close: boolean) {
     setBusy(true); setError('')
     try { await props.onApplied(); if (close) props.onClose() }
-    catch (cause) { setError(`预设已更新，但列表刷新失败：${cause instanceof Error ? cause.message : String(cause)}`) }
+    catch (cause) { setError(t('downloads.preset.refreshFailed', { error: cause instanceof Error ? cause.message : String(cause) })) }
     finally { setBusy(false) }
   }
   async function apply() {
@@ -74,19 +78,19 @@ export function PresetPackageUpdateDialog(props: {
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) }
     finally { committing.current = false; setBusy(false) }
   }
-  return <Dialog open title="更新已有个人预设" layout="workbench" className={styles.dialog} dismissible={!busy && !copyBusy} onClose={props.onClose} actions={<>
-    <span className={styles.result}>{applied ? '本次预设更新已完成' : unresolved ? '选择要保留的内容' : '选择仅用于本次更新'}</span>
-    <Button variant="ghost" disabled={busy || copyBusy} onClick={props.onClose}>{applied ? '关闭' : '取消更新'}</Button>
-    {applied ? error ? <Button disabled={busy} onClick={() => void refreshAfterApplied(!warning)}>重新读取列表</Button> : null : <Button disabled={busy || copyBusy || !preview || unresolved || !!preview.blockingChanges.length} onClick={() => void apply()}>{busy ? '正在更新…' : '完成更新'}</Button>}
+  return <Dialog closeLabel={defaultDialogT('common.close')} open title={t('downloads.preset.updateTitle')} layout="workbench" className={styles.dialog} dismissible={!busy && !copyBusy} onClose={props.onClose} actions={<>
+    <span className={styles.result}>{applied ? t('downloads.preset.applied') : unresolved ? t('downloads.preset.chooseToKeep') : t('downloads.preset.selectionForUpdate')}</span>
+    <Button variant="ghost" disabled={busy || copyBusy} onClick={props.onClose}>{applied ? t('downloads.preset.close') : t('downloads.review.cancelUpdate')}</Button>
+    {applied ? error ? <Button disabled={busy} onClick={() => void refreshAfterApplied(!warning)}>{t('downloads.preset.reloadList')}</Button> : null : <Button disabled={busy || copyBusy || !preview || unresolved || !!preview.blockingChanges.length} onClick={() => void apply()}>{busy ? t('downloads.review.updating') : t('downloads.review.finishUpdate')}</Button>}
   </>}>
     <div className={styles.body}>
-      <div className={styles.header}>比较整份预设，包括条目顺序、正文与宏。下次 Agent Run 使用新内容，当前生成不受影响。</div>
-      {error && <div className={styles.error} role="alert"><span>{error}</span>{!applied && <Button disabled={busy || copyBusy} onClick={() => setRevision(value => value + 1)}>重新读取差异</Button>}</div>}
+      <div className={styles.header}>{t('downloads.preset.compareHeader')}</div>
+      {error && <div className={styles.error} role="alert"><span>{error}</span>{!applied && <Button disabled={busy || copyBusy} onClick={() => setRevision(value => value + 1)}>{t('downloads.review.reloadDiff')}</Button>}</div>}
       {warning && <p className={styles.error} role="status">{warning}</p>}
-      {!!preview?.blockingChanges.length && <div className={styles.error} role="alert"><div><strong>本次更新包含尚不支持的变化</strong><ul>{preview.blockingChanges.map((change, index) => <li key={index}>{change}</li>)}</ul><p>当前预设保持原样。可以取消后选择导入新副本。</p></div></div>}
-      {!preview && !error && <p role="status">正在比较下载包与当前预设…</p>}
-      {item && !applied && <div className={styles.review}><ResourceUpdateReview items={[item]} selected={item.id} onSelect={() => {}} resolutions={resolutions} onResolve={(id, value) => setResolutions(current => ({ ...current, [id]: value }))} query={query} onQuery={setQuery} busy={busy} onSaveCopy={props.onSaveCopy ? saveCopy : undefined} onOpenCopy={props.onOpenCopy} /></div>}
-      {applied && <p role="status">本次选择已提交。已另存的个人副本继续保留，不会重复执行更新。</p>}
+      {!!preview?.blockingChanges.length && <div className={styles.error} role="alert"><div><strong>{t('downloads.preset.blockingTitle')}</strong><ul>{preview.blockingChanges.map((change, index) => <li key={index}>{change}</li>)}</ul><p>{t('downloads.preset.blockingHint')}</p></div></div>}
+      {!preview && !error && <p role="status">{t('downloads.preset.loading')}</p>}
+      {item && !applied && <div className={styles.review}><ResourceUpdateReview items={[item]} selected={item.id} onSelect={() => {}} resolutions={resolutions} onResolve={(id, value) => setResolutions(current => ({ ...current, [id]: value }))} query={query} onQuery={setQuery} busy={busy} onSaveCopy={props.onSaveCopy ? saveCopy : undefined} onOpenCopy={props.onOpenCopy} t={t} /></div>}
+      {applied && <p role="status">{t('downloads.preset.appliedHint')}</p>}
     </div>
   </Dialog>
 }

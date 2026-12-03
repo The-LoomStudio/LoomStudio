@@ -129,9 +129,9 @@ export function StudioResourcePanels(props: {
       />
     ),
     resource: () => routedResource.isError && !state.promptResourceDrafts.some(resource => resource.id === routeResourceId)
-      ? <div role="alert"><p>{routedResource.error.message}</p><button type="button" onClick={() => void routedResource.refetch()}>重试读取资源</button></div>
+      ? <div role="alert"><p>{routedResource.error.message}</p><button type="button" onClick={() => void routedResource.refetch()}>{state.t('misc.resource.retryRead')}</button></div>
       : routeResourceId && !state.promptResourceDrafts.some(resource => resource.id === routeResourceId) && (state.promptResourceLoading || routedResource.isFetching)
-        ? <p role="status">正在读取资源…</p>
+        ? <p role="status">{state.t('misc.resource.loading')}</p>
         : (
       <LazyContextWorkbench
         key={state.endpoint}

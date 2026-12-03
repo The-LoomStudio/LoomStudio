@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { RelatedLore } from '../../features/prompt-resources/ui/related-lore/related-lore.js'
 import { MasterDetailWorkbench } from '../../shared/ui/master-detail-workbench/master-detail-workbench.js'
 import { cardMediaUrl } from '../../shared/lib/card-media.js'
@@ -44,21 +45,29 @@ function toolDisplayGroup(tool: AgentToolDefinition): string {
   return tool.owner.namespace === 'official' ? 'official.fixed' : tool.owner.namespace || 'default'
 }
 
-function usageSource(origin: PromptResource['origin'], imported = false): string {
+function usageSource(origin: PromptResource['origin'], t: Translator, imported = false): string {
   if (origin?.kind === 'extension-package') return origin.packageId
-  if (origin?.kind === 'builtin') return '官方资源'
-  return imported ? '导入资源' : '个人资源'
+  if (origin?.kind === 'builtin') return t('preset.workbench.officialResources')
+  return imported ? t('preset.workbench.importedResources') : t('preset.workbench.personalResources')
 }
 
-function usageSection(origin: PromptResource['origin']): string {
-  return origin?.kind === 'extension-package' || origin?.kind === 'builtin' ? '扩展' : '个人'
+type UsageSection = 'card' | 'extension' | 'personal' | 'missing' | ''
+function usageSectionKey(origin: PromptResource['origin']): UsageSection {
+  return origin?.kind === 'extension-package' || origin?.kind === 'builtin' ? 'extension' : 'personal'
+}
+function usageSectionLabel(section: UsageSection, t: Translator): string {
+  if (section === 'card') return t('preset.picker.card')
+  if (section === 'extension') return t('preset.workbench.extension')
+  if (section === 'personal') return t('preset.source.personal')
+  if (section === 'missing') return t('preset.workbench.unavailableRefs')
+  return ''
 }
 
 function usageGroupNodes(nodes: FileTreeNode[]): FileTreeNode[] {
   return nodes.flatMap(node => node.isSection ? usageGroupNodes(node.children ?? []) : node.kind === 'folder' ? [node] : [])
 }
 
-function usageFolders(entries: Array<{ source: string; section?: string; node: FileTreeNode }>, query: string): FileTreeNode[] {
+function usageFolders(entries: Array<{ source: string; section?: UsageSection; node: FileTreeNode }>, query: string, t: Translator): FileTreeNode[] {
   const search = normalizeSearchText(query)
   const sections = new Map<string, Map<string, FileTreeNode[]>>()
   for (const { source, section = '', node } of entries) {
@@ -69,11 +78,13 @@ function usageFolders(entries: Array<{ source: string; section?: string; node: F
     groups.set(source, children)
     sections.set(section, groups)
   }
-  return [...sections].sort(([a], [b]) => ['角色', '扩展', '个人', '不可用引用'].indexOf(a) - ['角色', '扩展', '个人', '不可用引用'].indexOf(b)).flatMap(([section, groups]) => {
-    const children = [...groups].flatMap(([source, entries]) => section === '个人' || section === '不可用引用'
+  const order: UsageSection[] = ['card', 'extension', 'personal', 'missing']
+  return [...sections].sort(([a], [b]) => order.indexOf(a as UsageSection) - order.indexOf(b as UsageSection)).flatMap(([rawSection, groups]) => {
+    const section = rawSection as UsageSection
+    const children = [...groups].flatMap(([source, entries]) => section === 'personal' || section === 'missing'
       ? entries
       : [{ id: `source:${section}:${source}`, label: source, kind: 'folder', children: entries }])
-    return section ? [{ id: `section:${section}`, label: section, isSection: true, children }] : children
+    return section ? [{ id: `section:${section}`, label: usageSectionLabel(section, t), isSection: true, children }] : children
   })
 }
 
@@ -172,17 +183,17 @@ export function PresetWorkbench(props: PresetWorkbenchProps) {
     if (origin?.kind === 'extension-package') {
       const identity = extensionIdentities.find(item => item.packageId === origin.packageId)
       const installation = props.extensionInstallations?.find(item => item.id === origin.installationId && item.packageId === origin.packageId)
-      const target = installation?.target.kind === 'card' ? `角色 · ${props.card?.id === installation.target.cardId ? props.card.name : installation.target.cardId}` : installation?.target.kind === 'global' || !origin.installationId ? '全局' : '安装来源未解析'
+      const target = installation?.target.kind === 'card' ? props.t('preset.workbench.cardSource', { name: props.card?.id === installation.target.cardId ? props.card.name : installation.target.cardId }) : installation?.target.kind === 'global' || !origin.installationId ? props.t('preset.workbench.global') : props.t('preset.workbench.sourceUnresolved')
       return { id: `package:${origin.packageId}:${origin.installationId ?? ''}`, name: `${identity?.displayName ?? origin.packageId} · ${target}`, iconUrl: identity?.iconUrl, kind: 'package', description: `${target}${installation ? ` · v${installation.packageVersion}` : ''}` }
     }
     return origin?.kind === 'builtin' ? { id: 'official', name: 'Loom Studio', kind: 'official', iconUrl: studioLogoUrl }
-      : { id: 'personal', name: '我的预设', kind: 'personal' }
+      : { id: 'personal', name: props.t('preset.workbench.myPresets'), kind: 'personal' }
   }
   const sources = [...new Map(presets.map(preset => { const source = sourceOf(preset); return [source.id, source] })).values()]
-  if (!sources.some(source => source.kind === 'personal')) sources.push({ id: 'personal', name: '我的预设', kind: 'personal' })
+  if (!sources.some(source => source.kind === 'personal')) sources.push({ id: 'personal', name: props.t('preset.workbench.myPresets'), kind: 'personal' })
   const importPresetInput = useRef<HTMLInputElement>(null)
   async function configureOperation<T,>(operation: () => Promise<T>): Promise<T> {
-    if (pending.current) throw new Error('预设配置正在保存，请稍候。')
+    if (pending.current) throw new Error(props.t('preset.workbench.configSaving'))
     pending.current = true; setSaving(true); setSaveError(undefined)
     try { return await operation() }
     catch (cause) { setSaveError(cause instanceof Error ? cause.message : String(cause)); throw cause }
@@ -201,8 +212,8 @@ export function PresetWorkbench(props: PresetWorkbenchProps) {
   }
   const projection = buildPresetToolProjection({ mounts: props.toolMounts, presetId: configured?.id, tools: props.tools })
   const toolbar = <>
-    <IconButton size="small" title="新建预设" aria-label="新建预设" onClick={() => { void configureOperation(() => props.onCreateResource('preset')).catch(() => undefined) }}><Plus size={16} /></IconButton>
-    <IconButton size="small" title="导入预设" aria-label="导入预设" onClick={() => importPresetInput.current?.click()}><SquareArrowRightEnter size={16} /></IconButton>
+    <IconButton size="small" title={props.t('preset.workbench.newPreset')} aria-label={props.t('preset.workbench.newPreset')} onClick={() => { void configureOperation(() => props.onCreateResource('preset')).catch(() => undefined) }}><Plus size={16} /></IconButton>
+    <IconButton size="small" title={props.t('preset.workbench.importPreset')} aria-label={props.t('preset.workbench.importPreset')} onClick={() => importPresetInput.current?.click()}><SquareArrowRightEnter size={16} /></IconButton>
     <input ref={importPresetInput} hidden type="file" accept=".json,.zip" onChange={event => {
       const file = event.target.files?.[0]; event.target.value = ''
       if (file) void configureOperation(() => file.name.endsWith('.zip') && props.onImportResourceZip ? props.onImportResourceZip(file) : props.onImportResource(file)).catch(() => undefined)
@@ -210,17 +221,17 @@ export function PresetWorkbench(props: PresetWorkbenchProps) {
   </>
   return <div className={styles.libraryHost}>
     {saveError && !configured && <p role="alert">{saveError}</p>}
-    {!editing && <PanelTabs className={styles.libraryTabs} ariaLabel="Agent 资源库" activeId={libraryTab} onChange={setLibraryTab}
-      items={[{ id: 'presets', label: '预设库' }, { id: 'tools', label: '工具库' }]} />}
+    {!editing && <PanelTabs className={styles.libraryTabs} ariaLabel={props.t('preset.workbench.resourceLibrary')} activeId={libraryTab} onChange={setLibraryTab}
+      items={[{ id: 'presets', label: props.t('preset.workbench.library') }, { id: 'tools', label: props.t('preset.workbench.toolsTab') }]} />}
     {libraryTab === 'tools' && <div className={styles.libraryPane}>
-      <MasterDetailWorkbench navigationScope="local" mobilePane={toolPane} onMobilePaneChange={setToolPane} hasSelection={Boolean(libraryToolId)}
+      <MasterDetailWorkbench navigationScope="local" mobilePane={toolPane} t={props.t} onMobilePaneChange={setToolPane} hasSelection={Boolean(libraryToolId)}
         master={<PresetToolExplorer selectedToolId={libraryToolId} t={props.t} toolMounts={props.toolMounts} tools={props.tools} presets={presets}
           onOpenPreset={configure} onSelect={id => { setLibraryToolId(id); setToolPane('detail') }} />}>
         <PresetToolDetail promptResourceApi={props.promptResourceApi} onNavigateResource={props.onNavigateResource} onRelatedResourceChanged={props.onRelatedResourceChanged} toolsReady={props.toolsReady} t={props.t} tool={props.tools.find(tool => tool.id === libraryToolId)} onUpdateTool={props.onUpdateTool} />
       </MasterDetailWorkbench>
     </div>}
     <div className={styles.libraryPane} hidden={editing || libraryTab !== 'presets'}>
-      <PresetLibraryCatalog active={props.active && !editing && libraryTab === 'presets'} sources={sources} items={presets.map(preset => ({
+      <PresetLibraryCatalog active={props.active && !editing && libraryTab === 'presets'} t={props.t} sources={sources} items={presets.map(preset => ({
         id: preset.id, sourceId: sourceOf(preset).id, name: preset.rootNode.label,
         iconUrl: presetIconUrl(preset, extensionIdentities),
         modelLabel: preset.model?.modelId ?? props.t('agent.model.unbound'),
@@ -247,10 +258,10 @@ export function PresetWorkbench(props: PresetWorkbenchProps) {
         )
       }}
       itemActions={item => <>
-        <IconButton size="small" title="复制预设" aria-label={`复制${item.name}`} onClick={() => { void configureOperation(() => props.onDuplicateResource(item.id)).catch(() => undefined) }}><Copy size={16} /></IconButton>
-        <IconButton size="small" title="删除预设" aria-label={`删除${item.name}`} onClick={() => {
+        <IconButton size="small" title={props.t('preset.workbench.copyPreset')} aria-label={props.t('preset.workbench.copyNamed', { name: item.name })} onClick={() => { void configureOperation(() => props.onDuplicateResource(item.id)).catch(() => undefined) }}><Copy size={16} /></IconButton>
+        <IconButton size="small" title={props.t('preset.workbench.deletePreset')} aria-label={props.t('preset.workbench.deleteNamed', { name: item.name })} onClick={() => {
           void (async () => {
-            if (await confirm({ title: '删除预设', message: `删除预设“${item.name}”？`, danger: true })) {
+            if (await confirm({ title: props.t('preset.workbench.deletePreset'), message: props.t('preset.workbench.deleteConfirm', { name: item.name }), danger: true })) {
               void configureOperation(() => props.onDeleteResource(item.id)).catch(() => undefined)
             }
           })()
@@ -265,19 +276,19 @@ export function PresetWorkbench(props: PresetWorkbenchProps) {
           props.onReturnToLibrary?.()
         }} />
     </div>}
-    <PresetConfigurationDialog open={!!configured} title={configured?.rootNode.label ?? '预设配置'} source={configured ? sourceOf(configured).name : undefined}
+    <PresetConfigurationDialog open={!!configured} title={configured?.rootNode.label ?? props.t('preset.workbench.configTitle')} source={configured ? sourceOf(configured).name : undefined}
       busy={saving} onClose={() => setConfigurationId(undefined)} headerActions={configured && <>
-        <IconButton aria-label="复制预设" size="small" onClick={() => { void configureOperation(() => props.onDuplicateResource(configured.id)).catch(() => undefined) }}><Copy size={16} /></IconButton>
-        <IconButton aria-label="导出预设" size="small" onClick={() => { void configureOperation(() => props.onExportResource(configured.id)).catch(() => undefined) }}><Download size={16} /></IconButton>
-        <IconButton aria-label="删除预设" size="small" variant="danger" onClick={() => {
+        <IconButton aria-label={props.t('preset.workbench.copyPreset')} size="small" onClick={() => { void configureOperation(() => props.onDuplicateResource(configured.id)).catch(() => undefined) }}><Copy size={16} /></IconButton>
+        <IconButton aria-label={props.t('preset.workbench.exportPreset')} size="small" onClick={() => { void configureOperation(() => props.onExportResource(configured.id)).catch(() => undefined) }}><Download size={16} /></IconButton>
+        <IconButton aria-label={props.t('preset.workbench.deletePreset')} size="small" variant="danger" onClick={() => {
           void (async () => {
-            if (!await confirm({ title: '删除预设', message: `删除预设“${configured.rootNode.label}”？`, danger: true })) return
+            if (!await confirm({ title: props.t('preset.workbench.deletePreset'), message: props.t('preset.workbench.deleteConfirm', { name: configured.rootNode.label }), danger: true })) return
             void configureOperation(() => props.onDeleteResource(configured.id)).then(() => setConfigurationId(undefined)).catch(() => undefined)
           })()
         }}><Trash2 size={16} /></IconButton>
       </>}>
       {configured && <div className={styles.configurationBody}>
-        {saving && <p role="status" className={styles.configurationStatus}>正在保存…</p>}
+        {saving && <p role="status" className={styles.configurationStatus}>{props.t('preset.workbench.saving')}</p>}
         {saveError && <p role="alert" className={styles.configurationStatus}>{saveError}</p>}
         <div className={styles.configurationContent} inert={saving}>
           <AgentPresetOverview key={configured.id} {...props} preset={configured} installations={props.extensionInstallations}
@@ -382,12 +393,12 @@ export function PresetArrangementWorkbench(props: PresetWorkbenchProps & { onCon
   const declarationNodes = useMemo(() => declarations?.nodes.map(node => ({
     ...node,
     label: ({
-      timeline: '当前 Timeline 引用',
-      global: '全局挂载',
-      extension: '扩展',
-      builtin: '官方',
+      timeline: props.t('preset.workbench.currentTimelineRef'),
+      global: props.t('preset.workbench.globalMount'),
+      extension: props.t('preset.workbench.extension'),
+      builtin: props.t('preset.workbench.official'),
     } as Record<string, string>)[node.label] ?? node.label,
-  })) ?? [], [declarations])
+  })) ?? [], [declarations, props.t])
   const [declarationExpandedIds, setDeclarationExpandedIds] = useState<string[]>([])
   const searchQuery = props.searchQuery
   const hasDetailSelection = Boolean(selectedNode)
@@ -531,8 +542,8 @@ export function PresetArrangementWorkbench(props: PresetWorkbenchProps & { onCon
       )}
       <button
         type="button"
-        aria-label="配置预设"
-        title="配置预设"
+        aria-label={props.t('preset.workbench.configurePreset')}
+        title={props.t('preset.workbench.configurePreset')}
         disabled={!selectedResource}
         onClick={() => { if (selectedResource) props.onConfigure(selectedResource.id) }}
       >
@@ -543,6 +554,7 @@ export function PresetArrangementWorkbench(props: PresetWorkbenchProps & { onCon
 
   return (
     <AssetWorkbenchLayout
+      t={props.t}
       explorerWidth={explorerLayout.explorerWidth}
       hasSelection={hasDetailSelection}
       mobilePane={mobilePane}
@@ -569,7 +581,7 @@ export function PresetArrangementWorkbench(props: PresetWorkbenchProps & { onCon
       header={(
         <div>
           {props.onReturnToLibrary && <Button className={styles.libraryBack} size="small" variant="ghost" onClick={props.onReturnToLibrary}>
-            <ArrowLeft size={15} />预设库
+            <ArrowLeft size={15} />{props.t('preset.workbench.library')}
           </Button>}
           {toolProjection.unavailableMounts.length > 0 ? (
             <div>
@@ -643,8 +655,8 @@ export function PresetArrangementWorkbench(props: PresetWorkbenchProps & { onCon
               onMetadataOpenChange={setMetadataOpen}
             />
             {declarations ? <section className={styles.declarations}>
-              <h3>声明注入此处的资源</h3>
-              <FileTree ariaLabel="声明注入此处的资源" nodes={declarationNodes}
+              <h3>{props.t('preset.workbench.declaredResources')}</h3>
+              <FileTree ariaLabel={props.t('preset.workbench.declaredResources')} nodes={declarationNodes}
                 expandedIds={declarationExpandedIds} onExpandedIdsChange={setDeclarationExpandedIds}
                 getDisclosureLabel={item => item.label} getDragLabel={item => item.label}
                 moreActionsLabel={props.t('context.actionMore')}
@@ -675,7 +687,7 @@ export function PresetArrangementWorkbench(props: PresetWorkbenchProps & { onCon
                 }}
                 renderIcon={(item, expanded) => {
                   const target = declarations.targets.get(item.id)
-                  return target ? renderContextAssetTreeIcon(target.node, expanded) : expanded ? <FolderOpen size={16} /> : <Folder size={16} />
+                  return target ? renderContextAssetTreeIcon(target.node, expanded, props.t) : expanded ? <FolderOpen size={16} /> : <Folder size={16} />
                 }}
               />
             </section> : null}
@@ -795,15 +807,15 @@ export function AgentPresetOverview(props: {
   const isGlobalLore = (nodeId: string) => globalLoreIds.has(loreRowsById.get(nodeId)?.resource?.id ?? '')
   const loreNodes = (useCardLore: boolean, useGlobalLore: boolean) => usageFolders(
     [...loreRows.filter(row => isCardLore(row.id)), ...loreRows.filter(row => !isCardLore(row.id))].map(row => ({
-    section: isCardLore(row.id) ? '角色' : row.resource ? usageSection(row.resource.origin) : '不可用引用',
+    section: isCardLore(row.id) ? 'card' : row.resource ? usageSectionKey(row.resource.origin) : 'missing',
     source: isCardLore(row.id) ? props.card!.name
-      : row.resource ? identities.find(identity => row.resource?.origin?.kind === 'extension-package' && identity.packageId === row.resource.origin.packageId)?.displayName ?? usageSource(row.resource.origin, Boolean(row.resource.sourceArtifactRef)) : '不可用引用',
+      : row.resource ? identities.find(identity => row.resource?.origin?.kind === 'extension-package' && identity.packageId === row.resource.origin.packageId)?.displayName ?? usageSource(row.resource.origin, props.t, Boolean(row.resource.sourceArtifactRef)) : props.t('preset.workbench.unavailableRefs'),
     node: {
-      id: row.id, label: row.resource?.rootNode.label ?? `Lore 引用不可用：${row.mount!.loreResourceId}`,
+      id: row.id, label: row.resource?.rootNode.label ?? props.t('preset.workbench.loreRefUnavailable', { id: row.mount!.loreResourceId }),
       kind: 'entry' as const, meta: isCardLore(row.id) && useCardLore
-        ? '随角色默认采用' : isGlobalLore(row.id) && useGlobalLore ? '随全局默认采用' : row.mount ? row.resource ? '已采用' : '未解析' : '未采用',
+        ? props.t('preset.workbench.cardDefaultAdopt') : isGlobalLore(row.id) && useGlobalLore ? props.t('preset.workbench.globalDefaultAdopt') : row.mount ? row.resource ? props.t('preset.workbench.adopted') : props.t('preset.workbench.unresolvedRef') : props.t('preset.workbench.notAdopted'),
     },
-  })), loreQuery)
+  })), loreQuery, props.t)
   const toolsByNodeId = new Map(props.tools.map(tool => [`tool:${tool.id}`, tool]))
   const toolEnabled = (nodeId: string) => {
     const tool = toolsByNodeId.get(nodeId)
@@ -815,10 +827,10 @@ export function AgentPresetOverview(props: {
   const toolNodes = usageFolders([
     ...toolGroups.flatMap(group => {
       const source = group.namespace === 'official.codeact' ? 'CodeAct（Freeform / JSON）'
-        : group.namespace === 'official.fixed' ? '官方固定功能工具'
-          : group.namespace === 'native' || group.namespace === 'system' ? `原生工具 (${group.namespace})`
-            : group.namespace === 'image' || group.namespace === 'image-generation' ? `生图工具 (${group.namespace})`
-              : `${group.namespace} 工具集`
+        : group.namespace === 'official.fixed' ? props.t('preset.workbench.officialFixedTools')
+          : group.namespace === 'native' || group.namespace === 'system' ? props.t('preset.workbench.nativeTools', { namespace: group.namespace })
+            : group.namespace === 'image' || group.namespace === 'image-generation' ? props.t('preset.workbench.imageTools', { namespace: group.namespace })
+              : props.t('preset.workbench.namespaceTools', { namespace: group.namespace })
       return group.tools.map(tool => ({
         source,
         node: { id: `tool:${tool.id}`, label: tool.name, kind: 'entry', meta: tool.id,
@@ -829,9 +841,9 @@ export function AgentPresetOverview(props: {
       source: unavailableToolSource,
       node: { id: `unavailable:${mount.id}`, label: props.t('preset.tools.unavailable', { id: mount.toolId }), kind: 'entry', meta: mount.toolId },
     })),
-  ], toolQuery).map(node => ({
+  ], toolQuery, props.t).map(node => ({
     ...node,
-    meta: node.label === unavailableToolSource ? node.meta : `${node.children!.filter(child => toolEnabled(child.id)).length} / ${node.children!.length} 已启用`,
+    meta: node.label === unavailableToolSource ? node.meta : props.t('preset.workbench.enabledCount', { enabled: node.children!.filter(child => toolEnabled(child.id)).length, total: node.children!.length }),
   }))
   const expandedToolIds = toolNodes.filter(node => !collapsedToolSources.includes(node.id)).map(node => node.id)
 
@@ -896,9 +908,9 @@ export function AgentPresetOverview(props: {
           <span className={styles.presetOverviewOrigin}>{originLabel}</span>
         </div>
         <div className={styles.presetOverviewActions}>
-          <IconButton aria-label="复制预设" size="small" onClick={props.onDuplicate}><Copy size={16} aria-hidden="true" /></IconButton>
-          <IconButton aria-label="导出编排" size="small" onClick={props.onExport}><Download size={16} aria-hidden="true" /></IconButton>
-          <IconButton aria-label="删除预设" size="small" variant="danger" onClick={props.onDelete}><Trash2 size={16} aria-hidden="true" /></IconButton>
+          <IconButton aria-label={props.t('preset.workbench.copyPreset')} size="small" onClick={props.onDuplicate}><Copy size={16} aria-hidden="true" /></IconButton>
+          <IconButton aria-label={props.t('preset.workbench.exportArrangement')} size="small" onClick={props.onExport}><Download size={16} aria-hidden="true" /></IconButton>
+          <IconButton aria-label={props.t('preset.workbench.deletePreset')} size="small" variant="danger" onClick={props.onDelete}><Trash2 size={16} aria-hidden="true" /></IconButton>
         </div>
       </header>
 
@@ -926,12 +938,12 @@ export function AgentPresetOverview(props: {
           const nodes = loreNodes(useCardLore, useGlobalLore)
           const enabled = (nodeId: string) => Boolean(loreRowsById.get(nodeId)?.mount
             || inherited(nodeId))
-          return <section className={styles.presetResourceList} aria-label="Lore 使用资源">
-        <SearchField aria-label="搜索 Lore" placeholder="搜索名称或来源"
-          clearLabel="清除搜索" value={loreQuery} onClear={() => setLoreQuery('')}
+          return <section className={styles.presetResourceList} aria-label={props.t('preset.workbench.loreResourcesAria')}>
+        <SearchField aria-label={props.t('preset.workbench.searchLoreAria')} placeholder={props.t('preset.workbench.searchSourcePlaceholder')}
+          clearLabel={props.t('preset.library.clearSearch')} value={loreQuery} onClear={() => setLoreQuery('')}
           onChange={event => { setLoreQuery(event.target.value); setCollapsedLoreSources([]) }} />
         {loreError ? <p role="alert">{loreError}</p> : null}
-        <FileTree key={props.preset.id} ariaLabel="Lore 来源目录" nodes={nodes}
+        <FileTree key={props.preset.id} ariaLabel={props.t('preset.workbench.loreSourceTreeAria')} nodes={nodes}
           batchDisabled={loreBusy}
           canBatchSelect={node => node.kind !== 'folder' && !inherited(node.id)}
           getBatchActions={selected => [
@@ -950,8 +962,8 @@ export function AgentPresetOverview(props: {
           ]}
           expandedIds={usageGroupNodes(nodes).filter(node => !collapsedLoreSources.includes(node.id)).map(node => node.id)}
           onExpandedIdsChange={ids => setCollapsedLoreSources(usageGroupNodes(nodes).filter(node => !ids.includes(node.id)).map(node => node.id))}
-          getDisclosureLabel={(node, expanded) => `${expanded ? '收起' : '展开'}${node.label}`}
-          getDragLabel={node => node.label} moreActionsLabel="更多操作"
+          getDisclosureLabel={(node, expanded) => `${expanded ? props.t('preset.workbench.collapse') : props.t('preset.workbench.expand')}${node.label}`}
+          getDragLabel={node => node.label} moreActionsLabel={props.t('context.actionMore')}
           isMuted={node => {
             const row = loreRowsById.get(node.id)
             return Boolean(row && (!enabled(node.id) || !row.resource))
@@ -971,26 +983,26 @@ export function AgentPresetOverview(props: {
             const { mount, resource } = row
             const isInherited = inherited(node.id)
             return resource ? <button type="button" className={styles.declarationToggle}
-                aria-label={`${enabled(node.id) ? '停用' : '启用'} Lore：${resource.rootNode.label}`}
-                title={isInherited ? '随角色或全局采用，由对应继承开关控制' : mount ? '停用条目' : '启用条目'}
+                aria-label={props.t(enabled(node.id) ? 'preset.workbench.disableLoreNamed' : 'preset.workbench.enableLoreNamed', { name: resource.rootNode.label })}
+                title={isInherited ? props.t('preset.workbench.inheritedHint') : props.t(mount ? 'preset.workbench.disableEntry' : 'preset.workbench.enableEntry')}
                 aria-pressed={enabled(node.id)} disabled={loreBusy || isInherited}
                 onClick={() => void saveLore(mount
                   ? currentLoreMounts().filter(item => item.id !== mount.id)
                   : [...currentLoreMounts(), { loreResourceId: resource.id }])}>
                 {enabled(node.id) ? <ToggleRight aria-hidden="true" /> : <ToggleLeft aria-hidden="true" />}
-              </button> : <IconButton aria-label="移除 Lore" title="移除引用" size="small" disabled={loreBusy}
+              </button> : <IconButton aria-label={props.t('preset.workbench.removeLore')} title={props.t('preset.workbench.removeReference')} size="small" disabled={loreBusy}
                 onClick={() => void saveLore(currentLoreMounts().filter(item => item.id !== mount!.id))}>
                 <Trash2 size={14} aria-hidden="true" />
               </IconButton>
           }} />
-        {!nodes.length && <p className={styles.presetResourceEmpty}>没有匹配的 Lore</p>}
+        {!nodes.length && <p className={styles.presetResourceEmpty}>{props.t('preset.workbench.emptyLore')}</p>}
       </section>}}
       toolsContent={<section inert={props.toolsReady === false} className={styles.presetResourceList} aria-label={props.t('preset.tools.mountTitle')}>
-        <SearchField aria-label="搜索工具" placeholder="搜索名称或来源"
-          clearLabel="清除搜索" value={toolQuery} onClear={() => setToolQuery('')}
+        <SearchField aria-label={props.t('preset.workbench.searchToolsAria')} placeholder={props.t('preset.workbench.searchSourcePlaceholder')}
+          clearLabel={props.t('preset.library.clearSearch')} value={toolQuery} onClear={() => setToolQuery('')}
           onChange={event => { setToolQuery(event.target.value); setCollapsedToolSources([]) }} />
         {toolError ? <p className={styles.toolError} role="alert">{toolError}</p> : null}
-        <FileTree key={props.preset.id} ariaLabel="工具来源目录" variant="indented" nodes={toolNodes} expandedIds={expandedToolIds}
+        <FileTree key={props.preset.id} ariaLabel={props.t('preset.workbench.toolSourceTreeAria')} variant="indented" nodes={toolNodes} expandedIds={expandedToolIds}
           batchDisabled={Boolean(pendingToolId)}
           canBatchSelect={node => node.kind !== 'folder'}
           getBatchActions={selected => [
@@ -1017,8 +1029,8 @@ export function AgentPresetOverview(props: {
           onExpandedIdsChange={ids => {
             setCollapsedToolSources(toolNodes.filter(node => !ids.includes(node.id)).map(node => node.id))
           }}
-          getDisclosureLabel={(node, expanded) => `${expanded ? '收起' : '展开'}${node.label}`}
-          getDragLabel={node => node.label} moreActionsLabel="更多操作"
+          getDisclosureLabel={(node, expanded) => `${expanded ? props.t('preset.workbench.collapse') : props.t('preset.workbench.expand')}${node.label}`}
+          getDragLabel={node => node.label} moreActionsLabel={props.t('context.actionMore')}
           onSelect={() => {}}
           isMuted={node => node.kind !== 'folder' && !toolEnabled(node.id)}
           renderIcon={(node, expanded) => node.kind === 'folder'
@@ -1033,44 +1045,44 @@ export function AgentPresetOverview(props: {
                 <Trash2 size={14} aria-hidden="true" />
               </IconButton> : null
             const unavailable = unavailableToolsByNodeId.get(node.id)
-            if (unavailable) return <IconButton size="small" title="移除不可用工具"
-              aria-label={`移除工具：${unavailable.toolId}`} onClick={() => void handleRemoveUnavailable(unavailable.toolId)}>
+            if (unavailable) return <IconButton size="small" title={props.t('preset.workbench.removeUnavailableTool')}
+              aria-label={props.t('preset.workbench.removeToolNamed', { name: unavailable.toolId })} onClick={() => void handleRemoveUnavailable(unavailable.toolId)}>
               <Trash2 size={14} aria-hidden="true" />
             </IconButton>
             const tool = toolsByNodeId.get(node.id)!
             const enabled = toolEnabled(node.id)
             return <>
-              <IconButton size="small" title="工具在此预设中的配置" aria-label={`配置工具：${tool.name}`} onClick={() => setMountSettingsId(tool.id)}><SlidersHorizontal size={16} /></IconButton>
-              {props.onOpenTool && <IconButton size="small" title="查看工具详情"
-                aria-label={`查看工具详情：${tool.name}`} onClick={() => props.onOpenTool!(tool.id)}>
+              <IconButton size="small" title={props.t('preset.workbench.configureToolTitle')} aria-label={props.t('preset.workbench.configureToolNamed', { name: tool.name })} onClick={() => setMountSettingsId(tool.id)}><SlidersHorizontal size={16} /></IconButton>
+              {props.onOpenTool && <IconButton size="small" title={props.t('preset.workbench.viewToolDetails')}
+                aria-label={props.t('preset.workbench.viewToolDetailsNamed', { name: tool.name })} onClick={() => props.onOpenTool!(tool.id)}>
                 <ArrowUpRight size={16} aria-hidden="true" />
               </IconButton>}
               <button type="button" className={styles.declarationToggle}
-              title={enabled ? '停用工具' : '启用工具'} aria-label={`${enabled ? '停用' : '启用'}工具：${tool.name}`}
+              title={props.t(enabled ? 'preset.workbench.disableTool' : 'preset.workbench.enableTool')} aria-label={props.t('preset.workbench.toggleToolNamed', { action: props.t(enabled ? 'preset.workbench.disableTool' : 'preset.workbench.enableTool'), name: tool.name })}
               aria-pressed={enabled} disabled={Boolean(pendingToolId)}
               onClick={() => void handleToggleTool(tool)}>
               {enabled ? <ToggleRight aria-hidden="true" /> : <ToggleLeft aria-hidden="true" />}
             </button>
             </>
           }} />
-        {mountSettingsId && toolsByNodeId.get(`tool:${mountSettingsId}`) && <Dialog open title="工具在此预设中的配置" onClose={() => setMountSettingsId(undefined)}>
+        {mountSettingsId && toolsByNodeId.get(`tool:${mountSettingsId}`) && <Dialog closeLabel={defaultDialogT('common.close')} open title={props.t('preset.workbench.toolConfigTitle')} onClose={() => setMountSettingsId(undefined)}>
           <ToolMountEditor key={mountSettingsId} tool={toolsByNodeId.get(`tool:${mountSettingsId}`)!} preset={props.preset}
             mount={mountedToolMap.get(mountSettingsId)} presetMounts={presetMounts} t={props.t} onReplace={props.onReplaceMounts} />
         </Dialog>}
-        {!toolNodes.length && <p className={styles.presetResourceEmpty}>没有匹配的工具</p>}
+        {!toolNodes.length && <p className={styles.presetResourceEmpty}>{props.t('preset.workbench.emptyTools')}</p>}
       </section>} />
     </div>
   )
 }
 
-function PresetCardInheritance({ card, enabled, count, resourceLabel }: {
-  card?: Card; enabled: boolean; count?: number; resourceLabel: string
+function PresetCardInheritance({ card, enabled, count, resourceLabel, t }: {
+  card?: Card; enabled: boolean; count?: number; resourceLabel: string; t: Translator
 }) {
   const avatar = card && cardMediaUrl(card.id, 'avatar', card.media?.avatarAssetId, card.version, card.updatedAt)
   return <span className={styles.presetInheritanceSource}>
     {avatar && <img src={avatar} alt="" width={20} height={20} />}
-    <span>{card ? `${card.name} · ${count === undefined ? '' : count === 0 ? `暂无关联${resourceLabel} · ` : `${count} 项${resourceLabel} · `}${enabled ? '跟随当前角色' : '未继承'}`
-      : enabled ? '尚未选择角色，将随故事的当前角色采用' : '尚未选择角色 · 未继承'}</span>
+    <span>{card ? `${card.name} · ${count === undefined ? '' : count === 0 ? `${t('preset.workbench.noRelatedResources', { resource: resourceLabel })} · ` : `${t('preset.workbench.resourceCount', { count, resource: resourceLabel })} · `}${enabled ? t('preset.workbench.inheritFollowingCard') : t('preset.workbench.inheritNotInherited')}`
+      : enabled ? t('preset.workbench.inheritNoCardFollowing') : t('preset.workbench.inheritNoCardNotInherited')}</span>
   </span>
 }
 
@@ -1168,10 +1180,10 @@ export function PresetTextUses(props: {
   }
 
   function textSource(item: RuleSummary | ExtractorSummary): string {
-    if (item.owner.kind === 'card') return props.card?.id === item.owner.cardId ? props.card.name : '其他角色'
+    if (item.owner.kind === 'card') return props.card?.id === item.owner.cardId ? props.card.name : props.t('preset.workbench.otherCharacter')
     if (item.owner.kind === 'preset') return props.preset.rootNode.label
     const packageId = item.owner.kind === 'extension' ? item.owner.packageId : item.origin?.packageId
-    return props.identities?.find(identity => identity.packageId === packageId)?.displayName ?? packageId ?? usageSource(item.origin)
+    return props.identities?.find(identity => identity.packageId === packageId)?.displayName ?? packageId ?? usageSource(item.origin, props.t)
   }
   const resources = [
     ...rules.map(rule => ({ ...rule, kind: 'rule' as const })),
@@ -1181,7 +1193,7 @@ export function PresetTextUses(props: {
     : item.owner.kind === 'preset' ? item.owner.presetId === props.preset.id : true).map(item => ({
       kind: item.kind, id: item.id, name: item.name,
       enabled: item.enabled && (item.owner.kind === 'card' ? draft.useCardText : item.owner.kind === 'preset' || draft.useGlobalText),
-      section: item.owner.kind === 'card' ? '角色' : item.owner.kind === 'extension' ? '扩展' : usageSection(item.origin),
+      section: item.owner.kind === 'card' ? 'card' : item.owner.kind === 'extension' ? 'extension' : usageSectionKey(item.origin),
       source: textSource(item), cardSource: item.owner.kind === 'card',
     }))
   const candidatesById = new Map(candidates.map(item => [`${item.kind}:${item.id}`, item]))
@@ -1195,40 +1207,40 @@ export function PresetTextUses(props: {
       section: item.section, source: item.source,
       node: {
         id: `${item.kind}:${item.id}`, label: item.name, kind: 'entry' as const,
-        meta: `${item.kind === 'rule' ? '正则' : '提取器'} · ${draft.textUses.some(use => use.kind === item.kind && use.id === item.id) ? '预设配置' : item.enabled ? item.cardSource ? '随当前角色采用' : '随全局采用' : '未采用'}`,
+        meta: `${props.t(item.kind === 'rule' ? 'preset.workbench.rule' : 'preset.workbench.extractor')} · ${draft.textUses.some(use => use.kind === item.kind && use.id === item.id) ? props.t('preset.workbench.presetConfigured') : item.enabled ? props.t(item.cardSource ? 'preset.workbench.useCard' : 'preset.workbench.useGlobal') : props.t('preset.workbench.notAdopted')}`,
       },
     })),
     ...missing.map(use => ({
-      section: '不可用引用', source: '不可用引用',
-      node: { id: `${use.kind}:${use.id}`, label: resources.find(item => item.kind === use.kind && item.id === use.id)?.name ?? '原资源已删除或不可用', kind: 'entry' as const,
-        meta: resources.some(item => item.kind === use.kind && item.id === use.id) ? '不属于当前角色或预设 · 可移除引用' : `引用失效 · ${use.id}` },
+      section: 'missing' as const, source: props.t('preset.workbench.unavailableRefs'),
+      node: { id: `${use.kind}:${use.id}`, label: resources.find(item => item.kind === use.kind && item.id === use.id)?.name ?? props.t('preset.workbench.resourceDeleted'), kind: 'entry' as const,
+        meta: resources.some(item => item.kind === use.kind && item.id === use.id) ? props.t('preset.workbench.resourceOutOfScope') : props.t('preset.workbench.referenceInvalid', { id: use.id }) },
     })),
-  ], textQuery)
+  ], textQuery, props.t)
 
   return <div data-loom-mobile-tab-scope="" className={styles.presetUsageConfig}>
     <PanelTabs items={[
-      ...(props.modelContent ? [{ id: 'model' as const, label: '模型与审批' }] : []),
+      ...(props.modelContent ? [{ id: 'model' as const, label: props.t('preset.workbench.modelAndApproval') }] : []),
       { id: 'lore', label: 'Lore' },
-      { id: 'text', label: '正则 / 提取器' },
-      { id: 'tools', label: '工具' },
-    ]} activeId={activeTab} onChange={setActiveTab} ariaLabel="预设使用配置" size="compact" />
-    <section role="tabpanel" aria-label="模型与审批" hidden={activeTab !== 'model'} className={styles.presetUsagePanel}>{props.modelContent}</section>
+      { id: 'text', label: props.t('preset.workbench.rulesAndExtractors') },
+      { id: 'tools', label: props.t('preset.workbench.toolsTab') },
+    ]} activeId={activeTab} onChange={setActiveTab} ariaLabel={props.t('preset.workbench.presetUsageConfigAria')} size="compact" />
+    <section role="tabpanel" aria-label={props.t('preset.workbench.modelAndApproval')} hidden={activeTab !== 'model'} className={styles.presetUsagePanel}>{props.modelContent}</section>
     <section role="tabpanel" aria-label="Lore" hidden={activeTab !== 'lore'} className={styles.presetUsagePanel}>
       <div className={styles.presetUsageOption}>
-        <span className={styles.presetResourceName}>使用全局世界书</span>
-        <button type="button" className={styles.declarationToggle} aria-label="使用全局世界书"
-          title={draft.useGlobalLore ? '停用全局世界书' : '启用全局世界书'}
+        <span className={styles.presetResourceName}>{props.t('preset.workbench.useGlobalLore')}</span>
+        <button type="button" className={styles.declarationToggle} aria-label={props.t('preset.workbench.useGlobalLore')}
+          title={props.t(draft.useGlobalLore ? 'preset.workbench.disableGlobalLore' : 'preset.workbench.enableGlobalLore')}
           aria-pressed={draft.useGlobalLore} disabled={busy}
           onClick={() => void save({ ...draft, useGlobalLore: !draft.useGlobalLore }).catch(() => undefined)}>
           {draft.useGlobalLore ? <ToggleRight aria-hidden="true" /> : <ToggleLeft aria-hidden="true" />}
         </button>
       </div>
       <div className={styles.presetUsageOption}>
-        <span className={styles.presetResourceName}>使用角色世界书
-          <PresetCardInheritance card={props.card} enabled={draft.useCardLore} count={props.cardLoreCount} resourceLabel="Lore" />
+        <span className={styles.presetResourceName}>{props.t('preset.workbench.useCardLore')}
+          <PresetCardInheritance card={props.card} enabled={draft.useCardLore} count={props.cardLoreCount} resourceLabel="Lore" t={props.t} />
         </span>
-        <button type="button" className={styles.declarationToggle} aria-label="使用角色世界书"
-          title={draft.useCardLore ? '停用角色世界书' : '启用角色世界书'}
+        <button type="button" className={styles.declarationToggle} aria-label={props.t('preset.workbench.useCardLore')}
+          title={props.t(draft.useCardLore ? 'preset.workbench.disableCardLore' : 'preset.workbench.enableCardLore')}
           aria-pressed={draft.useCardLore} disabled={busy}
           onClick={() => void save({ ...draft, useCardLore: !draft.useCardLore }).catch(() => undefined)}>
           {draft.useCardLore ? <ToggleRight aria-hidden="true" /> : <ToggleLeft aria-hidden="true" />}
@@ -1236,23 +1248,23 @@ export function PresetTextUses(props: {
       </div>
       {typeof props.loreContent === 'function' ? props.loreContent(draft.useCardLore, draft.useGlobalLore) : props.loreContent}
     </section>
-    <section role="tabpanel" aria-label="正则 / 提取器" hidden={activeTab !== 'text'} className={styles.presetUsagePanel}>
+    <section role="tabpanel" aria-label={props.t('preset.workbench.rulesAndExtractors')} hidden={activeTab !== 'text'} className={styles.presetUsagePanel}>
       {(['useGlobalText', 'useCardText'] as const).map(key => <div key={key} className={styles.presetUsageOption}>
-        <span className={styles.presetResourceName}>{key === 'useCardText' ? '使用当前角色规则' : '使用全局规则'}
+        <span className={styles.presetResourceName}>{props.t(key === 'useCardText' ? 'preset.workbench.useCardRules' : 'preset.workbench.useGlobalRules')}
           {key === 'useCardText' && <PresetCardInheritance card={props.card} enabled={draft.useCardText}
-            count={candidates.filter(item => item.cardSource).length} resourceLabel="正则 / 提取器" />}
+            count={candidates.filter(item => item.cardSource).length} resourceLabel={props.t('preset.workbench.rulesAndExtractors')} t={props.t} />}
         </span>
         <button type="button" className={styles.declarationToggle}
-          aria-label={key === 'useCardText' ? '使用当前角色规则' : '使用全局规则'} aria-pressed={draft[key]} disabled={busy}
+          aria-label={props.t(key === 'useCardText' ? 'preset.workbench.useCardRules' : 'preset.workbench.useGlobalRules')} aria-pressed={draft[key]} disabled={busy}
           onClick={() => void save({ ...draft, [key]: !draft[key] }).catch(() => undefined)}>
           {draft[key] ? <ToggleRight aria-hidden="true" /> : <ToggleLeft aria-hidden="true" />}
         </button>
       </div>)}
-      {missing.length > 0 && <p role="status">有 {missing.length} 项引用已失效或在当前角色下不可用，可在下方单独移除。</p>}
-      <SearchField aria-label="搜索正则与提取器" placeholder="搜索名称或来源"
-        clearLabel="清除搜索" value={textQuery} onClear={() => setTextQuery('')}
+      {missing.length > 0 && <p role="status">{props.t('preset.workbench.missingRefsStatus', { count: missing.length })}</p>}
+      <SearchField aria-label={props.t('preset.workbench.searchRulesExtractorsAria')} placeholder={props.t('preset.workbench.searchSourcePlaceholder')}
+        clearLabel={props.t('preset.library.clearSearch')} value={textQuery} onClear={() => setTextQuery('')}
         onChange={event => { setTextQuery(event.target.value); setCollapsedTextSources([]) }} />
-      <FileTree key={props.preset.id} ariaLabel="正则与提取器来源目录" nodes={textNodes}
+      <FileTree key={props.preset.id} ariaLabel={props.t('preset.workbench.textSourceTreeAria')} nodes={textNodes}
         batchDisabled={busy}
         canBatchSelect={node => node.kind !== 'folder'}
         getBatchActions={selected => [
@@ -1280,47 +1292,47 @@ export function PresetTextUses(props: {
         ]}
         expandedIds={usageGroupNodes(textNodes).filter(node => !collapsedTextSources.includes(node.id)).map(node => node.id)}
         onExpandedIdsChange={ids => setCollapsedTextSources(usageGroupNodes(textNodes).filter(node => !ids.includes(node.id)).map(node => node.id))}
-        getDisclosureLabel={(node, expanded) => `${expanded ? '收起' : '展开'}${node.label}`}
-        getDragLabel={node => node.label} moreActionsLabel="更多操作"
+        getDisclosureLabel={(node, expanded) => `${expanded ? props.t('preset.workbench.collapse') : props.t('preset.workbench.expand')}${node.label}`}
+        getDragLabel={node => node.label} moreActionsLabel={props.t('context.actionMore')}
         isMuted={node => candidatesById.has(node.id) && !textEnabled(node.id)}
         onSelect={node => {
           const item = candidatesById.get(node.id)
           if (item) props.onOpen?.(item.kind, item.id)
         }}
         renderIcon={(node, expanded) => node.kind === 'folder'
-          ? props.card?.media?.avatarAssetId && node.id === `source:角色:${props.card.name}`
+          ? props.card?.media?.avatarAssetId && node.id === `source:card:${props.card.name}`
             ? <img src={cardMediaUrl(props.card.id, 'avatar', props.card.media.avatarAssetId, props.card.version, props.card.updatedAt)} alt="" width={20} height={20} />
             : expanded ? <FolderOpen size={15} /> : <Folder size={15} />
-          : !candidatesById.has(node.id) ? <AlertTriangle size={15} aria-label="引用不可用" />
+          : !candidatesById.has(node.id) ? <AlertTriangle size={15} aria-label={props.t('preset.workbench.unavailableReference')} />
           : node.id.startsWith('rule:')
             ? <Regex size={15} className={textEnabled(node.id) ? styles.usageEnabledIcon : undefined} />
             : <Braces size={15} className={textEnabled(node.id) ? styles.usageEnabledIcon : undefined} />}
         renderTrailing={node => {
           if (node.kind === 'folder') return null
           const item = candidatesById.get(node.id)
-          if (!item) return <IconButton aria-label={`移除不可用引用：${node.label}`} title="移除引用" size="small" disabled={busy}
+          if (!item) return <IconButton aria-label={props.t('preset.workbench.removeUnavailableRefNamed', { name: node.label })} title={props.t('preset.workbench.removeReference')} size="small" disabled={busy}
             onClick={() => void save({ ...draft, textUses: draft.textUses.filter(use => `${use.kind}:${use.id}` !== node.id) }).catch(() => undefined)}>
             <Trash2 size={14} aria-hidden="true" />
           </IconButton>
           const enabled = textEnabled(node.id)
           return <button type="button" className={styles.declarationToggle}
-              aria-label={`启用${item.kind === 'rule' ? '规则' : '提取器'}：${item.name}`}
-              title={enabled ? '停用条目' : '启用条目'} aria-pressed={enabled} disabled={busy}
+              aria-label={props.t('preset.workbench.enableNamedKind', { kind: props.t(item.kind === 'rule' ? 'preset.workbench.rule' : 'preset.workbench.extractor'), name: item.name })}
+              title={props.t(enabled ? 'preset.workbench.disableEntry' : 'preset.workbench.enableEntry')} aria-pressed={enabled} disabled={busy}
               onClick={() => toggle(item.kind, item.id, item.enabled)}>
               {enabled ? <ToggleRight aria-hidden="true" /> : <ToggleLeft aria-hidden="true" />}
             </button>
         }} />
-      {!textNodes.length && <p className={styles.presetResourceEmpty}>没有匹配的正则或提取器</p>}
+      {!textNodes.length && <p className={styles.presetResourceEmpty}>{props.t('preset.workbench.emptyRulesExtractors')}</p>}
     </section>
-    <section role="tabpanel" aria-label="工具" hidden={activeTab !== 'tools'} className={styles.presetUsagePanel}>
+    <section role="tabpanel" aria-label={props.t('preset.workbench.toolsTab')} hidden={activeTab !== 'tools'} className={styles.presetUsagePanel}>
       {props.toolsContent}
     </section>
     <div className={styles.presetUsageSave} hidden={!error && !busy && !conflict}>
       {error ? <p role="alert">{error}</p> : null}
-      {busy && <p role="status">正在保存…</p>}
+      {busy && <p role="status">{props.t('preset.workbench.saving')}</p>}
       {conflict && <div role="alert">
-        <p>预设已在其他位置更新。保留的修改尚未应用到新版本。</p>
-        <Button disabled={busy} onClick={() => { setBaseline(props.preset); setDraft(readDraft(props.preset)); setError(undefined) }}>采用服务端内容</Button>
+        <p>{props.t('preset.workbench.conflictText')}</p>
+        <Button disabled={busy} onClick={() => { setBaseline(props.preset); setDraft(readDraft(props.preset)); setError(undefined) }}>{props.t('preset.workbench.applyServerContent')}</Button>
         <Button disabled={busy} onClick={() => {
           const latest = readDraft(props.preset)
           const reapplied = { ...latest }
@@ -1338,9 +1350,9 @@ export function PresetTextUses(props: {
           }
           reapplied.textUses = [...uses.values()]
           void save(reapplied, props.preset).catch(() => undefined)
-        }}>重新应用保留的修改</Button>
+        }}>{props.t('preset.workbench.reapplyLocalChanges')}</Button>
       </div>}
-      {error && dirty && !conflict && <Button disabled={busy} onClick={() => void save().catch(() => undefined)}>重试保存</Button>}
+      {error && dirty && !conflict && <Button disabled={busy} onClick={() => void save().catch(() => undefined)}>{props.t('preset.workbench.retrySave')}</Button>}
     </div>
   </div>
 }
@@ -1387,7 +1399,7 @@ function PresetToolExplorer(props: {
       id: `tool-group:${group.namespace}`,
       kind: 'folder',
       label: group.namespace === 'official.codeact' ? 'CodeAct（Freeform / JSON）'
-        : group.namespace === 'official.fixed' ? '官方固定功能工具' : group.namespace,
+        : group.namespace === 'official.fixed' ? props.t('preset.workbench.officialFixedTools') : group.namespace,
       children: group.tools.map(tool => ({
         id: tool.id,
         kind: 'tool',
@@ -1423,7 +1435,7 @@ function PresetToolExplorer(props: {
           renderIcon={node => node.kind === 'folder' ? <Package aria-hidden="true" /> : <Wrench aria-hidden="true" />}
           renderTrailing={node => node.kind === 'tool'
             ? references(node.id).length > 0 ? <button type="button" className={styles.toolReferenceButton}
-                title="查看引用此工具的预设" aria-label={`查看引用此工具的 ${references(node.id).length} 个预设`}
+                title={props.t('preset.workbench.viewPresetsUsingTool')} aria-label={props.t('preset.workbench.viewPresetsUsingToolCount', { count: references(node.id).length })}
                 onClick={() => setReferencesToolId(node.id)}><Link2 size={16} aria-hidden="true" />{references(node.id).length}</button> : null
             : null}
           onSelect={node => {
@@ -1438,7 +1450,7 @@ function PresetToolExplorer(props: {
           }}
         /> : <div className={styles.toolSearchEmpty}>{props.t('preset.tools.searchEmpty')}</div>}
       </div>
-      {referencesToolId && <Dialog open title="引用此工具的预设" onClose={() => setReferencesToolId(undefined)}>
+      {referencesToolId && <Dialog closeLabel={defaultDialogT('common.close')} open title={props.t('preset.workbench.presetsUsingTool')} onClose={() => setReferencesToolId(undefined)}>
         <div className={styles.toolReferences}>
           {references(referencesToolId).map(preset => {
             const enabled = props.toolMounts.some(mount => mount.toolId === referencesToolId && mount.presetResourceId === preset.id && mount.defaultEnabled !== false)
@@ -1446,8 +1458,8 @@ function PresetToolExplorer(props: {
               <button type="button" onClick={() => { setReferencesToolId(undefined); props.onOpenPreset(preset.id) }}>{preset.rootNode.label}</button>
               <span
                 className={styles.toolReferenceStatus}
-                title={enabled ? '已启用' : '已停用'}
-                aria-label={enabled ? '已启用' : '已停用'}
+                title={props.t(enabled ? 'preset.workbench.enabledStatus' : 'preset.workbench.disabledStatus')}
+                aria-label={props.t(enabled ? 'preset.workbench.enabledStatus' : 'preset.workbench.disabledStatus')}
                 data-state={enabled ? 'on' : 'off'}
               >
                 {enabled ? <ToggleRight size={20} aria-hidden="true" /> : <ToggleLeft size={20} aria-hidden="true" />}
@@ -1496,7 +1508,7 @@ function PresetToolDetail(props: {
           <button
             type="button"
             className={styles.toolDetailIdLink}
-            title={`查看扩展：${extensionPackageId}`}
+            title={props.t('preset.workbench.viewExtensionNamed', { name: extensionPackageId })}
             onClick={() => props.onNavigateResource?.(`/studio/extensions?packageId=${encodeURIComponent(extensionPackageId)}`)}
           >
             <code>{props.tool.id}</code>
@@ -1505,7 +1517,7 @@ function PresetToolDetail(props: {
           <code>{props.tool.id}</code>
         )}
       </header>
-      {props.tool.prompt?.loreRefs?.length && props.promptResourceApi && props.onNavigateResource && <RelatedLore references={props.tool.prompt.loreRefs}
+      {props.tool.prompt?.loreRefs?.length && props.promptResourceApi && props.onNavigateResource && <RelatedLore t={props.t} references={props.tool.prompt.loreRefs}
         api={props.promptResourceApi} onNavigate={props.onNavigateResource} onChanged={() => props.onRelatedResourceChanged?.()} />}
       <ToolEntryEditor t={props.t} tool={props.tool} onSave={props.onUpdateTool} />
     </div>

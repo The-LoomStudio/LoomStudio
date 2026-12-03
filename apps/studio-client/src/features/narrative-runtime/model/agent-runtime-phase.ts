@@ -1,6 +1,6 @@
 import type { ActiveAgentRun } from './use-narrative-runtime.js'
 import type { AgentTranscriptEntry } from '../../../entities/index.js'
-import type { Translator } from '../../../shared/i18n/index.js'
+import { t as defaultT, type Translator } from '../../../shared/i18n/index.js'
 
 export type AgentRuntimePhase =
   | { kind: 'approval'; text: string }
@@ -10,12 +10,12 @@ export type AgentRuntimePhase =
 export function resolveAgentRuntimePhase(
   activeRun?: ActiveAgentRun,
   messages?: AgentTranscriptEntry[],
-  _t?: Translator,
+  t: Translator = defaultT,
 ): AgentRuntimePhase {
   if (activeRun?.approval) {
     return {
       kind: 'approval',
-      text: '等待确认',
+      text: t('narrative.phase.approval'),
     }
   }
 
@@ -23,30 +23,30 @@ export function resolveAgentRuntimePhase(
     const activeEntry = messages ? findLastActiveTranscriptEntry(messages) : undefined
     if (activeEntry) {
       if (activeEntry.kind === 'reasoning') {
-        return { kind: 'running', action: 'reasoning', text: '思考中...' }
+        return { kind: 'running', action: 'reasoning', text: t('narrative.phase.reasoning') }
       }
       if (activeEntry.kind === 'tool-invocation') {
         const toolId = String(activeEntry.toolId || '').toLowerCase()
         const exposedName = String(activeEntry.exposedName || activeEntry.toolId || '')
-        if (toolId.includes('search') || exposedName.includes('搜索') || exposedName.includes('检索')) {
-          return { kind: 'running', action: 'searching', text: '检索中...' }
+        if (toolId.includes('search') || exposedName.includes('\u641c\u7d22') || exposedName.includes('\u68c0\u7d22')) {
+          return { kind: 'running', action: 'searching', text: t('narrative.phase.searching') }
         }
-        if (toolId.includes('read') || toolId.includes('worldbook') || exposedName.includes('读取') || exposedName.includes('世界书')) {
-          return { kind: 'running', action: 'reading', text: '读取中...' }
+        if (toolId.includes('read') || toolId.includes('worldbook') || exposedName.includes('\u8bfb\u53d6') || exposedName.includes('\u4e16\u754c\u4e66')) {
+          return { kind: 'running', action: 'reading', text: t('narrative.phase.reading') }
         }
-        if (toolId.includes('patch') || toolId.includes('write') || toolId.includes('edit') || exposedName.includes('修改') || exposedName.includes('编辑') || toolId.includes('code')) {
-          return { kind: 'running', action: 'writing', text: '写作中...' }
+        if (toolId.includes('patch') || toolId.includes('write') || toolId.includes('edit') || exposedName.includes('\u4fee\u6539') || exposedName.includes('\u7f16\u8f91') || toolId.includes('code')) {
+          return { kind: 'running', action: 'writing', text: t('narrative.phase.writing') }
         }
-        if (toolId.includes('web') || toolId.includes('http') || exposedName.includes('网页')) {
-          return { kind: 'running', action: 'reading', text: '读取网页...' }
+        if (toolId.includes('web') || toolId.includes('http') || exposedName.includes('\u7f51\u9875')) {
+          return { kind: 'running', action: 'reading', text: t('narrative.phase.readingWeb') }
         }
-        return { kind: 'running', action: 'tool', text: exposedName ? `${exposedName}...` : '调用工具...' }
+        return { kind: 'running', action: 'tool', text: exposedName ? `${exposedName}...` : t('narrative.phase.callingTool') }
       }
       if (activeEntry.kind === 'message' && activeEntry.state === 'partial') {
-        return { kind: 'running', action: 'generating', text: '生成中...' }
+        return { kind: 'running', action: 'generating', text: t('narrative.phase.generating') }
       }
     }
-    return { kind: 'running', action: 'general', text: '运行中...' }
+    return { kind: 'running', action: 'general', text: t('narrative.phase.running') }
   }
 
   return { kind: 'idle' }

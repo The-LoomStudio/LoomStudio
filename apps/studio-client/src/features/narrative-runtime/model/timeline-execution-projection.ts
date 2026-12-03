@@ -1,3 +1,4 @@
+import { t as translate } from '../../../shared/i18n/index.js'
 import { buildRenderItems } from '../../sessions/model/transcript-render-items.js'
 import type { AgentTranscriptEntry, NarrativeNode } from '../../../entities/index.js'
 import type { ActiveAgentRun } from './agent-run-observer.js'
@@ -83,7 +84,7 @@ export function projectTimelineRounds(entries: AgentTranscriptEntry[], nodes: Na
       const owner = nodeRounds.get(node.id)!
       // Historical edits update prose in place without moving the execution cursor backwards.
       if (current && rounds.indexOf(owner) < rounds.indexOf(current)) {
-        if (node.kind === 'narrative') owner.execution.steps.push({ id: node.id, kind: 'narrative', title: '正文', content: node.body.raw, state: 'completed' })
+        if (node.kind === 'narrative') owner.execution.steps.push({ id: node.id, kind: 'narrative', title: translate('narrative.timeline.body'), content: node.body.raw, state: 'completed' })
         rendered.add(node.id)
         continue
       }
@@ -91,7 +92,7 @@ export function projectTimelineRounds(entries: AgentTranscriptEntry[], nodes: Na
       latestNodes.set(current, node.id)
       if (item.candidateId) current.candidateId = item.candidateId
       if (node.kind === 'narrative') {
-        current.execution.steps.push({ id: node.id, kind: 'narrative', title: '正文', content: node.body.raw, state: 'completed' })
+        current.execution.steps.push({ id: node.id, kind: 'narrative', title: translate('narrative.timeline.body'), content: node.body.raw, state: 'completed' })
       }
       rendered.add(node.id)
       continue
@@ -154,7 +155,7 @@ export function projectTimelineRounds(entries: AgentTranscriptEntry[], nodes: Na
     }
     if (data.kind === 'run-state') {
       const checkpoint = data.recovery
-      if (data.state === 'failed') (execution.failures ??= []).push({ id: item.id, message: data.reason ?? '请求失败，未收到完整输出' })
+      if (data.state === 'failed') (execution.failures ??= []).push({ id: item.id, message: data.reason ?? translate('narrative.timeline.incompleteOutput') })
       execution.resumable = (data.state === 'suspended' || data.state === 'failed') && !!checkpoint
       execution.state = data.state === 'running' || data.state === 'created' ? 'running'
         : execution.resumable ? 'paused' : data.state === 'failed' ? 'failed'
@@ -167,14 +168,14 @@ export function projectTimelineRounds(entries: AgentTranscriptEntry[], nodes: Na
       execution.error = activeRun.error ?? execution.error
     }
     if (data.kind === 'reasoning' && data.visibility !== 'hidden' && data.content) execution.steps.push({
-      id: item.presentationId ?? item.id, kind: 'thinking', title: '思考', content: data.content,
+      id: item.presentationId ?? item.id, kind: 'thinking', title: translate('narrative.timeline.reasoning'), content: data.content,
       state: item.id.startsWith('streaming-') && data.state !== 'completed' && activeRun?.runId === item.runId && activeRun?.status === 'running' ? 'running' : 'completed',
     })
     if (data.kind === 'tool-invocation' || data.kind === 'tool-input') {
       const result = data.kind === 'tool-invocation' ? results.get(data.invocationId) : undefined
       const live = activeRun && activeRun.runId === item.runId && activeRun.status === 'running'
-      execution.steps.push({ id: item.presentationId ?? item.id, kind: 'tool', tool: toolItems.get(item.presentationId ?? item.id) ?? toolItems.get(item.id), title: data.exposedName ?? (data.kind === 'tool-invocation' ? data.toolId : '工具'),
-        content: [data.rawInput ?? (data.kind === 'tool-invocation' ? JSON.stringify(data.arguments, null, 2) : undefined), result ? [result.status === 'completed' ? '已完成' : result.status === 'aborted' ? '已中断' : '执行失败', result.error?.message ?? JSON.stringify(result.content, null, 2)].join('\n') : undefined].filter(Boolean).join('\n\n'),
+      execution.steps.push({ id: item.presentationId ?? item.id, kind: 'tool', tool: toolItems.get(item.presentationId ?? item.id) ?? toolItems.get(item.id), title: data.exposedName ?? (data.kind === 'tool-invocation' ? data.toolId : translate('narrative.timeline.tool')),
+        content: [data.rawInput ?? (data.kind === 'tool-invocation' ? JSON.stringify(data.arguments, null, 2) : undefined), result ? [result.status === 'completed' ? translate('narrative.timeline.completed') : result.status === 'aborted' ? translate('narrative.timeline.interrupted') : translate('narrative.timeline.executionFailed'), result.error?.message ?? JSON.stringify(result.content, null, 2)].join('\n') : undefined].filter(Boolean).join('\n\n'),
         state: live && (data.kind === 'tool-input' || !result) ? 'running' : 'completed' })
     }
     if (data.kind === 'message' && data.role === 'assistant' && data.content) {
@@ -182,14 +183,14 @@ export function projectTimelineRounds(entries: AgentTranscriptEntry[], nodes: Na
       const narrative = data.purpose === 'narrative'
       const output = narrative ? current.execution : execution
       if (narrative && activeRun && activeRun.runId === item.runId) output.state = activeRun.status === 'running' ? 'running' : activeRun.status === 'suspended' ? 'paused' : 'completed'
-      output.steps.push({ id: item.id, kind: narrative ? 'narrative' : 'reply', role: 'assistant', title: narrative ? '正文' : 'Agent 回复',
+      output.steps.push({ id: item.id, kind: narrative ? 'narrative' : 'reply', role: 'assistant', title: narrative ? translate('narrative.timeline.body') : translate('narrative.timeline.agentReply'),
         content: data.content, state: streaming && activeRun?.runId === item.runId && (activeRun?.status === 'running' || activeRun?.status === 'suspended') ? 'running' : 'completed' })
       if (!narrative) replyAnchors.set(item.id, latestNodes.get(current))
     }
   }
   for (const round of rounds) {
     for (const node of round.nodes) if (node.kind === 'narrative' && !rendered.has(node.id)) {
-      round.execution.steps.push({ id: node.id, kind: 'narrative', title: '正文', content: node.body.raw, state: 'completed' })
+      round.execution.steps.push({ id: node.id, kind: 'narrative', title: translate('narrative.timeline.body'), content: node.body.raw, state: 'completed' })
     }
   }
   // Sum separate attempts so time spent paused between resumes is not counted as work.

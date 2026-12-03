@@ -1,6 +1,6 @@
 import { zhCN } from './zh-cn.js'
 
-type MessageKey = keyof typeof zhCN
+export type MessageKey = keyof typeof zhCN
 type Messages = Record<MessageKey, string>
 export type Locale = 'zh-CN' | 'en-US' | 'ja-JP' | 'ko-KR'
 export type Translator = (key: MessageKey, params?: Record<string, string | number>) => string
@@ -8,6 +8,8 @@ export type Translator = (key: MessageKey, params?: Record<string, string | numb
 const resources: Partial<Record<Locale, Messages>> = {
   'zh-CN': zhCN,
 }
+
+let activeLocale: Locale = 'zh-CN'
 
 const localeLoaders = {
   'en-US': async () => (await import('./en-us.js')).enUS,
@@ -31,12 +33,15 @@ export const localeLabels: Record<Locale, string> = {
 export const supportedLocales = Object.keys(localeLabels) as Locale[]
 
 export function t(key: MessageKey, params?: Record<string, string | number>): string {
-  return createTranslator('zh-CN')(key, params)
+  const requested = (typeof document !== 'undefined' ? document.documentElement.lang : '') as Locale
+  const locale: Locale = resources[requested] ? requested : resources[activeLocale] ? activeLocale : 'zh-CN'
+  return createTranslator(locale)(key, params)
 }
 
 export function createTranslator(locale: Locale): Translator {
   const messages = resources[locale]
   if (!messages) throw new Error(`Locale ${locale} has not been loaded`)
+  activeLocale = locale
   return (key, params) => {
     const template = messages[key] ?? zhCN[key]
     if (!params) return template

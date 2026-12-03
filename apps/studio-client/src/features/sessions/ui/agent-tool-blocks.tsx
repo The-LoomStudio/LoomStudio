@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { AlertCircle, XCircle, PauseCircle, BookOpen, RefreshCw, CheckCircle2, ChevronDown, ChevronRight, FileCode, Globe, Search, Terminal } from 'lucide-react'
-import type { Translator } from '../../../shared/i18n/index.js'
+import { t as defaultT, type Translator } from '../../../shared/i18n/index.js'
 import { StreamingViewport } from '../../../shared/ui/streaming-viewport/streaming-viewport.js'
 import type { StepToolItem } from '../model/transcript-render-items.js'
 import styles from './agent-tool-blocks.module.scss'
@@ -29,6 +29,7 @@ export type RowExpansion = {
 }
 
 export function AgentToolActionItem(props: StepToolItem & { defaultOpen?: boolean; expansion?: RowExpansion; t?: Translator; followWork?: boolean; onInspect?(): void }) {
+  const tr = props.t ?? defaultT
   const [localOpen, setLocalOpen] = useState(props.defaultOpen ?? false)
   const open = props.expansion?.isOpen(props.id, props.defaultOpen) ?? localOpen
   const duplicateResult = Boolean(props.errorContent && props.resultContent?.trim() === props.errorContent.trim())
@@ -60,14 +61,14 @@ export function AgentToolActionItem(props: StepToolItem & { defaultOpen?: boolea
           ))}
           {props.errorContent ? (
             <div className={styles.toolDetailSection}>
-              <span className={styles.toolDetailTag}>{props.t ? props.t('agent.tool.error') : '错误'}</span>
+              <span className={styles.toolDetailTag}>{tr('agent.tool.error')}</span>
               <pre className={`${styles.toolDetailCode} ${styles.toolDetailError}`}>{props.errorContent}</pre>
             </div>
           ) : null}
           {props.resultContent !== undefined && !duplicateResult && (props.resultContent || !props.errorContent) ? (
             <div className={styles.toolDetailSection}>
-              <span className={styles.toolDetailTag}>{props.t ? props.t('agent.tool.result') : '结果'}</span>
-              <pre className={styles.toolDetailCode}>{props.resultContent || (props.t ? props.t('agent.tool.noOutput') : '无输出')}</pre>
+              <span className={styles.toolDetailTag}>{tr('agent.tool.result')}</span>
+              <pre className={styles.toolDetailCode}>{props.resultContent || tr('agent.tool.noOutput')}</pre>
             </div>
           ) : null}
           <div
@@ -77,24 +78,24 @@ export function AgentToolActionItem(props: StepToolItem & { defaultOpen?: boolea
             {props.status === 'error' ? (
               <>
                 <AlertCircle aria-hidden="true" />
-                <span>{props.t ? props.t('agent.tool.failed') : '失败'}</span>
+                <span>{tr('agent.tool.failed')}</span>
               </>
             ) : props.status === 'interrupted' ? (
               <>
                 <AlertCircle aria-hidden="true" />
-                <span>{props.t ? props.t('agent.tool.interrupted') : '已中断'}</span>
+                <span>{tr('agent.tool.interrupted')}</span>
               </>
             ) : props.status === 'preparing' ? (
-              <><RefreshCw aria-hidden="true" /><span>{props.t ? props.t('agent.tool.preparing') : '正在准备参数，尚未执行'}</span></>
+              <><RefreshCw aria-hidden="true" /><span>{tr('agent.tool.preparing')}</span></>
             ) : props.status === 'running' ? (
               <>
                 <RefreshCw aria-hidden="true" />
-                <span>{props.t ? props.t('agent.tool.running') : '执行中'}</span>
+                <span>{tr('agent.tool.running')}</span>
               </>
             ) : (
               <>
                 <CheckCircle2 aria-hidden="true" />
-                <span>{props.t ? props.t('agent.tool.success') : '成功'}</span>
+                <span>{tr('agent.tool.success')}</span>
               </>
             )}
           </div>
@@ -112,8 +113,8 @@ export function AgentToolActionItem(props: StepToolItem & { defaultOpen?: boolea
         <span className={styles.toolItemIcon}>{renderIcon()}</span>
         <span className={styles.toolItemLabel}>{props.label}</span>
         {props.status && <span className={styles.toolStatus} data-status={props.status} role="img"
-          aria-label={{ success: '执行成功', error: '执行失败', interrupted: '执行中断', preparing: '准备参数中', running: '执行中' }[props.status]}
-          title={{ success: '执行成功', error: '执行失败', interrupted: '执行中断', preparing: '准备参数中', running: '执行中' }[props.status]}>
+          aria-label={tr(({ success: 'misc.tool.executedSuccess', error: 'misc.tool.executedFailed', interrupted: 'misc.tool.executedInterrupted', preparing: 'misc.tool.preparingParams', running: 'misc.tool.running' } as const)[props.status])}
+          title={tr(({ success: 'misc.tool.executedSuccess', error: 'misc.tool.executedFailed', interrupted: 'misc.tool.executedInterrupted', preparing: 'misc.tool.preparingParams', running: 'misc.tool.running' } as const)[props.status])}>
           {props.status === 'success' ? <CheckCircle2 aria-hidden="true" /> : props.status === 'error' ? <XCircle aria-hidden="true" /> : props.status === 'interrupted' ? <PauseCircle aria-hidden="true" /> : <RefreshCw className={styles.toolSpinner} aria-hidden="true" />}
         </span>}
         {open ? (
@@ -124,7 +125,7 @@ export function AgentToolActionItem(props: StepToolItem & { defaultOpen?: boolea
       </button>
 
       <ToolCollapse open={open}>
-        {props.followWork ? <StreamingViewport showLatest={false} label="工具参数与结果" active={open} streaming={props.status === 'preparing' || props.status === 'running'} onInspect={props.onInspect}>{detail}</StreamingViewport> : detail}
+        {props.followWork ? <StreamingViewport showLatest={false} label={tr('misc.tool.argsAndResult')} active={open} streaming={props.status === 'preparing' || props.status === 'running'} onInspect={props.onInspect}>{detail}</StreamingViewport> : detail}
       </ToolCollapse>
     </div>
   )

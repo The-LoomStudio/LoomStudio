@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../i18n/index.js'
 import { buildSearchMatchPattern, searchRevealKey, type SearchReveal } from '../../lib/search-match.js'
 import { Check, Code2, Copy, Eye, GitCompare, History, RotateCcw, Trash2, Undo2, X } from 'lucide-react'
 import { forwardRef, lazy, Suspense, useEffect, useId, useImperativeHandle, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -306,7 +307,7 @@ export const LongTextEditor = forwardRef<LongTextEditorHandle, LongTextEditorPro
         </Suspense>
       ) : null}
       {diffOpen && (
-        <Dialog
+        <Dialog closeLabel={defaultDialogT('common.close')}
           open
           dismissible
           className={styles.diffDialog}

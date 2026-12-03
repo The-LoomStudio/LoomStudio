@@ -1,3 +1,4 @@
+import { t } from '../../../shared/i18n/index.js'
 import { createId } from '@loom-studio/shared'
 import { useEffect, useState } from 'react'
 import type { CharacterCardSummary } from './character-card-summary.js'
@@ -53,7 +54,7 @@ export function useCharacterProfileEditor({ selected, onUpdateCardProfile, refre
       await onRefreshCards?.()
       return true
     } catch (err) {
-      notify.failure('保存角色资料失败', err)
+      notify.failure(t('misc.save.characterProfileFailed'), err)
     }
   }
 

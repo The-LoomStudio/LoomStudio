@@ -1,3 +1,4 @@
+import { t as translate } from '../../../shared/i18n/index.js'
 import { useRef, useState } from 'react'
 import type { AgentTranscriptEntry, InvokeAgentTurnResult } from '../../../entities/index.js'
 import type { StudioApi } from '../../../shared/api/studio-api.js'
@@ -120,7 +121,7 @@ export function useSessionRun(input: Input) {
   async function pause() {
     if (!activeRun || input.kind === 'sidebar' && activeRun.status !== 'running') return
     const result = await input.api.agentSessions.pauseRun(activeRun.runId)
-    if (input.kind === 'timeline' && !result.accepted) throw new Error('故事执行未能暂停')
+    if (input.kind === 'timeline' && !result.accepted) throw new Error(translate('narrative.session.pauseFailed'))
     if (result.accepted) setActiveRun(current => current?.runId === activeRun.runId ? { ...current, status: result.state } : current)
   }
 
@@ -169,7 +170,7 @@ export function useSessionRun(input: Input) {
         }
       }
       const result = await run.api.agentSessions.abandonRun(run.runId, run.sessionId)
-      if (!result.accepted) throw new Error(input.kind === 'timeline' ? '故事执行未能放弃' : input.abandonRejected ?? 'The attempt could not be abandoned')
+      if (!result.accepted) throw new Error(input.kind === 'timeline' ? translate('narrative.session.abandonFailed') : input.abandonRejected ?? 'The attempt could not be abandoned')
       if (!owns(run)) return
       abandoned = true
       run.status = 'cancelled'

@@ -2,7 +2,7 @@ import { TextAttachmentViewer } from './text-attachment-viewer.js'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertCircle, ChevronLeft, ChevronRight, FileText, LoaderCircle, X } from 'lucide-react'
-import { t as defaultTranslator, type Translator } from '../../shared/i18n/index.js'
+import { t as translate, t as defaultTranslator, type Translator } from '../../shared/i18n/index.js'
 import { ImageViewer } from '../../shared/ui/media-viewer/image-viewer.js'
 import type { AttachmentDraft } from './use-attachment-drafts.js'
 import styles from './attachment-cards.module.scss'
@@ -44,12 +44,12 @@ export function AttachmentCards({ items, singleRow = false, onRemove, onRetry, t
     return () => window.removeEventListener('keydown', keydown)
   }, [selectedId, items])
   if (!items.length) return null
-  const navigation = available.length ? <div className={styles.navigation} aria-label="附件导航">
-    <button className={styles.previous} type="button" aria-label="上一个附件" disabled={!previous} onClick={previous}><ChevronLeft size={18} /></button>
+  const navigation = available.length ? <div className={styles.navigation} aria-label={t('misc.attachments.nav')}>
+    <button className={styles.previous} type="button" aria-label={t('misc.attachments.previous')} disabled={!previous} onClick={previous}><ChevronLeft size={18} /></button>
     <div className={styles.filmstripDock}>
       <span>{index + 1} / {available.length}</span>
-      <div className={styles.filmstrip} aria-label="附件缩略图">
-        {available.map(item => <button key={item.id} type="button" aria-label={`切换到 ${item.name}`} aria-current={item.id === selectedId ? 'true' : undefined}
+      <div className={styles.filmstrip} aria-label={t('misc.attachments.thumbnail')}>
+        {available.map(item => <button key={item.id} type="button" aria-label={t('misc.attachments.switchTo', { name: item.name })} aria-current={item.id === selectedId ? 'true' : undefined}
           title={item.name} onClick={() => setSelectedId(item.id)} ref={element => {
             if (element && item.id === selectedId && element.parentElement) {
               const parent = element.parentElement
@@ -60,12 +60,12 @@ export function AttachmentCards({ items, singleRow = false, onRemove, onRetry, t
         </button>)}
       </div>
     </div>
-    <button className={styles.next} type="button" aria-label="下一个附件" disabled={!next} onClick={next}><ChevronRight size={18} /></button>
+    <button className={styles.next} type="button" aria-label={t('misc.attachments.next')} disabled={!next} onClick={next}><ChevronRight size={18} /></button>
   </div> : null
   return <>
     <div className={styles.strip} data-left={singleRow && edges.left || undefined} data-right={singleRow && edges.right || undefined}>
-      <ul ref={list} onScroll={measure} className={styles.list} data-single-row={singleRow || undefined} aria-label="附件">
-        {items.map(item => <AttachmentCard key={item.id} item={item} onRemove={onRemove} onRetry={onRetry} onPreview={() => setSelectedId(item.id)} />)}
+      <ul ref={list} onScroll={measure} className={styles.list} data-single-row={singleRow || undefined} aria-label={t('misc.attachments.attachment')}>
+        {items.map(item => <AttachmentCard key={item.id} item={item} onRemove={onRemove} onRetry={onRetry} onPreview={() => setSelectedId(item.id)} t={t} />)}
       </ul>
     </div>
     {selected && (selected.attachment?.kind === 'image' || selected.previewUrl) ? <ImageViewer key={selected.id} title={selected.name} fileName={selected.name}
@@ -78,7 +78,7 @@ function assetUrl(item: AttachmentDraft) {
   return item.attachment ? `/assets/${encodeURIComponent(item.attachment.assetId)}` : item.previewUrl
 }
 
-function AttachmentCard({ item, onRemove, onRetry, onPreview }: { item: AttachmentDraft; onRemove?: Props['onRemove']; onRetry?: Props['onRetry']; onPreview(): void }) {
+function AttachmentCard({ item, onRemove, onRetry, onPreview, t }: { item: AttachmentDraft; onRemove?: Props['onRemove']; onRetry?: Props['onRetry']; onPreview(): void; t: Translator }) {
   const replacement = useRef<HTMLInputElement>(null)
   const host = useRef<HTMLLIElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -131,7 +131,7 @@ function AttachmentCard({ item, onRemove, onRetry, onPreview }: { item: Attachme
     <span className={styles.name}>{label}</span>
     {uploading || item.error ? <span className={styles.status} role={item.error ? 'alert' : 'status'}>
       {item.error ? <AlertCircle size={18} /> : <LoaderCircle className={styles.spinner} size={18} />}
-      {item.error ? '上传失败' : '上传中'}
+      {item.error ? t('misc.attachments.uploadFailed') : t('misc.attachments.uploading')}
     </span> : null}
   </>
   const dismissPreview = () => setPreview(undefined)
@@ -147,18 +147,18 @@ function AttachmentCard({ item, onRemove, onRetry, onPreview }: { item: Attachme
       if (suppressClick.current && !(event.target as Element).closest('[data-remove-attachment]')) { event.preventDefault(); event.stopPropagation() }
       suppressClick.current = false
     }}>
-    {image ? <button type="button" className={styles.face} aria-label={`查看图片 ${item.name}`} onClick={() => { dismissPreview(); setRevealed(false); onPreview() }}>{face}</button>
-      : url ? <button type="button" className={styles.face} aria-label={`预览文件 ${item.name}`} onClick={() => { dismissPreview(); setRevealed(false); onPreview() }}>{face}</button>
-        : <div className={styles.face} tabIndex={0} aria-label={`${item.name} · ${item.error ?? '上传中'}`}>{face}</div>}
+    {image ? <button type="button" className={styles.face} aria-label={t('misc.attachments.viewImage', { name: item.name })} onClick={() => { dismissPreview(); setRevealed(false); onPreview() }}>{face}</button>
+      : url ? <button type="button" className={styles.face} aria-label={t('misc.attachments.previewFile', { name: item.name })} onClick={() => { dismissPreview(); setRevealed(false); onPreview() }}>{face}</button>
+        : <div className={styles.face} tabIndex={0} aria-label={`${item.name} · ${item.error ?? t('misc.attachments.uploading')}`}>{face}</div>}
     {item.error ? <><span className={styles.error}>{item.error}</span>
-      {onRetry ? <><button type="button" className={styles.retry} onClick={() => item.retryable ? onRetry(item.id) : replacement.current?.click()}>{item.retryable ? '重试' : '重新选择'}</button>
+      {onRetry ? <><button type="button" className={styles.retry} onClick={() => item.retryable ? onRetry(item.id) : replacement.current?.click()}>{item.retryable ? t('misc.attachments.retry') : t('misc.attachments.reselect')}</button>
       <input ref={replacement} hidden type="file" accept="image/png,image/jpeg,image/webp,image/gif,.md,.markdown,.txt" onChange={event => { const file = event.target.files?.[0]; if (file) onRetry(item.id, file); event.target.value = '' }} /></> : null}</> : null}
-    {onRemove ? <button type="button" data-remove-attachment className={styles.remove} aria-label={`移除 ${item.name}`}
+    {onRemove ? <button type="button" data-remove-attachment className={styles.remove} aria-label={t('misc.attachments.removeNamed', { name: item.name })}
       onClick={() => onRemove(item.id)}><X size={16} strokeWidth={2} /></button> : null}
     {preview ? createPortal(<div className={styles.preview} style={preview} role="tooltip">
       {image ? <img src={url} alt="" /> : null}
       <strong>{item.name}</strong>
-      <span>{item.error ?? (item.attachment ? `${format} · ${Math.max(1, Math.ceil(item.attachment.sizeBytes / 1024))} KB${image ? ' · 点击放大' : ' · 点击预览'}` : '上传中…')}</span>
+      <span>{item.error ?? (item.attachment ? `${format} · ${Math.max(1, Math.ceil(item.attachment.sizeBytes / 1024))} KB${image ? t('misc.attachments.clickZoom') : t('misc.attachments.clickPreview')}` : t('misc.attachments.uploadingEllipsis'))}</span>
     </div>, document.body) : null}
   </li>
 }

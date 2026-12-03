@@ -1,3 +1,4 @@
+import { t as translate } from '../../../shared/i18n/index.js'
 import { memo, useMemo } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import type { MarkdownCodeBlockLabels } from '../../../shared/ui/markdown-content/markdown-code-block.js'
@@ -22,8 +23,8 @@ export const MessageContent = memo(function MessageContent(props: MessageContent
     {segments.map(segment => segment.kind === 'document'
       ? <HtmlPreview key={segment.start} value={segment.value} />
       : segment.kind === 'pending'
-      ? <div key={segment.start} className={styles.pending} role="status" aria-label="HTML 正在生成" data-loom-html-pending="">
-          <LoaderCircle size={16} aria-hidden="true" /> <span>生成中</span>
+      ? <div key={segment.start} className={styles.pending} role="status" aria-label={translate('narrative.message.htmlGenerating')} data-loom-html-pending="">
+          <LoaderCircle size={16} aria-hidden="true" /> <span>{translate('narrative.message.generating')}</span>
         </div>
       : <ConversationMarkdown
         key={segment.start}

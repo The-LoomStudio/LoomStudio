@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { Button, Dialog, LoadingText } from '@loom-studio/ui'
 import type { AgentMutationApproval } from '../../shared/api/studio-api.js'
@@ -33,7 +34,7 @@ export function AgentMutationApprovalDialog(props: {
       setBusy(false)
     }
   }
-  return <Dialog open dismissible={Boolean(props.onClose) && !busy} onClose={() => props.onClose?.()} className={styles.mutationApproval}
+  return <Dialog closeLabel={defaultDialogT('common.close')} open dismissible={Boolean(props.onClose) && !busy} onClose={() => props.onClose?.()} className={styles.mutationApproval}
     title={t(approval.action ? 'agent.approvalReadTitle' : approval.preview.action === 'author-mode' ? 'agent.approvalAuthorTitle' : 'agent.approvalMutationTitle')}
     description={approval.action ? t('agent.approvalReadDescription') : `${approval.preview.action} · ${approval.preview.path}`}
     actions={<>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { sameChatAttachments, type ChatAttachment } from '@loom-studio/shared'
 import { ChatComposer } from '../../widgets/chat-composer/chat-composer.js'
 import { useAttachmentDrafts } from './use-attachment-drafts.js'
+import { t } from '../../shared/i18n/index.js'
 
 export type ReviseUserInput = (entryId: string, expectedContent: string, expectedAttachments: ChatAttachment[], content: string, attachments: ChatAttachment[]) => Promise<boolean>
 
@@ -20,8 +21,8 @@ export function UserInputEditor(props: { entryId: string; content: string; attac
     <ChatComposer inputRef={inputRef} input={content} onChangeInput={setContent} attachments={files.items} onAddAttachments={busy ? undefined : files.add}
       onRetryAttachment={busy ? undefined : files.retry} onRemoveAttachment={busy ? undefined : files.remove} attachmentNotice={files.notice}
       canSend={changed && files.ready && !busy && !props.blocked} canPreviewPrompt={false} textareaDisabled={busy}
-      moreLabel="添加附件" previewLabel="" retryLabel="" sendLabel={deleting ? '删除这条输入' : props.pending ? '更新待接入输入' : '重新发送'} textareaLabel="编辑用户输入"
-      sendLeadingAction={<button type="button" disabled={busy} onClick={close}>取消</button>}
+      moreLabel={t('misc.attachments.add')} previewLabel="" retryLabel="" sendLabel={deleting ? t('misc.attachments.deleteInput') : props.pending ? t('misc.attachments.updatePending') : t('misc.attachments.resend')} textareaLabel={t('misc.attachments.editUserInput')} t={t}
+      sendLeadingAction={<button type="button" disabled={busy} onClick={close}>{t('misc.attachments.cancel')}</button>}
       onSubmit={event => {
         event.preventDefault()
         if (!changed || !files.ready || busy || props.blocked) return
@@ -31,8 +32,8 @@ export function UserInputEditor(props: { entryId: string; content: string; attac
           .catch(cause => setError(cause instanceof Error ? cause.message : String(cause)))
           .finally(() => setBusy(false))
       }} />
-    {deleting ? <p role="status">文字和附件均为空，提交将删除这条输入，不启动运行。</p> : null}
-    {props.blocked ? <p role="status">暂不可提交：仅支持最新输入；正在执行时需等待结束或暂停。</p> : null}
+    {deleting ? <p role="status">{t('misc.attachments.emptyHint')}</p> : null}
+    {props.blocked ? <p role="status">{t('misc.attachments.submitUnavailable')}</p> : null}
     {error ? <p role="alert">{error}</p> : null}
   </div>
 }

@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import type { ActiveAgentRun, RunRecovery } from '../model/use-narrative-runtime.js'
 import type { AgentTranscriptEntry } from '../../../entities/index.js'
 import { resolveAgentRuntimePhase } from '../model/agent-runtime-phase.js'
@@ -184,11 +185,11 @@ export function AgentTaskMenu(props: {
         </div>
       </div>
     </section>
-    <Dialog open={allOpen} title={t('agentTasks.all')} onClose={() => setAllOpen(false)}
+    <Dialog closeLabel={defaultDialogT('common.close')} open={allOpen} title={t('agentTasks.all')} onClose={() => setAllOpen(false)}
       headerActions={<IconButton aria-label={t('agentTasks.refresh')} disabled={allTasks.isFetching} onClick={() => void allTasks.refetch()}><RefreshCw aria-hidden="true" /></IconButton>}>
       {renderTasks(allTasks)}
     </Dialog>
-    <Dialog open={Boolean(abandon)} title={t('agentTasks.abandon')} onClose={() => { if (!busy) setAbandon(undefined) }}
+    <Dialog closeLabel={defaultDialogT('common.close')} open={Boolean(abandon)} title={t('agentTasks.abandon')} onClose={() => { if (!busy) setAbandon(undefined) }}
       actions={<><Button disabled={Boolean(busy)} onClick={() => setAbandon(undefined)}>{t('agentTasks.close')}</Button><Button disabled={Boolean(busy)} onClick={() => { if (abandon) void act(abandon, 'abandon') }}>{t('agentTasks.abandon')}</Button></>}>
       <p>{t('agentTasks.abandonDescription')}</p>
       {error ? <p role="alert">{error}</p> : null}

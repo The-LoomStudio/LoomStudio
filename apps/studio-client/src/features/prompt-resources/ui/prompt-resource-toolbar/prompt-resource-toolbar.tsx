@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../../shared/i18n/index.js'
 import { Copy, Link2, Plus, RotateCcw, Save, SquareArrowRightEnter, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PromptResource } from '../../../../entities/index.js'
@@ -58,7 +59,7 @@ export function PromptResourceToolbar(props: PromptResourceToolbarProps) {
   const reportError = (caught: unknown) => {
     const message = caught instanceof Error ? caught.message : String(caught)
     setError(message)
-    notify.failure('资源操作未完成', message)
+    notify.failure(props.t('misc.resource.operationIncomplete'), message)
   }
 
   return (
@@ -166,7 +167,7 @@ export function PromptResourceToolbar(props: PromptResourceToolbarProps) {
           if (file) void selectResult(file.name.toLowerCase().endsWith('.zip') && props.onImportZip ? props.onImportZip(file) : props.onImport(file), props.t('notify.success.imported'))
         }}
       />
-      <Dialog
+      <Dialog closeLabel={defaultDialogT('common.close')}
         actions={(
           <>
             <button disabled={deleting} type="button" onClick={() => setPendingDelete(undefined)}>

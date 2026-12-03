@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { ResourceDownloadsLauncher } from '../resource-downloads/resource-downloads-launcher.js'
 import { CardDeleteConfirmation } from '../../features/cards/ui/card-delete-confirmation.js'
 import { CharacterUpdateDialog } from '../../features/cards/ui/character-update-dialog.js'
@@ -414,7 +415,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
           onSelectFilter={selectGroupFilter}
         />
       ) : null}
-      <Dialog
+      <Dialog closeLabel={defaultDialogT('common.close')}
         className={styles.exportDialog}
         closeOnBackdrop
         description={props.t('character.exportDialogDescription')}
@@ -463,6 +464,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
   return (
     <aside className={styles.characterPanel} data-loom-component="character-panel">
       <MasterDetailWorkbench
+      t={props.t}
         className={styles.characterWorkbench}
         defaultMasterWidth={320}
         masterMinWidth={240}
@@ -503,7 +505,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
                     <div className={styles.galleryActions}>
                       {props.directoryApi ? <button aria-label={props.t('directory.refresh')} className={styles.toolbarButton} disabled={refreshing || props.busy} title={props.t('directory.refresh')} type="button" onClick={() => void refreshGallery()}><RefreshCw aria-hidden="true" /></button> : null}
                       <button aria-label={props.t('character.import')} className={styles.toolbarButton} disabled={props.busy} title={props.t('character.import')} type="button" onClick={() => cardImportInputRef.current?.click()}><SquareArrowRightEnter aria-hidden="true" /></button>
-                      <ResourceDownloadsLauncher compact kind="card" api={props.resourceApi.resourceDownloads} cardId={targetCardId} promptResourceApi={props.resourceApi.promptResources} onChanged={props.onRefreshCards} />
+                      <ResourceDownloadsLauncher compact kind="card" api={props.resourceApi.resourceDownloads} cardId={targetCardId} promptResourceApi={props.resourceApi.promptResources} onChanged={props.onRefreshCards} t={props.t} />
                       <button aria-label={props.t('character.create')} className={styles.createButton} disabled={props.busy} title={props.t('character.create')} type="button" onClick={() => void props.onCreateCard().catch(err => {
                         notify.failure(props.t('character.operationFailed'), err)
                       })}><Plus aria-hidden="true" /></button>
@@ -966,7 +968,7 @@ function CharacterGroupDialog(props: {
   }
 
   return (
-    <Dialog
+    <Dialog closeLabel={defaultDialogT('common.close')}
       className={styles.groupDialog}
       closeOnBackdrop
       showCloseButton={false} headerActions={<button aria-label={props.t('character.closeGroups')} autoFocus className={styles.toolbarButton} title={props.t('character.closeGroups')} type="button" onClick={props.onClose}><X aria-hidden="true" /></button>}

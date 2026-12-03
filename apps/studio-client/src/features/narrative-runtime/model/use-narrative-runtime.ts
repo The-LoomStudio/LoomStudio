@@ -29,7 +29,7 @@ import { useSessionRun } from './use-session-run.js'
 import type { LatestOperationContext } from '../../../shared/hooks/use-async-operations.js'
 import { openingChoiceRequest, type OpeningChoice } from '../../cards/model/opening-choice.js'
 import type { NewStorySetup } from '../../extension-renderers/ui/new-story-extensions.js'
-import type { Translator } from '../../../shared/i18n/index.js'
+import { t as translate, type Translator } from '../../../shared/i18n/index.js'
 import type { Logger } from '@loom-studio/logging'
 import { notify } from '../../../shared/notifications/index.js'
 
@@ -648,7 +648,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     replacingOpeningRef.current = true
     try {
       await input.runAction(async () => {
-        if (!timeline?.opening || timeline.opening.locked || !branch || !timelineId || !branchId) throw new Error('当前时间线已不能切换开场')
+        if (!timeline?.opening || timeline.opening.locked || !branch || !timelineId || !branchId) throw new Error(translate('narrative.runtime.cannotSwitchOpening'))
         if (displayedNarrativeRef.current.timelineId !== timelineId || displayedNarrativeRef.current.branchId !== branchId) return
         const result = await input.api.narratives.replaceOpening({
           timelineId, branchId, expectedHeadNodeId: branch.headNodeId ?? null,
@@ -762,7 +762,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
 
   async function submitTurn(event: FormEvent) {
     event.preventDefault()
-    if (!timeline || !branch) { await input.runAction(async () => { throw new Error('请先点击“开始一个新故事”') }); return }
+    if (!timeline || !branch) { await input.runAction(async () => { throw new Error(translate('narrative.runtime.startStoryFirst')) }); return }
     if (!narrativeAttachments.ready || openingChanged) return
     const mode = inputMode
     const rawContent = composerInput
@@ -826,7 +826,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
   async function retryDiscussionInput(entryId: string, content: string): Promise<boolean> {
     if (retryingDiscussion.current || !timeline || !branch || root.activeRun?.status === 'running') return false
     const latest = root.entries.findLast(item => item.entry.kind === 'message' && item.entry.role === 'user')
-    if (latest?.id !== entryId || latest.entry.kind !== 'message' || latest.entry.purpose === 'narrative') throw new Error('只能编辑或重试最新一次沟通输入')
+    if (latest?.id !== entryId || latest.entry.kind !== 'message' || latest.entry.purpose === 'narrative') throw new Error(translate('narrative.runtime.onlyLatestInput'))
     const attachments = latest.entry.attachments
     if (!content.trim() && !attachments?.length) return false
     retryingDiscussion.current = true
@@ -980,7 +980,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     await input.runAction(async () => {
       const selection = agentSelectionRef.current
       const session = primarySessionRef.current
-      if (!session || session.timelineId !== timeline.id) throw new Error('故事根 Session 尚未就绪')
+      if (!session || session.timelineId !== timeline.id) throw new Error(translate('narrative.runtime.rootSessionNotReady'))
       if (selection !== agentSelectionRef.current) return
       const result = await input.api.agentSessions.preview({
         agentSessionId: session.id,
@@ -1109,7 +1109,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
   }
 
   async function deleteNarrativeNode(nodeId: string): Promise<void> {
-    if (!timeline || !branch?.headNodeId || branch.headNodeId !== nodeId) throw new Error('只能删除最新的一条消息')
+    if (!timeline || !branch?.headNodeId || branch.headNodeId !== nodeId) throw new Error(translate('narrative.runtime.onlyLatestDelete'))
     if (root.activeRun) {
       await root.abandon().catch(() => undefined)
     }
@@ -1133,7 +1133,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     const current = agentSessionRef.current
     if (current && current.timelineId === targetTimeline?.id) return current
     if (agentSessionPromiseRef.current) return agentSessionPromiseRef.current
-    if (!input.selectedAgentPresetId) throw new Error('请先在 Agent 面板创建并选择 Agent Preset')
+    if (!input.selectedAgentPresetId) throw new Error(translate('narrative.runtime.createAgentPresetFirst'))
     const selection = agentSelectionRef.current
     const pending = (async () => {
       const created = await input.api.agentSessions.create({
@@ -1154,7 +1154,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
   }
 
   async function setPrimaryAgentSession(_session: AgentSession) {
-    throw new Error('故事使用固定根 Session，请在输入框切换故事预设')
+    throw new Error(translate('narrative.runtime.fixedRootSession'))
   }
 
   async function createAgentSession(presetId: string, _makeMain: boolean): Promise<AgentSession | undefined> {
@@ -1367,7 +1367,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
   }
 
   async function deleteAgentSession(agentSessionId: string) {
-    if (agentSessionId === timeline?.id) throw new Error('故事根 Session 随故事一起删除')
+    if (agentSessionId === timeline?.id) throw new Error(translate('narrative.runtime.rootSessionDeletedWithStory'))
     let deleted = false
     await input.runAgentAction(async () => {
       await input.api.agentSessions.delete(agentSessionId)

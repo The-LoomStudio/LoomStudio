@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { Dialog } from '@loom-studio/ui'
 import type { ContextAssetNode } from '../../../entities/index.js'
 import type { Translator } from '../../../shared/i18n/index.js'
@@ -6,7 +7,7 @@ import styles from './lore-anchor-dialog.module.scss'
 
 export function LoreAnchorDialog(props: { root: ContextAssetNode; t: Translator; onClose(): void }) {
   const groups = groupLoreByAnchor(props.root)
-  return <Dialog open closeOnBackdrop title={`${props.t('context.anchors.title')} · ${props.root.label}`} onClose={props.onClose} className={styles.dialog}>
+  return <Dialog closeLabel={defaultDialogT('common.close')} open closeOnBackdrop title={`${props.t('context.anchors.title')} · ${props.root.label}`} onClose={props.onClose} className={styles.dialog}>
     <div className={styles.content}>
       <p className={styles.hint}>{props.t('context.anchors.hint')}</p>
       {!groups.length && <p>{props.t('context.anchors.empty')}</p>}

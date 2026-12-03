@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../i18n/index.js'
 import { create } from 'zustand'
 import { Button, Dialog } from '@loom-studio/ui'
 import { AlertCircle, AlertTriangle } from 'lucide-react'
@@ -60,7 +61,7 @@ export function ConfirmDialogHost() {
   if (!active || !resolve) return null
 
   return (
-    <Dialog
+    <Dialog closeLabel={defaultDialogT('common.close')}
       open
       title={title}
       dismissible

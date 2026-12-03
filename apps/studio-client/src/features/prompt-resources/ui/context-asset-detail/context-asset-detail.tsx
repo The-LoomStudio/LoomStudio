@@ -304,7 +304,7 @@ export function ContextAssetDetail(props: ContextAssetDetailProps) {
             <section className={styles.configGrid} aria-label={props.t('context.configLabel')}>
           {allowTargetAnchor ? (
             <div>
-              <dt><Anchor aria-hidden="true" />{props.t('context.metadata.targetAnchor') || '目标锚点'}</dt>
+              <dt><Anchor aria-hidden="true" />{props.t('context.metadata.targetAnchor')}</dt>
               <dd>
                 <button
                   type="button"
@@ -330,7 +330,7 @@ export function ContextAssetDetail(props: ContextAssetDetailProps) {
               >
                 <option value="always">{props.t('context.activation.always')}</option>
                 <option value="conditional">{props.t('context.activation.condition')}</option>
-                <option value="fresh">{props.t('context.metadata.lifecycleFresh') || '新鲜'}</option>
+                <option value="fresh">{props.t('context.metadata.lifecycleFresh')}</option>
               </select>
             </dd>
           </div>

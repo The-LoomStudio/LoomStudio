@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, X } from 'lucide-react'
 import { Dialog, IconButton } from '@loom-studio/ui'
@@ -44,7 +45,7 @@ export function ResourceReferenceDialog(props: {
 
   if (!uri) return null
   return (
-    <Dialog showCloseButton={false} open onClose={props.onClose} className={styles.dialog} title={current?.entity?.title ?? view?.title ?? props.t('reference.title')}
+    <Dialog closeLabel={defaultDialogT('common.close')} showCloseButton={false} open onClose={props.onClose} className={styles.dialog} title={current?.entity?.title ?? view?.title ?? props.t('reference.title')}
       headerActions={<>
         {view?.editor ? <IconButton title={props.t('reference.openEditor')} aria-label={props.t('reference.openEditor')} onClick={() => props.onOpenEditor(view.editor!)}><ExternalLink size={16} /></IconButton> : null}
         <IconButton title={props.t('agent.close')} aria-label={props.t('agent.close')} onClick={props.onClose}><X size={18} /></IconButton>

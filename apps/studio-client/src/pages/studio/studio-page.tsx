@@ -471,9 +471,9 @@ export function StudioPage(props: StudioPageProps) {
       <header className={styles.dockHeader} data-loom-component="page-header">
         {displayedPanel !== null && !fullNavigation ? (
           <button
-            aria-label="收起导航栏"
+            aria-label={props.t('misc.nav.collapseSidebar')}
             className={styles.dockCollapseButton}
-            title="收起导航栏"
+            title={props.t('misc.nav.collapseSidebar')}
             type="button"
             onClick={() => setRailHidden(true)}
           >
@@ -526,9 +526,9 @@ export function StudioPage(props: StudioPageProps) {
         leading={isMobile ? undefined : (
           <div className={styles.dockExpandLeading} data-visible={isMobile || railHidden ? 'true' : 'false'}>
             <button
-              aria-label="展开导航栏"
+              aria-label={props.t('misc.nav.expandSidebar')}
               className={styles.dockCollapseButton}
-              title="展开导航栏"
+              title={props.t('misc.nav.expandSidebar')}
               tabIndex={isMobile || railHidden ? 0 : -1}
               type="button"
               onClick={() => isMobile ? showMobileNavigation() : setRailHidden(false)}
@@ -631,7 +631,7 @@ export function StudioPage(props: StudioPageProps) {
           <div className={styles.stageHeaderRight}>
             {props.headerActions}
             {hasOpenPage ? <button type="button" className={`${styles.stageHeaderButton} ${styles.stageReturnButton}`}
-              aria-label="关闭页面，返回正文" title="关闭页面，返回正文" onClick={returnToReading}>
+              aria-label={props.t('navigation.closeToReading')} title={props.t('navigation.closeToReading')} onClick={returnToReading}>
               <X aria-hidden="true" className={styles.stageHeaderButtonIcon} />
             </button> : null}
             <StageAgentCapsule
@@ -646,6 +646,7 @@ export function StudioPage(props: StudioPageProps) {
         </header>
 
         <StudioPanelRight
+          t={props.t}
           mobile={isMobile}
           showMobileHandle={mobileReadingActive}
           onOpen={() => { if (!isAgentPanelOpen) toggleAgentPanel() }}
@@ -718,7 +719,7 @@ export function StudioPage(props: StudioPageProps) {
         const { Icon, labelKey } = STUDIO_PANEL_PRESENTATION[tool]
         return <StudioToolDialog ready={props.overlaysReady} key={tool} id={`studio-${tool}-panel`}
           open={props.navigation.route.tool === tool} onClose={() => props.navigation.closeTool()} onReturnToReading={returnToReading}
-          title={props.t(labelKey)} icon={<Icon />} closeLabel={props.t('agentTasks.close')}
+          title={props.t(labelKey)} icon={<Icon />} closeLabel={props.t('agentTasks.close')} t={props.t}
           render={active => props.panels[tool](active, 'tool')} />
       })}
     </main>

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const entry = '../../../apps/studio-client/src/shared/i18n/index.js'
+const entry = '../../../../apps/studio-client/src/shared/i18n/index.js'
 
 afterEach(() => {
   vi.doUnmock('../../../apps/studio-client/src/shared/i18n/en-us.js')

@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { StoryHero } from '../../../shared/ui/story-hero/story-hero.js'
 import type { CardSummary } from '../../../entities/index.js'
 import { ExtensionIcon } from '../../../shared/ui/extension-icon/extension-icon.js'
@@ -107,7 +108,7 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
   return <section className={styles.panel} aria-busy={busy || loading}>
     <StoryHero character={props.character} label={props.t('participation.timeline')}
       title={props.timeline?.title || props.t('participation.timeline')}
-      description="管理当前故事中运行的扩展。新故事会在开始时单独选择。"
+      description={props.t('participation.description')}
       actions={<IconButton size="small" title={props.t('participation.refresh')} aria-label={props.t('participation.refresh')} disabled={busy || loading} onClick={() => void refresh()}>
         <RefreshCw size={16} aria-hidden="true" />
       </IconButton>} />
@@ -168,10 +169,10 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
           })}
           {rows.size === 0 ? <li>{props.t('participation.empty')}</li> : null}
         </ul>}
-    {sourceInfo ? <Dialog open onClose={() => setSourceInfo(undefined)} title={props.t('participation.source')} closeOnBackdrop>
+    {sourceInfo ? <Dialog closeLabel={defaultDialogT('common.close')} open onClose={() => setSourceInfo(undefined)} title={props.t('participation.source')} closeOnBackdrop>
       <dl className={styles.sourceFacts}><dt>Package</dt><dd>{sourceInfo.packageId}</dd><dt>{props.t('participation.source')}</dt><dd>{sourceLabel(sourceInfo.source, props.t)}</dd></dl>
     </Dialog> : null}
-    {resources ? <Dialog open onClose={() => setResources(undefined)} title={props.t('participation.resources')}>
+    {resources ? <Dialog closeLabel={defaultDialogT('common.close')} open onClose={() => setResources(undefined)} title={props.t('participation.resources')}>
       <ul className={styles.resourceList}>{resources.resources.map(resource => <li key={`${resource.kind}:${resource.id}`}>
         <strong>{resource.label}</strong>
         <span>{resource.kind} · {props.t(resource.eligible ? 'participation.resourceEligible' : 'participation.resourceUnavailable')}</span>
@@ -179,7 +180,7 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
       </li>)}</ul>
       {!resources.resources.length ? <p>{props.t('participation.none')}</p> : null}
     </Dialog> : null}
-    {preview ? <Dialog open dismissible={!busy} onClose={() => setPreview(undefined)}
+    {preview ? <Dialog closeLabel={defaultDialogT('common.close')} open dismissible={!busy} onClose={() => setPreview(undefined)}
       title={props.t(preview.kind === 'adopt' ? 'participation.confirmAdd'
         : preview.kind === 'initialize' ? 'participation.initializeState' : 'participation.confirmRecovery')}
       actions={<>

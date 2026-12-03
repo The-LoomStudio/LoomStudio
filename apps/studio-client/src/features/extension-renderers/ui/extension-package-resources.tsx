@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { useWorkbenchView } from '../../../shared/studio-shell/use-workbench-view.js'
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -101,7 +102,7 @@ function ResourceCard(props: Parameters<typeof ExtensionPackageResources>[0] & {
     {entry.kind === 'background' ? <img className={styles.background} src={packageResourceUrl(pkg, entry.source)} alt={title} loading="lazy" /> : null}
     {loading}{failure}
     {navigationError ? <p role="alert">{navigationError}</p> : null}
-    {infoOpen ? <Dialog open title={title} titleIcon={<Info size={18} />} layout="workbench" onClose={() => setInfoOpen(false)}>
+    {infoOpen ? <Dialog closeLabel={defaultDialogT('common.close')} open title={title} titleIcon={<Info size={18} />} layout="workbench" onClose={() => setInfoOpen(false)}>
       <div className={styles.information}>
         {description ? <p>{description}</p> : null}
         <dl><dt>{t('renderer.owner')}</dt><dd>{pkg.packageId}@{pkg.version}</dd><dt>ID</dt><dd>{entry.id}</dd><dt>{t('renderer.source')}</dt><dd>{entry.source}</dd>

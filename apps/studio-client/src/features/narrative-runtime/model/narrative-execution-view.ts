@@ -1,3 +1,4 @@
+import { t as translate } from '../../../shared/i18n/index.js'
 import type { StepToolItem } from '../../sessions/model/transcript-render-items.js'
 export type NarrativeSessionStep = {
   id: string
@@ -29,11 +30,11 @@ export type NarrativeSessionExecution = {
 }
 
 export function executionActivity(execution: NarrativeSessionExecution): string | undefined {
-  if (execution.state === 'paused') return '已暂停'
+  if (execution.state === 'paused') return translate('narrative.executionView.paused')
   if (execution.state !== 'running') return undefined
   const step = execution.steps.at(-1)
-  if (step?.kind === 'tool' && step.state === 'running') return `正在调用 ${step.title}`
-  if (step?.kind === 'thinking' && step.state === 'running') return '正在思考'
-  if (step?.kind === 'narrative' && step.state === 'running') return '正在写正文'
-  return '正在生成回复'
+  if (step?.kind === 'tool' && step.state === 'running') return translate('narrative.executionView.calling', { name: '' }) + `step.title}`
+  if (step?.kind === 'thinking' && step.state === 'running') return translate('narrative.executionView.thinking')
+  if (step?.kind === 'narrative' && step.state === 'running') return translate('narrative.executionView.writing')
+  return translate('narrative.executionView.replying')
 }

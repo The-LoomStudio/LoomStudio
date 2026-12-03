@@ -11,23 +11,22 @@ import { Check, Copy, ChevronRight, LoaderCircle, MessageCircle, Pause, Terminal
 import { StreamingViewport } from '../../../shared/ui/streaming-viewport/streaming-viewport.js'
 import { ConversationMarkdown } from '../../../shared/ui/conversation-markdown/conversation-markdown.js'
 
+import { t as translate } from '../../../shared/i18n/index.js'
 import base from './narrative-text.module.scss'
 import styles from './narrative-execution-flow.module.scss'
-
-const codeLabels = { copy: '复制', copied: '已复制', copyFailed: '复制失败', enableWrap: '自动换行', disableWrap: '关闭换行' }
 
 function WorkDetail({ step, live, paused, onInspect, onReveal }: { step: NarrativeSessionStep; live: boolean; paused: boolean; onInspect?(): void; onReveal(): void }) {
   const [choice, setChoice] = useState<boolean>()
   const open = choice ?? false
   const active = step.state === 'running'
   return <div className={styles.workDetail} data-work-step={step.id} data-work-live={live} data-open={open}>
-    <button type="button" aria-expanded={open} aria-label={step.kind === 'thinking' ? `思考：${step.title}` : step.title} onClick={event => {
+    <button type="button" aria-expanded={open} aria-label={step.kind === 'thinking' ? translate('narrative.work.reasoningAria', { title: step.title }) : step.title} onClick={event => {
       event.preventDefault()
       setChoice(!open)
       if (!open) { onInspect?.(); onReveal() }
     }}>{active ? paused ? <Pause /> : <LoaderCircle className={styles.spin} /> : step.kind === 'thinking' ? null : <Terminal />}<span>{step.title}</span><ChevronRight /></button>
     <ToolCollapse open={open}>
-    <StreamingViewport showLatest={false} label={step.kind === 'thinking' ? '思考内容' : '工具内容'} active={open} streaming={active && !paused} onInspect={onInspect}>
+    <StreamingViewport showLatest={false} label={translate(step.kind === 'thinking' ? 'narrative.work.reasoningContent' : 'narrative.work.toolContent')} active={open} streaming={active && !paused} onInspect={onInspect}>
       {step.kind === 'thinking' ? <p className={styles.reasoning}>{step.content}</p> : <pre>{step.content}</pre>}
     </StreamingViewport>
     </ToolCollapse>
@@ -36,6 +35,7 @@ function WorkDetail({ step, live, paused, onInspect, onReveal }: { step: Narrati
 
 /** Execution details stay collapsed until the reader explicitly opens them. */
 export function NarrativeExecutionFlow({ rendererHost, agentSessionId, displayProjection, execution, connecting, reading, hideReplies = false, renderNarrative, onInspect, followWork = true, actions }: { rendererHost?: ClientRendererHost; agentSessionId?: string; displayProjection?: DisplayProjection; execution: NarrativeSessionExecution; connecting?: boolean; reading: boolean; actions?: ReactNode; hideReplies?: boolean; renderNarrative?(step: NarrativeSessionStep): ReactNode; onInspect?(): void; followWork?: boolean }) {
+  const codeLabels = { copy: translate('narrative.execution.code.copy'), copied: translate('narrative.execution.code.copied'), copyFailed: translate('narrative.execution.code.copyFailed'), enableWrap: translate('narrative.execution.code.enableWrap'), disableWrap: translate('narrative.execution.code.disableWrap') }
   const [expanded, setExpanded] = useState(false)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -46,18 +46,18 @@ export function NarrativeExecutionFlow({ rendererHost, agentSessionId, displayPr
   }, [execution.runningSince])
   const elapsed = (execution.durationMs ?? 0) + (execution.runningSince === undefined ? 0 : Math.max(0, now - execution.runningSince))
   const seconds = Math.floor(elapsed / 1000)
-  const duration = seconds < 60 ? `${seconds} 秒` : `${Math.floor(seconds / 60)} 分 ${String(seconds % 60).padStart(2, '0')} 秒`
+  const duration = seconds < 60 ? translate('narrative.work.durationSeconds', { seconds }) : translate('narrative.work.durationMinutes', { minutes: Math.floor(seconds / 60), seconds: String(seconds % 60).padStart(2, '0') })
   const copy = useCopyFeedback()
   const id = useId()
   const working = execution.state === 'running' || execution.state === 'paused'
-  const activity = connecting ? '正在连接' : working ? executionActivity(execution) : undefined
+  const activity = connecting ? translate('narrative.work.connecting') : working ? executionActivity(execution) : undefined
   const paused = execution.state === 'paused'
   const hasWork = execution.steps.some(step => step.kind === 'tool' || step.kind === 'thinking')
   const actionReplyIndex = execution.steps.findLastIndex(step => step.kind === 'reply' && step.role !== 'user' && !hideReplies && (!reading || step.presentation === 'question'))
   const toggle = () => { if (!expanded) onInspect?.(); setExpanded(value => !value) }
   return <div className={styles.flow} data-execution-state={execution.state} data-inset-work={!!renderNarrative}>
-    {!reading && (hasWork || activity) && <button type="button" className={styles.overview} aria-label="查看工作过程" aria-controls={id} aria-expanded={expanded} onClick={toggle}>
-      <span>已工作 {duration}</span>
+    {!reading && (hasWork || activity) && <button type="button" className={styles.overview} aria-label={translate('narrative.work.viewProcess')} aria-controls={id} aria-expanded={expanded} onClick={toggle}>
+      <span>{translate('narrative.work.worked', { duration })}</span>
       {activity && <span role="status">{activity}</span>}
       <ChevronRight className={expanded ? styles.rotated : ''} />
     </button>}
@@ -71,7 +71,7 @@ export function NarrativeExecutionFlow({ rendererHost, agentSessionId, displayPr
           const content = renderNarrative(step)
           if (content !== undefined) return <Fragment key={step.id}>{content}</Fragment>
         }
-        if (step.kind === 'narrative') return <article key={step.id} className={base.narrative} aria-label="剧情正文" aria-busy={step.state === 'running'}>
+        if (step.kind === 'narrative') return <article key={step.id} className={base.narrative} aria-label={translate('narrative.work.narrativeBody')} aria-busy={step.state === 'running'}>
           <ConversationMarkdown role="assistant" value={step.content} codeBlockLabels={codeLabels} />
         </article>
         if (hideReplies) return null
@@ -80,13 +80,13 @@ export function NarrativeExecutionFlow({ rendererHost, agentSessionId, displayPr
         const text = displayText(displayProjection, step.id, step.content, step.state === 'running') ?? ''
         const body = <MessageContent className={styles.replyContent} role={step.role ?? 'assistant'}
           value={text} streaming={step.state === 'running'} codeBlockLabels={codeLabels} />
-        return <section key={step.id} className={styles.reply} aria-label={step.role === 'user' ? '创作指导' : question ? 'Agent 询问' : 'Agent 回复'} data-message-role={step.role ?? 'assistant'}>
-          {(question || step.role === 'user') && <div className={styles.replyHeading}><MessageCircle /><span>{step.role === 'user' ? '创作指导' : '创作讨论'}</span></div>}
+        return <section key={step.id} className={styles.reply} aria-label={translate(step.role === 'user' ? 'narrative.work.guidance' : question ? 'narrative.work.agentAsk' : 'narrative.work.agentReply')} data-message-role={step.role ?? 'assistant'}>
+          {(question || step.role === 'user') && <div className={styles.replyHeading}><MessageCircle /><span>{translate(step.role === 'user' ? 'narrative.work.guidance' : 'narrative.work.discussion')}</span></div>}
           {rendererHost && agentSessionId ? <RendererNodeMountHost host={rendererHost}
             surface="agent-message" agentSessionId={agentSessionId} messageId={step.id}
             rawText={step.content} displayText={text}>{body}</RendererNodeMountHost> : body}
           <ConversationMessageChrome actions={<><ConversationMessageAction
-            label={copy.feedback?.id === step.id ? copy.feedback.status === 'copied' ? '已复制' : '复制失败，点击重试' : '复制回复'}
+            label={copy.feedback?.id === step.id ? translate(copy.feedback.status === 'copied' ? 'narrative.execution.code.copied' : 'narrative.work.copyFailedRetry') : translate('narrative.work.copyReply')}
             onClick={() => { void copy.copy(step.content, step.id) }}>
             {copy.feedback?.id === step.id && copy.feedback.status === 'copied' ? <Check /> : <Copy />}
           </ConversationMessageAction>{index === actionReplyIndex ? actions : null}</>} />

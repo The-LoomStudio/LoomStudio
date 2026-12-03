@@ -6,6 +6,7 @@ import { AgentToolActionItem } from '../../../../apps/studio-client/src/features
 import { buildRenderItems } from '../../../../apps/studio-client/src/features/sessions/model/transcript-render-items.js'
 import { createTranslator } from '../../../../apps/studio-client/src/shared/i18n/index.js'
 
+const t = createTranslator('en-US')
 const hooks = vi.hoisted(() => ({ cursor: 0, values: [] as unknown[] }))
 vi.mock('react', async importOriginal => ({
   ...await importOriginal<typeof import('react')>(),
@@ -59,7 +60,7 @@ function panelElements(count: number, reply: boolean, completed = false) {
       id: 'answer', agentSessionId: 'session', sequence: count, createdAt: '',
       entry: { kind: 'message' as const, role: 'assistant' as const, content: 'Done' },
     }] : [])],
-    t: createTranslator('en-US'), onChangeInput: vi.fn(), onSelectProfile: vi.fn(), onSubmit: vi.fn(),
+    t: t, onChangeInput: vi.fn(), onSelectProfile: vi.fn(), onSubmit: vi.fn(),
   }
   return elements(AgentChatPanel(props))
 }
@@ -70,7 +71,7 @@ it('can close and reopen a pending approval from the Session without denying it'
     busy: true, input: '', profiles: [], providerAccounts: [], messages: [], selectedProfileId: 'preset',
     activeRun: { runId: 'run', status: 'running', approval: { requestId: 'request',
       preview: { kind: 'workspace', action: 'patch', path: '/workspace/probe.md', before: 'a', after: 'b' } } },
-    t: createTranslator('en-US'), onChangeInput: vi.fn(), onSelectProfile: vi.fn(), onSubmit: vi.fn(), onApproveMutation: vi.fn(),
+    t: t, onChangeInput: vi.fn(), onSelectProfile: vi.fn(), onSubmit: vi.fn(), onApproveMutation: vi.fn(),
   }
   const render = () => { hooks.cursor = 0; return elements(AgentChatPanel(props)) }
   const dialog = render().find(element => element.type === AgentMutationApprovalDialog)!
@@ -107,7 +108,7 @@ describe('Agent tool group identity and collapse', () => {
     const tree = elements(AgentToolActionItem({
       id: 'failed', iconType: 'terminal', label: 'Tool', inputs: [], defaultOpen: true,
       status: 'error', errorContent: 'ERR_SQLITE_ERROR: no such table', resultContent: result,
-      t: createTranslator('en-US'),
+      t: t,
     }))
     const outputs = tree.filter(element => element.type === 'pre')
     expect(outputs).toHaveLength(expected)
@@ -149,7 +150,7 @@ describe('Agent tool group identity and collapse', () => {
     }
     expect(buildRenderItems([invocation])).toMatchObject([{ kind: 'tool-group', tools: [{ status: 'running' }] }])
     expect(buildRenderItems([invocation, result])).toMatchObject([{ kind: 'tool-group', tools: [{
-      status: 'success', inputs: [{ label: '调用', content: '未记录调用内容' }], resultContent: 'done',
+      status: 'success', inputs: [{ label: t('narrative.transcript.invocation'), content: t('narrative.transcript.noRecordedInvocation') }], resultContent: 'done',
     }] }])
   })
 
@@ -163,7 +164,7 @@ describe('Agent tool group identity and collapse', () => {
       entry: { toolId: 'read', kind: 'tool-result' as const, invocationId: 'code-1', status: 'failed' as const, content: [], error: { code: 'codeact.syntax', message: 'Unexpected token' } },
     }
     expect(buildRenderItems([code, failure])).toMatchObject([{ kind: 'tool-group', tools: [{
-      inputs: [{ label: '代码', content: 'print(1 + 1)' }],
+      inputs: [{ label: t('narrative.transcript.code'), content: 'print(1 + 1)' }],
       errorContent: 'codeact.syntax: Unexpected token', status: 'error',
     }] }])
 
@@ -172,7 +173,7 @@ describe('Agent tool group identity and collapse', () => {
       entry: { transport: 'native-function' as const, status: 'proposed' as const, kind: 'tool-invocation' as const, toolId: 'official/search', invocationId: 'search-1', exposedName: 'search', arguments: { query: 'hello' } },
     }
     expect(buildRenderItems([structured])).toMatchObject([{ kind: 'tool-group', tools: [{
-      inputs: [{ label: '参数', content: '{\n  "query": "hello"\n}' }],
+      inputs: [{ label: t('narrative.transcript.arguments'), content: '{\n  "query": "hello"\n}' }],
       status: 'running',
     }] }])
   })
@@ -187,7 +188,7 @@ describe('Agent tool group identity and collapse', () => {
         { id: 'call', agentSessionId: 'session', sequence: 0, createdAt: '', entry: { exposedName: 'read', transport: 'native-function' as const, status: 'proposed' as const, kind: 'tool-invocation' as const, toolId: 'read', invocationId: 'call-1' } },
         { id: 'result', agentSessionId: 'session', sequence: 1, createdAt: '', entry: { toolId: 'read', status: 'completed' as const, kind: 'tool-result' as const, invocationId: 'call-1', content } },
       ],
-      t: createTranslator('en-US'), onChangeInput: vi.fn(), onSelectProfile: vi.fn(), onSubmit: vi.fn(),
+      t: t, onChangeInput: vi.fn(), onSelectProfile: vi.fn(), onSubmit: vi.fn(),
     }))
     const group = tree.find(element => Array.isArray(element.props.tools))!
     expect(group.props.tools).toMatchObject([{
@@ -199,7 +200,7 @@ describe('Agent tool group identity and collapse', () => {
     const tree = panelElements(0, false)
     expect(tree.some(element => Array.isArray(element.props.tools))).toBe(false)
     expect(tree.some(element => element.props.message)).toBe(false)
-    expect(tree.some(element => element.type === 'p' && element.props.children === createTranslator('en-US')('agent.sessionEmpty'))).toBe(true)
+    expect(tree.some(element => element.type === 'p' && element.props.children === t('agent.sessionEmpty'))).toBe(true)
   })
 
   it('keeps group identity as tools and the following reply arrive', () => {
@@ -227,9 +228,9 @@ it('renders a tool argument draft as preparation, retaining its identity after c
   const draft = { id: 'draft', runId: 'run', agentSessionId: 'session', sequence: 1, createdAt: '',
     entry: { providerItemId: 'draft', kind: 'tool-input' as const, exposedName: 'codeact_json', rawInput: '{"source":', status: 'preparing' as const } }
   const items = buildRenderItems([draft], { runId: 'run', status: 'running' })
-  expect(items[0]).toMatchObject({ kind: 'tool-group', tools: [{ id: 'draft', status: 'preparing', inputs: [{ label: '参数草稿', content: '{"source":' }] }] })
+  expect(items[0]).toMatchObject({ kind: 'tool-group', tools: [{ id: 'draft', status: 'preparing', inputs: [{ label: t('narrative.transcript.argumentDraft'), content: '{"source":' }] }] })
   expect(buildRenderItems([draft], { runId: 'run', status: 'suspended' })[0])
-    .toMatchObject({ tools: [{ status: 'interrupted', label: 'codeact_json · 参数生成已中断，尚未执行' }] })
+    .toMatchObject({ tools: [{ status: 'interrupted', label: `codeact_json · ${t('narrative.transcript.argumentsInterrupted')}` }] })
   const committed = { ...draft, id: 'saved', presentationId: 'draft', entry: { toolId: 'codeact_json', transport: 'native-function' as const, status: 'proposed' as const, kind: 'tool-invocation' as const, invocationId: 'call', exposedName: 'codeact_json' } }
   expect(buildRenderItems([committed], { runId: 'run', status: 'running' })[0])
     .toMatchObject({ id: 'tool-group-draft', tools: [{ id: 'draft', status: 'running' }] })

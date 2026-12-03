@@ -84,6 +84,7 @@ export function PipelineWorkbenchView(props: PipelineWorkbenchViewProps) {
 
   return (
     <MasterDetailWorkbench
+      t={props.t}
       resizeLabel={props.t('stateVariables.resizeSidebar')}
       backLabel={props.backLabel}
       dataComponent="pipeline-workbench-view"
@@ -149,9 +150,9 @@ export function PipelineWorkbenchView(props: PipelineWorkbenchViewProps) {
                     </span>
                   )
                 }}
-                getDisclosureLabel={(node, expanded) => `${expanded ? '折叠' : '展开'} ${node.label}`}
-                getDragLabel={node => `拖动 ${node.label}`}
-                moreActionsLabel="更多操作"
+                getDisclosureLabel={(node, expanded) => `${expanded ? props.t('misc.textTransform.collapse') : props.t('misc.textTransform.expand')} ${node.label}`}
+                getDragLabel={node => props.t('misc.textTransform.drag', { name: node.label })}
+                moreActionsLabel={props.t('misc.textTransform.moreActions')}
                 variant="flat"
               />
             )}

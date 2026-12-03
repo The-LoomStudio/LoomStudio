@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { useQueryClient } from '@tanstack/react-query'
 import { Suspense, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { Dialog } from '@loom-studio/ui'
@@ -23,6 +24,7 @@ type Props = Omit<ComponentProps<typeof ExtensionWorkspace>, 'renderScripts'> & 
 }
 
 export function RendererWorkspacePanel(props: Props) {
+  const t = props.t ?? defaultDialogT
   const queryClient = useQueryClient()
   const copiedResources = useRef(new Map<string, { rootNodeId: string; kind: string }>())
   const catalogRevision = useRef(props.scriptsRefreshToken)
@@ -43,7 +45,7 @@ export function RendererWorkspacePanel(props: Props) {
     onSaveResourceCopy={props.promptResourceApi ? async input => {
       const result = await props.promptResourceApi!.duplicate(input)
       copiedResources.current.set(result.resource.id, { rootNodeId: result.resource.rootNode.id, kind: result.resource.resourceKind })
-      void Promise.resolve(props.onRelatedResourceChanged?.()).catch(error => notify.warning('副本已保存，资源列表刷新失败', { description: error instanceof Error ? error.message : String(error) }))
+      void Promise.resolve(props.onRelatedResourceChanged?.()).catch(error => notify.warning(t('renderer.copyRefreshFailed'), { description: error instanceof Error ? error.message : String(error) }))
       return { id: result.resource.id, label: result.resource.rootNode.label }
     } : props.onSaveResourceCopy}
     onOpenResourceCopy={result => {
@@ -54,15 +56,15 @@ export function RendererWorkspacePanel(props: Props) {
     <ScriptManagementPanel endpoint={props.endpoint} previewContext={props.scriptPreviewContext} category={category} initialFilter={initialFilter} initialScriptId={props.searchParams.get('scriptId') ?? undefined} api={props.scriptApi} promptResourceApi={props.promptResourceApi} onNavigate={props.onNavigate} scopes={props.scriptScopes} getOwnerName={props.getScriptOwnerName} cardId={props.settingScopeContext.cardId}
       onRelatedResourceChanged={props.onRelatedResourceChanged} onScriptsChanged={props.onScriptsChanged}
       onInspect={canInspect && props.runtimeInspector ? () => setInspectorOpen(true) : undefined}
-      t={props.t} header={header} />
+      t={t} header={header} />
   } />
-    {canInspect && inspectorOpen && props.runtimeInspector && <Dialog open layout="workbench" title="正则运行检查器" className={styles.dialog} onClose={() => {
+    {canInspect && inspectorOpen && props.runtimeInspector && <Dialog closeLabel={defaultDialogT('common.close')} open layout="workbench" title={t('renderer.inspector.title')} className={styles.dialog} onClose={() => {
       setInspectorOpen(false)
       if (requestedInspector) {
         const params = new URLSearchParams(props.searchParams)
         params.delete('ruleInspector')
         props.onNavigate(`/studio/extensions?${params}`)
       }
-    }}><div className={styles.body}><Suspense fallback={<p role="status">正在加载运行检查器…</p>}>{props.runtimeInspector}</Suspense></div></Dialog>}
+    }}><div className={styles.body}><Suspense fallback={<p role="status">{t('renderer.inspector.loading')}</p>}>{props.runtimeInspector}</Suspense></div></Dialog>}
   </>
 }

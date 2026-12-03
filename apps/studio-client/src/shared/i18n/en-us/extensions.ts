@@ -260,4 +260,8 @@ export const messages = {
   'renderer.workspace.bannerDesc': 'Currently installed v{{version}}',
   'renderer.workspace.updating': 'Updating…',
   'renderer.workspace.updateNow': 'Update Now',
+  'renderer.copyRefreshFailed': "Copy saved, but the resource list failed to refresh",
+  'renderer.inspector.title': "Rule runtime inspector",
+  'renderer.inspector.loading': "Loading runtime inspector…",
+  'participation.description': "Manage extensions running in this story. New stories choose them separately when they begin.",
 } satisfies Record<keyof typeof zhCN, string>

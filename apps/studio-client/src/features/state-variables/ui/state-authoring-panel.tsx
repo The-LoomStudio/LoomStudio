@@ -66,6 +66,7 @@ function StateAuthoringEditor(props: StateAuthoringPanelProps) {
     return (
       <section className={styles.panel}>
         <MasterDetailWorkbench
+      t={props.t}
           backLabel={props.t('stateAuthoring.backToList')}
           resizeLabel={props.t('stateVariables.resizeSidebar')}
           dataComponent="state-authoring-workbench"
@@ -140,7 +141,7 @@ function StateAuthoringEditor(props: StateAuthoringPanelProps) {
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause)
       if (mountedRef.current) setError(message)
-      notify.failure('保存状态定义失败', message)
+      notify.failure(props.t('misc.save.stateDefinitionFailed'), message)
     } finally {
       savingRef.current = false
       if (mountedRef.current) setSaving(false)
@@ -152,6 +153,7 @@ function StateAuthoringEditor(props: StateAuthoringPanelProps) {
       {error ? <div className={styles.errorBanner} role="alert">{error}</div> : null}
       <fieldset className={styles.stateAuthoringBody} disabled={saving} aria-busy={saving} aria-label={props.t('stateAuthoring.title')}>
         <MasterDetailWorkbench
+      t={props.t}
           backLabel={props.t('stateAuthoring.backToList')}
           resizeLabel={props.t('stateVariables.resizeSidebar')}
           dataComponent="state-authoring-workbench"

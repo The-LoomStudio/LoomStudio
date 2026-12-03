@@ -1,4 +1,5 @@
 import type { AgentTranscriptEntry as AgentTranscriptEntryEntity } from '../../../entities/index.js'
+import { t as translate } from '../../../shared/i18n/index.js'
 type SessionActiveRun = { runId: string; status: string }
 export type StepToolItem = {
   id: string
@@ -68,8 +69,8 @@ export function buildRenderItems(entries: AgentTranscriptEntryEntity[], activeRu
     if (pendingTools.length === 0) return
     const toolCount = pendingTools.length
     const label = toolCount === 1 ? pendingTools[0].label
-      : pendingTools.some(tool => tool.status === 'preparing') ? `正在准备 ${toolCount} 个操作`
-        : pendingTools.some(tool => tool.status === 'running') ? `正在执行 ${toolCount} 个操作` : pendingTools.some(tool => tool.status === 'interrupted') ? `${toolCount} 个操作（含中断）` : `已执行 ${toolCount} 个操作`
+      : pendingTools.some(tool => tool.status === 'preparing') ? translate('narrative.transcript.preparingOperations', { count: toolCount })
+        : pendingTools.some(tool => tool.status === 'running') ? translate('narrative.transcript.runningOperations', { count: toolCount }) : pendingTools.some(tool => tool.status === 'interrupted') ? translate('narrative.transcript.operationsWithInterrupted', { count: toolCount }) : translate('narrative.transcript.executedOperations', { count: toolCount })
     items.push({
       kind: 'tool-group',
       id: `tool-group-${pendingTools[0].id}`,
@@ -94,30 +95,30 @@ export function buildRenderItems(entries: AgentTranscriptEntryEntity[], activeRu
       items.push({ kind: 'message', id: msg.id, message: msg, role: 'user', content: entry.content, index: messageIndex++, interjectionStatus: discarded.has(entry.requestId) ? 'discarded' : applied.has(entry.requestId) ? 'applied' : 'pending' })
     } else if (entry.kind === 'work-summary') {
       flushTools()
-      items.push({ kind: 'summary', id: msg.id, label: '已保存交接摘要', content: entry.content })
+      items.push({ kind: 'summary', id: msg.id, label: translate('narrative.transcript.handoffSummarySaved'), content: entry.content })
     } else if (entry.kind === 'tool-input') {
       const interrupted = entry.status === 'interrupted' || Boolean(msg.runId && runStates.has(msg.runId)
         && (runStates.get(msg.runId) !== 'running' || msg.runId !== latestRunId))
       pendingTools.push({
         id: msg.id, iconType: 'terminal',
-        label: `${entry.exposedName ?? '工具调用'} · ${interrupted ? '参数生成已中断，尚未执行' : '正在准备参数'}`,
-        inputs: [{ label: '参数草稿', content: entry.rawInput }],
+        label: `${entry.exposedName ?? translate('narrative.transcript.toolCall')} · ${interrupted ? translate('narrative.transcript.argumentsInterrupted') : translate('narrative.transcript.preparingArguments')}`,
+        inputs: [{ label: translate('narrative.transcript.argumentDraft'), content: entry.rawInput }],
         status: interrupted ? 'interrupted' : 'preparing',
       })
     } else if (entry.kind === 'tool-invocation') {
       const toolId = entry.toolId
-      const exposedName = entry.exposedName || entry.toolId || '执行工具'
+      const exposedName = entry.exposedName || entry.toolId || translate('narrative.transcript.executeTool')
       const invocationId = entry.invocationId
       const pairedResult = toolResultsByInvocationId.get(invocationId)
 
       let iconType: StepToolItem['iconType'] = 'terminal'
-      if (toolId.includes('search') || exposedName.includes('搜索') || exposedName.includes('检索')) {
+      if (toolId.includes('search') || exposedName.includes('\u641c\u7d22') || exposedName.includes('\u68c0\u7d22')) {
         iconType = 'search'
-      } else if (toolId.includes('read') || toolId.includes('worldbook') || exposedName.includes('读取') || exposedName.includes('世界书')) {
+      } else if (toolId.includes('read') || toolId.includes('worldbook') || exposedName.includes('\u8bfb\u53d6') || exposedName.includes('\u4e16\u754c\u4e66')) {
         iconType = 'file'
-      } else if (toolId.includes('web') || toolId.includes('http') || exposedName.includes('网页')) {
+      } else if (toolId.includes('web') || toolId.includes('http') || exposedName.includes('\u7f51\u9875')) {
         iconType = 'web'
-      } else if (toolId.includes('patch') || toolId.includes('write') || toolId.includes('edit') || exposedName.includes('修改') || exposedName.includes('编辑')) {
+      } else if (toolId.includes('patch') || toolId.includes('write') || toolId.includes('edit') || exposedName.includes('\u4fee\u6539') || exposedName.includes('\u7f16\u8f91')) {
         iconType = 'edit'
       }
 
@@ -125,17 +126,17 @@ export function buildRenderItems(entries: AgentTranscriptEntryEntity[], activeRu
       if (entry.arguments !== undefined) {
         if (toolId.includes('codeact') && typeof entry.arguments.code === 'string') {
           const { code, ...parameters } = entry.arguments
-          inputs.push({ label: '代码', content: code })
-          if (Object.keys(parameters).length) inputs.push({ label: '参数', content: JSON.stringify(parameters, null, 2) })
-        } else inputs.push({ label: '参数', content: JSON.stringify(entry.arguments, null, 2) })
+          inputs.push({ label: translate('narrative.transcript.code'), content: code })
+          if (Object.keys(parameters).length) inputs.push({ label: translate('narrative.transcript.arguments'), content: JSON.stringify(parameters, null, 2) })
+        } else inputs.push({ label: translate('narrative.transcript.arguments'), content: JSON.stringify(entry.arguments, null, 2) })
       }
       if (entry.rawInput !== undefined) {
         inputs.push({
-          label: toolId.includes('codeact') ? '代码' : '输入',
+          label: toolId.includes('codeact') ? translate('narrative.transcript.code') : translate('narrative.transcript.input'),
           content: entry.rawInput,
         })
       }
-      if (!inputs.length) inputs.push({ label: '调用', content: '未记录调用内容' })
+      if (!inputs.length) inputs.push({ label: translate('narrative.transcript.invocation'), content: translate('narrative.transcript.noRecordedInvocation') })
 
       const resultContent = pairedResult?.content.map(part => part.type === 'text' && part.text ? part.text : JSON.stringify(part)).join('\n')
       const error = pairedResult?.error
@@ -147,8 +148,8 @@ export function buildRenderItems(entries: AgentTranscriptEntryEntity[], activeRu
       pendingTools.push({
         id: msg.presentationId ?? msg.id,
         iconType,
-        label: incompleteInput ? `${exposedName} · 参数生成已中断，尚未执行`
-          : pairedResult && !exposedName.startsWith('已') ? `已${exposedName}` : exposedName,
+        label: incompleteInput ? `${exposedName} · ${translate('narrative.transcript.argumentsInterrupted')}`
+          : pairedResult && !exposedName.startsWith('\u5df2') ? translate('narrative.transcript.completedPrefix', { name: exposedName }) : exposedName,
         inputs,
         resultContent,
         errorContent: errorContent || undefined,

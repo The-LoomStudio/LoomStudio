@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Dialog } from '@loom-studio/ui'
 import { ArrowUpCircle, Download, Loader2, SquareArrowRightEnter } from 'lucide-react'
@@ -95,7 +96,7 @@ export function CharacterUpdateDialog(props: {
   }
 
   return (
-    <Dialog
+    <Dialog closeLabel={defaultDialogT('common.close')}
       open
       title={t('character.update.title', { name: props.card.name })}
       dismissible={!busy}

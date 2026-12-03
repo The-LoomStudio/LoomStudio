@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { Button, Dialog } from '@loom-studio/ui'
 import { Download, GitBranch, Loader2, RefreshCw, Undo2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -183,7 +184,7 @@ export function RemoteExtensionInstall(props: {
       notify.failure(t('renderer.flow.installIncomplete'), message)
     } finally { setBusy(false) }
   }
-  return <Dialog open title={t('renderer.install')} dismissible={!busy} onClose={props.onClose}
+  return <Dialog closeLabel={defaultDialogT('common.close')} open title={t('renderer.install')} dismissible={!busy} onClose={props.onClose}
     actions={<>
       <Button disabled={busy} onClick={props.onClose}>{t(props.firstSetup ? 'renderer.remote.skip' : 'renderer.remote.cancel')}</Button>
       {!props.preview && preview ? <Button disabled={busy} onClick={() => { setPreview(undefined); setError('') }}>{t('renderer.back')}</Button> : null}

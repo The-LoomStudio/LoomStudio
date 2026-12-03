@@ -16,6 +16,13 @@ import { messages as logs } from './ja-jp/logs.js'
 import { messages as notifications } from './ja-jp/notifications.js'
 import { messages as search } from './ja-jp/search.js'
 import type { zhCN } from './zh-cn.js'
+import { messages as dashboard } from './ja-jp/dashboard.js'
+import { messages as preset } from './ja-jp/preset.js'
+import { messages as downloads } from './ja-jp/downloads.js'
+import { messages as scripts } from './ja-jp/scripts.js'
+import { messages as misc } from './ja-jp/misc.js'
+import { messages as workspace } from './ja-jp/workspace.js'
+import { messages as narrative } from './ja-jp/narrative.js'
 
 export const jaJP = {
   ...common,
@@ -35,4 +42,11 @@ export const jaJP = {
   ...logs,
   ...notifications,
   ...search,
+  ...narrative,
+  ...workspace,
+  ...misc,
+  ...scripts,
+  ...downloads,
+  ...preset,
+  ...dashboard,
 } satisfies Record<keyof typeof zhCN, string>

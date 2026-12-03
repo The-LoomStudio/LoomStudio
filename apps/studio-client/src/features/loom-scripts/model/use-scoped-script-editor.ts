@@ -92,7 +92,7 @@ export function useScopedScriptEditor(props: Input) {
     } catch (cause) {
       const message = readError(cause)
       setError(message)
-      notify.failure('脚本编辑操作未完成', message)
+      notify.failure(props.t('scripts.runtime.editFailed'), message)
     } finally { setBusy(false) }
   }
 
@@ -100,7 +100,7 @@ export function useScopedScriptEditor(props: Input) {
     if (!scriptOwner || !props.loomScriptsApi) return
     try {
       setBusy(true)
-      const result = await props.loomScriptsApi.import({ owner: scriptOwner, fileName: 'script.loom.js', source: createScriptTemplate(), mount: { target: scriptOwner, orderIndex: visibleMounts.length } })
+      const result = await props.loomScriptsApi.import({ owner: scriptOwner, fileName: 'script.loom.js', source: createScriptTemplate(props.t), mount: { target: scriptOwner, orderIndex: visibleMounts.length } })
       await refresh()
       await selectScript(result.script.id, result.script)
       notify.success(props.t('notify.success.saved'))
@@ -132,7 +132,7 @@ export function useScopedScriptEditor(props: Input) {
     } catch (cause) {
       const message = readError(cause)
       setError(message)
-      notify.failure('脚本编辑操作未完成', message)
+      notify.failure(props.t('scripts.runtime.editFailed'), message)
     } finally { setBusy(false) }
   }
 

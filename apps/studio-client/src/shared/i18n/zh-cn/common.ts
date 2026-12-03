@@ -174,4 +174,6 @@ export const messages = {
   'common.cancel': '取消',
   'common.confirmTitle': '操作确认',
   'common.confirmDelete': '确认删除',
+  'navigation.returnToReading': '返回正文',
+  'navigation.closeToReading': '关闭页面，返回正文',
 } as const

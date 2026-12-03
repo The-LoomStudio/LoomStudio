@@ -1,4 +1,4 @@
-import type { Translator } from '../i18n/index.js'
+import { t as defaultT, type Translator } from '../i18n/index.js'
 
 export type ParsedProviderError = {
   messageKey: string
@@ -129,7 +129,7 @@ export function parseProviderError(error: unknown): ParsedProviderError {
   // 默认兜底
   return {
     messageKey: 'notify.provider.genericFailed',
-    params: { detail: detail ? (detail.length > 80 ? `${detail.slice(0, 80)}...` : detail) : (statusCode ? `HTTP ${statusCode}` : '未知异常') },
+    params: { detail: detail ? (detail.length > 80 ? `${detail.slice(0, 80)}...` : detail) : (statusCode ? `HTTP ${statusCode}` : defaultT('misc.provider.unknownError')) },
     detail,
     statusCode,
   }
@@ -137,7 +137,8 @@ export function parseProviderError(error: unknown): ParsedProviderError {
 
 export function formatProviderErrorMessage(error: unknown, t?: Translator): { title: string; description?: string } {
   const parsed = parseProviderError(error)
-  const title = t ? t(parsed.messageKey as never, parsed.messageKey === 'notify.provider.genericFailed' ? { detail: parsed.statusCode ? `HTTP ${parsed.statusCode}` : '请查看详情' } : parsed.params) : '模型调用失败'
+  const translator = t ?? defaultT
+  const title = translator(parsed.messageKey as never, parsed.messageKey === 'notify.provider.genericFailed' ? { detail: parsed.statusCode ? `HTTP ${parsed.statusCode}` : translator('misc.provider.viewDetails') } : parsed.params)
   return {
     title,
     description: parsed.detail && parsed.detail !== title ? parsed.detail : undefined,

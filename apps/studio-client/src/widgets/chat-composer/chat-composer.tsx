@@ -1,5 +1,5 @@
 import { AttachmentCards } from '../../features/attachments/attachment-cards.js'
-import type { Translator } from '../../shared/i18n/index.js'
+import { t as translate, type Translator } from '../../shared/i18n/index.js'
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import { ArrowUp, Lock, MessageCircle, Swords, Pause, Square, Play, Plus, Paperclip, RotateCcw, Unlock } from 'lucide-react'
 import {
@@ -57,6 +57,7 @@ type ChatComposerProps = AttachmentComposerProps & {
 }
 
 export function ChatComposer(props: ChatComposerProps) {
+  const t = props.t ?? translate
   const [dragging, setDragging] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const baseContentRef = useRef<HTMLDivElement>(null)
@@ -92,12 +93,12 @@ export function ChatComposer(props: ChatComposerProps) {
           onDragOver={event => { if (props.onAddAttachments && Array.from(event.dataTransfer.types).includes('Files')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; setDragging(true) } }}
           onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) }}
           onDrop={event => { setDragging(false); if (props.onAddAttachments && event.dataTransfer.files.length) { event.preventDefault(); props.onAddAttachments(Array.from(event.dataTransfer.files)) } }}>
-          {dragging ? <div className={styles.dropHint}>松开以上传文件</div> : null}
+          {dragging ? <div className={styles.dropHint}>{t('misc.attachments.dropUpload')}</div> : null}
           {props.sheet ? <div className={styles.sheet} data-loom-surface="composer.sheet">{props.sheet}</div> : null}
           <div ref={baseContentRef} className={styles.baseContent} data-loom-anchor="narrative-composer-base">
             {props.attachments?.length ? <AttachmentCards singleRow items={props.attachments} onRemove={props.onRemoveAttachment} onRetry={props.onRetryAttachment} t={props.t} /> : null}
             {props.attachmentNotice ? <p className={styles.attachmentNotice} role="status">{props.attachmentNotice}</p> : null}
-            {props.attachments?.some(item => !item.attachment) ? <p className={styles.attachmentNotice} role="status">{props.attachments.filter(item => item.error).length ? `还有 ${props.attachments.filter(item => item.error).length} 个附件上传失败，请重试或移除后发送。` : '附件正在上传，完成后可发送。'}</p> : null}
+            {props.attachments?.some(item => !item.attachment) ? <p className={styles.attachmentNotice} role="status">{props.attachments.filter(item => item.error).length ? t('misc.attachments.failedCount', { count: props.attachments.filter(item => item.error).length }) : t('misc.attachments.uploadingWait')}</p> : null}
             <textarea
               data-autofocus=""
               onPaste={event => {
@@ -130,10 +131,10 @@ export function ChatComposer(props: ChatComposerProps) {
                 {props.onAddAttachments ? <input ref={fileRef} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,.md,.markdown,.txt" onChange={event => { props.onAddAttachments?.(Array.from(event.target.files ?? [])); event.target.value = '' }} /> : null}
                 {props.inputMode ? (
                   <button
-                    aria-label={props.inputMode === 'discussion' ? '当前沟通，切换到扮演' : '当前扮演，切换到沟通'}
+                    aria-label={t(props.inputMode === 'discussion' ? 'misc.composer.switchToRoleplay' : 'misc.composer.switchToChat')}
                     aria-pressed={props.inputMode === 'discussion'}
                     className={styles.utilityButton}
-                    title={props.inputMode === 'discussion' ? '当前沟通，切换到扮演' : '当前扮演，切换到沟通'}
+                    title={t(props.inputMode === 'discussion' ? 'misc.composer.switchToRoleplay' : 'misc.composer.switchToChat')}
                     type="button"
                     disabled={!props.onInputModeChange}
                     onClick={event => {
@@ -152,7 +153,7 @@ export function ChatComposer(props: ChatComposerProps) {
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" side="top">
-                      {props.onAddAttachments ? <DropdownMenuItem icon={<Paperclip aria-hidden="true" size={16} />} onSelect={() => fileRef.current?.click()}>上传文件</DropdownMenuItem> : null}
+                      {props.onAddAttachments ? <DropdownMenuItem icon={<Paperclip aria-hidden="true" size={16} />} onSelect={() => fileRef.current?.click()}>{t('misc.composer.uploadFile')}</DropdownMenuItem> : null}
                       {props.quickActions?.map(action => (
                         <DropdownMenuItem disabled={action.disabled} icon={action.icon} key={action.id} onSelect={action.onSelect}>
                           {action.label}

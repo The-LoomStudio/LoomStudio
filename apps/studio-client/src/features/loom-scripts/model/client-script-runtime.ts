@@ -8,6 +8,7 @@ import { createClientExtensionHost, type ClientExtensionDataApi } from '../../ex
 import { createRendererSessionHost } from '../../extension-renderers/model/renderer-session.js'
 import { prepareScriptSource } from '../runtime/prepare-script-source.js'
 import { createClientWorkerModule } from '../../../shared/worker-runtime/client-worker-module.js'
+import { t as defaultT, type Translator } from '../../../shared/i18n/index.js'
 
 export type ClientScriptRuntimeOptions = {
   rendererHost: ClientRendererHost
@@ -17,6 +18,7 @@ export type ClientScriptRuntimeOptions = {
   listBackgrounds?(): readonly RegisteredClientBackground[]
   notify?(owner: string, notification: ClientNotification): void
   loadSource?(source: string, signal: AbortSignal): Promise<Partial<ClientExtensionModule> & { default?: ClientExtensionModule }>
+  t?: Translator
 }
 type ScriptSource = { mount: ResolvedLoomScriptRendererMount; fingerprint: string; controller: AbortController }
 
@@ -57,7 +59,7 @@ export function createClientScriptRuntime(options: ClientScriptRuntimeOptions) {
         const override = developmentSources?.get(adoptedMount.mountId)
         // Development edits replace code only; metadata/grant changes still use normal save/adoption.
         if (override !== undefined && override.split('// ==/LoomScript==')[0] !== adoptedMount.source.split('// ==/LoomScript==')[0]) {
-          throw new Error('开发热更新不支持修改 Metadata；请关闭联调后保存并重新采用脚本')
+          throw new Error((options.t ?? defaultT)('scripts.runtime.hotUpdateMetadata'))
         }
         const mount = override === undefined ? adoptedMount : { ...adoptedMount, source: override }
         if (!mount.enabled || (mount.script.runtime !== 'client' && mount.script.runtime !== 'client-worker')) continue

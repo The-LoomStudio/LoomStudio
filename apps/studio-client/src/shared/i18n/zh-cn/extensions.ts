@@ -258,4 +258,8 @@ export const messages = {
   'renderer.workspace.bannerDesc': '当前已安装 v{{version}}',
   'renderer.workspace.updating': '正在更新…',
   'renderer.workspace.updateNow': '立即更新',
+  'renderer.copyRefreshFailed': "副本已保存，资源列表刷新失败",
+  'renderer.inspector.title': "正则运行检查器",
+  'renderer.inspector.loading': "正在加载运行检查器…",
+  'participation.description': "管理当前故事中运行的扩展。新故事会在开始时单独选择。",
 } as const

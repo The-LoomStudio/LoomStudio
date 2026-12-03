@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { useSmoothFollow } from './use-smooth-follow.js'
+import { t } from '../../i18n/index.js'
 import styles from './streaming-viewport.module.scss'
 
 export function StreamingViewport({ children, label, active = true, onInspect, className, showLatest = true, streaming = false }: {
@@ -23,7 +24,7 @@ export function StreamingViewport({ children, label, active = true, onInspect, c
       <div ref={contentRef}>{children}</div>
     </div>
     {showLatest && !follow.following && active && <button type="button" className={styles.latest} onClick={follow.resume}>
-      <ChevronDown aria-hidden="true" />回到最新
+      <ChevronDown aria-hidden="true" />{t('misc.streaming.backToLatest')}
     </button>}
   </div>
 }
