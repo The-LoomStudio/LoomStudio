@@ -48,7 +48,8 @@
     }
   }
 
-  &.info {
+  &.info,
+  &.loading {
     background: rgba(37, 99, 235, 0.85);
     border: 0;
     box-shadow: none;
@@ -83,6 +84,7 @@
 }
 
 .icon {
+  position: relative;
   order: 1;
   width: var(--loom-icon-size-5);
   height: var(--loom-icon-size-6);
@@ -97,6 +99,19 @@
   width: calc(15px * var(--loom-ui-scale));
   height: calc(15px * var(--loom-ui-scale));
   stroke-width: 1.8;
+}
+
+// Sonner's loader is absolutely positioned for styled toasts. Our custom toast
+// is unstyled and the icon owns the loading aperture, so keep the spinner inside it.
+.loader {
+  position: relative !important;
+  inset: auto !important;
+  width: calc(15px * var(--loom-ui-scale)) !important;
+  height: calc(15px * var(--loom-ui-scale)) !important;
+}
+
+.loader :global(.sonner-loading-bar) {
+  background: currentColor;
 }
 
 .closeButton,

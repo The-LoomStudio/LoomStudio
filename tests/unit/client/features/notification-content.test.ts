@@ -6,6 +6,7 @@ import { NotificationToaster } from '../../../../apps/studio-client/src/shared/u
 import { notify } from '../../../../apps/studio-client/src/shared/notifications/notification-service.js'
 import { useNotificationDetails } from '../../../../apps/studio-client/src/shared/notifications/notification-details-store.js'
 import { describeDisplayDiagnostics } from '../../../../apps/studio-client/src/features/message-content/ui/display-projection-status.js'
+import notificationStyles from '../../../../apps/studio-client/src/shared/ui/notification-toaster/notification-toaster.module.scss'
 afterEach(() => { vi.clearAllMocks(); useNotificationDetails.getState().close() })
 describe('actionable notification content', () => {
   it('keeps raw error IDs in an independent inspector and preserves the repair action', async () => {
@@ -40,12 +41,18 @@ describe('actionable notification content', () => {
       })
       expect(host.textContent).toContain('修改正文')
       expect(host.textContent).toContain('第 1/2 段请求中…')
+      const loadingToast = host.querySelector('[data-sonner-toast]')
+      expect(loadingToast?.getAttribute('data-type')).toBe('loading')
+      expect(loadingToast?.classList.contains(notificationStyles.loading)).toBe(true)
+      const loader = loadingToast?.querySelector('.sonner-loading-wrapper')
+      expect(loader?.classList.contains(notificationStyles.loader)).toBe(true)
       await act(async () => {
         notify.success('正文改写完成', { id, description: '用时 3 秒', duration: 4_000 })
         await new Promise(resolve => setTimeout(resolve, 20))
       })
       expect(host.textContent).toContain('正文改写完成')
       expect(host.textContent).toContain('用时 3 秒')
+      expect(host.querySelector('[data-sonner-toast]')?.getAttribute('data-type')).toBe('success')
       await act(async () => notify.dismiss(id))
     } finally { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals() }
   })
