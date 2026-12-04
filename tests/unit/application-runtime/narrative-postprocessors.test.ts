@@ -63,7 +63,7 @@ describe('Narrative postprocessor registry', () => {
     const registry = createNarrativePostprocessRegistry()
     registry.register({
       id: 'pkg/progress', label: 'Progress', process: async input => {
-        input.reportProgress?.({ message: '  第 1/2 段请求中…  ', current: 1, total: 2 })
+        input.reportProgress?.({ message: '  step 1 of 2  ', current: 1, total: 2 })
         return { text: 'changed' }
       },
     }, { packageId: 'pkg', target: { kind: 'global' } })
@@ -75,7 +75,7 @@ describe('Narrative postprocessor registry', () => {
         throw new Error('listener failed')
       },
     })).resolves.toEqual({ text: 'changed' })
-    expect(progress).toEqual([{ message: '第 1/2 段请求中…', current: 1, total: 2 }])
+    expect(progress).toEqual([{ message: 'step 1 of 2', current: 1, total: 2 }])
   })
 
   it('aborts in-flight processors and removes registrations on dispose', async () => {

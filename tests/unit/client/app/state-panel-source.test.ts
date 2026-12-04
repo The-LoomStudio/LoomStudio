@@ -130,7 +130,7 @@ vi.mock('../../../../apps/studio-client/src/shared/studio-shell/studio-layout-st
     actual.useStudioLayoutStore,
   ) }
 })
-vi.mock('../../../../apps/studio-client/src/shared/notifications/index.js', () => ({ notify: { success: vi.fn(() => 'test-success'), error: vi.fn(() => 'test-error'), loading: vi.fn(() => 'test-loading'), failure: vi.fn(() => 'test-failure') } }))
+vi.mock('../../../../apps/studio-client/src/shared/notifications/index.js', () => ({ notify: { dismiss: vi.fn(), success: vi.fn(() => 'test-success'), error: vi.fn(() => 'test-error'), loading: vi.fn(() => 'test-loading'), failure: vi.fn(() => 'test-failure') } }))
 vi.mock('react', async importOriginal => ({
   ...await importOriginal<typeof import('react')>(),
   // ponytail: this legacy harness checks synchronous callbacks/element projections; lifecycle behavior needs the independent DOM regressions.

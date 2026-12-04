@@ -32,7 +32,7 @@ function fixture() {
 }
 
 const input = {
-  packageId: 'revnovel.narrative-rewriter',
+  packageId: 'example.secure-extension',
   target: { kind: 'global' as const },
   scope: { kind: 'global' as const },
   key: 'apiKey',
@@ -42,12 +42,12 @@ describe('Extension credential store', () => {
   it('stores only a SecretStore reference and returns plaintext only through use()', async () => {
     const { documents, store } = fixture()
     await expect(store.status(input)).resolves.toEqual({ configured: false })
-    await expect(store.set(input, 'sk-rw-secret')).resolves.toMatchObject({ configured: true })
+    await expect(store.set(input, 'secret-value')).resolves.toMatchObject({ configured: true })
     await expect(store.status(input)).resolves.toMatchObject({ configured: true })
-    const document = await documents.get('extension-credential:revnovel.narrative-rewriter:global:apiKey')
+    const document = await documents.get('extension-credential:example.secure-extension:global:apiKey')
     expect(document?.content).toMatchObject({ packageId: input.packageId, key: 'apiKey' })
-    expect(JSON.stringify(document?.content)).not.toContain('sk-rw-secret')
-    await expect(store.use(input, new AbortController().signal, async value => value.toUpperCase())).resolves.toBe('SK-RW-SECRET')
+    expect(JSON.stringify(document?.content)).not.toContain('secret-value')
+    await expect(store.use(input, new AbortController().signal, async value => value.toUpperCase())).resolves.toBe('SECRET-VALUE')
   })
 
   it('replaces and removes the plugin-owned secret', async () => {
@@ -58,7 +58,7 @@ describe('Extension credential store', () => {
     await expect(store.remove(input)).resolves.toEqual({ configured: false })
     await expect(store.status(input)).resolves.toEqual({ configured: false })
     await expect(store.use(input, new AbortController().signal, async value => value)).rejects.toThrow('not configured')
-    const document = await documents.get('extension-credential:revnovel.narrative-rewriter:global:apiKey', { includeTombstone: true })
+    const document = await documents.get('extension-credential:example.secure-extension:global:apiKey', { includeTombstone: true })
     expect(document?.meta.tombstone).toBeTruthy()
   })
 

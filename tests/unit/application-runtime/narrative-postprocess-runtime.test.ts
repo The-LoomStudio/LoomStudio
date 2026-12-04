@@ -11,9 +11,9 @@ describe('Narrative postprocess runtime progress', () => {
       id: 'pkg/progress',
       label: '修改正文',
       process: async input => {
-        input.reportProgress?.({ message: '第 1/2 段请求中…', current: 1, total: 2 })
+        input.reportProgress?.({ message: 'Processing step 1 of 2…', current: 1, total: 2 })
         await gate
-        input.reportProgress?.({ message: '正在合并 2 段结果…', current: 2, total: 2 })
+        input.reportProgress?.({ message: 'Merging rewritten parts…', current: 2, total: 2 })
         return { text: 'rewritten' }
       },
     }, { packageId: 'pkg', target: { kind: 'global' } })
@@ -45,7 +45,7 @@ describe('Narrative postprocess runtime progress', () => {
     await Promise.resolve()
     await Promise.resolve()
     await expect(methods.getNarrativePostprocessProgress({ operationId: 'operation-1' })).resolves.toMatchObject({
-      progress: { message: '第 1/2 段请求中…', current: 1, total: 2 },
+      progress: { message: 'Processing step 1 of 2…', current: 1, total: 2 },
     })
     release()
     await expect(operation).resolves.toMatchObject({ mutation: { changesetId: 'changeset-1' } })

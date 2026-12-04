@@ -7,7 +7,7 @@ import { createTranslator } from '../../../../apps/studio-client/src/shared/i18n
 
 const hooks = vi.hoisted(() => ({ cursor: 0, values: [] as unknown[] }))
 const liveCounter = vi.hoisted(() => ({ useTokenCounts: vi.fn() }))
-const notification = vi.hoisted(() => ({ failure: vi.fn(), loading: vi.fn(), success: vi.fn() }))
+const notification = vi.hoisted(() => ({ dismiss: vi.fn(), failure: vi.fn(), loading: vi.fn(), success: vi.fn() }))
 vi.mock('../../../../apps/studio-client/src/shared/tokenizer/use-token-counts.js', () => liveCounter)
 vi.mock('../../../../apps/studio-client/src/shared/notifications/index.js', () => ({ notify: notification }))
 vi.mock('../../../../apps/studio-client/src/shared/tokenizer/settings.js', () => ({
@@ -47,6 +47,7 @@ beforeEach(() => {
   hooks.cursor = 0
   hooks.values = []
   liveCounter.useTokenCounts.mockReset().mockReturnValue({ counts: [9, 3], currentCounts: [9, 3], pending: false })
+  notification.dismiss.mockReset()
   notification.failure.mockReset()
   notification.loading.mockReset()
   notification.success.mockReset()
@@ -229,10 +230,10 @@ describe('Narrative正文后处理动作', () => {
       getNodeLink: () => '', onEditNode: vi.fn(), onForkNode: vi.fn(), onLoadOlder: vi.fn(),
       onNodeAnchorChange: vi.fn(), onPostprocessNode, t, timelineId: 'timeline',
       narrativePostprocessors: [{
-        key: 'revnovel.narrative-rewriter/rewrite',
-        id: 'revnovel.narrative-rewriter/rewrite',
-        label: '修改正文',
-        description: '单独使用工具处理当前叙事正文',
+        key: 'example.postprocess/rewrite',
+        id: 'example.postprocess/rewrite',
+        label: 'Rewrite',
+        description: 'Postprocess the current narrative body',
       }],
       timeline: [{
         id: 'node', timelineId: 'timeline', kind: 'narrative', floor: 1,
@@ -243,14 +244,14 @@ describe('Narrative正文后处理动作', () => {
     hooks.values = []
     props.rounds = projectTimelineRounds(props.workEntries ?? [], props.timeline, '尚未选择预设', props.activeRun)
     const action = elements(NarrativeTimeline(props)).find(element =>
-      element.props.label === '修改正文' && typeof element.props.onClick === 'function')
-    expect(action?.props.description).toBe('单独使用工具处理当前叙事正文')
+      element.props.label === 'Rewrite' && typeof element.props.onClick === 'function')
+    expect(action?.props.description).toBe('Postprocess the current narrative body')
     ;(action!.props.onClick as () => void)()
     await Promise.resolve()
     await Promise.resolve()
-    expect(onPostprocessNode).toHaveBeenCalledWith('node', 'revnovel.narrative-rewriter/rewrite', raw, expect.any(String))
+    expect(onPostprocessNode).toHaveBeenCalledWith('node', 'example.postprocess/rewrite', raw, expect.any(String))
     const operationId = onPostprocessNode.mock.calls[0]![3]!
-    expect(notification.loading).toHaveBeenCalledWith('修改正文', {
+    expect(notification.loading).toHaveBeenCalledWith('Rewrite', {
       id: operationId,
       description: t('narrative.postprocess.preparing'),
     })
@@ -259,17 +260,17 @@ describe('Narrative正文后处理动作', () => {
 
   it('reports postprocessor failures through the shared red notification', async () => {
     const t = createTranslator('zh-CN')
-    const failure = new Error('第 2/3 段改写失败：HTTP 500')
+    const failure = new Error('Part 2/3 failed: HTTP 500')
     const onPostprocessNode = vi.fn(async (_nodeId: string, _key: string, _raw: string, _operationId?: string) => { throw failure })
     const props: ComponentProps<typeof NarrativeTimeline> = {
       rounds: [], busy: false, emptyTimelineText: '', hasOlder: false,
       getNodeLink: () => '', onEditNode: vi.fn(), onForkNode: vi.fn(), onLoadOlder: vi.fn(),
       onNodeAnchorChange: vi.fn(), onPostprocessNode, t, timelineId: 'timeline',
       narrativePostprocessors: [{
-        key: 'revnovel.narrative-rewriter/rewrite',
-        id: 'revnovel.narrative-rewriter/rewrite',
-        label: '修改正文',
-        description: '单独使用工具处理当前叙事正文',
+        key: 'example.postprocess/rewrite',
+        id: 'example.postprocess/rewrite',
+        label: 'Rewrite',
+        description: 'Postprocess the current narrative body',
       }],
       timeline: [{
         id: 'node', timelineId: 'timeline', kind: 'narrative', floor: 1,
@@ -282,7 +283,7 @@ describe('Narrative正文后处理动作', () => {
       return elements(NarrativeTimeline(props))
     }
     const action = render().find(element =>
-      element.props.label === '修改正文' && typeof element.props.onClick === 'function')
+      element.props.label === 'Rewrite' && typeof element.props.onClick === 'function')
     ;(action!.props.onClick as () => void)()
     await Promise.resolve()
     await Promise.resolve()
@@ -300,17 +301,17 @@ describe('Narrative正文后处理动作', () => {
     const pending = new Promise<void>(resolve => { release = resolve })
     const onPostprocessNode = vi.fn((_nodeId: string, _key: string, _raw: string, _operationId?: string) => pending)
     const onPostprocessProgress = vi.fn(async () => ({
-      progress: { message: '第 1/2 段请求中…', current: 1, total: 2 },
+      progress: { message: 'Processing part 1 of 2…', current: 1, total: 2 },
     }))
     const props: ComponentProps<typeof NarrativeTimeline> = {
       rounds: [], busy: false, emptyTimelineText: '', hasOlder: false,
       getNodeLink: () => '', onEditNode: vi.fn(), onForkNode: vi.fn(), onLoadOlder: vi.fn(),
       onNodeAnchorChange: vi.fn(), onPostprocessNode, onPostprocessProgress, t, timelineId: 'timeline',
       narrativePostprocessors: [{
-        key: 'revnovel.narrative-rewriter/rewrite',
-        id: 'revnovel.narrative-rewriter/rewrite',
-        label: '修改正文',
-        description: '单独使用工具处理当前叙事正文',
+        key: 'example.postprocess/rewrite',
+        id: 'example.postprocess/rewrite',
+        label: 'Rewrite',
+        description: 'Postprocess the current narrative body',
       }],
       timeline: [{
         id: 'node', timelineId: 'timeline', kind: 'narrative', floor: 1,
@@ -320,15 +321,15 @@ describe('Narrative正文后处理动作', () => {
     hooks.cursor = 0
     props.rounds = projectTimelineRounds(props.workEntries ?? [], props.timeline, '尚未选择预设', props.activeRun)
     const action = elements(NarrativeTimeline(props)).find(element =>
-      element.props.label === '修改正文' && typeof element.props.onClick === 'function')
+      element.props.label === 'Rewrite' && typeof element.props.onClick === 'function')
     ;(action!.props.onClick as () => void)()
     await Promise.resolve()
     await Promise.resolve()
     const operationId = onPostprocessNode.mock.calls[0]![3]!
     expect(onPostprocessProgress).toHaveBeenCalledWith(operationId)
-    expect(notification.loading).toHaveBeenLastCalledWith('修改正文', {
+    expect(notification.loading).toHaveBeenLastCalledWith('Rewrite', {
       id: operationId,
-      description: '第 1/2 段请求中…',
+      description: 'Processing part 1 of 2…',
     })
     release()
     await pending

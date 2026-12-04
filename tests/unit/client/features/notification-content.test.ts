@@ -36,22 +36,22 @@ describe('actionable notification content', () => {
       await act(async () => root.render(createElement(NotificationToaster, { label: '通知' })))
       const id = 'narrative-postprocess-test'
       await act(async () => {
-        notify.loading('修改正文', { id, description: '第 1/2 段请求中…' })
+        notify.loading('Rewrite', { id, description: 'Processing part 1 of 2…' })
         await new Promise(resolve => setTimeout(resolve, 20))
       })
-      expect(host.textContent).toContain('修改正文')
-      expect(host.textContent).toContain('第 1/2 段请求中…')
+      expect(host.textContent).toContain('Rewrite')
+      expect(host.textContent).toContain('Processing part 1 of 2…')
       const loadingToast = host.querySelector('[data-sonner-toast]')
       expect(loadingToast?.getAttribute('data-type')).toBe('loading')
       expect(loadingToast?.classList.contains(notificationStyles.loading)).toBe(true)
       const loader = loadingToast?.querySelector('.sonner-loading-wrapper')
       expect(loader?.classList.contains(notificationStyles.loader)).toBe(true)
       await act(async () => {
-        notify.success('正文改写完成', { id, description: '用时 3 秒', duration: 4_000 })
+        notify.success('Rewrite completed', { id, description: 'Completed in 3 seconds', duration: 4_000 })
         await new Promise(resolve => setTimeout(resolve, 20))
       })
-      expect(host.textContent).toContain('正文改写完成')
-      expect(host.textContent).toContain('用时 3 秒')
+      expect(host.textContent).toContain('Rewrite completed')
+      expect(host.textContent).toContain('Completed in 3 seconds')
       expect(host.querySelector('[data-sonner-toast]')?.getAttribute('data-type')).toBe('success')
       await act(async () => notify.dismiss(id))
     } finally { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals() }

@@ -5,17 +5,17 @@ describe('Extension credential RPC', () => {
   it('stores write-only plugin credentials without returning plaintext', async () => {
     await withStudioServer(async port => {
       const input = {
-        packageId: 'revnovel.narrative-rewriter',
+        packageId: 'example.secure-extension',
         target: { kind: 'global' },
         scope: { kind: 'global' },
         key: 'apiKey',
       }
       await expect(callRpc(port, 'application.getExtensionCredentialStatus', input)).resolves.toEqual({ configured: false })
       const set = await callRpc<{ configured: boolean; updatedAt?: string }>(port, 'application.setExtensionCredential', {
-        ...input, value: 'sk-rw-secret-value',
+        ...input, value: 'secret-value',
       })
       expect(set).toMatchObject({ configured: true })
-      expect(JSON.stringify(set)).not.toContain('sk-rw-secret-value')
+      expect(JSON.stringify(set)).not.toContain('secret-value')
       await expect(callRpc(port, 'application.getExtensionCredentialStatus', input)).resolves.toEqual({
         configured: true, updatedAt: expect.any(String),
       })

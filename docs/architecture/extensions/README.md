@@ -148,7 +148,7 @@ Client Extension 在用户确认迁移后调用 `context.imports.commit(sessionI
 
 顶层 `contributes` 是 Package 携带的声明式资源索引；`modules[*].contributes` 是对应 Module 的 runtime contribution contract。capability request 必须属于具体 Module。
 
-设置贡献支持 `type: "secret"`。该类型不写普通 Extension Config，也不通过设置读取 API 返回明文；它只将值写入 Host SecretStore，并由声明 `credentials.use` 的 Server Module 通过 `ctx.credentials.use()` 受控闭包借用。
+设置贡献支持 `type: "secret"`。该类型不写普通 Extension Config，也不通过设置读取 API 返回明文；它只将值写入 Host SecretStore，并由声明 `credentials.use` 的 Server Module 通过 `ctx.credentials.use()` 受控闭包借用。首版 Secret Setting 仅接受全局安装范围，Card/Timeline/Session 级 Secret 尚未开放。
 
 Manifest declaration 是静态合同，Runtime registration 是当前事实。开发/测试模式下，未声明的 RPC/Event 产生 warning 并使实例 degraded；生产模式拒绝未声明注册。声明但未注册也会产生 Diagnostic。
 

@@ -134,6 +134,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
   const { feedback: copyState, copy: copyText } = useCopyFeedback()
   const { feedback: linkCopyState, copy: copyLink } = useCopyFeedback()
   const [postprocessAction, setPostprocessAction] = useState<{ nodeId: string; key: string }>()
+  const postprocessCleanupRef = useRef<(() => void) | undefined>(undefined)
   const [activeEntryId, setActiveEntryId] = useState(props.anchorNodeId ? undefined : props.timeline[0]?.id)
   const activeEntryFrameRef = useRef<number | undefined>(undefined)
   const pendingAnchorScrollRef = useRef<{ timelineId?: string; nodeId: string } | undefined>(undefined)
@@ -266,32 +267,43 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
     await copyLink(props.getNodeLink(node.id), node.id)
   }
 
+  useEffect(() => () => { postprocessCleanupRef.current?.() }, [])
+
   async function runPostprocessor(node: NarrativeNodeView, postprocessor: NarrativePostprocessorView) {
     if (!props.onPostprocessNode || postprocessAction) return
     const operationId = createPostprocessOperationId()
     const startedAt = Date.now()
-    let stopped = false
+    let disposed = false
     let pollInFlight = false
+    let lastProgressMessage: string | undefined
     let pollTimer: ReturnType<typeof setInterval> | undefined
     const stopPolling = () => {
-      stopped = true
       if (pollTimer !== undefined) {
         clearInterval(pollTimer)
         pollTimer = undefined
       }
     }
+    const dispose = () => {
+      if (disposed) return
+      disposed = true
+      stopPolling()
+      notify.dismiss(operationId)
+    }
+    postprocessCleanupRef.current = dispose
     const updateProgress = (message: string) => {
-      if (!stopped) notify.loading(postprocessor.label, { id: operationId, description: message })
+      if (disposed || message === lastProgressMessage) return
+      lastProgressMessage = message
+      notify.loading(postprocessor.label, { id: operationId, description: message })
     }
     setPostprocessAction({ nodeId: node.id, key: postprocessor.key })
     updateProgress(props.t('narrative.postprocess.preparing'))
     if (props.onPostprocessProgress) {
       const poll = async () => {
-        if (stopped || pollInFlight) return
+        if (disposed || pollInFlight) return
         pollInFlight = true
         try {
           const result = await props.onPostprocessProgress!(operationId)
-          if (!stopped && result.progress) updateProgress(result.progress.message)
+          if (!disposed && result.progress) updateProgress(result.progress.message)
         } catch {
           // Progress is best effort; the rewrite continues and may still succeed.
         } finally {
@@ -304,7 +316,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
     try {
       await props.onPostprocessNode(node.id, postprocessor.key, node.body.raw, operationId)
       stopPolling()
-      notify.success(props.t('narrative.postprocess.completed'), {
+      if (!disposed) notify.success(props.t('narrative.postprocess.completed'), {
         id: operationId,
         description: props.t('narrative.postprocess.elapsed', {
           duration: formatPostprocessDuration(Date.now() - startedAt, props.t),
@@ -313,10 +325,11 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
       })
     } catch (error) {
       stopPolling()
-      notify.failure(props.t('narrative.postprocess.failed'), error, { id: operationId })
+      if (!disposed) notify.failure(props.t('narrative.postprocess.failed'), error, { id: operationId })
     } finally {
       stopPolling()
-      setPostprocessAction(undefined)
+      if (postprocessCleanupRef.current === dispose) postprocessCleanupRef.current = undefined
+      if (!disposed) setPostprocessAction(undefined)
     }
   }
 
