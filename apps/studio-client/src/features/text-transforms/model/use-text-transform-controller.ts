@@ -13,6 +13,7 @@ import type {
   TextTransformRuleDraft,
 } from '../../../entities/index.js'
 import type { StudioApi } from '../../../shared/api/studio-api.js'
+import { t } from '../../../shared/i18n/index.js'
 import type { Translator } from '../../../shared/i18n/index.js'
 import type { ClientRendererHost, ClientRendererRegistration } from '../../../shared/extension-renderer-runtime/client-renderer-host.js'
 import { rendererContributionKey, rendererSurfacePolicies } from '../../../shared/extension-renderer-runtime/renderer-registry.js'
@@ -333,7 +334,7 @@ export function useTextTransformController(props: TextTransformProps) {
     } catch (cause) {
       const message = readError(cause)
       setError(message)
-      notify.failure('文本处理规则操作未完成', message)
+      notify.failure(t('misc.textTransform.operationFailed'), message)
     }
     finally {
       if (ruleWriteRef.current === task) ruleWriteRef.current = undefined
@@ -378,7 +379,7 @@ export function useTextTransformController(props: TextTransformProps) {
     } catch (cause) {
       const message = readError(cause)
       setError(message)
-      notify.failure('文本处理规则操作未完成', message)
+      notify.failure(t('misc.textTransform.operationFailed'), message)
     }
   }
 
@@ -397,7 +398,7 @@ export function useTextTransformController(props: TextTransformProps) {
     } catch (cause) {
       const message = readError(cause)
       setError(message)
-      notify.failure('文本处理规则操作未完成', message)
+      notify.failure(t('misc.textTransform.operationFailed'), message)
     }
   }
 
@@ -408,7 +409,7 @@ export function useTextTransformController(props: TextTransformProps) {
     } catch (cause) {
       const message = props.t('textTransform.invalidJson', { error: readError(cause) })
       setError(message)
-      notify.failure('文本处理规则操作未完成', message)
+      notify.failure(t('misc.textTransform.operationFailed'), message)
     }
   }
 

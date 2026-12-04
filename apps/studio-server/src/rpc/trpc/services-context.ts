@@ -28,6 +28,7 @@ export type StudioRpcServices = {
   scripts?: ReturnType<typeof import('../../scripts/script-service.js').createScriptService>
   batchImporter?: ReturnType<typeof import('../../extensions/import-batch.js').createExtensionBatchImporter>
   applicationRuntime: ApplicationRuntime
+  extensionCredentials?: import('../../extensions/extension-credentials.js').ExtensionCredentialStore
   convertPromptResource?: PromptResourceConverter
   aiCapabilities?: AiGatewayCapabilityRegistry
   aiGateway?: ProfiledAiGateway

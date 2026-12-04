@@ -248,7 +248,7 @@ export function ContextAssetExplorer(props: {
           canDrag={node => node.kind !== 'module' && (node as ContextAssetNode).category !== 'preset-root' && !isReadOnlyContextAssetTreeNode(node as ContextAssetNode)}
           onMoveNode={props.onMoveNode}
           onSelect={item => selectNode(item as ContextAssetNode)}
-          renderIcon={(item, expanded) => renderContextAssetTreeIcon(item as ContextAssetNode, expanded)}
+          renderIcon={(item, expanded) => renderContextAssetTreeIcon(item as ContextAssetNode, expanded, props.t)}
           renderLabelSuffix={item => {
             const node = item as ContextAssetNode
             const anchorId = readAnchorId(node)

@@ -143,6 +143,23 @@ describe('Timeline extension participation panel', () => {
     expect(f.render().some(element => element.type === Dialog)).toBe(false)
   })
 
+  it('offers registration for an installed code-only global package without an installation record', async () => {
+    const f = fixture()
+    f.props.installations = []
+    f.props.packages = [{
+      packageId, version: '1.0.0', displayName: 'Example World', tags: [], available: true,
+      sourceKinds: ['installed'], modules: [], participation: 'timeline',
+    }]
+    f.props.onRegisterPackage = vi.fn(async () => undefined)
+    f.render()
+    await f.settle()
+    expect(f.render().some(element => element.props.children === t('participation.notRegistered'))).toBe(true)
+    click(f.button('participation.register'))
+    await f.settle()
+    expect(f.props.onRegisterPackage).toHaveBeenCalledExactlyOnceWith(packageId)
+    expect(f.props.onChanged).toHaveBeenCalledOnce()
+  })
+
   it('requires source replacement confirmation before recovery', async () => {
     const f = fixture(true)
     f.props.installations[0]!.version = 2

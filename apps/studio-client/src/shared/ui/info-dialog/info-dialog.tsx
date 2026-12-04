@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../i18n/index.js'
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Dialog, IconButton } from '@loom-studio/ui'

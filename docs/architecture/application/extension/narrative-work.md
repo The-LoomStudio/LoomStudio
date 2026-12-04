@@ -16,6 +16,14 @@ State/Workspace 导致的分支提交也可能触发，不能假定事件一定�
 纯前端选中分支不属于数据提交。删除后的 Timeline 仍受采用/执行资格校验，不能凭通知访问已删除数据。
 扩展负责按固定来源去重、持久化准备状态和重启恢复，事件不是持久消息队列。
 
+## 叙事正文后处理
+
+声明 `narrative.postprocess` 的 Timeline 参与模块可注册最终叙事正文处理器。自动调用只接收最终 `kind: narrative` 的自然语言正文，不接收 Provider reasoning、Tool Invocation / Result、讨论回复或 State；它在 `prepareStateContent` 与正式 Transcript / Narrative Node 提交之前运行，因此改写结果会同时成为后续上下文和 canonical Node。处理器失败或返回空文本时保留原文并记录 Diagnostic；调用随 Run 取消。
+
+同一处理器也通过通用 Application RPC 供客户端手动调用。消息底部只对助手叙事节点显示动作；Host 验证 Timeline、Branch、Node kind、当前 Head 与预期 raw 文本后调用处理器，再用现有 CAS 编辑链路替换 Node。处理期间正文变化会以 Head / 文本冲突失败，不能覆盖用户同时完成的编辑。
+
+手动调用可携带随机 `operationId`。处理器通过 `input.reportProgress({message,current?,total?})` 上报非正文阶段；Host 只保存在内存中的短生命周期进度，客户端在请求期间通过 `application.getNarrativePostprocessProgress` 轮询并刷新同一条常驻通知。进度不持久化、不进入 Prompt 或正文，操作完成或失败后立即清除。上报失败不得中断改写。
+
 ## 独立 Agent 任务
 
 声明 `agent.tasks` 后，在 Timeline 执行内使用 `ctx.agentTasks`：

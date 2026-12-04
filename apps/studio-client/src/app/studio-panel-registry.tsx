@@ -168,6 +168,7 @@ export function createStudioPanels(input: {
       defaultTimelineId={state.narrativeTimeline?.id}
       branchId={navigation.searchParams.get('memoryBranch') ?? undefined}
       view={navigation.searchParams.get('memoryView') === 'workspace' ? 'workspace' : 'plot'}
+      t={state.t}
       onNavigate={target => { void navigation.openMemory(target) }} /> : null,
     model: () => (
       <LazyModelPanel

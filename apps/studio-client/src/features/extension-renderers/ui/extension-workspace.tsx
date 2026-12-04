@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { PackageResourceReviewDialog, type ResourceCopyInput } from '../../resource-updates/ui/package-resource-review-dialog.js'
 import type { ResourceCopyResult } from '../../resource-updates/ui/resource-update-review.js'
 import { ExtensionModuleBatches } from './extension-module-batches.js'
@@ -60,7 +61,7 @@ export function ExtensionWorkspace(props: {
   serverDiagnostics: readonly ClientJsonValue[]
   sessionHost: RendererSessionHost
   t: Translator
-  extensionRuntime: Pick<StudioApi['extensionRuntime'], 'getConfig' | 'listConfigs' | 'upsertConfig'>
+  extensionRuntime: Pick<StudioApi['extensionRuntime'], 'getConfig' | 'listConfigs' | 'upsertConfig' | 'getCredentialStatus' | 'setCredential' | 'deleteCredential'>
   extensionApi: StudioApi['extensions']
   renderScripts(header: ReactNode, category: 'rules' | 'runtime'): ReactNode
   headerActions?: ReactNode
@@ -128,7 +129,7 @@ export function ExtensionWorkspace(props: {
   }>()
   const resourceUpdateDialog = resourceUpdate ? <PackageResourceReviewDialog api={props.extensionApi}
     title={resourceUpdate.title} fromVersion={resourceUpdate.fromVersion} input={resourceUpdate.input}
-    onApply={resourceUpdate.apply} onSaveCopy={props.onSaveResourceCopy} onOpenCopy={props.onOpenResourceCopy}
+    onApply={resourceUpdate.apply} onSaveCopy={props.onSaveResourceCopy} onOpenCopy={props.onOpenResourceCopy} t={props.t}
     onClose={() => setResourceUpdate(undefined)} /> : null
 
   const [pendingEnable, setPendingEnable] = useState<{
@@ -491,7 +492,7 @@ export function ExtensionWorkspace(props: {
       {enableConfirmationDialog}
       {view === 'packages' && installOpen ? <RemoteExtensionInstall api={props.extensionApi} downloadsApi={props.resourceDownloadsApi} t={props.t}
         onClose={() => setInstallOpen(false)} onInstalled={props.onRefreshExtensions} /> : null}
-      {view === 'packages' && removal ? <Dialog open title={props.t('renderer.uninstall')} dismissible={!busyKey} onClose={() => setRemoval(undefined)}
+      {view === 'packages' && removal ? <Dialog closeLabel={defaultDialogT('common.close')} open title={props.t('renderer.uninstall')} dismissible={!busyKey} onClose={() => setRemoval(undefined)}
         actions={<>
           <Button disabled={!!busyKey} onClick={() => setRemoval(undefined)}>{props.t('renderer.remote.cancel')}</Button>
           <Button variant="danger" disabled={!!busyKey} onClick={() => void confirmUninstall()}><Trash2 size={16} aria-hidden="true" />{props.t('renderer.uninstall')}</Button>
@@ -501,6 +502,7 @@ export function ExtensionWorkspace(props: {
         <label><input type="checkbox" checked={deleteData} disabled={!!busyKey} onChange={event => setDeleteData(event.target.checked)} /> {props.t('renderer.remote.deleteData')}</label>
       </Dialog> : null}
       <MasterDetailWorkbench
+      t={props.t}
         navigationScope="local"
         masterWidth="minmax(210px, 0.24fr)"
         mobilePane={mobilePane}
@@ -704,6 +706,7 @@ export function ExtensionWorkspace(props: {
           <TimelineExtensionPanel
             key={JSON.stringify([props.timelineParticipation.timeline?.id, props.timelineParticipation.timeline?.branchId, props.embeddedPackageCard?.id])}
             {...props.timelineParticipation}
+            onRegisterPackage={async packageId => { await props.onImportResources(packageId) }}
             installations={props.installations}
             t={props.t}
           />

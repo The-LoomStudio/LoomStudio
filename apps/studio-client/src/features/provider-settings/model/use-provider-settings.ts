@@ -1,3 +1,4 @@
+import { t } from '../../../shared/i18n/index.js'
 import type { JsonValue as ClientJsonValue } from '@loom-studio/shared'
 import { isCancelledError, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
@@ -322,7 +323,7 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
       ...(nextCredential && Object.keys(nextCredential).length > 0 ? { credential: nextCredential } : {}),
     })
     publishProviderAccount(providerProfile)
-    if (credentialCleanupFailed) notify.warning('连接已保存，旧凭据清理尚未完成。')
+    if (credentialCleanupFailed) notify.warning(t('misc.provider.credentialCleanup'))
   }
 
   function publishProviderAccount(profile: ProviderAccount) {

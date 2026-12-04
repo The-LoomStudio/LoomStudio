@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { createId } from '@loom-studio/shared'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Dialog, TextInput, SearchField, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, type MenuAction } from '@loom-studio/ui'
@@ -7,6 +8,7 @@ import { FileTree, type FileTreeNode } from '../../shared/ui/file-tree/file-tree
 import type { StudioApi } from '../../shared/api/studio-api.js'
 import { LongTextEditor } from '../../shared/ui/long-text-editor/long-text-editor.js'
 import { confirm } from '../../shared/ui/confirm-dialog/index.js'
+import { t as defaultT, type Translator } from '../../shared/i18n/index.js'
 import styles from './workspace-browser.module.scss'
 
 type Revision = Awaited<ReturnType<StudioApi['workspace']['get']>>
@@ -29,9 +31,10 @@ const maxBytes = 32 * 1024 * 1024
 const imageTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/bmp'])
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
-export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange }: {
-  api: StudioApi; timelineId: string; branchId: string; onDirtyChange?(dirty: boolean): void
+export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange, t: propT }: {
+  api: StudioApi; timelineId: string; branchId: string; onDirtyChange?(dirty: boolean): void; t?: Translator
 }) {
+  const t = propT ?? defaultT
   const [explorerWidth, setExplorerWidth] = useState(280)
   const [mobilePane, setMobilePane] = useState<'explorer' | 'detail'>('explorer')
   const [expandedIds, setExpandedIds] = useState<string[]>([workspaceRootId])
@@ -112,7 +115,7 @@ export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange }: {
     setPreviewLoading(true)
     api.workspace.read({ timelineId, branchId, entryId: selected.id }).then(result => {
       if (disposed) return
-      if (result.revisionId !== revision?.id) throw new Error('工作区已更新，请刷新后预览。')
+      if (result.revisionId !== revision?.id) throw new Error(t('workspace.revisionChanged'))
       url = URL.createObjectURL(new Blob([new Uint8Array(result.bytes)], { type: mediaType }))
       setPreview(url)
     }).catch(reason => { if (!disposed) setError(message(reason)) })
@@ -159,7 +162,7 @@ export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange }: {
       setDirectoryId(next?.kind === 'directory' ? next.id : next?.parentId)
       return true
     } catch (reason) {
-      if (token === generation.current) setError(`${message(reason)}。草稿已保留；若工作区已被更新，请先复制草稿，再刷新。`)
+      if (token === generation.current) setError(`${message(reason)}${t('workspace.editErrorSuffix')}`)
     } finally { if (token === generation.current) setBusy(false) }
   }
   useEffect(() => {
@@ -204,7 +207,7 @@ export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange }: {
   }
   function openDialog(kind: NonNullable<typeof dialog>['kind'], entry = selected, creationTarget?: { parentId?: string }) {
     if (busy) return
-    setName(kind === 'file' ? '未命名.md' : kind === 'directory' ? '新目录' : entry?.name ?? '')
+    setName(kind === 'file' ? t('workspace.newFileName') : kind === 'directory' ? t('workspace.newDirectoryName') : entry?.name ?? '')
     setDestination(entry?.parentId ?? '')
     setDialog({ kind, entry, parentId: creationTarget ? creationTarget.parentId : entry?.kind === 'directory' ? entry.id : directoryId })
     setError('')
@@ -235,7 +238,7 @@ export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange }: {
   }
   async function upload(file: File) {
     const parentId = uploadDirectoryRef.current
-    if (file.size > maxBytes) { setError('文件不能超过 32 MiB。'); return }
+    if (file.size > maxBytes) { setError(t('workspace.fileTooLarge')); return }
     const token = generation.current
     try {
       const bytes = new Uint8Array(await file.arrayBuffer())
@@ -258,7 +261,7 @@ export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange }: {
     try {
       const result = await api.workspace.read({ ...target, entryId: selected.id })
       if (token !== generation.current) return
-      if (result.revisionId !== revision?.id) throw new Error('工作区已更新，请刷新后下载。')
+      if (result.revisionId !== revision?.id) throw new Error(t('workspace.revisionChanged'))
       const url = URL.createObjectURL(new Blob([new Uint8Array(result.bytes)], { type: 'application/octet-stream' }))
       const anchor = document.createElement('a'); anchor.href = url; anchor.download = selected.name; anchor.click()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
@@ -272,7 +275,7 @@ export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange }: {
       const children = entry.kind === 'directory' ? tree(entry.id) : undefined
       if (search && !entry.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()) && !children?.length) return []
       return [{ id: entry.id, label: entry.name, kind: entry.kind === 'directory' ? 'folder' : 'file', children,
-        meta: drafts.has(draftKey(entry.id)) ? '未保存' : undefined }]
+        meta: drafts.has(draftKey(entry.id)) ? t('workspace.unsaved') : undefined }]
     })
   }
   const children = sorted(entries.filter(entry => entry.parentId === directoryId))
@@ -287,92 +290,93 @@ export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange }: {
   }
   function actions(entry: Entry): MenuAction[] {
     return [
-      { id: 'rename', label: '重命名', icon: <Pencil size={14} />, disabled: busy, onSelect: () => openDialog('rename', entry) },
-      { id: 'move', label: '移动到…', icon: <Folder size={14} />, disabled: busy, onSelect: () => openDialog('move', entry) },
-      { id: 'copy', label: '复制到…', icon: <Copy size={14} />, disabled: busy, onSelect: () => openDialog('copy', entry) },
-      { id: 'delete', label: '删除', icon: <Trash2 size={14} />, tone: 'danger', disabled: busy, onSelect: () => openDialog('delete', entry) },
+      { id: 'rename', label: t('workspace.action.rename'), icon: <Pencil size={14} />, disabled: busy, onSelect: () => openDialog('rename', entry) },
+      { id: 'move', label: t('workspace.action.move'), icon: <Folder size={14} />, disabled: busy, onSelect: () => openDialog('move', entry) },
+      { id: 'copy', label: t('workspace.action.copy'), icon: <Copy size={14} />, disabled: busy, onSelect: () => openDialog('copy', entry) },
+      { id: 'delete', label: t('workspace.action.delete'), icon: <Trash2 size={14} />, tone: 'danger', disabled: busy, onSelect: () => openDialog('delete', entry) },
     ]
   }
   function rootActions(): MenuAction[] {
     return [
-      { id: 'file', label: '新建文件', icon: <FilePlus2 size={14} />, disabled: busy, onSelect: () => openDialog('file', undefined, {}) },
-      { id: 'directory', label: '新建目录', icon: <FolderPlus size={14} />, disabled: busy, onSelect: () => openDialog('directory', undefined, {}) },
-      { id: 'upload', label: '上传文件', icon: <Upload size={14} />, disabled: busy, onSelect: () => chooseUpload() },
+      { id: 'file', label: t('workspace.newFile'), icon: <FilePlus2 size={14} />, disabled: busy, onSelect: () => openDialog('file', undefined, {}) },
+      { id: 'directory', label: t('workspace.newDirectory'), icon: <FolderPlus size={14} />, disabled: busy, onSelect: () => openDialog('directory', undefined, {}) },
+      { id: 'upload', label: t('workspace.uploadFile'), icon: <Upload size={14} />, disabled: busy, onSelect: () => chooseUpload() },
 
     ]
   }
   function save() {
     if (!selected || !dirty) return
-    if (new TextEncoder().encode(draft).byteLength > maxBytes) { setError('文件不能超过 32 MiB。'); return }
+    if (new TextEncoder().encode(draft).byteLength > maxBytes) { setError(t('workspace.fileTooLarge')); return }
     void mutate([{ kind: 'write', entryId: selected.id, content: draft }], selected.id, baseline.revisionId)
   }
-  const dialogTitle = dialog && ({ file: '新建文件', directory: '新建目录', rename: '重命名', move: '移动文件', copy: '复制文件', delete: '删除确认' })[dialog.kind]
-  return <section className={styles.browser} aria-label="共享工作区" aria-busy={busy}>
-    <AssetWorkbenchLayout explorerWidth={explorerWidth} onExplorerWidthChange={setExplorerWidth}
-      viewMode="master-detail" hasSelection={Boolean(revision)} mobilePane={mobilePane} onMobilePaneChange={setMobilePane} resizeLabel="调整工作区目录宽度"
-      header={<div className={styles.explorerHeading}><span>文件</span><div className={styles.actions}>
-        <DropdownMenu><DropdownMenuTrigger asChild><Button size="small" variant="ghost" disabled={busy || !revision} aria-label="新建或上传" title="新建或上传"><Plus size={16} /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent><DropdownMenuItem icon={<FilePlus2 size={15} />} onSelect={() => openDialog('file')}>新建文件</DropdownMenuItem>
-            <DropdownMenuItem icon={<FolderPlus size={15} />} onSelect={() => openDialog('directory')}>新建目录</DropdownMenuItem>
-            <DropdownMenuItem icon={<Upload size={15} />} onSelect={() => chooseUpload(directoryId)}>上传文件</DropdownMenuItem></DropdownMenuContent>
+  const dialogTitle = dialog && ({ file: t('workspace.dialog.file'), directory: t('workspace.dialog.directory'), rename: t('workspace.dialog.rename'), move: t('workspace.dialog.move'), copy: t('workspace.dialog.copy'), delete: t('workspace.dialog.delete') })[dialog.kind]
+  return <section className={styles.browser} aria-label={t('workspace.aria')} aria-busy={busy}>
+    <AssetWorkbenchLayout
+      t={t} explorerWidth={explorerWidth} onExplorerWidthChange={setExplorerWidth}
+      viewMode="master-detail" hasSelection={Boolean(revision)} mobilePane={mobilePane} onMobilePaneChange={setMobilePane} resizeLabel={t('workspace.resize')}
+      header={<div className={styles.explorerHeading}><span>{t('workspace.files')}</span><div className={styles.actions}>
+        <DropdownMenu><DropdownMenuTrigger asChild><Button size="small" variant="ghost" disabled={busy || !revision} aria-label={t('workspace.newOrUpload')} title={t('workspace.newOrUpload')}><Plus size={16} /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent><DropdownMenuItem icon={<FilePlus2 size={15} />} onSelect={() => openDialog('file')}>{t('workspace.newFile')}</DropdownMenuItem>
+            <DropdownMenuItem icon={<FolderPlus size={15} />} onSelect={() => openDialog('directory')}>{t('workspace.newDirectory')}</DropdownMenuItem>
+            <DropdownMenuItem icon={<Upload size={15} />} onSelect={() => chooseUpload(directoryId)}>{t('workspace.uploadFile')}</DropdownMenuItem></DropdownMenuContent>
         </DropdownMenu>
-        {error && <Button size="small" variant="ghost" disabled={busy || dirty} onClick={() => void refresh()}>重试读取</Button>}
+        {error && <Button size="small" variant="ghost" disabled={busy || dirty} onClick={() => void refresh()}>{t('workspace.retryRead')}</Button>}
       </div></div>}
-      toolbar={<SearchField clearLabel="清除搜索" onClear={() => setSearch('')} value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索文件" aria-label="搜索工作区文件" />}
+      toolbar={<SearchField clearLabel={t('workspace.searchClear')} onClear={() => setSearch('')} value={search} onChange={event => setSearch(event.target.value)} placeholder={t('workspace.searchFile')} aria-label={t('workspace.searchAria')} />}
       explorer={<div className={styles.explorer}>
-        {revision ? <FileTree canOpenFolderDetails={() => true} ariaLabel="工作区文件" nodes={[{ id: workspaceRootId, label: '/workspace', kind: 'folder', children: tree() }]} selectedId={selectedId ?? workspaceRootId}
+        {revision ? <FileTree canOpenFolderDetails={() => true} ariaLabel={t('workspace.treeAria')} nodes={[{ id: workspaceRootId, label: '/workspace', kind: 'folder', children: tree() }]} selectedId={selectedId ?? workspaceRootId}
           expandedIds={search ? [workspaceRootId, ...entries.filter(entry => entry.kind === 'directory').map(entry => entry.id)] : expandedIds}
           onExpandedIdsChange={setExpandedIds} onSelect={node => select(entries.find(entry => entry.id === node.id))}
-          getDisclosureLabel={(node, expanded) => `${expanded ? '折叠' : '展开'} ${node.label}`} getDragLabel={node => node.label}
-          moreActionsLabel="文件操作" getActions={node => { if (node.id === workspaceRootId) return rootActions(); const entry = entries.find(entry => entry.id === node.id); return entry ? actions(entry) : [] }}
+          getDisclosureLabel={(node, expanded) => `${expanded ? t('workspace.collapse') : t('workspace.expand')} ${node.label}`} getDragLabel={node => node.label}
+          moreActionsLabel={t('workspace.fileActions')} getActions={node => { if (node.id === workspaceRootId) return rootActions(); const entry = entries.find(entry => entry.id === node.id); return entry ? actions(entry) : [] }}
           renderIcon={(node, expanded) => icon(entries.find(entry => entry.id === node.id), expanded)} />
-          : <p className={styles.treeHint}>{busy ? '正在加载文件…' : '工作区读取失败，请刷新重试。'}</p>}
-        {revision && !tree().length && <p className={styles.treeHint}>{search ? '没有匹配的文件' : '工作区为空，可新建或上传文件。'}</p>}
+          : <p className={styles.treeHint}>{busy ? t('workspace.loadingFiles') : t('workspace.loadFailed')}</p>}
+        {revision && !tree().length && <p className={styles.treeHint}>{search ? t('workspace.noMatches') : t('workspace.empty')}</p>}
       </div>}>
       <div className={styles.detail}>
         <header className={styles.fileHeader}>
-          <div className={styles.fileIdentity}><Button className={styles.back} size="small" variant="ghost" onClick={() => setMobilePane('explorer')} aria-label="返回文件树"><ArrowLeft size={16} /></Button>
-            {icon(selected)}<div><strong>{selected?.name ?? '工作区'}</strong><span>{selected ? `/workspace${directoryPath(selected.parentId)}` : '/workspace'}</span></div>
+          <div className={styles.fileIdentity}><Button className={styles.back} size="small" variant="ghost" onClick={() => setMobilePane('explorer')} aria-label={t('workspace.backToTree')}><ArrowLeft size={16} /></Button>
+            {icon(selected)}<div><strong>{selected?.name ?? t('workspace.workspace')}</strong><span>{selected ? `/workspace${directoryPath(selected.parentId)}` : '/workspace'}</span></div>
           </div>
           <div className={styles.actions}>
-            {text !== undefined && <><span className={styles.saveState}>{dirty ? '未保存' : <><Check size={12} />已保存</>}</span><Button size="small" disabled={busy || !dirty} onClick={save}><Save size={14} />保存</Button></>}
-            {selected && <DropdownMenu><DropdownMenuTrigger asChild><Button size="small" variant="ghost" disabled={busy} aria-label="更多文件操作" title="更多文件操作"><MoreHorizontal size={17} /></Button></DropdownMenuTrigger>
-              <DropdownMenuContent>{selected.kind === 'file' && <DropdownMenuItem icon={<Download size={14} />} onSelect={() => void download()}>下载已保存文件</DropdownMenuItem>}
+            {text !== undefined && <><span className={styles.saveState}>{dirty ? t('workspace.unsaved') : <><Check size={12} />{t('workspace.saved')}</>}</span><Button size="small" disabled={busy || !dirty} onClick={save}><Save size={14} />{t('workspace.save')}</Button></>}
+            {selected && <DropdownMenu><DropdownMenuTrigger asChild><Button size="small" variant="ghost" disabled={busy} aria-label={t('workspace.moreActions')} title={t('workspace.moreActions')}><MoreHorizontal size={17} /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent>{selected.kind === 'file' && <DropdownMenuItem icon={<Download size={14} />} onSelect={() => void download()}>{t('workspace.downloadSaved')}</DropdownMenuItem>}
                 {actions(selected).map(action => action.type === 'separator' ? null : <DropdownMenuItem key={action.id} icon={action.icon} tone={action.tone} disabled={action.disabled} onSelect={action.onSelect}>{action.label}</DropdownMenuItem>)}
               </DropdownMenuContent></DropdownMenu>}
           </div>
         </header>
         <div className={styles.content}>
           {error && <p role="alert" className={styles.error}>{error}</p>}
-          {busy && <p role="status" className={styles.hint}>正在处理…</p>}
-          {orphanDrafts.map(([key, cached]) => <details key={key} className={styles.recovered}><summary>原文件已移除 · 有一份未保存草稿</summary><textarea aria-label="已移除文件的草稿" readOnly value={cached.text} rows={6} /><Button size="small" onClick={() => {
+          {busy && <p role="status" className={styles.hint}>{t('workspace.processing')}</p>}
+          {orphanDrafts.map(([key, cached]) => <details key={key} className={styles.recovered}><summary>{t('workspace.orphanDraft')}</summary><textarea aria-label={t('workspace.orphanDraftAria')} readOnly value={cached.text} rows={6} /><Button size="small" onClick={() => {
             void (async () => {
-              if (!await confirm({ title: '丢弃草稿', message: '永久丢弃这份未保存草稿？', danger: true })) return
+              if (!await confirm({ title: t('workspace.discardDraft'), message: t('workspace.discardDraftConfirm'), danger: true })) return
               drafts.delete(key); syncUnloadGuard(drafts); setRevision(value => value ? { ...value } : value)
             })()
-          }}>丢弃草稿</Button></details>)}
+          }}>{t('workspace.discardDraft')}</Button></details>)}
           {selected && text !== undefined ? <>
-            {dirty && baseline.revisionId !== revision?.id && <p role="status" className={styles.hint}>工作区已有新版本。草稿仍基于原版本；请复制草稿，刷新后合并。</p>}
-            <LongTextEditor key={selected.id} {...(/\.md$/i.test(selected.name) ? { mode: editorMode, onModeChange: setEditorMode, disableCodeWrapLabel: '关闭换行', enableCodeWrapLabel: '自动换行', previewEmptyLabel: '文件为空', previewModeLabel: '预览', sourceModeLabel: '源码' } : { sourceOnly: true as const, mode: 'source' as const })} label="文件内容" value={draft} disabled={busy}
-              onChange={editDraft} onCommit={editDraft} clearLabel="清空" clearedLabel="已清空" copiedLabel="已复制" copyFailedLabel="复制失败"
-              copyLabel="复制全文" restoreInitialLabel="恢复初始内容" undoEditLabel="撤销编辑" undoLabel="撤销" minHeight={360} />
+            {dirty && baseline.revisionId !== revision?.id && <p role="status" className={styles.hint}>{t('workspace.newVersion')}</p>}
+            <LongTextEditor key={selected.id} {...(/\.md$/i.test(selected.name) ? { mode: editorMode, onModeChange: setEditorMode, disableCodeWrapLabel: t('workspace.disableWrap'), enableCodeWrapLabel: t('workspace.enableWrap'), previewEmptyLabel: t('workspace.emptyFile'), previewModeLabel: t('workspace.preview'), sourceModeLabel: t('workspace.source') } : { sourceOnly: true as const, mode: 'source' as const })} label={t('workspace.fileContent')} value={draft} disabled={busy}
+              onChange={editDraft} onCommit={editDraft} clearLabel={t('workspace.clear')} clearedLabel={t('workspace.cleared')} copiedLabel={t('workspace.copied')} copyFailedLabel={t('workspace.copyFailed')}
+              copyLabel={t('workspace.copyAll')} restoreInitialLabel={t('workspace.restoreInitial')} undoEditLabel={t('workspace.undoEdit')} undoLabel={t('workspace.undo')} minHeight={360} />
           </> : selected?.kind === 'file' ? <div className={styles.binary}>
-            {previewLoading ? <p role="status">正在读取预览…</p> : preview ? <img src={preview} alt={selected.name} /> : <><File size={32} /><p>此文件不支持预览</p><Button size="small" onClick={() => void download()}>下载文件</Button></>}
+            {previewLoading ? <p role="status">{t('workspace.loadingPreview')}</p> : preview ? <img src={preview} alt={selected.name} /> : <><File size={32} /><p>{t('workspace.previewUnsupported')}</p><Button size="small" onClick={() => void download()}>{t('workspace.downloadFile')}</Button></>}
           </div> : <div className={styles.directory}>
-            <div className={styles.directoryHeading}><span>{children.length} 个项目</span><Button size="small" variant="ghost" disabled={busy || !revision} onClick={() => openDialog('file')}><Plus size={14} />新建文件</Button></div>
+            <div className={styles.directoryHeading}><span>{t('workspace.itemCount', { count: children.length })}</span><Button size="small" variant="ghost" disabled={busy || !revision} onClick={() => openDialog('file')}><Plus size={14} />{t('workspace.newFile')}</Button></div>
             {children.map(entry => <button type="button" className={styles.directoryRow} key={entry.id} disabled={busy} onClick={() => select(entry)}>{icon(entry)}<span>{entry.name}</span><ChevronRight size={14} /></button>)}
-            {revision && !children.length && <div className={styles.empty}><FolderOpen size={30} /><p>这个目录还是空的</p><span>从左侧“＋”新建文件、目录或上传资源。</span></div>}
+            {revision && !children.length && <div className={styles.empty}><FolderOpen size={30} /><p>{t('workspace.emptyDirectory')}</p><span>{t('workspace.emptyDirectoryHint')}</span></div>}
           </div>}
         </div>
       </div>
     </AssetWorkbenchLayout>
     <input hidden ref={uploadRef} type="file" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void upload(file) }} />
-    <Dialog open={Boolean(dialog)} onClose={() => setDialog(undefined)} dismissible={!busy} closeOnBackdrop title={dialogTitle ?? ''}
-      actions={<><Button variant="secondary" disabled={busy} onClick={() => setDialog(undefined)}>取消</Button><Button variant={dialog?.kind === 'delete' ? 'danger' : 'default'} disabled={busy || (dialog?.kind !== 'delete' && !name.trim())} onClick={() => void submitDialog()}>{busy ? '正在处理…' : dialog?.kind === 'delete' ? '删除' : '确定'}</Button></>}>
-      {dialog?.kind === 'delete' ? <p>删除“{dialog.entry?.name}”{dialog.entry?.kind === 'directory' ? '及其中的全部文件' : ''}？相关未保存草稿也将被丢弃。</p>
-        : <div className={styles.dialogFields}><label>名称<TextInput autoFocus value={name} onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && name.trim()) void submitDialog() }} /></label>
-          {(dialog?.kind === 'move' || dialog?.kind === 'copy') ? <label>目标目录<select value={destination} onChange={event => setDestination(event.target.value)}><option value="">/workspace</option>{entries.filter(entry => entry.kind === 'directory' && entry.id !== dialog.entry?.id).map(entry => <option key={entry.id} value={entry.id}>{`/workspace${directoryPath(entry.id)}`}</option>)}</select></label>
-            : dialog?.kind === 'file' || dialog?.kind === 'directory' ? <p className={styles.hint}>创建于 /workspace{directoryPath(dialog.parentId)}</p> : null}</div>}
+    <Dialog closeLabel={defaultDialogT('common.close')} open={Boolean(dialog)} onClose={() => setDialog(undefined)} dismissible={!busy} closeOnBackdrop title={dialogTitle ?? ''}
+      actions={<><Button variant="secondary" disabled={busy} onClick={() => setDialog(undefined)}>{t('workspace.cancel')}</Button><Button variant={dialog?.kind === 'delete' ? 'danger' : 'default'} disabled={busy || (dialog?.kind !== 'delete' && !name.trim())} onClick={() => void submitDialog()}>{busy ? t('workspace.processing') : dialog?.kind === 'delete' ? t('workspace.delete') : t('workspace.confirm')}</Button></>}>
+      {dialog?.kind === 'delete' ? <p>{t('workspace.deleteConfirm', { name: dialog.entry?.name ?? '', contents: dialog.entry?.kind === 'directory' ? t('workspace.deleteContents') : '' })}</p>
+        : <div className={styles.dialogFields}><label>{t('workspace.name')}<TextInput autoFocus value={name} onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && name.trim()) void submitDialog() }} /></label>
+          {(dialog?.kind === 'move' || dialog?.kind === 'copy') ? <label>{t('workspace.destination')}<select value={destination} onChange={event => setDestination(event.target.value)}><option value="">/workspace</option>{entries.filter(entry => entry.kind === 'directory' && entry.id !== dialog.entry?.id).map(entry => <option key={entry.id} value={entry.id}>{`/workspace${directoryPath(entry.id)}`}</option>)}</select></label>
+            : dialog?.kind === 'file' || dialog?.kind === 'directory' ? <p className={styles.hint}>{t('workspace.createdAt', { path: directoryPath(dialog.parentId) })}</p> : null}</div>}
       {error && <p role="alert" className={styles.error}>{error}</p>}
     </Dialog>
   </section>

@@ -1,3 +1,4 @@
+import { t as translate } from '../../../shared/i18n/index.js'
 import { useEffect, useRef, useState } from 'react'
 import type { AgentSession, AgentTranscriptEntry, InvokeAgentTurnResult } from '../../../entities/index.js'
 import type { StudioApi } from '../../../shared/api/studio-api.js'
@@ -101,7 +102,7 @@ export function useTimelineSession(api: StudioApi, timelineId: string | undefine
   }, [api, timelineId, branchId])
 
   async function execute(request: Parameters<StudioApi['agentSessions']['createRun']>[0], create: (request: Parameters<StudioApi['agentSessions']['createRun']>[0]) => ReturnType<StudioApi['agentSessions']['createRun']>, onStarted?: () => void) {
-    if (starting.current || observed.current?.observing) throw new Error('请先结束当前故事执行')
+    if (starting.current || observed.current?.observing) throw new Error(translate('narrative.session.endCurrentFirst'))
     if (activeRun?.status === 'suspended' && !request.retry) await lifecycle.abandon()
     const target = source.current
     starting.current = true
@@ -126,7 +127,7 @@ export function useTimelineSession(api: StudioApi, timelineId: string | undefine
     follow(run)
   }
   async function configure(patch: { agentPresetId?: string; narrativeMode?: 'declared' | 'automatic' }) {
-    if (!timelineId || activeRun?.status === 'running' || activeRun?.status === 'suspended' || starting.current) throw new Error('请先结束当前故事执行')
+    if (!timelineId || activeRun?.status === 'running' || activeRun?.status === 'suspended' || starting.current) throw new Error(translate('narrative.session.endCurrentFirst'))
     const target = source.current
     const result = await api.agentSessions.update({ agentSessionId: timelineId, ...patch })
     if (source.current === target) setSession(result.session)

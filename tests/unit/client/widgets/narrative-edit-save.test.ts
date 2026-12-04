@@ -7,7 +7,9 @@ import { createTranslator } from '../../../../apps/studio-client/src/shared/i18n
 
 const hooks = vi.hoisted(() => ({ cursor: 0, values: [] as unknown[] }))
 const liveCounter = vi.hoisted(() => ({ useTokenCounts: vi.fn() }))
+const notification = vi.hoisted(() => ({ dismiss: vi.fn(), failure: vi.fn(), loading: vi.fn(), success: vi.fn() }))
 vi.mock('../../../../apps/studio-client/src/shared/tokenizer/use-token-counts.js', () => liveCounter)
+vi.mock('../../../../apps/studio-client/src/shared/notifications/index.js', () => ({ notify: notification }))
 vi.mock('../../../../apps/studio-client/src/shared/tokenizer/settings.js', () => ({
   useTokenDisplaySettings: (selector: (state: { multiplier: number }) => unknown) => selector({ multiplier: 0.6 }),
 }))
@@ -45,6 +47,10 @@ beforeEach(() => {
   hooks.cursor = 0
   hooks.values = []
   liveCounter.useTokenCounts.mockReset().mockReturnValue({ counts: [9, 3], currentCounts: [9, 3], pending: false })
+  notification.dismiss.mockReset()
+  notification.failure.mockReset()
+  notification.loading.mockReset()
+  notification.success.mockReset()
 })
 type Element = ReactElement<Record<string, unknown>>
 function elements(value: unknown): Element[] {
@@ -211,5 +217,123 @@ describe('Narrative正文保存', () => {
       expect(tree.find(element => element.props.sourceOnly)?.props).toMatchObject({ value: '  User draft\n', disabled: false })
       expect(tree.some(element => element.props.role === 'alert' && element.props.children === 'Version conflict')).toBe(true)
     }
+  })
+})
+
+describe('Narrative正文后处理动作', () => {
+  it('renders the registered processor label and invokes it with raw CAS text', async () => {
+    const t = createTranslator('zh-CN')
+    const onPostprocessNode = vi.fn(async (_nodeId: string, _key: string, _raw: string, _operationId?: string) => undefined)
+    const raw = '当前正文'
+    const props: ComponentProps<typeof NarrativeTimeline> = {
+      rounds: [], busy: false, emptyTimelineText: '', hasOlder: false,
+      getNodeLink: () => '', onEditNode: vi.fn(), onForkNode: vi.fn(), onLoadOlder: vi.fn(),
+      onNodeAnchorChange: vi.fn(), onPostprocessNode, t, timelineId: 'timeline',
+      narrativePostprocessors: [{
+        key: 'example.postprocess/rewrite',
+        id: 'example.postprocess/rewrite',
+        label: 'Rewrite',
+        description: 'Postprocess the current narrative body',
+      }],
+      timeline: [{
+        id: 'node', timelineId: 'timeline', kind: 'narrative', floor: 1,
+        body: { format: 'loom-markdown.v1', raw }, createdAt: '2026-09-23T00:00:00Z',
+      }],
+    }
+    hooks.cursor = 0
+    hooks.values = []
+    props.rounds = projectTimelineRounds(props.workEntries ?? [], props.timeline, '尚未选择预设', props.activeRun)
+    const action = elements(NarrativeTimeline(props)).find(element =>
+      element.props.label === 'Rewrite' && typeof element.props.onClick === 'function')
+    expect(action?.props.description).toBe('Postprocess the current narrative body')
+    ;(action!.props.onClick as () => void)()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(onPostprocessNode).toHaveBeenCalledWith('node', 'example.postprocess/rewrite', raw, expect.any(String))
+    const operationId = onPostprocessNode.mock.calls[0]![3]!
+    expect(notification.loading).toHaveBeenCalledWith('Rewrite', {
+      id: operationId,
+      description: t('narrative.postprocess.preparing'),
+    })
+    expect(notification.success).toHaveBeenCalledWith(t('narrative.postprocess.completed'), expect.objectContaining({ id: operationId }))
+  })
+
+  it('reports postprocessor failures through the shared red notification', async () => {
+    const t = createTranslator('zh-CN')
+    const failure = new Error('Part 2/3 failed: HTTP 500')
+    const onPostprocessNode = vi.fn(async (_nodeId: string, _key: string, _raw: string, _operationId?: string) => { throw failure })
+    const props: ComponentProps<typeof NarrativeTimeline> = {
+      rounds: [], busy: false, emptyTimelineText: '', hasOlder: false,
+      getNodeLink: () => '', onEditNode: vi.fn(), onForkNode: vi.fn(), onLoadOlder: vi.fn(),
+      onNodeAnchorChange: vi.fn(), onPostprocessNode, t, timelineId: 'timeline',
+      narrativePostprocessors: [{
+        key: 'example.postprocess/rewrite',
+        id: 'example.postprocess/rewrite',
+        label: 'Rewrite',
+        description: 'Postprocess the current narrative body',
+      }],
+      timeline: [{
+        id: 'node', timelineId: 'timeline', kind: 'narrative', floor: 1,
+        body: { format: 'loom-markdown.v1', raw: '当前正文' }, createdAt: '2026-09-23T00:00:00Z',
+      }],
+    }
+    const render = () => {
+      hooks.cursor = 0
+      props.rounds = projectTimelineRounds(props.workEntries ?? [], props.timeline, '尚未选择预设', props.activeRun)
+      return elements(NarrativeTimeline(props))
+    }
+    const action = render().find(element =>
+      element.props.label === 'Rewrite' && typeof element.props.onClick === 'function')
+    ;(action!.props.onClick as () => void)()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(notification.failure).toHaveBeenCalledOnce()
+    expect(notification.failure).toHaveBeenCalledWith(
+      t('narrative.postprocess.failed'), failure, { id: expect.any(String) },
+    )
+    expect(notification.success).not.toHaveBeenCalled()
+    expect(render().some(element => element.props.role === 'alert' && element.props.children === failure.message)).toBe(false)
+  })
+
+  it('updates the persistent notification with progress from the runtime', async () => {
+    const t = createTranslator('zh-CN')
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    const onPostprocessNode = vi.fn((_nodeId: string, _key: string, _raw: string, _operationId?: string) => pending)
+    const onPostprocessProgress = vi.fn(async () => ({
+      progress: { message: 'Processing part 1 of 2…', current: 1, total: 2 },
+    }))
+    const props: ComponentProps<typeof NarrativeTimeline> = {
+      rounds: [], busy: false, emptyTimelineText: '', hasOlder: false,
+      getNodeLink: () => '', onEditNode: vi.fn(), onForkNode: vi.fn(), onLoadOlder: vi.fn(),
+      onNodeAnchorChange: vi.fn(), onPostprocessNode, onPostprocessProgress, t, timelineId: 'timeline',
+      narrativePostprocessors: [{
+        key: 'example.postprocess/rewrite',
+        id: 'example.postprocess/rewrite',
+        label: 'Rewrite',
+        description: 'Postprocess the current narrative body',
+      }],
+      timeline: [{
+        id: 'node', timelineId: 'timeline', kind: 'narrative', floor: 1,
+        body: { format: 'loom-markdown.v1', raw: '当前正文' }, createdAt: '2026-09-23T00:00:00Z',
+      }],
+    }
+    hooks.cursor = 0
+    props.rounds = projectTimelineRounds(props.workEntries ?? [], props.timeline, '尚未选择预设', props.activeRun)
+    const action = elements(NarrativeTimeline(props)).find(element =>
+      element.props.label === 'Rewrite' && typeof element.props.onClick === 'function')
+    ;(action!.props.onClick as () => void)()
+    await Promise.resolve()
+    await Promise.resolve()
+    const operationId = onPostprocessNode.mock.calls[0]![3]!
+    expect(onPostprocessProgress).toHaveBeenCalledWith(operationId)
+    expect(notification.loading).toHaveBeenLastCalledWith('Rewrite', {
+      id: operationId,
+      description: 'Processing part 1 of 2…',
+    })
+    release()
+    await pending
+    await Promise.resolve()
+    expect(notification.success).toHaveBeenCalledWith(t('narrative.postprocess.completed'), expect.objectContaining({ id: operationId }))
   })
 })

@@ -94,6 +94,7 @@ export type {
   LoreMountSource,
 } from '@loom-studio/shared'
 import type { SecretRef, SecretStore } from '@loom-studio/kernel/secret-store'
+import type { NarrativePostprocessRegistry } from './extensions/narrative-postprocessors.js'
 import type { StateStore } from './data/index.js'
 import type { PromptResourceStore } from './data/index.js'
 export type { PresetToolMount } from './data/index.js'
@@ -180,7 +181,7 @@ export type {
   TimelineStateBinding,
 } from '@loom-studio/shared'
 
-export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-authoring-runtime.js').createResourceAuthoringRuntimeMethods> & ReturnType<typeof import('./runtime/observability-runtime.js').createObservabilityRuntimeMethods> & ReturnType<typeof import('./runtime/workspace-runtime.js').createWorkspaceRuntimeMethods> & {
+export type ApplicationRuntime = ReturnType<typeof import('./runtime/narrative-postprocess-runtime.js').createNarrativePostprocessRuntimeMethods> & ReturnType<typeof import('./runtime/resource-authoring-runtime.js').createResourceAuthoringRuntimeMethods> & ReturnType<typeof import('./runtime/observability-runtime.js').createObservabilityRuntimeMethods> & ReturnType<typeof import('./runtime/workspace-runtime.js').createWorkspaceRuntimeMethods> & {
   validateCardFramework(input: { card: CardFrameworkFields }): Promise<{ presetId?: string }>
   checkExtensionDependencyConsumers(input: { packageId: string; target?: ExtensionInstallationTarget; nextVersion?: string }): Promise<void>
   getUserBackgrounds(): Promise<{ config: UserBackgroundsConfig }>
@@ -1042,6 +1043,7 @@ export type ApplicationRuntimeOptions = {
   macroProviders?: MacroProviderRegistry
   promptProcessors?: PromptProcessorRegistry
   stateContent?: StateContentRegistry
+  narrativePostprocessors?: NarrativePostprocessRegistry
   narrativeContext?: NarrativeContextRegistry
   stateContributions?: StateContributionRegistry
   timelineArchiveParticipants?: TimelineArchiveParticipant[]

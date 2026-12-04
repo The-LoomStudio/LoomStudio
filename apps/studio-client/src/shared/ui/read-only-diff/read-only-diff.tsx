@@ -227,7 +227,7 @@ export function ReadOnlyDiff(props: ReadOnlyDiffProps) {
                 {stats.deleted > 0 && <span className={styles.deletedBadge}>-{stats.deleted}</span>}
               </div>
             ) : (
-              <span className={styles.noChanges}>未检测到内容差异</span>
+              <span className={styles.noChanges}>{props.t('misc.diff.noChanges')}</span>
             )}
           </div>
           <div className={styles.actions}>
@@ -244,8 +244,8 @@ export function ReadOnlyDiff(props: ReadOnlyDiffProps) {
             <IconButton
               size="small"
               className={`${styles.action} ${wrap ? styles.actionActive : ''}`}
-              aria-label={wrap ? '关闭自动换行' : '开启自动换行'}
-              title={wrap ? '关闭自动换行' : '开启自动换行'}
+              aria-label={props.t(wrap ? 'misc.diff.disableWrap' : 'misc.diff.enableWrap')}
+              title={props.t(wrap ? 'misc.diff.disableWrap' : 'misc.diff.enableWrap')}
               onClick={() => setWrap(v => !v)}
             >
               <WrapText size={14} aria-hidden="true" />
@@ -253,8 +253,8 @@ export function ReadOnlyDiff(props: ReadOnlyDiffProps) {
             <IconButton
               size="small"
               className={styles.action}
-              title={feedback?.status === 'copied' ? '已复制' : '复制最新内容'}
-              aria-label={feedback?.status === 'copied' ? '已复制' : '复制最新内容'}
+              title={props.t(feedback?.status === 'copied' ? 'misc.diff.copied' : 'misc.diff.copyLatest')}
+              aria-label={props.t(feedback?.status === 'copied' ? 'misc.diff.copied' : 'misc.diff.copyLatest')}
               onClick={() => void copy(props.after)}
             >
               {feedback?.status === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}

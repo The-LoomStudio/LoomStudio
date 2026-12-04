@@ -4,6 +4,8 @@ import { observabilityProcedures } from './application/observability.js'
 import { agentsProcedures } from './application/agents.js'
 import { cardsProcedures } from './application/cards.js'
 import { extensionRecordsProcedures } from './application/extension-records.js'
+import { extensionCredentialProcedures } from './application/extension-credentials.js'
+import { narrativePostprocessProcedures } from './application/narrative-postprocess.js'
 import { loomScriptsProcedures } from './application/loom-scripts.js'
 import { portablePayloadsProcedures } from './application/portable-payloads.js'
 import { providersProcedures } from './application/providers.js'
@@ -30,6 +32,8 @@ export const studioTrpcRouter = t.router({
     ...loomScriptsProcedures,
     ...cardsProcedures,
     ...extensionRecordsProcedures,
+    ...extensionCredentialProcedures,
+    ...narrativePostprocessProcedures,
     ...portablePayloadsProcedures,
     ...providersProcedures,
     ...userProfilesProcedures,

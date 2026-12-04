@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { InfoDialog } from '../../../shared/ui/info-dialog/info-dialog.js'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Dialog } from '@loom-studio/ui'
@@ -42,16 +43,16 @@ export function TextRulePreviewDialog(props: {
     const timer = setTimeout(() => setPosition(value => value + ([...input.slice(value)][0]?.length ?? 0)), 70)
     return () => clearTimeout(timer)
   }, [playing, pending, position, input])
-  const status = pending ? '正在处理…' : error ? '预览失败' : !result ? '尚无预览结果'
-    : `${streaming ? '流式快照' : '完整输入'} · 命中 ${result.matches.length} 次`
-  return <Dialog open layout="workbench" className={styles.dialog} title={`实时预览 · ${props.name}`} onClose={props.onClose}>
+  const status = pending ? props.t('scripts.preview.processing') : error ? props.t('scripts.preview.failed') : !result ? props.t('scripts.preview.noResult')
+    : props.t('scripts.preview.status', { mode: streaming ? props.t('scripts.preview.streaming') : props.t('scripts.preview.full'), count: result.matches.length })
+  return <Dialog closeLabel={defaultDialogT('common.close')} open layout="workbench" className={styles.dialog} title={props.t('scripts.preview.title', { name: props.name })} onClose={props.onClose}>
     <div className={styles.body}>
-      <div className={styles.toolbar}><InfoDialog title="匹配与提取结果">{!pending && !error && result ? <pre>{JSON.stringify({ matches: result.matches, extractions: result.extractions }, null, 2)}</pre> : <p>{status}</p>}</InfoDialog><label>样本来源 <select aria-label="样本来源" value={previewSource} onChange={event => { request.current++; setResult(undefined); setError(''); setPending(true); setPlaying(false); setSelectedSource(event.target.value as ScriptPreviewSource) }}><option value="narrative">Narrative</option><option value="agent-session">Agent</option></select></label><label>处理阶段 <select value={phase} onChange={event => { setPhase(event.target.value as typeof phase); setPlaying(false); setPosition(input.length) }}><option value="display">显示</option><option value="prompt">提示词</option><option value="classify">保存时处理（预览）</option></select></label><span className={styles.note}>使用当前编辑源码与默认配置；不保存、不启用、不修改聊天记录。</span></div>
+      <div className={styles.toolbar}><InfoDialog title={props.t('scripts.preview.matchesTitle')}>{!pending && !error && result ? <pre>{JSON.stringify({ matches: result.matches, extractions: result.extractions }, null, 2)}</pre> : <p>{status}</p>}</InfoDialog><label>{props.t('scripts.preview.sampleSource')} <select aria-label={props.t('scripts.preview.sampleSourceAria')} value={previewSource} onChange={event => { request.current++; setResult(undefined); setError(''); setPending(true); setPlaying(false); setSelectedSource(event.target.value as ScriptPreviewSource) }}><option value="narrative">Narrative</option><option value="agent-session">Agent</option></select></label><label>{props.t('scripts.preview.phase')} <select value={phase} onChange={event => { setPhase(event.target.value as typeof phase); setPlaying(false); setPosition(input.length) }}><option value="display">{props.t('scripts.preview.phase.display')}</option><option value="prompt">{props.t('scripts.preview.phase.prompt')}</option><option value="classify">{props.t('scripts.preview.phase.classify')}</option></select></label><span className={styles.note}>{props.t('scripts.preview.note')}</span></div>
       <TextRuleComparison input={input} output={result?.output ?? ''} position={position} streaming={streaming} t={props.t}
         onInputChange={value => { setInput(value); setPosition(value.length); setPlaying(false) }}
         onPositionChange={value => { setPosition(value); setPlaying(false) }}
         status={status}
-        controls={<><Button disabled={phase !== 'display' || !input} onClick={() => { if (position >= input.length) setPosition(0); setPlaying(value => !value) }}>{playing ? '暂停' : '播放流式'}</Button><Button disabled={!input} onClick={() => { setPlaying(false); setPosition(0) }}>回到开头</Button><Button disabled={!input} onClick={() => { setPlaying(false); setPosition(input.length) }}>跳到结束</Button><span className={styles.note}>流式时只执行声明了 streaming 的显示规则。</span></>} />
+        controls={<><Button disabled={phase !== 'display' || !input} onClick={() => { if (position >= input.length) setPosition(0); setPlaying(value => !value) }}>{playing ? props.t('scripts.preview.pause') : props.t('scripts.preview.playStreaming')}</Button><Button disabled={!input} onClick={() => { setPlaying(false); setPosition(0) }}>{props.t('scripts.preview.backToStart')}</Button><Button disabled={!input} onClick={() => { setPlaying(false); setPosition(input.length) }}>{props.t('scripts.preview.jumpToEnd')}</Button><span className={styles.note}>{props.t('scripts.preview.streamingNote')}</span></>} />
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {result?.diagnostics.map((item, index) => <p key={index} className={styles.error}>{item.message}</p>)}
       

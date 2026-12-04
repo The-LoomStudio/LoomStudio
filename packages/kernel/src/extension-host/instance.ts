@@ -231,6 +231,28 @@ export function createContext(
   }
 
   return {
+    credentials: {
+      use: async <T>(input: { key: string; scope?: import('@loom-studio/extension-sdk').ExtensionStorageScope },
+        operation: (value: string) => Promise<T>): Promise<T> => {
+        assertScopeActive(instance)
+        if (moduleManifest.capabilities?.['credentials.use'] !== true)
+          throw new Error(`Extension module requires credentials.use: ${moduleKey(packageManifest.id, moduleManifest.id)}`)
+        if (typeof input.key !== 'string' || !input.key.trim()) throw new Error('Extension credential key is required')
+        if (!options.useExtensionCredential) throw new Error('Extension credentials are unavailable')
+        const scope = input.scope ?? { kind: 'global' as const }
+        const workSignal = await executionSignal()
+        return instance.scope.run(async () => {
+          const value = await options.useExtensionCredential!({
+            packageId: packageManifest.id,
+            target: structuredClone(record.target),
+            scope: structuredClone(scope),
+            key: input.key,
+          }, AbortSignal.any([workSignal, instance.scope.signal]), async credential => await operation(credential))
+          await executionSignal()
+          return value
+        })
+      },
+    },
     archives: {
       registerRecords: adapter => {
         assertScopeActive(instance)
@@ -278,6 +300,37 @@ export function createContext(
         })
         const handle = { dispose() { active = false; registration.dispose() } }
         instance.scope.track('narrative-activity', handle)
+        return handle
+      },
+      registerPostprocessor: processor => {
+        assertScopeActive(instance)
+        if (moduleManifest.capabilities?.['narrative.postprocess'] !== true)
+          throw new Error(`Extension module requires narrative.postprocess: ${moduleKey(packageManifest.id, moduleManifest.id)}`)
+        if (!processor.id.startsWith(`${packageManifest.id}/`))
+          throw new Error('Narrative postprocessor must use its package namespace')
+        if (!options.registerNarrativePostprocessor) throw new Error('Narrative postprocessors are unavailable')
+        const handle = options.registerNarrativePostprocessor({
+          ...processor,
+          process: input => {
+            if (packageManifest.participation !== 'timeline') {
+              return instance.scope.run(() => processor.process({
+                ...input, target: Object.freeze({ ...input.target }),
+                signal: AbortSignal.any([input.signal, instance.scope.signal]),
+              }))
+            }
+            return runTimeline(input.target, execution => processor.process({
+              ...input, target: Object.freeze({ ...input.target }),
+              signal: AbortSignal.any([input.signal, execution.signal]),
+            }), input.signal)
+          },
+        }, {
+          packageId: packageManifest.id,
+          target: structuredClone(record.target),
+          ...(packageManifest.participation === 'timeline'
+            ? { isAvailable: (target: ExtensionTimelineTarget) => isTimelineAvailable(target.timelineId) }
+            : {}),
+        })
+        instance.scope.track(`narrative-postprocessor:${processor.id}`, handle)
         return handle
       },
     },

@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { useRef, useState } from 'react'
 import { Check, MessagesSquare, Pencil, Star } from 'lucide-react'
 import { Dialog, IconButton, SearchField, TextInput } from '@loom-studio/ui'
@@ -117,7 +118,7 @@ export function AgentSessionPicker(props: {
         <MessagesSquare size={16} aria-hidden="true" />
       </IconButton>}
     </div>
-    {open ? <Dialog open title={props.t('agent.sessionsTitle')} className={styles.dialog} dismissible={!locked}
+    {open ? <Dialog closeLabel={defaultDialogT('common.close')} open title={props.t('agent.sessionsTitle')} className={styles.dialog} dismissible={!locked}
       onClose={() => setOpen(false)}>
       <div className={styles.pickerBody}>
         <SearchField aria-label={props.t('agent.searchSessions')} placeholder={props.t('agent.searchSessionPlaceholder')} value={query}

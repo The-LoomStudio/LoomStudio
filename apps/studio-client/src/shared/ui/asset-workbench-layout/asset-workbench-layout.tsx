@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { Translator } from '../../i18n/index.js'
 import { MasterDetailWorkbench } from '../master-detail-workbench/master-detail-workbench.js'
 import styles from './asset-workbench-layout.module.scss'
 
@@ -18,6 +19,7 @@ type AssetWorkbenchLayoutProps = {
   deferHiddenDetail?: boolean
   mobilePane?: 'explorer' | 'detail'
   onMobilePaneChange?: (pane: 'explorer' | 'detail') => void
+  t?: Translator
 }
 
 export function AssetWorkbenchLayout(props: AssetWorkbenchLayoutProps) {
@@ -63,6 +65,7 @@ export function AssetWorkbenchLayout(props: AssetWorkbenchLayoutProps) {
       drilldown={props.viewMode === 'drilldown'}
       hasSelection={props.hasSelection}
       hideBackBar
+      t={props.t}
     >
       {detail}
     </MasterDetailWorkbench>

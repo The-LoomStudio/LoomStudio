@@ -30,6 +30,9 @@ function apiFor(initial = entry()) {
     listConfigs: vi.fn(async (_input: Parameters<Props['api']['listConfigs']>[0]) => ({ configs: [initial] })),
     getConfig: vi.fn(async (_input: Parameters<Props['api']['getConfig']>[0]) => ({ config: entry('latest', 2, initial.scope) as ExtensionConfigEntry | null })),
     upsertConfig: vi.fn<Props['api']['upsertConfig']>(async input => ({ config: entry(String(input.value), (input.expectedVersion ?? 0) + 1, input.scope), mutation: { changesetId: 'settings-fixture' } })),
+    getCredentialStatus: vi.fn<Props['api']['getCredentialStatus']>(async () => ({ configured: false })),
+    setCredential: vi.fn<Props['api']['setCredential']>(async () => ({ configured: true })),
+    deleteCredential: vi.fn<Props['api']['deleteCredential']>(async () => ({ configured: false })),
   }
 }
 async function setup(overrides: Partial<Props> = {}) {

@@ -10,6 +10,9 @@ describe('ExtensionSettingsForm', () => {
         getConfig: vi.fn(),
         listConfigs: vi.fn(),
         upsertConfig: vi.fn(),
+        getCredentialStatus: vi.fn(async () => ({ configured: false })),
+        setCredential: vi.fn(async () => ({ configured: true })),
+        deleteCredential: vi.fn(async () => ({ configured: false })),
       },
       configRevision: 0,
       packageId: 'example.settings',
@@ -36,4 +39,26 @@ describe('ExtensionSettingsForm', () => {
     expect([...html.matchAll(/<(?:input|select|textarea)\b[^>]*>/g)].every(match => match[0].includes('disabled=""'))).toBe(true)
   })
 
+
+  it('renders secret settings as write-only password controls', () => {
+    const html = renderToStaticMarkup(createElement(ExtensionSettingsForm, {
+      api: {
+        getConfig: vi.fn(),
+        listConfigs: vi.fn(),
+        upsertConfig: vi.fn(),
+        getCredentialStatus: vi.fn(async () => ({ configured: false })),
+        setCredential: vi.fn(async () => ({ configured: true })),
+        deleteCredential: vi.fn(async () => ({ configured: false })),
+      },
+      configRevision: 0,
+      packageId: 'example.settings',
+      target: { kind: 'global' },
+      scopeContext: {},
+      settings: [{ id: 'apiKey', type: 'secret', label: 'API Key', required: true }],
+      t: key => key,
+    }))
+    expect(html).toContain('type="password"')
+    expect(html).toContain('renderer.secretNotConfigured')
+    expect(html).not.toContain('sk-')
+  })
 })

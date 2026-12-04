@@ -454,6 +454,16 @@ export type ExtensionSelectSettingContribution = ExtensionSettingBase & {
   options: Array<{ value: string; label: string }>
 }
 
+/** A write-only setting stored in the Host SecretStore; its plaintext is never returned by config APIs. */
+export type ExtensionSecretSettingContribution = Omit<ExtensionSettingBase, 'scope'> & {
+  type: 'secret'
+  scope?: 'global'
+  required?: boolean
+  placeholder?: string
+  minLength?: number
+  maxLength?: number
+}
+
 export type ExtensionSettingContribution =
   | ExtensionBooleanSettingContribution
   | ExtensionTextSettingContribution
@@ -461,6 +471,7 @@ export type ExtensionSettingContribution =
   | ExtensionNumberSettingContribution
   | ExtensionRangeSettingContribution
   | ExtensionSelectSettingContribution
+  | ExtensionSecretSettingContribution
 
 export type ClientCommandInvocationContext = {
   cardId?: string
@@ -859,6 +870,13 @@ export type ExtensionAgentToolContribution = {
 }
 
 export type {
+  ExtensionNarrativePostprocessInput,
+  ExtensionNarrativePostprocessMode,
+  ExtensionNarrativePostprocessProgress,
+  ExtensionNarrativePostprocessResult,
+  ExtensionNarrativePostprocessor,
+} from './narrative-postprocess.js'
+export type {
   ExtensionPromptEntry,
   ExtensionPromptEntryPatch,
   ExtensionPromptProcessingContext,
@@ -934,6 +952,8 @@ export type ExtensionModuleManifest = {
     'prompt.process'?: boolean
     'narrative.context.provide'?: boolean
     'narrative.read'?: boolean
+    'narrative.postprocess'?: boolean
+    'credentials.use'?: boolean
     'agent.tasks'?: boolean
     'composer.submitTransform'?: boolean
     'vfs.provide'?: boolean
@@ -1208,6 +1228,8 @@ export type ExtensionActivationContext = {
     read(input: import('./narrative-work.js').ExtensionNarrativeRead): Promise<import('./narrative-work.js').ExtensionNarrativeSnapshot>
     validate(source: import('./narrative-work.js').ExtensionNarrativeSource): Promise<boolean>
     subscribe(handler: (event: import('./narrative-work.js').ExtensionNarrativeActivity) => void | Promise<void>): ExtensionRegistrationHandle
+    /** Registers a final narrative-prose postprocessor for automatic and manual replacement. */
+    registerPostprocessor(processor: import('./narrative-postprocess.js').ExtensionNarrativePostprocessor): ExtensionRegistrationHandle
   }
   agentTasks: {
     create(input: ExtensionAgentTaskCreate): Promise<{ sessionId: string }>
@@ -1238,6 +1260,10 @@ export type ExtensionActivationContext = {
   tokens: TextTokenCounter
   logger: ExtensionLogWriter
   logs: ExtensionLogAccess
+  credentials: {
+    /** Borrows a Host-managed plugin credential without returning its plaintext outside the callback. */
+    use<T>(input: { key: string; scope?: ExtensionStorageScope }, operation: (value: string) => Promise<T>): Promise<T>
+  }
   permissions: {
     events: {
       subscribe: readonly EventCapabilityCategory[]

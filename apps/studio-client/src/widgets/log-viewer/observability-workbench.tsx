@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { InfoDialog } from '../../shared/ui/info-dialog/info-dialog.js'
 import { useWorkbenchView } from '../../shared/studio-shell/use-workbench-view.js'
 import { LogOrigin } from './log-origin.js'
@@ -154,7 +155,7 @@ function RecordView({ record, onSelectStep, stepNotice }: { record: ObservationR
   return <section data-loom-mobile-tab-scope="" ref={scroller} className={styles.detail} aria-label={record.title}>
     <div className={styles.recordHeading}>
       <h2><LogOrigin source={record.source} title={record.title} modelId={record.modelId ?? step?.model} metadata={<span className={styles.eyebrow}>{kindNames[record.kind]} · <time>{record.time}</time></span>} /><Status status={record.status} /><IconButton aria-label={t('observation.identifiers')} onClick={() => setInfoOpen(true)}><Info size={16} /></IconButton></h2>
-      <Dialog className={styles.identityDialog} open={infoOpen} title={t('observation.identifiers')} onClose={() => setInfoOpen(false)} closeOnBackdrop>
+      <Dialog closeLabel={defaultDialogT('common.close')} className={styles.identityDialog} open={infoOpen} title={t('observation.identifiers')} onClose={() => setInfoOpen(false)} closeOnBackdrop>
         <div className={styles.identitySections}>
           <section className={styles.identitySection}><h3>{t('observation.runInfo')}</h3><p>{kindNames[record.kind]} · {record.time} · {record.origin}</p></section>
           <section className={styles.identitySection}><h3>{t('observation.relatedResources')}</h3><References items={[...(record.references ?? []), ...(step?.references ?? [])]} /></section>

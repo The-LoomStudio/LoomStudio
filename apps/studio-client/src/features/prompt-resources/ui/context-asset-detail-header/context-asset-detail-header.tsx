@@ -96,9 +96,9 @@ export function ContextAssetDetailHeader(props: ContextAssetDetailHeaderProps) {
             />
             {uri ? (
               <button
-                aria-label={`复制条目 URI: ${uri}`}
+                aria-label={props.t('misc.context.copyUriAria', { uri })}
                 className={`${styles.uriCopyBadge} ${copied ? styles.uriCopyBadgeSuccess : ''}`}
-                title={copied ? '已复制 URI' : `复制条目 URI (${uri})`}
+                title={copied ? props.t('misc.context.uriCopied') : props.t('misc.context.copyUriTitle', { uri })}
                 type="button"
                 onClick={handleCopyUri}
               >

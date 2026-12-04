@@ -1,3 +1,5 @@
+@use '../../styles/floating-material' as floating-material;
+
 .toast {
   width: min(380px, calc(100vw - 32px));
   display: flex;
@@ -57,6 +59,28 @@
       color: #fff;
     }
   }
+
+  // Progress is a long-lived surface: use the active material/theme instead of a
+  // saturated status color so wallpapers, opacity and glass settings still apply.
+  &.loading {
+    color: var(--loom-color-text);
+    background: color-mix(in srgb, var(--loom-color-surface) 92%, transparent);
+    border: 1px solid color-mix(in srgb, var(--loom-color-accent) 34%, var(--loom-color-border));
+    box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+    @include floating-material.glass;
+
+    .icon {
+      color: var(--loom-color-accent);
+    }
+
+    .title {
+      color: var(--loom-color-text);
+    }
+
+    .description {
+      color: var(--loom-color-text-muted);
+    }
+  }
 }
 
 .content {
@@ -83,6 +107,7 @@
 }
 
 .icon {
+  position: relative;
   order: 1;
   width: var(--loom-icon-size-5);
   height: var(--loom-icon-size-6);
@@ -97,6 +122,46 @@
   width: calc(15px * var(--loom-ui-scale));
   height: calc(15px * var(--loom-ui-scale));
   stroke-width: 1.8;
+}
+
+// Sonner's loader is absolutely positioned for styled toasts. Our custom toast
+// is unstyled and the icon owns the loading aperture, so keep the spinner inside it.
+.loader {
+  position: relative !important;
+  inset: auto !important;
+  width: calc(15px * var(--loom-ui-scale)) !important;
+  height: calc(15px * var(--loom-ui-scale)) !important;
+  display: grid;
+  place-items: center;
+}
+
+.loader :global(.sonner-spinner) {
+  display: none;
+}
+
+// Sonner's default loading indicator is a small 12-bar spinner. A single ring
+// reads more clearly at the toast icon size and remains visible over rich colors.
+.loader::after {
+  content: '';
+  width: calc(13px * var(--loom-ui-scale));
+  height: calc(13px * var(--loom-ui-scale));
+  border: 2px solid color-mix(in srgb, currentColor 32%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: notification-loader-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader::after {
+    animation: none;
+    border-top-color: currentColor;
+  }
+}
+
+@keyframes notification-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .closeButton,

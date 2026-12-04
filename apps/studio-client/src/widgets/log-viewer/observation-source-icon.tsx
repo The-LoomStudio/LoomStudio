@@ -14,5 +14,5 @@ export function ObservationSourceIcon({ source, expanded, t }: { source?: Observ
     },
   }
   const badge = ['entry', 'script'].includes(node.kind) ? readContextAssetBadgeInfo(node, t) : null
-  return <span className={styles.sourceIcon} aria-label={badge?.label} title={badge?.label}>{renderContextAssetTreeIcon(node, expanded)}</span>
+  return <span className={styles.sourceIcon} aria-label={badge?.label} title={badge?.label}>{renderContextAssetTreeIcon(node, expanded, t)}</span>
 }

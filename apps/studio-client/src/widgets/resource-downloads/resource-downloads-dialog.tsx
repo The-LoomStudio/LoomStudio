@@ -1,8 +1,10 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Dialog } from '@loom-studio/ui'
 import { Download, RefreshCw } from 'lucide-react'
 import type { ResourceCandidate, ResourceDownloadTask, ResourceKind, ResourceUpdateRecord, ResourceDependency } from '../../../../studio-server/src/resource-downloads/types.js'
 import { MasterDetailWorkbench } from '../../shared/ui/master-detail-workbench/master-detail-workbench.js'
+import { formatDateTime, t as defaultT, type Translator } from '../../shared/i18n/index.js'
 import styles from './resource-downloads-dialog.module.scss'
 
 export type ResourceDownloadsApi = {
@@ -19,21 +21,11 @@ export type ResourceDownloadsApi = {
   updatePolicy(input: { id: string; prerelease?: boolean; fixed?: boolean }): Promise<ResourceUpdateRecord>
 }
 
-const statusLabels: Record<ResourceDownloadTask['status'], string> = {
-  queued: '等待下载', downloading: '正在下载', ready: '已暂存', failed: '下载失败', cancelled: '已取消', interrupted: '下载已中断',
-}
-const phaseLabels: Record<ResourceDownloadTask['phase'], string> = {
-  waiting: '等待执行', fetching: '获取文件', validating: '校验资源', staged: '暂存完成', failed: '操作失败', cancelled: '已取消',
-}
-const updateLabels: Record<ResourceUpdateRecord['status'], string> = {
-  unchecked: '尚未检查', available: '有新版本', current: '已是最新', unsupported: '来源不支持自动检查', failed: '检查失败', unavailable: '来源适配器不可用',
-}
 function bytes(value: number): string {
   if (value < 1024) return `${value} B`
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
   return `${(value / (1024 * 1024)).toFixed(1)} MB`
 }
-function time(value: string): string { return new Date(value).toLocaleString() }
 
 export function ResourceDownloadsDialog(props: {
   open: boolean
@@ -42,9 +34,11 @@ export function ResourceDownloadsDialog(props: {
   kind: ResourceKind
   onUseTask(task: ResourceDownloadTask): Promise<void>
   onOpenLogs?(taskId: string): void
+  t?: Translator
 }) {
-  return <Dialog open={props.open} onClose={props.onClose} title="资源下载与更新" layout="workbench" className={styles.dialog}>
-    {props.open && <ResourceDownloadsPanel api={props.api} kind={props.kind} onUseTask={props.onUseTask} onOpenLogs={props.onOpenLogs} />}
+  const t = props.t ?? defaultT
+  return <Dialog closeLabel={defaultDialogT('common.close')} open={props.open} onClose={props.onClose} title={t('downloads.title')} layout="workbench" className={styles.dialog}>
+    {props.open && <ResourceDownloadsPanel api={props.api} kind={props.kind} onUseTask={props.onUseTask} onOpenLogs={props.onOpenLogs} t={t} />}
   </Dialog>
 }
 
@@ -53,7 +47,19 @@ export function ResourceDownloadsPanel(props: {
   kind: ResourceKind
   onUseTask(task: ResourceDownloadTask): Promise<void>
   onOpenLogs?(taskId: string): void
+  t?: Translator
 }) {
+  const t = props.t ?? defaultT
+  const statusLabels: Record<ResourceDownloadTask['status'], string> = {
+    queued: t('downloads.task.status.queued'), downloading: t('downloads.task.status.downloading'), ready: t('downloads.task.status.ready'), failed: t('downloads.task.status.failed'), cancelled: t('downloads.task.status.cancelled'), interrupted: t('downloads.task.status.interrupted'),
+  }
+  const phaseLabels: Record<ResourceDownloadTask['phase'], string> = {
+    waiting: t('downloads.phase.waiting'), fetching: t('downloads.phase.fetching'), validating: t('downloads.phase.validating'), staged: t('downloads.phase.staged'), failed: t('downloads.phase.failed'), cancelled: t('downloads.phase.cancelled'),
+  }
+  const updateLabels: Record<ResourceUpdateRecord['status'], string> = {
+    unchecked: t('downloads.update.unchecked'), available: t('downloads.update.available'), current: t('downloads.update.current'), unsupported: t('downloads.update.unsupported'), failed: t('downloads.update.failed'), unavailable: t('downloads.update.unavailable'),
+  }
+  const time = formatDateTime
   const [url, setUrl] = useState('')
   const [ref, setRef] = useState('')
   const [candidates, setCandidates] = useState<ResourceCandidate[]>([])
@@ -126,7 +132,7 @@ export function ResourceDownloadsPanel(props: {
     const result = await props.api.resolve({ url: url.trim(), kind: props.kind, ...(ref.trim() ? { ref: ref.trim() } : {}), ...(adapterId ? { adapterId } : {}) })
     if (!mounted.current || resolveGeneration.current !== generation) return
     setCandidates(result.candidates); setCandidateId((result.candidates.find(candidate => candidate.recommended) ?? result.candidates[0])?.id ?? ''); setAdapters(result.adapters ?? [])
-    if (!result.candidates.length && !result.adapters?.length) setMessage('没有找到可下载的资源。请提供发行文件地址。')
+    if (!result.candidates.length && !result.adapters?.length) setMessage(t('downloads.candidatesEmpty'))
   }
   async function start(id: string) {
     const next = await props.api.start({ candidateId: id })
@@ -142,68 +148,68 @@ export function ResourceDownloadsPanel(props: {
     const record = await props.api.updatePolicy({ id, ...policy })
     if (!mounted.current) return
     setUpdates(current => current.map(item => item.id === id ? record : item))
-    setMessage('更新选项已保存；可以手动检查更新')
+    setMessage(t('downloads.policySaved'))
   }
   const available = updates.filter(item => item.kind === props.kind && item.status === 'available' && item.candidate?.id !== item.ignoredCandidate)
   const showUpdatesTab = props.kind !== 'extension'
   return <div className={styles.panel}>
-    <MasterDetailWorkbench navigationScope="local" defaultMasterWidth={300} hasSelection={(showUpdatesTab && tab === 'updates') || !!task} mobilePane={pane} onMobilePaneChange={setPane} backLabel="下载列表" master={<div className={styles.master}>
+    <MasterDetailWorkbench navigationScope="local" defaultMasterWidth={300} t={t} hasSelection={(showUpdatesTab && tab === 'updates') || !!task} mobilePane={pane} onMobilePaneChange={setPane} backLabel={t('downloads.list')} master={<div className={styles.master}>
       {showUpdatesTab ? (
         <div className={styles.tabs}>
-          <Button variant={tab === 'tasks' ? 'default' : 'ghost'} onClick={() => setTab('tasks')}>下载任务</Button>
-          <Button variant={tab === 'updates' ? 'default' : 'ghost'} onClick={() => { setTab('updates'); setPane('detail') }}>更新 {available.length || ''}</Button>
+          <Button variant={tab === 'tasks' ? 'default' : 'ghost'} onClick={() => setTab('tasks')}>{t('downloads.tab.tasks')}</Button>
+          <Button variant={tab === 'updates' ? 'default' : 'ghost'} onClick={() => { setTab('updates'); setPane('detail') }}>{t('downloads.tab.updates', { count: available.length || '' })}</Button>
         </div>
       ) : null}
       <form className={styles.source} onSubmit={event => { event.preventDefault(); void run(() => resolve()) }}>
-        <label>资源链接<input type="url" required value={url} disabled={busy} placeholder="HTTPS 文件或仓库链接" onChange={event => { resolveGeneration.current++; setUrl(event.target.value); setCandidates([]); setAdapters([]) }} /></label>
-        <details><summary>指定 Git 版本（可选）</summary><input aria-label="Git 分支、Tag 或 commit" value={ref} disabled={busy} placeholder="分支、Tag 或 commit" onChange={event => { resolveGeneration.current++; setRef(event.target.value); setCandidates([]) }} /></details>
-        <Button type="submit" disabled={busy || !url.trim()}>{busy ? '正在处理…' : '识别链接'}</Button>
-        {!!adapters.length && <div><p>选择处理此链接的来源</p>{adapters.map(adapter => <Button key={adapter.id} disabled={busy} onClick={() => void run(() => resolve(adapter.id))}>{adapter.id}</Button>)}</div>}
-        {!!candidates.length && <><label>下载版本<select value={candidateId} disabled={busy} onChange={event => setCandidateId(event.target.value)}>{candidates.map(item => <option key={item.id} value={item.id}>{item.name} · {item.version ?? item.revision?.slice(0, 12) ?? '文件'}{item.prerelease ? ' · 预发布' : ''}{item.recommended ? ' · 推荐' : ''}{item.dependencyTarget === 'card' ? ' · 角色私有依赖' : item.dependencyTarget === 'global' ? ' · 全局依赖' : ''}</option>)}</select></label>{candidate?.description && <p>{candidate.description}</p>}<Button disabled={busy || !candidate} onClick={() => void run(() => start(candidateId))}><Download size={14} />下载到暂存区</Button></>}
+        <label>{t('downloads.sourceLink')}<input type="url" required value={url} disabled={busy} placeholder={t('downloads.urlPlaceholder')} onChange={event => { resolveGeneration.current++; setUrl(event.target.value); setCandidates([]); setAdapters([]) }} /></label>
+        <details><summary>{t('downloads.gitVersion')}</summary><input aria-label={t('downloads.gitRefAria')} value={ref} disabled={busy} placeholder={t('downloads.gitRefPlaceholder')} onChange={event => { resolveGeneration.current++; setRef(event.target.value); setCandidates([]) }} /></details>
+        <Button type="submit" disabled={busy || !url.trim()}>{busy ? t('downloads.processing') : t('downloads.identify')}</Button>
+        {!!adapters.length && <div><p>{t('downloads.chooseAdapter')}</p>{adapters.map(adapter => <Button key={adapter.id} disabled={busy} onClick={() => void run(() => resolve(adapter.id))}>{adapter.id}</Button>)}</div>}
+        {!!candidates.length && <><label>{t('downloads.version')}<select value={candidateId} disabled={busy} onChange={event => setCandidateId(event.target.value)}>{candidates.map(item => <option key={item.id} value={item.id}>{item.name} · {item.version ?? item.revision?.slice(0, 12) ?? t('downloads.file')}{item.prerelease ? ` · ${t('downloads.prerelease')}` : ''}{item.recommended ? ` · ${t('downloads.recommended')}` : ''}{item.dependencyTarget === 'card' ? ` · ${t('downloads.cardDependency')}` : item.dependencyTarget === 'global' ? ` · ${t('downloads.globalDependency')}` : ''}</option>)}</select></label>{candidate?.description && <p>{candidate.description}</p>}<Button disabled={busy || !candidate} onClick={() => void run(() => start(candidateId))}><Download size={14} />{t('downloads.downloadToStaging')}</Button></>}
       </form>
-      {loadError && <div role="alert"><p>{loadError}</p><Button disabled={busy} onClick={() => void refresh()}>重新读取</Button></div>}
-      {updateLoadError && <div role="alert"><p>{updateLoadError}</p><Button disabled={busy} onClick={() => void refreshUpdates()}>重新读取更新列表</Button></div>}
-      <div className={styles.taskList}>{tasks.filter(item => (item.kind === props.kind || (props.kind === 'card' && item.dependencyTarget === 'card'))).map(item => <button key={item.id} className={styles.taskRow} aria-pressed={selectedId === item.id} onClick={() => { setTab('tasks'); selectTask(item.id) }}><strong>{item.name}</strong><span>{item.version ?? '未声明版本'} · {statusLabels[item.status]}{item.dependencyTarget === 'card' ? ' · 角色私有依赖' : item.dependencyTarget === 'global' ? ' · 全局依赖' : ''}</span></button>)}{!tasks.some(item => item.kind === props.kind || (props.kind === 'card' && item.dependencyTarget === 'card')) && <p>暂无下载任务</p>}</div>
+      {loadError && <div role="alert"><p>{loadError}</p><Button disabled={busy} onClick={() => void refresh()}>{t('downloads.reload')}</Button></div>}
+      {updateLoadError && <div role="alert"><p>{updateLoadError}</p><Button disabled={busy} onClick={() => void refreshUpdates()}>{t('downloads.reloadUpdates')}</Button></div>}
+      <div className={styles.taskList}>{tasks.filter(item => (item.kind === props.kind || (props.kind === 'card' && item.dependencyTarget === 'card'))).map(item => <button key={item.id} className={styles.taskRow} aria-pressed={selectedId === item.id} onClick={() => { setTab('tasks'); selectTask(item.id) }}><strong>{item.name}</strong><span>{item.version ?? t('downloads.versionUndeclared')} · {statusLabels[item.status]}{item.dependencyTarget === 'card' ? ` · ${t('downloads.cardDependency')}` : item.dependencyTarget === 'global' ? ` · ${t('downloads.globalDependency')}` : ''}</span></button>)}{!tasks.some(item => item.kind === props.kind || (props.kind === 'card' && item.dependencyTarget === 'card')) && <p>{t('downloads.noTasks')}</p>}</div>
     </div>}>
       <div className={styles.detail}>
         {error && <p role="alert" className={styles.feedback}>{error}</p>}{message && <p role="status" className={styles.feedback}>{message}</p>}
         {tab === 'updates' ? <>
-          <div className={styles.title}><h2>来源更新</h2><Button disabled={busy} onClick={() => void run(async () => { const result = await props.api.checkUpdates({ force: true }); if (mounted.current) setUpdates(result) })}><RefreshCw size={14} />检查更新</Button></div>
-          <p>检查不会下载、覆盖或启用资源。固定版本不会自动切换。</p>
+          <div className={styles.title}><h2>{t('downloads.updates.title')}</h2><Button disabled={busy} onClick={() => void run(async () => { const result = await props.api.checkUpdates({ force: true }); if (mounted.current) setUpdates(result) })}><RefreshCw size={14} />{t('downloads.checkUpdates')}</Button></div>
+          <p>{t('downloads.checkHint')}</p>
           {updates.filter(item => item.kind === props.kind).map(item => {
             const next = item.candidate
             const existing = next && tasks.find(download => download.dependencyTarget === next.dependencyTarget && (download.candidateId === next.id || (download.source.adapterId === next.source.adapterId && download.source.resourceId === next.source.resourceId && download.source.url === next.source.url && !!(next.version || next.revision) && download.version === next.version && download.revision === next.revision)) && ['ready', 'queued', 'downloading'].includes(download.status))
             return <section className={styles.update} key={item.id}>
-              <h3>{item.name}</h3><p>当前 {item.installedVersion} · {item.fixed ? '固定版本' : updateLabels[item.status]}</p>
-              {item.checkedAt && <small>上次检查：{time(item.checkedAt)}</small>}
+              <h3>{item.name}</h3><p>{t('downloads.current')} {item.installedVersion} · {item.fixed ? t('downloads.fixedVersion') : updateLabels[item.status]}</p>
+              {item.checkedAt && <small>{t('downloads.lastChecked', { time: time(item.checkedAt) })}</small>}
               {item.error && <p role="alert">{item.error}</p>}
               <details className={styles.policy}>
-                <summary>更新选项</summary>
-                <label><input type="checkbox" checked={item.prerelease} disabled={busy} onChange={event => { const prerelease = event.currentTarget.checked; void run(() => updatePolicy(item.id, { prerelease })) }} />接收预发布版本</label>
-                <label><input type="checkbox" checked={item.fixed} disabled={busy || item.sourcePinned} onChange={event => { const fixed = event.currentTarget.checked; void run(() => updatePolicy(item.id, { fixed })) }} />固定当前版本，暂停升级提醒</label>
-                <small>{item.sourcePinned ? '此来源指定了固定 Tag 或 commit。若需其他版本，请重新选择下载来源。' : '解除固定后继续检查原来源，不会自动切换 Tag、commit 或分支。'}</small>
+                <summary>{t('downloads.updateOptions')}</summary>
+                <label><input type="checkbox" checked={item.prerelease} disabled={busy} onChange={event => { const prerelease = event.currentTarget.checked; void run(() => updatePolicy(item.id, { prerelease })) }} />{t('downloads.acceptPrerelease')}</label>
+                <label><input type="checkbox" checked={item.fixed} disabled={busy || item.sourcePinned} onChange={event => { const fixed = event.currentTarget.checked; void run(() => updatePolicy(item.id, { fixed })) }} />{t('downloads.fixCurrent')}</label>
+                <small>{item.sourcePinned ? t('downloads.sourcePinnedHint') : t('downloads.unfixHint')}</small>
               </details>
               {next && item.status === 'available' && <>
-                <p>可用版本 {next.version ?? '未声明'}{next.prerelease ? ' · 预发布' : ''}{existing?.status === 'ready' ? ' · 已下载，等待采用' : ''}</p>
+                <p>{t('downloads.availableVersion')} {next.version ?? t('downloads.undeclared')}{next.prerelease ? ` · ${t('downloads.prerelease')}` : ''}{existing?.status === 'ready' ? ` · ${t('downloads.downloadedPending')}` : ''}</p>
                 <div className={styles.actions}>
-                  <Button disabled={busy} onClick={() => { if (existing) { setTab('tasks'); selectTask(existing.id) } else void run(() => start(next.id)) }}>{existing ? '查看下载任务' : '下载新版'}</Button>
-                  <Button variant="ghost" disabled={busy} onClick={() => void run(async () => { await props.api.acknowledge(item.id); if (mounted.current) setMessage('已稍后处理，更新仍保留在列表中'); await refresh() })}>稍后</Button>
-                  <Button variant="ghost" disabled={busy || item.ignoredCandidate === next.id} onClick={() => void run(async () => { await props.api.ignore({ id: item.id, candidateId: next.id }); await refresh() })}>{item.ignoredCandidate === next.id ? '已忽略此版本' : '忽略此版本'}</Button>
+                  <Button disabled={busy} onClick={() => { if (existing) { setTab('tasks'); selectTask(existing.id) } else void run(() => start(next.id)) }}>{existing ? t('downloads.viewTask') : t('downloads.downloadNew')}</Button>
+                  <Button variant="ghost" disabled={busy} onClick={() => void run(async () => { await props.api.acknowledge(item.id); if (mounted.current) setMessage(t('downloads.ackMessage')); await refresh() })}>{t('downloads.ackLater')}</Button>
+                  <Button variant="ghost" disabled={busy || item.ignoredCandidate === next.id} onClick={() => void run(async () => { await props.api.ignore({ id: item.id, candidateId: next.id }); await refresh() })}>{item.ignoredCandidate === next.id ? t('downloads.ignored') : t('downloads.ignore')}</Button>
                 </div>
               </>}
             </section>
           })}
-          {!updates.some(item => item.kind === props.kind) && <p>资源成功导入或安装后，可在这里查看来源检查结果。</p>}
+          {!updates.some(item => item.kind === props.kind) && <p>{t('downloads.updatesEmpty')}</p>}
         </> : task ? <>
-          <small>{task.kind === 'extension' ? '扩展包' : task.kind === 'card' ? '角色包' : '预设资源'}</small><h2>{task.name}</h2>{task.dependencyTarget && <p>{task.dependencyTarget === 'card' ? '角色私有依赖：需要在目标角色面板附加' : '全局扩展依赖'}</p>}<p role="status">{statusLabels[task.status]} · {phaseLabels[task.phase]}</p>
-          {(task.status === 'queued' || task.status === 'downloading') && <progress aria-label="下载进度" max={task.totalBytes || undefined} value={task.totalBytes ? task.receivedBytes : undefined} />}
+          <small>{t(task.kind === 'extension' ? 'downloads.kind.extension' : task.kind === 'card' ? 'downloads.kind.card' : 'downloads.kind.preset')}</small><h2>{task.name}</h2>{task.dependencyTarget && <p>{task.dependencyTarget === 'card' ? t('downloads.cardPrivateHint') : t('downloads.globalDependencyHint')}</p>}<p role="status">{statusLabels[task.status]} · {phaseLabels[task.phase]}</p>
+          {(task.status === 'queued' || task.status === 'downloading') && <progress aria-label={t('downloads.downloadProgress')} max={task.totalBytes || undefined} value={task.totalBytes ? task.receivedBytes : undefined} />}
           <p>{bytes(task.receivedBytes)}{task.totalBytes ? ` / ${bytes(task.totalBytes)}` : ''}</p>
-          <dl className={styles.metadata}><dt>来源</dt><dd>{task.source.url}</dd>{task.version && <><dt>包版本</dt><dd>{task.version}</dd></>}<dt>开始时间</dt><dd>{time(task.createdAt)}</dd><dt>最近状态</dt><dd>{time(task.updatedAt)}</dd></dl>
+          <dl className={styles.metadata}><dt>{t('downloads.meta.source')}</dt><dd>{task.source.url}</dd>{task.version && <><dt>{t('downloads.meta.packageVersion')}</dt><dd>{task.version}</dd></>}<dt>{t('downloads.meta.startedAt')}</dt><dd>{time(task.createdAt)}</dd><dt>{t('downloads.meta.lastStatus')}</dt><dd>{time(task.updatedAt)}</dd></dl>
           {task.error && <p role="alert">{task.error}</p>}
-          <div className={styles.actions}>{(task.status === 'queued' || task.status === 'downloading') && <Button disabled={busy} onClick={() => void run(() => taskAction(id => props.api.cancel(id), task.id))}>取消下载</Button>}{['failed', 'cancelled', 'interrupted'].includes(task.status) && <Button disabled={busy} onClick={() => void run(() => taskAction(id => props.api.retry(id), task.id))}>重新下载</Button>}{task.status === 'ready' && <Button disabled={busy} onClick={() => void run(async () => { await props.onUseTask(task); await refresh() })}>{task.kind === 'extension' ? '查看安装确认' : '继续导入'}</Button>}{props.onOpenLogs && <Button variant="ghost" onClick={() => props.onOpenLogs?.(task.id)}>查看任务日志</Button>}</div>
-          {task.status === 'ready' && <p>产物保存在暂存区。关闭窗口不删除产物，也不会自动安装或启用。</p>}
-          {task.status === 'ready' && <section className={styles.dependencies}><h3>配套依赖</h3><ul>{task.dependencies.map((item, index) => <li key={`${item.id}:${item.target ?? ''}:${item.requestedBy ?? ''}:${index}`}>{item.id} · {item.version ?? '版本未声明'}{item.target ? ` · ${item.target === 'card' ? '当前角色' : '全局'}` : ''}{item.requestedBy ? ` · 来自 ${item.requestedBy}` : ''}{item.embedded ? ' · 包内提供，未表示已安装' : !item.source ? ' · 未声明下载来源' : ''}</li>)}</ul><Button disabled={busy} onClick={() => void run(async () => { const result = await props.api.prepareDependencies(task.id); if (mounted.current) { setDependencies(result.candidates); setTasks(current => current.map(item => item.id === task.id ? { ...item, dependencies: result.dependencies } : item)); if (result.unsupported) setMessage(result.unsupported); else if (!result.candidates.length) setMessage('没有返回新的下载候选，请核对依赖声明；这不表示依赖已经安装或启用') } })}>查看 / 准备依赖</Button>{dependencies.map(item => <div key={item.id} className={styles.dependency}><span>{item.name} · {item.version ?? '指定版本'}{item.dependencyTarget === 'card' ? ' · 角色私有依赖' : item.dependencyTarget === 'global' ? ' · 全局依赖' : ''}</span><Button disabled={busy} onClick={() => void run(() => start(item.id))}>下载</Button></div>)}</section>}
-        </> : <div className={styles.empty}><Download size={26} /><h2>获取资源</h2><p>粘贴文件、仓库或发行页面链接，先选择下载内容。下载由后端执行，完成后再导入或安装。</p></div>}
+          <div className={styles.actions}>{(task.status === 'queued' || task.status === 'downloading') && <Button disabled={busy} onClick={() => void run(() => taskAction(id => props.api.cancel(id), task.id))}>{t('downloads.cancelDownload')}</Button>}{['failed', 'cancelled', 'interrupted'].includes(task.status) && <Button disabled={busy} onClick={() => void run(() => taskAction(id => props.api.retry(id), task.id))}>{t('downloads.redownload')}</Button>}{task.status === 'ready' && <Button disabled={busy} onClick={() => void run(async () => { await props.onUseTask(task); await refresh() })}>{task.kind === 'extension' ? t('downloads.viewInstallConfirm') : t('downloads.continueImport')}</Button>}{props.onOpenLogs && <Button variant="ghost" onClick={() => props.onOpenLogs?.(task.id)}>{t('downloads.viewTaskLogs')}</Button>}</div>
+          {task.status === 'ready' && <p>{t('downloads.stagingHint')}</p>}
+          {task.status === 'ready' && <section className={styles.dependencies}><h3>{t('downloads.dependencies.title')}</h3><ul>{task.dependencies.map((item, index) => <li key={`${item.id}:${item.target ?? ''}:${item.requestedBy ?? ''}:${index}`}>{item.id} · {item.version ?? t('downloads.dependencies.versionUndeclared')}{item.target ? ` · ${item.target === 'card' ? t('downloads.dependencies.currentCharacter') : t('downloads.dependencies.global')}` : ''}{item.requestedBy ? ` · ${t('downloads.dependencies.from', { name: item.requestedBy })}` : ''}{item.embedded ? ` · ${t('downloads.dependencies.embedded')}` : !item.source ? ` · ${t('downloads.dependencies.noSource')}` : ''}</li>)}</ul><Button disabled={busy} onClick={() => void run(async () => { const result = await props.api.prepareDependencies(task.id); if (mounted.current) { setDependencies(result.candidates); setTasks(current => current.map(item => item.id === task.id ? { ...item, dependencies: result.dependencies } : item)); if (result.unsupported) setMessage(result.unsupported); else if (!result.candidates.length) setMessage(t('downloads.dependencies.noCandidates')) } })}>{t('downloads.prepareDependencies')}</Button>{dependencies.map(item => <div key={item.id} className={styles.dependency}><span>{item.name} · {item.version ?? t('downloads.specifiedVersion')}{item.dependencyTarget === 'card' ? ` · ${t('downloads.cardDependency')}` : item.dependencyTarget === 'global' ? ` · ${t('downloads.globalDependency')}` : ''}</span><Button disabled={busy} onClick={() => void run(() => start(item.id))}>{t('downloads.action.download')}</Button></div>)}</section>}
+        </> : <div className={styles.empty}><Download size={26} /><h2>{t('downloads.empty.title')}</h2><p>{t('downloads.empty.description')}</p></div>}
       </div>
     </MasterDetailWorkbench>
   </div>

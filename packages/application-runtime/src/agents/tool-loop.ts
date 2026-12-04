@@ -98,7 +98,7 @@ export type ContentToolPromptRuntimeInputs = {
 }
 
 type AgentToolResolutionContext = Pick<ApplicationRuntimeContext, 'agentTools' | 'documents' | 'providerAdapters'>
-type NativeToolLoopContext = ApplicationStateContext & Pick<ApplicationRuntimeContext, 'agentTools' | 'createId' | 'gateway' | 'runtimeLogger' | 'stateContent' | 'swipes' | 'mediaAssets'> & Partial<Pick<ApplicationRuntimeContext, 'observations'>>
+type NativeToolLoopContext = ApplicationStateContext & Pick<ApplicationRuntimeContext, 'agentTools' | 'createId' | 'gateway' | 'runtimeLogger' | 'stateContent' | 'narrativePostprocessors' | 'swipes' | 'mediaAssets'> & Partial<Pick<ApplicationRuntimeContext, 'observations'>>
 
 export async function compileAgentToolSet(input: {
   ctx: AgentToolResolutionContext
@@ -650,16 +650,38 @@ async function runToolLoop(
       let contentDiagnostics: string[] = []
       if (finalResponse) {
         const completeText = narrativeOutput ? contentScan.text : pendingAssistantContent + contentScan.text
+        let contentText = completeText
+        if (isNarrative && input.recoveryRequest.narrativeTarget) {
+          const postprocessed = await input.ctx.narrativePostprocessors.processAutomatic({
+            text: completeText,
+            target: {
+              scope: 'timeline',
+              timelineId: input.recoveryRequest.narrativeTarget.timelineId,
+              branchId: input.branchId,
+            },
+            signal: input.requestContext?.abortSignal ?? new AbortController().signal,
+          })
+          if (postprocessed.text !== completeText) {
+            contentText = postprocessed.text
+            for (let index = 0; index < stepEntries.length; index += 1) {
+              const entry = stepEntries[index]!
+              if (entry.kind !== 'message' || entry.role !== 'assistant') continue
+              const { providerReplay: _providerReplay, ...withoutReplay } = entry
+              stepEntries[index] = { ...withoutReplay, content: postprocessed.text }
+            }
+          }
+          contentDiagnostics.push(...postprocessed.diagnostics)
+        }
         const prepared = await prepareStateContent(input.ctx, {
           assertSource: input.toolExecutionScope?.assertNarrativeSource,
-          text: completeText,
+          text: contentText,
           operationId: `agent-content:${input.runId}:${step}`,
           target: input.recoveryRequest.narrativeTarget ? {
             timelineId: input.recoveryRequest.narrativeTarget.timelineId, branchId: input.branchId,
           } : undefined,
           signal: input.requestContext?.abortSignal ?? new AbortController().signal,
         })
-        contentDiagnostics = prepared.diagnostics
+        contentDiagnostics = [...contentDiagnostics, ...prepared.diagnostics]
         if (prepared.mutation) {
           const { raw: _raw, ...recoverableResult } = providerResult
           acceptedContent = { mutation: prepared.mutation, extensionLeases: prepared.extensionLeases, entries: stepEntries, providerResult: recoverableResult, diagnostics: contentDiagnostics, continueAfter: continueAfterNarrative }

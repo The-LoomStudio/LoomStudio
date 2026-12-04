@@ -34,6 +34,8 @@ export function createExtensionHostHarness(options: {
   registerNarrativeContextProvider?: ExtensionHostOptions['registerNarrativeContextProvider']
   registerStateContribution?: ExtensionHostOptions['registerStateContribution']
   registerStateContentHandler?: ExtensionHostOptions['registerStateContentHandler']
+  registerNarrativePostprocessor?: ExtensionHostOptions['registerNarrativePostprocessor']
+  useExtensionCredential?: ExtensionHostOptions['useExtensionCredential']
   registerAgentToolHandler?: ExtensionHostOptions['registerAgentToolHandler']
   readState?: ExtensionHostOptions['readState']
   writeState?: ExtensionHostOptions['writeState']
@@ -72,6 +74,8 @@ export function createExtensionHostHarness(options: {
     registerNarrativeContextProvider: options.registerNarrativeContextProvider,
     registerStateContribution: options.registerStateContribution,
     registerStateContentHandler: options.registerStateContentHandler,
+    registerNarrativePostprocessor: options.registerNarrativePostprocessor,
+    useExtensionCredential: options.useExtensionCredential,
     registerAgentToolHandler: options.registerAgentToolHandler,
     readState: options.readState,
     writeState: options.writeState,

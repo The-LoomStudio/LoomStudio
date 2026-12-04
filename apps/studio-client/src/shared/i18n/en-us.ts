@@ -16,6 +16,13 @@ import { messages as logs } from './en-us/logs.js'
 import { messages as notifications } from './en-us/notifications.js'
 import { messages as search } from './en-us/search.js'
 import type { zhCN } from './zh-cn.js'
+import { messages as dashboard } from './en-us/dashboard.js'
+import { messages as preset } from './en-us/preset.js'
+import { messages as downloads } from './en-us/downloads.js'
+import { messages as scripts } from './en-us/scripts.js'
+import { messages as misc } from './en-us/misc.js'
+import { messages as workspace } from './en-us/workspace.js'
+import { messages as narrative } from './en-us/narrative.js'
 
 export const enUS = {
   ...common,
@@ -35,4 +42,11 @@ export const enUS = {
   ...logs,
   ...notifications,
   ...search,
+  ...narrative,
+  ...workspace,
+  ...misc,
+  ...scripts,
+  ...downloads,
+  ...preset,
+  ...dashboard,
 } satisfies Record<keyof typeof zhCN, string>

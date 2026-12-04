@@ -429,3 +429,11 @@
     -webkit-mask-image: none;
   }
 }
+
+.postprocessSpinner {
+  animation: narrative-postprocess-spin 0.9s linear infinite;
+}
+
+@keyframes narrative-postprocess-spin {
+  to { transform: rotate(360deg); }
+}

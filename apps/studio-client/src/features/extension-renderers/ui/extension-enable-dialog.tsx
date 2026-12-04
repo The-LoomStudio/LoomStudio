@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { Button, Dialog } from '@loom-studio/ui'
 import { ShieldAlert, Server, Monitor, Cpu } from 'lucide-react'
 import type { ManagedExtensionPackage, ManagedExtensionModule } from '../../../entities/extension.js'
@@ -79,7 +80,7 @@ export function ExtensionEnableDialog(props: {
   const displayModules = modulesToEnable.length > 0 ? modulesToEnable : extensionPackage.modules
 
   return (
-    <Dialog
+    <Dialog closeLabel={defaultDialogT('common.close')}
       open
       title={t('extension.enable.title', { name: extensionPackage.displayName })}
       dismissible={!busy}

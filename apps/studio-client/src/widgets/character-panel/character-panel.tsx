@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { ResourceDownloadsLauncher } from '../resource-downloads/resource-downloads-launcher.js'
 import { CardDeleteConfirmation } from '../../features/cards/ui/card-delete-confirmation.js'
 import { CharacterUpdateDialog } from '../../features/cards/ui/character-update-dialog.js'
@@ -23,6 +24,8 @@ import type { CharacterCardSummary } from '../../features/cards/model/character-
 import { useCharacterProfileEditor } from '../../features/cards/model/use-character-profile-editor.js'
 import { useCardDirectoryDiscovery } from '../../features/cards/model/use-card-directory-discovery.js'
 import { notify } from '../../shared/notifications/index.js'
+import { ImageCropDialog } from '../../shared/ui/image-crop/image-crop-dialog.js'
+import { isAnimatedImageFile } from '../../shared/ui/image-crop/animated-image.js'
 
 type NarrativeTimelineView = { id: string; title?: string; createdAt: string; updatedAt: string }
 type GalleryMode = 'grid' | 'list'
@@ -66,7 +69,10 @@ type CharacterPanelProps = {
 }
 
 const GALLERY_PAGE_SIZE = 30
+const MAX_MEDIA_SOURCE_BYTES = 64 * 1024 * 1024
 const MAX_MEDIA_BYTES = 10 * 1024 * 1024
+const CARD_AVATAR_CROP = { aspect: 3 / 4, aspectLabel: '3:4', maxWidth: 1200, maxHeight: 1600 }
+const CARD_BACKGROUND_CROP = { aspect: 16 / 9, aspectLabel: '16:9', maxWidth: 1920, maxHeight: 1080 }
 const PAGE_TRANSITION_MS = 180
 
 export function CharacterPanel(props: CharacterPanelProps) {
@@ -78,6 +84,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
   const [visibleCount, setVisibleCount] = useState(GALLERY_PAGE_SIZE)
   const [dragTarget, setDragTarget] = useState<MediaTarget>()
   const [mediaNotice, setMediaNotice] = useState('')
+  const [cropMedia, setCropMedia] = useState<{ cardId: string; target: MediaTarget; file: File }>()
   const [selectionMode, setSelectionMode] = useState(false)
   const [selectedCardIds, setSelectedCardIds] = useState<Set<string>>(new Set())
   const [groupDraft, setGroupDraft] = useState('')
@@ -216,21 +223,46 @@ export function CharacterPanel(props: CharacterPanelProps) {
     setMobilePane('master')
   }
 
+  function uploadMedia(cardId: string, target: MediaTarget, file: File) {
+    if (file.size > MAX_MEDIA_BYTES) {
+      setMediaNotice(props.t('character.mediaTooLarge'))
+      return
+    }
+    setMediaNotice('')
+    void props.onUpdateCardMedia(cardId, target, file).then(() =>
+      queryClient.invalidateQueries({ queryKey: ['character-browser', props.endpoint, cardId] }),
+    ).catch(error => {
+      setMediaNotice(error instanceof Error ? error.message : String(error))
+    })
+  }
+
   function replaceMedia(card: CharacterCardSummary, target: MediaTarget, file: File) {
     if (!file.type.startsWith('image/')) {
       setMediaNotice(props.t('character.mediaInvalid'))
       return
     }
-    if (file.size > MAX_MEDIA_BYTES) {
-      setMediaNotice(props.t('character.mediaTooLarge'))
+    if (file.size > MAX_MEDIA_SOURCE_BYTES) {
+      setMediaNotice(props.t('imageCrop.sourceTooLarge'))
       return
     }
-    void props.onUpdateCardMedia(card.id, target, file).then(() =>
-      queryClient.invalidateQueries({ queryKey: ['character-browser', props.endpoint, card.id] }),
-    ).catch(error => {
-      setMediaNotice(error instanceof Error ? error.message : String(error))
-    })
     setMediaNotice('')
+    void isAnimatedImageFile(file).then(animated => {
+      if (animated) {
+        notify.info(props.t('imageCrop.animatedSkipped'))
+        uploadMedia(card.id, target, file)
+        return
+      }
+      setCropMedia({ cardId: card.id, target, file })
+    }).catch(() => {
+      setCropMedia({ cardId: card.id, target, file })
+    })
+  }
+
+  function confirmMediaCrop(file: File) {
+    const pending = cropMedia
+    if (!pending) return
+    setCropMedia(undefined)
+    uploadMedia(pending.cardId, pending.target, file)
   }
 
   function readDroppedFile(card: CharacterCardSummary, target: MediaTarget, event: DragEvent<HTMLElement>) {
@@ -383,7 +415,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
           onSelectFilter={selectGroupFilter}
         />
       ) : null}
-      <Dialog
+      <Dialog closeLabel={defaultDialogT('common.close')}
         className={styles.exportDialog}
         closeOnBackdrop
         description={props.t('character.exportDialogDescription')}
@@ -398,6 +430,18 @@ export function CharacterPanel(props: CharacterPanelProps) {
           <ExportOption description={props.t('character.exportLoomCardDescription')} icon={<FileArchive aria-hidden="true" />} label={props.t('character.exportLoomCard')} onClick={() => exportCard && exportSelectedCard(exportCard, 'loomcard')} />
         </div>
       </Dialog>
+      <ImageCropDialog
+        open={Boolean(cropMedia)}
+        file={cropMedia?.file}
+        aspect={cropMedia?.target === 'background' ? CARD_BACKGROUND_CROP.aspect : CARD_AVATAR_CROP.aspect}
+        aspectLabel={cropMedia?.target === 'background' ? CARD_BACKGROUND_CROP.aspectLabel : CARD_AVATAR_CROP.aspectLabel}
+        maxWidth={cropMedia?.target === 'background' ? CARD_BACKGROUND_CROP.maxWidth : CARD_AVATAR_CROP.maxWidth}
+        maxHeight={cropMedia?.target === 'background' ? CARD_BACKGROUND_CROP.maxHeight : CARD_AVATAR_CROP.maxHeight}
+        circleGuide={cropMedia?.target === 'avatar'}
+        t={props.t}
+        onClose={() => setCropMedia(undefined)}
+        onConfirm={confirmMediaCrop}
+      />
       <CardDeleteConfirmation
         busy={props.busy}
         count={pendingDeleteIds?.length ?? 0}
@@ -420,6 +464,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
   return (
     <aside className={styles.characterPanel} data-loom-component="character-panel">
       <MasterDetailWorkbench
+      t={props.t}
         className={styles.characterWorkbench}
         defaultMasterWidth={320}
         masterMinWidth={240}
@@ -460,7 +505,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
                     <div className={styles.galleryActions}>
                       {props.directoryApi ? <button aria-label={props.t('directory.refresh')} className={styles.toolbarButton} disabled={refreshing || props.busy} title={props.t('directory.refresh')} type="button" onClick={() => void refreshGallery()}><RefreshCw aria-hidden="true" /></button> : null}
                       <button aria-label={props.t('character.import')} className={styles.toolbarButton} disabled={props.busy} title={props.t('character.import')} type="button" onClick={() => cardImportInputRef.current?.click()}><SquareArrowRightEnter aria-hidden="true" /></button>
-                      <ResourceDownloadsLauncher compact kind="card" api={props.resourceApi.resourceDownloads} cardId={targetCardId} promptResourceApi={props.resourceApi.promptResources} onChanged={props.onRefreshCards} />
+                      <ResourceDownloadsLauncher compact kind="card" api={props.resourceApi.resourceDownloads} cardId={targetCardId} promptResourceApi={props.resourceApi.promptResources} onChanged={props.onRefreshCards} t={props.t} />
                       <button aria-label={props.t('character.create')} className={styles.createButton} disabled={props.busy} title={props.t('character.create')} type="button" onClick={() => void props.onCreateCard().catch(err => {
                         notify.failure(props.t('character.operationFailed'), err)
                       })}><Plus aria-hidden="true" /></button>
@@ -923,7 +968,7 @@ function CharacterGroupDialog(props: {
   }
 
   return (
-    <Dialog
+    <Dialog closeLabel={defaultDialogT('common.close')}
       className={styles.groupDialog}
       closeOnBackdrop
       showCloseButton={false} headerActions={<button aria-label={props.t('character.closeGroups')} autoFocus className={styles.toolbarButton} title={props.t('character.closeGroups')} type="button" onClick={props.onClose}><X aria-hidden="true" /></button>}

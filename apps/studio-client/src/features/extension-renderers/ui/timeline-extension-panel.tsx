@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { StoryHero } from '../../../shared/ui/story-hero/story-hero.js'
 import type { CardSummary } from '../../../entities/index.js'
 import { ExtensionIcon } from '../../../shared/ui/extension-icon/extension-icon.js'
@@ -20,6 +21,8 @@ export type TimelineExtensionPanelProps = {
   refreshToken?: number
   t: Translator
   onChanged(): void | Promise<unknown>
+  /** Registers an installed code-only global package in Application installation storage. */
+  onRegisterPackage?(packageId: string): Promise<unknown>
 }
 
 type Preview = { kind: 'adopt'; value: TimelineExtensionAdoptionPreview }
@@ -91,15 +94,27 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
 
   const cardId = props.timeline?.cardId
   const rows = new Map<string, {
-    id: string; packageId: string; target: 'global' | 'card'
+    id: string; packageId: string; target: 'global' | 'card'; version?: string
     installation?: ListExtensionInstallationsResult['installations'][number]
+    pending?: boolean
   }>(props.installations.filter(item => item.participation === 'timeline'
     && (item.target.kind === 'global' || item.target.cardId === cardId))
-    .map(item => [item.id, { id: item.id, packageId: item.packageId, target: item.target.kind, installation: item }]))
+    .map(item => [item.id, { id: item.id, packageId: item.packageId, target: item.target.kind, version: item.packageVersion, installation: item }]))
   for (const entry of config?.entries ?? []) {
     if (!rows.has(entry.installationId)) rows.set(entry.installationId, {
       id: entry.installationId, packageId: entry.packageId, target: entry.source?.kind === 'card' ? 'card' : 'global',
+      version: entry.packageVersion,
     })
+  }
+  // Directory-discovered code-only packages have no Application resource-import record yet.
+  // They still need an installation identity before Timeline adoption can be previewed.
+  for (const pkg of props.packages) {
+    if (!pkg.available || pkg.participation !== 'timeline' || (pkg.target?.kind !== undefined && pkg.target.kind !== 'global')) continue
+    if (!pkg.sourceKinds.some(kind => kind === 'installed' || kind === 'dev-link')) continue
+    if (resourceCount(pkg) > 0) continue
+    if ([...rows.values()].some(row => row.packageId === pkg.packageId && row.target === 'global')) continue
+    const id = `pending:${pkg.packageId}`
+    rows.set(id, { id, packageId: pkg.packageId, target: 'global', version: pkg.version, pending: true })
   }
   const hasContext = Boolean(props.timeline)
   const isSourceChange = preview?.kind === 'recover' && preview.value.sourceChanged
@@ -107,7 +122,7 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
   return <section className={styles.panel} aria-busy={busy || loading}>
     <StoryHero character={props.character} label={props.t('participation.timeline')}
       title={props.timeline?.title || props.t('participation.timeline')}
-      description="管理当前故事中运行的扩展。新故事会在开始时单独选择。"
+      description={props.t('participation.description')}
       actions={<IconButton size="small" title={props.t('participation.refresh')} aria-label={props.t('participation.refresh')} disabled={busy || loading} onClick={() => void refresh()}>
         <RefreshCw size={16} aria-hidden="true" />
       </IconButton>} />
@@ -119,7 +134,7 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
             const entry = config?.entries.find(item => item.installationId === row.id)
             const changed = Boolean(entry && row.installation && entry.installationVersion !== row.installation.version)
             const checked = entry?.enabled === true
-            const status = !row.installation ? 'missing' : changed ? 'recoveryRequired' : checked ? 'adopted' : entry ? 'paused' : 'notAdopted'
+            const status = row.pending ? 'notRegistered' : !row.installation ? 'missing' : changed ? 'recoveryRequired' : checked ? 'adopted' : entry ? 'paused' : 'notAdopted'
             const pkg = props.packages.find(item => item.packageId === row.packageId
               && (item.target?.kind ?? 'global') === row.target
               && (item.target?.kind !== 'card' || item.target.cardId === cardId))
@@ -128,9 +143,9 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
                 <span className={styles.packageHeading}><ExtensionIcon packageId={row.packageId} iconUrl={pkg?.iconUrl} size={32} /><strong>{pkg?.displayName ?? row.packageId}</strong>
                   <IconButton size="small" aria-label={props.t('participation.source')} title={props.t('participation.source')} onClick={() => setSourceInfo({ packageId: row.packageId, source: row.installation?.source ?? entry?.source })}><Info size={16} /></IconButton></span>
                 <small>{props.t(row.target === 'card'
-                  ? 'participation.cardSource' : 'participation.globalSource')} · {row.installation?.packageVersion ?? entry?.packageVersion}</small>
+                  ? 'participation.cardSource' : 'participation.globalSource')} · {row.installation?.packageVersion ?? entry?.packageVersion ?? row.version}</small>
               </div>
-              <span className={styles.status}>{status === 'missing' || status === 'recoveryRequired' || status === 'notAdopted' ? props.t(`participation.${status}`) : null}</span>
+              <span className={styles.status}>{status === 'missing' || status === 'recoveryRequired' || status === 'notAdopted' || status === 'notRegistered' ? props.t(`participation.${status}`) : null}</span>
               <div className={styles.actions}>
               <IconButton size="small" disabled={busy}
                 title={props.t('participation.resources')} aria-label={`${props.t('participation.resources')}: ${row.packageId}`}
@@ -147,7 +162,10 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
                   })
                   if (mounted.current) setPreview({ kind: 'initialize', value })
                 })}><Database size={16} aria-hidden="true" />{props.t('participation.initializeState')}</Button> : null}
-              {!entry ? <Button size="small" disabled={busy || !config || !row.installation} onClick={() => void run(async () => {
+              {row.pending ? <Button size="small" disabled={busy || !props.onRegisterPackage} onClick={() => void run(async () => {
+                await props.onRegisterPackage!(row.packageId)
+              }, true)}><Plus size={15} aria-hidden="true" />{props.t('participation.register')}</Button>
+                : !entry ? <Button size="small" disabled={busy || !config || !row.installation} onClick={() => void run(async () => {
                   const value = await props.api.previewAdoption({
                     timelineId: props.timeline!.id, branchId: props.timeline!.branchId, installationId: row.id,
                   })
@@ -168,10 +186,10 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
           })}
           {rows.size === 0 ? <li>{props.t('participation.empty')}</li> : null}
         </ul>}
-    {sourceInfo ? <Dialog open onClose={() => setSourceInfo(undefined)} title={props.t('participation.source')} closeOnBackdrop>
+    {sourceInfo ? <Dialog closeLabel={defaultDialogT('common.close')} open onClose={() => setSourceInfo(undefined)} title={props.t('participation.source')} closeOnBackdrop>
       <dl className={styles.sourceFacts}><dt>Package</dt><dd>{sourceInfo.packageId}</dd><dt>{props.t('participation.source')}</dt><dd>{sourceLabel(sourceInfo.source, props.t)}</dd></dl>
     </Dialog> : null}
-    {resources ? <Dialog open onClose={() => setResources(undefined)} title={props.t('participation.resources')}>
+    {resources ? <Dialog closeLabel={defaultDialogT('common.close')} open onClose={() => setResources(undefined)} title={props.t('participation.resources')}>
       <ul className={styles.resourceList}>{resources.resources.map(resource => <li key={`${resource.kind}:${resource.id}`}>
         <strong>{resource.label}</strong>
         <span>{resource.kind} · {props.t(resource.eligible ? 'participation.resourceEligible' : 'participation.resourceUnavailable')}</span>
@@ -179,7 +197,7 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
       </li>)}</ul>
       {!resources.resources.length ? <p>{props.t('participation.none')}</p> : null}
     </Dialog> : null}
-    {preview ? <Dialog open dismissible={!busy} onClose={() => setPreview(undefined)}
+    {preview ? <Dialog closeLabel={defaultDialogT('common.close')} open dismissible={!busy} onClose={() => setPreview(undefined)}
       title={props.t(preview.kind === 'adopt' ? 'participation.confirmAdd'
         : preview.kind === 'initialize' ? 'participation.initializeState' : 'participation.confirmRecovery')}
       actions={<>
@@ -201,6 +219,14 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
       {isSourceChange ? <label><Checkbox checked={acceptSource} disabled={busy} onChange={event => setAcceptSource(event.target.checked)} />{props.t('participation.acceptSource')}</label> : null}
     </Dialog> : null}
   </section>
+}
+
+function resourceCount(package_: ManagedExtensionPackage): number {
+  return (package_.resources?.promptResources?.length ?? 0)
+    + (package_.resources?.agentTools?.length ?? 0)
+    + (package_.resources?.transformRules?.length ?? 0)
+    + (package_.resources?.textExtractors?.length ?? 0)
+    + (package_.resources?.loomScripts?.length ?? 0)
 }
 
 function sourceLabel(source: ExtensionInstallationSource | undefined, t: Translator): string {

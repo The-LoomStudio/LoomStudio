@@ -13,6 +13,10 @@ Branch 不单独保存采用开关，State 仍跟随各自的修订与 checkpoin
 安装来源改变须另外确认。恢复核对接受时的完整 State 声明，不自动推断 Schema 兼容性。
 旧 checkpoint 缺失实体或组件可以显式预览并补齐，不覆盖已有值，不做组件字段迁移。
 
+只有代码、没有声明式可导入资源的全局扩展仍需要 Application installation 身份。故事扩展面板会为
+`installed` / `dev-link` 来源显示“未注册”行；用户显式注册时走既有资源导入链并创建空资源 installation
+记录，之后才能预览采用。注册不会启用模块、授予能力或自动采用。
+
 稳定 packageId 是作者声明的匹配身份，不是发布者认证。安装范围区分工作区安装和 Card 携带安装；
 角色卡作品身份使用 `artifactId`，不以本地 Card ID 或下载 URL 代替。
 来源、声明和版本 metadata 属于平台 Runtime Context，不写进业务 Entity。

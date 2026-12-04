@@ -6,6 +6,7 @@ import { NotificationToaster } from '../../../../apps/studio-client/src/shared/u
 import { notify } from '../../../../apps/studio-client/src/shared/notifications/notification-service.js'
 import { useNotificationDetails } from '../../../../apps/studio-client/src/shared/notifications/notification-details-store.js'
 import { describeDisplayDiagnostics } from '../../../../apps/studio-client/src/features/message-content/ui/display-projection-status.js'
+import notificationStyles from '../../../../apps/studio-client/src/shared/ui/notification-toaster/notification-toaster.module.scss'
 afterEach(() => { vi.clearAllMocks(); useNotificationDetails.getState().close() })
 describe('actionable notification content', () => {
   it('keeps raw error IDs in an independent inspector and preserves the repair action', async () => {
@@ -26,6 +27,36 @@ describe('actionable notification content', () => {
       expect(useNotificationDetails.getState().detail?.text).toBe('Card missing: opaque-card-id')
     } finally { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals() }
   })
+  it('keeps a loading notification persistent and replaces it by id on completion', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    try {
+      await act(async () => root.render(createElement(NotificationToaster, { label: '通知' })))
+      const id = 'narrative-postprocess-test'
+      await act(async () => {
+        notify.loading('Rewrite', { id, description: 'Processing part 1 of 2…' })
+        await new Promise(resolve => setTimeout(resolve, 20))
+      })
+      expect(host.textContent).toContain('Rewrite')
+      expect(host.textContent).toContain('Processing part 1 of 2…')
+      const loadingToast = host.querySelector('[data-sonner-toast]')
+      expect(loadingToast?.getAttribute('data-type')).toBe('loading')
+      expect(loadingToast?.classList.contains(notificationStyles.loading)).toBe(true)
+      const loader = loadingToast?.querySelector('.sonner-loading-wrapper')
+      expect(loader?.classList.contains(notificationStyles.loader)).toBe(true)
+      await act(async () => {
+        notify.success('Rewrite completed', { id, description: 'Completed in 3 seconds', duration: 4_000 })
+        await new Promise(resolve => setTimeout(resolve, 20))
+      })
+      expect(host.textContent).toContain('Rewrite completed')
+      expect(host.textContent).toContain('Completed in 3 seconds')
+      expect(host.querySelector('[data-sonner-toast]')?.getAttribute('data-type')).toBe('success')
+      await act(async () => notify.dismiss(id))
+    } finally { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals() }
+  })
+
   it('identifies the referring preset and missing reference position without inventing a lost name', () => {
     const summary = describeDisplayDiagnostics([{ code: 'text.use_unresolved', message: 'Preset rule reference is unavailable: secret-id', ruleId: 'secret-id', presetId: 'preset-id', presetName: '写作助手', resourceKind: 'rule', referenceIndex: 2 }])
     expect(summary).toContain('写作助手')

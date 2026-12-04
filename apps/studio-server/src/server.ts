@@ -12,6 +12,7 @@ import {
   createStatisticsStore,
 } from '@loom-studio/application-runtime/data'
 import { createExtensionAgentTasks } from './extensions/extension-agent-tasks.js'
+import { createExtensionCredentialStore } from './extensions/extension-credentials.js'
 import { createExtensionApplicationAdapter } from './extensions/extension-application-adapter.js'
 import { createCardTransferService } from './codecs/card-transfer-service.js'
 import { createApplicationRuntime, createObservationStore } from '@loom-studio/application-runtime'
@@ -256,7 +257,8 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             backend: options.secretBackend ?? createKeyringSecretBackend(),
             createId,
             now: nowIso,
-            authorizeUse: (_metadata, context) => context.caller === 'application.ai-gateway',
+            authorizeUse: (metadata, context) => context.caller === 'application.ai-gateway'
+              || context.caller === 'extension-credential' && metadata.owner.type === 'extension-credential' && metadata.purpose === 'extension.credentials',
             onCleanupFailure: () => {
               diagnostics.add({
                 severity: 'warning',
@@ -362,6 +364,13 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
 
           const extensionAgentTasks = createExtensionAgentTasks({ runtime: applicationRuntime, documents })
           const extensionFileData = createExtensionFileData(localPaths.dataRoot, documents)
+          const extensionCredentials = createExtensionCredentialStore({
+            documents,
+            secrets,
+            createId,
+            now: nowIso,
+            validateScope: ({ scope, target }) => applicationRuntime.scopeValidator.validateStorageScope(scope, target),
+          })
           const resourceDownloads = createResourceDownloadService({
             directory: join(localPaths.cacheRoot, 'resource-downloads'),
             logger: options.logger?.child('resource.downloads'),
@@ -370,6 +379,7 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
 
           const extensionHost = createExtensionHost({
             resourceSourceCredentials: createSourceCredentialStore(join(localPaths.configRoot, 'source-credentials.json'), secrets),
+            useExtensionCredential: (input, signal, operation) => extensionCredentials.use(input, signal, operation),
             registerResourceSource: adapter => resourceDownloads.registerAdapter({
               ...adapter,
               matches: url => url.protocol === 'https:' && adapter.links.some(link => url.hostname === link.hostname && url.pathname.startsWith(link.pathPrefix)),
@@ -390,6 +400,7 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
               assets,
               documents,
               extensionAgentTasks,
+              extensionCredentials,
               getKernel: () => kernel,
             }),
           })
@@ -557,6 +568,7 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             batchImporter: createExtensionBatchImporter({ kernel, runtime: applicationRuntime, assets, saveImportedCard }),
             convertPromptResource: importConversions.promptResource,
             applicationRuntime,
+            extensionCredentials,
             officialContent: createOfficialContentService(applicationRuntime, officialContentDirectory ? resolve(officialContentDirectory) : undefined),
             aiCapabilities: applicationRuntime.extensionPorts.aiCapabilities,
             aiGateway: applicationRuntime.extensionPorts.aiGateway,

@@ -1,15 +1,16 @@
 import { createId } from '@loom-studio/shared'
+import { t as defaultT, type Translator } from '../../../shared/i18n/index.js'
 
-export function createScriptTemplate(): string {
+export function createScriptTemplate(t: Translator = defaultT): string {
   return [
     '// ==LoomScript==',
     '// @format 1',
     `// @id script.${createId('script')}`,
-    '// @name 新脚本',
+    `// @name ${t('scripts.template.newScript')}`,
     '// @version 1.0.0',
     '// @runtime client',
     '// @tag utility',
-    '// @setting {"key":"message","label":"启动消息","description":"脚本启动时写入日志的文字","type":"string","default":"脚本已启动"}',
+    `// @setting ${JSON.stringify({ key: 'message', label: t('scripts.template.settingMessageLabel'), description: t('scripts.template.settingMessageDescription'), type: 'string', default: t('scripts.template.settingMessageDefault') })}`,
     '// ==/LoomScript==',
     '',
     'export function activate(ctx) {',
@@ -19,10 +20,10 @@ export function createScriptTemplate(): string {
   ].join('\n')
 }
 
-export function createTextRuleScriptTemplate(): string {
+export function createTextRuleScriptTemplate(t: Translator = defaultT): string {
   return [
-    '---', `id: rule.${createId('rule')}`, 'name: 新文本规则', 'version: 1.0.0', 'tags: [text]',
-    "regex: '待替换文字'", 'regex_flags: g', 'phases: [display]', 'order: 0', 'streaming: false', '---',
-    '替换后文字',
+    '---', `id: rule.${createId('rule')}`, `name: ${t('scripts.template.newTextRule')}`, 'version: 1.0.0', 'tags: [text]',
+    `regex: '${t('scripts.template.replaceText').replaceAll("'", "''")}'`, 'regex_flags: g', 'phases: [display]', 'order: 0', 'streaming: false', '---',
+    t('scripts.template.replacement'),
   ].join('\n')
 }

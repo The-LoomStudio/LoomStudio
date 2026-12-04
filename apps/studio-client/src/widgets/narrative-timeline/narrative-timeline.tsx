@@ -14,7 +14,7 @@ import { ContentErrorBoundary } from '../../shared/ui/content-error-boundary.js'
 import { NarrativeInputSwipePicker } from '../../features/narrative-runtime/ui/narrative-input-swipe-picker.js'
 import type { NarrativeSwipeView } from '../../features/narrative-runtime/model/use-narrative-runtime.js'
 import { ConversationMarkdown as StaticMarkdown } from '../../shared/ui/conversation-markdown/conversation-markdown.js'
-import { Check, ChevronDown, Copy, GitBranch, Link, Pencil, Play, Trash2, X } from 'lucide-react'
+import { Check, ChevronDown, Copy, GitBranch, Link, LoaderCircle, Pencil, Play, Sparkles, Trash2, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useConversationViewport } from '../../shared/ui/conversation-viewport/use-conversation-viewport.js'
 import type { Translator } from '../../shared/i18n/index.js'
@@ -32,6 +32,7 @@ import { Button, LoadingText } from '@loom-studio/ui'
 import { ConversationMessageAction, ConversationMessageChrome, formatConversationTimestamp } from '../../shared/ui/conversation-message-chrome/conversation-message-chrome.js'
 import styles from './narrative-timeline.module.scss'
 import type { ClientRendererHost } from '../../shared/extension-renderer-runtime/client-renderer-host.js'
+import type { NarrativePostprocessorView } from '../../shared/api/studio-api.js'
 import { RendererNodeMountHost } from '../../features/extension-renderers/ui/renderer-node-mount-host.js'
 import { renderTemplateMacros, type MacroRenderContext } from '../../features/state-variables/model/macro-renderer.js'
 import { useNarrativeAnchorNavigation } from './use-narrative-anchor-navigation.js'
@@ -41,6 +42,7 @@ import { TextTokenSummary, TokenSummary } from '../../features/prompt-resources/
 import { useTokenCounts } from '../../shared/tokenizer/use-token-counts.js'
 import { useTokenDisplaySettings } from '../../shared/tokenizer/settings.js'
 import { applyTokenMultiplier } from '@loom-studio/shared/tokenizer/contracts'
+import { notify } from '../../shared/notifications/index.js'
 
 const ConversationMarkdown = lazy(async () => {
   const module = await import('../../features/message-content/ui/message-content.js')
@@ -48,6 +50,19 @@ const ConversationMarkdown = lazy(async () => {
 })
 
 const MESSAGE_EDITOR_MIN_HEIGHT = 132
+function createPostprocessOperationId(): string {
+  const randomUUID = globalThis.crypto?.randomUUID
+  if (typeof randomUUID === 'function') return globalThis.crypto.randomUUID()
+  return `narrative-postprocess-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+function formatPostprocessDuration(durationMs: number, t: Translator): string {
+  const seconds = Math.max(1, Math.round(durationMs / 1_000))
+  return seconds >= 60
+    ? t('narrative.work.durationMinutes', { minutes: Math.floor(seconds / 60), seconds: seconds % 60 })
+    : t('narrative.work.durationSeconds', { seconds })
+}
+
 
 type NarrativeNodeView = NarrativeNode
 
@@ -80,6 +95,11 @@ type NarrativeTimelineProps = {
   hasOlder: boolean
   macroContext?: MacroRenderContext
   onEditNode: (nodeId: string, content: string) => Promise<void>
+  narrativePostprocessors?: NarrativePostprocessorView[]
+  onPostprocessNode?: (nodeId: string, postprocessorKey: string, expectedRaw: string, operationId?: string) => Promise<void>
+  onPostprocessProgress?: (operationId: string) => Promise<{
+    progress: { message: string; current?: number; total?: number } | null
+  }>
   onDeleteNode?: (node: NarrativeNodeView) => void
   onForkNode: (node: NarrativeNodeView) => void
   onLoadOlder(): Promise<void>
@@ -113,6 +133,8 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
   const [messageMotion, setMessageMotion] = useState<{ id: string; direction: 'to-edit' | 'to-read' }>()
   const { feedback: copyState, copy: copyText } = useCopyFeedback()
   const { feedback: linkCopyState, copy: copyLink } = useCopyFeedback()
+  const [postprocessAction, setPostprocessAction] = useState<{ nodeId: string; key: string }>()
+  const postprocessCleanupRef = useRef<(() => void) | undefined>(undefined)
   const [activeEntryId, setActiveEntryId] = useState(props.anchorNodeId ? undefined : props.timeline[0]?.id)
   const activeEntryFrameRef = useRef<number | undefined>(undefined)
   const pendingAnchorScrollRef = useRef<{ timelineId?: string; nodeId: string } | undefined>(undefined)
@@ -245,6 +267,72 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
     await copyLink(props.getNodeLink(node.id), node.id)
   }
 
+  useEffect(() => () => { postprocessCleanupRef.current?.() }, [])
+
+  async function runPostprocessor(node: NarrativeNodeView, postprocessor: NarrativePostprocessorView) {
+    if (!props.onPostprocessNode || postprocessAction) return
+    const operationId = createPostprocessOperationId()
+    const startedAt = Date.now()
+    let disposed = false
+    let pollInFlight = false
+    let lastProgressMessage: string | undefined
+    let pollTimer: ReturnType<typeof setInterval> | undefined
+    const stopPolling = () => {
+      if (pollTimer !== undefined) {
+        clearInterval(pollTimer)
+        pollTimer = undefined
+      }
+    }
+    const dispose = () => {
+      if (disposed) return
+      disposed = true
+      stopPolling()
+      notify.dismiss(operationId)
+    }
+    postprocessCleanupRef.current = dispose
+    const updateProgress = (message: string) => {
+      if (disposed || message === lastProgressMessage) return
+      lastProgressMessage = message
+      notify.loading(postprocessor.label, { id: operationId, description: message })
+    }
+    setPostprocessAction({ nodeId: node.id, key: postprocessor.key })
+    updateProgress(props.t('narrative.postprocess.preparing'))
+    if (props.onPostprocessProgress) {
+      const poll = async () => {
+        if (disposed || pollInFlight) return
+        pollInFlight = true
+        try {
+          const result = await props.onPostprocessProgress!(operationId)
+          if (!disposed && result.progress) updateProgress(result.progress.message)
+        } catch {
+          // Progress is best effort; the rewrite continues and may still succeed.
+        } finally {
+          pollInFlight = false
+        }
+      }
+      pollTimer = setInterval(() => { void poll() }, 1_500)
+      void poll()
+    }
+    try {
+      await props.onPostprocessNode(node.id, postprocessor.key, node.body.raw, operationId)
+      stopPolling()
+      if (!disposed) notify.success(props.t('narrative.postprocess.completed'), {
+        id: operationId,
+        description: props.t('narrative.postprocess.elapsed', {
+          duration: formatPostprocessDuration(Date.now() - startedAt, props.t),
+        }),
+        duration: 4_000,
+      })
+    } catch (error) {
+      stopPolling()
+      if (!disposed) notify.failure(props.t('narrative.postprocess.failed'), error, { id: operationId })
+    } finally {
+      stopPolling()
+      if (postprocessCleanupRef.current === dispose) postprocessCleanupRef.current = undefined
+      if (!disposed) setPostprocessAction(undefined)
+    }
+  }
+
   function scheduleActiveEntryUpdate() {
     if (props.anchorNodeId && anchorStatus !== 'located' && anchorStatus !== 'idle') return
     updateViewportFollow()
@@ -299,7 +387,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
     const activeExecution = [...communication.discussions].reverse().find(execution => execution.runId === props.activeRun?.runId)
       ?? (round.execution.runId === props.activeRun?.runId ? round.execution : communication.execution)
     const activity = latest && communication === round.communications.at(-1)
-      ? props.connecting ? '正在连接' : props.activeRun ? executionActivity(activeExecution) : undefined
+      ? props.connecting ? props.t('narrative.timeline.connecting') : props.activeRun ? executionActivity(activeExecution) : undefined
       : undefined
     if (!communication.execution.steps.length && !communication.discussions.length && !activity) return null
     const expanded = expandedCommunication[key] ?? false
@@ -309,7 +397,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
         pauseFollowing()
         setExpandedCommunication(value => ({ ...value, [key]: !expanded }))
       }}>
-        <span>Agent 对话</span>
+        <span>{props.t('narrative.timeline.agentConversation')}</span>
         {!expanded && activity && <span className={styles.communicationActivity} role="status">{activity}</span>}
         <ChevronDown className={styles.communicationChevron} data-expanded={expanded} aria-hidden="true" />
       </button>
@@ -446,6 +534,18 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
             >
               {linkCopyState?.id === entry.id && linkCopyState.status === 'copied' ? <Check aria-hidden="true" /> : <Link aria-hidden="true" />}
             </ConversationMessageAction>
+            {role === 'assistant' && props.narrativePostprocessors?.map(postprocessor => {
+              const active = postprocessAction?.nodeId === entry.id && postprocessAction.key === postprocessor.key
+              return <ConversationMessageAction
+                key={postprocessor.key}
+                disabled={props.busy || Boolean(postprocessAction)}
+                description={postprocessor.description}
+                label={postprocessor.label}
+                onClick={() => void runPostprocessor(entry, postprocessor)}
+              >
+                {active ? <LoaderCircle aria-hidden="true" className={styles.postprocessSpinner} /> : <Sparkles aria-hidden="true" />}
+              </ConversationMessageAction>
+            })}
             <ConversationMessageAction label={props.t('timeline.editLocal')} onClick={() => beginEdit(entry)}><Pencil aria-hidden="true" /></ConversationMessageAction>
             <ConversationMessageAction disabled={props.busy} label={props.t('timeline.fork')} onClick={() => props.onForkNode(entry)}><GitBranch aria-hidden="true" /></ConversationMessageAction>
             {(() => {
@@ -544,7 +644,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
               const latest = item.index === rounds.length - 1
               return <div key={round.id} data-index={item.index} ref={virtualizer.measureElement}
                 className={styles.virtualRow} style={{ top: `${item.start - scrollMargin}px` }}>
-                <section aria-label={round.number ? `第 ${round.number} 轮` : '创作准备'}>
+                <section aria-label={round.number ? props.t('narrative.timeline.round', { round: round.number }) : props.t('narrative.timeline.preparation')}>
                   {round.communications.filter(group => !group.anchorNodeId).map(group => <div key={group.id}>
                     {renderCommunication(round, group, latest)}
                   </div>)}
@@ -582,7 +682,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
         {props.tail ? <div className={styles.tail} data-loom-surface="narrative.timeline.tail">{props.tail}</div> : null}
         </div>
       </div>
-      {!smooth.following && (props.actionsHost ? createPortal(<Button size="small" className={styles.returnLatestButton} aria-label="回到最新" title="回到最新" onClick={returnToLatest}><ChevronDown aria-hidden="true" /><span className={styles.returnLatestLabel}>回到最新</span></Button>, props.actionsHost) : <div className={styles.returnLatest}><Button size="small" className={styles.returnLatestButton} aria-label="回到最新进度" title="回到最新进度" onClick={returnToLatest}><ChevronDown aria-hidden="true" /><span className={styles.returnLatestLabel}>回到最新进度</span></Button></div>)}
+      {!smooth.following && (props.actionsHost ? createPortal(<Button size="small" className={styles.returnLatestButton} aria-label={props.t('narrative.timeline.backToLatest')} title={props.t('narrative.timeline.backToLatest')} onClick={returnToLatest}><ChevronDown aria-hidden="true" /><span className={styles.returnLatestLabel}>{props.t('narrative.timeline.backToLatest')}</span></Button>, props.actionsHost) : <div className={styles.returnLatest}><Button size="small" className={styles.returnLatestButton} aria-label={props.t('narrative.timeline.backToLatestProgress')} title={props.t('narrative.timeline.backToLatestProgress')} onClick={returnToLatest}><ChevronDown aria-hidden="true" /><span className={styles.returnLatestLabel}>{props.t('narrative.timeline.backToLatestProgress')}</span></Button></div>)}
       <NarrativeTimelineNavigator
         activeId={activeEntryId}
         items={navigatorItems}

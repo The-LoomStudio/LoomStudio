@@ -1,3 +1,4 @@
+import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { InfoDialog } from '../../shared/ui/info-dialog/info-dialog.js'
 import { useCallback, useEffect, useRef, useState, useId, type ReactNode, type FormEvent } from 'react'
 import { Button, Checkbox, Dialog } from '@loom-studio/ui'
@@ -7,23 +8,25 @@ import { LongTextEditor } from '../../shared/ui/long-text-editor/long-text-edito
 import { useSessionSummaryStatus } from '../../features/sessions/model/use-session-summary-status.js'
 import styles from './session-memory.module.scss'
 import { useTokenCounts } from '../../shared/tokenizer/use-token-counts.js'
+import { formatTime, t as defaultT, type MessageKey, type Translator } from '../../shared/i18n/index.js'
 
-type Props = { navigation?: ReactNode; api: StudioApi; sessionId: string; branchId?: string; onSaved?(sessionId: string): Promise<void> }
+type Props = { navigation?: ReactNode; api: StudioApi; sessionId: string; branchId?: string; onSaved?(sessionId: string): Promise<void>; t?: Translator }
 type Memory = Awaited<ReturnType<StudioApi['agentSessions']['memory']>>
 type Policy = Memory['policy']
-const statusLabels = { idle: '空闲', preparing: '正在总结', ready: '等待采用', adopted: '已采用', failed: '总结失败' }
-const fields = [
-  { key: 'maxTokens', label: '摘要 Token 上限', min: 1 },
-  { key: 'bufferFloors', label: '正文缓冲楼层', min: 0 },
-  { key: 'triggerFloors', label: '正文触发楼层数', min: 1 },
-  { key: 'triggerTokens', label: 'Session Token 兜底阈值', min: 1 },
+const fields: ReadonlyArray<{ key: 'maxTokens' | 'bufferFloors' | 'triggerFloors' | 'triggerTokens'; label: MessageKey; min: number }> = [
+  { key: 'maxTokens', label: 'sessionMemory.field.maxTokens', min: 1 },
+  { key: 'bufferFloors', label: 'sessionMemory.field.bufferFloors', min: 0 },
+  { key: 'triggerFloors', label: 'sessionMemory.field.triggerFloors', min: 1 },
+  { key: 'triggerTokens', label: 'sessionMemory.field.triggerTokens', min: 1 },
 ] as const
 
 export function SessionMemory(props: Props) {
   return <SessionMemoryContent key={`${props.sessionId}:${props.branchId ?? ''}`} {...props} />
 }
 
-function SessionMemoryContent({ api, sessionId, branchId, onSaved, navigation }: Props) {
+function SessionMemoryContent({ api, sessionId, branchId, onSaved, navigation, t: propT }: Props) {
+  const t = propT ?? defaultT
+  const statusLabels: Record<string, string> = { idle: t('sessionMemory.status.idle'), preparing: t('sessionMemory.status.preparing'), ready: t('sessionMemory.status.ready'), adopted: t('sessionMemory.status.adopted'), failed: t('sessionMemory.status.failed') }
   const formId = useId()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [memory, setMemory] = useState<Memory>()
@@ -121,93 +124,93 @@ function SessionMemoryContent({ api, sessionId, branchId, onSaved, navigation }:
     void act('save')
   }
   const summary = memory?.summary?.entry.kind === 'work-summary' ? memory.summary.entry : undefined
-  return <section className={styles.panel} aria-label="会话摘要">
+  return <section className={styles.panel} aria-label={t('sessionMemory.aria')}>
     <header className={styles.header}>
-      {navigation ?? <h3>会话摘要</h3>}
+      {navigation ?? <h3>{t('sessionMemory.title')}</h3>}
       <div className={styles.actions}>
-        <Button size="small" variant="ghost" disabled={!!busy} onClick={() => void refresh()} title="刷新摘要" aria-label="刷新摘要"><RefreshCw size={15} /></Button>
-        <Button size="small" variant="ghost" disabled={!memory} onClick={() => setSettingsOpen(true)} title="总结设置" aria-label="总结设置"><Settings2 size={16} /></Button>
+        <Button size="small" variant="ghost" disabled={!!busy} onClick={() => void refresh()} title={t('sessionMemory.refresh')} aria-label={t('sessionMemory.refresh')}><RefreshCw size={15} /></Button>
+        <Button size="small" variant="ghost" disabled={!memory} onClick={() => setSettingsOpen(true)} title={t('sessionMemory.settings')} aria-label={t('sessionMemory.settings')}><Settings2 size={16} /></Button>
         {active || busy === 'summarize'
-          ? <Button size="small" disabled={busy === 'cancel' || busy === 'save'} onClick={() => void act('cancel')}><X size={14} />取消总结</Button>
-          : <Button size="small" disabled={!memory || !!busy} onClick={() => void act('summarize')}><Sparkles size={14} />立即总结</Button>}
+          ? <Button size="small" disabled={busy === 'cancel' || busy === 'save'} onClick={() => void act('cancel')}><X size={14} />{t('sessionMemory.cancel')}</Button>
+          : <Button size="small" disabled={!memory || !!busy} onClick={() => void act('summarize')}><Sparkles size={14} />{t('sessionMemory.summarizeNow')}</Button>}
       </div>
     </header>
     <div className={styles.body}>
       <div className={styles.bodyContent}>
       {(error || loadError || statusError || status.error) && <p className={styles.error} role="alert">{error || loadError || statusError || status.error}</p>}
-      {!memory && !loadError && <div className={styles.empty} role="status"><p>正在加载摘要…</p></div>}
+      {!memory && !loadError && <div className={styles.empty} role="status"><p>{t('sessionMemory.loading')}</p></div>}
       {memory && (summary ? <article className={styles.summary}>
         <div className={styles.coverageDetails}>
-            <span>已总结至 #{memory.coverage.messages.retired}{memory.coverage.messages.total > memory.coverage.messages.retired ? ` · 原文保留 #${memory.coverage.messages.retired + 1}–#${memory.coverage.messages.total}` : ''} · 更新于 {new Date(memory.summary!.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-          <InfoDialog title="覆盖详情">
-        <div className={styles.coverage} aria-label="上下文覆盖范围">
-          <p role="status">{active || status.state === 'failed' ? statusLabels[status.state] : memory.policy.enabled ? '自动总结已开启' : '手动总结'}</p>
-          <p><strong>摘要替代区</strong> · {memory.coverage.messages.retired ? `本会话消息 #1–#${memory.coverage.messages.retired} 的原文已不再注入` : '尚未替代会话消息'}。历史仍可查看。</p>
-          <p><strong>原文缓冲区</strong> · {memory.coverage.messages.source > memory.coverage.messages.retired
-            ? `消息 #${memory.coverage.messages.retired + 1}–#${memory.coverage.messages.source} 仍保留原文`
-            : '此次交接没有保留缓冲消息'}。</p>
-          {memory.coverage.messages.total > memory.coverage.messages.source && <p><strong>交接后新增</strong> · 消息 #{memory.coverage.messages.source + 1}–#{memory.coverage.messages.total}，继续保留原文。</p>}
-          <p>以上为当前会话的消息编号，不是剧情 Timeline 楼层；工具记录随所属工作段一起处理。</p>
+            <span>{t('sessionMemory.summarizedTo', { position: memory.coverage.messages.retired })}{memory.coverage.messages.total > memory.coverage.messages.retired ? ` · ${t('sessionMemory.sourceRetained', { from: memory.coverage.messages.retired + 1, to: memory.coverage.messages.total })}` : ''} · {t('sessionMemory.updatedAt', { time: formatTime(memory.summary!.createdAt, undefined, { hour: '2-digit', minute: '2-digit' }) })}</span>
+          <InfoDialog title={t('sessionMemory.coverageTitle')}>
+        <div className={styles.coverage} aria-label={t('sessionMemory.coverageAria')}>
+          <p role="status">{active || status.state === 'failed' ? statusLabels[status.state] : memory.policy.enabled ? t('sessionMemory.autoOn') : t('sessionMemory.manual')}</p>
+          <p><strong>{t('sessionMemory.replacement')}</strong> · {memory.coverage.messages.retired ? t('sessionMemory.replacementText', { retired: memory.coverage.messages.retired }) : t('sessionMemory.noReplacement')}{t('sessionMemory.historyAvailable')}</p>
+          <p><strong>{t('sessionMemory.sourceBuffer')}</strong> · {memory.coverage.messages.source > memory.coverage.messages.retired
+            ? t('sessionMemory.sourceBufferText', { from: memory.coverage.messages.retired + 1, to: memory.coverage.messages.source })
+            : t('sessionMemory.noBuffer')}。</p>
+          {memory.coverage.messages.total > memory.coverage.messages.source && <p><strong>{t('sessionMemory.newAfterHandoff')}</strong> · {t('sessionMemory.newAfterHandoffText', { from: memory.coverage.messages.source + 1, to: memory.coverage.messages.total })}</p>}
+          <p>{t('sessionMemory.sequenceHint')}</p>
         </div>
           </InfoDialog>
         </div>
-        <LongTextEditor key={memory.summary!.id} label="会话摘要" hideLabel headerExtra={<SummaryTokenCount text={summary.content} sessionId={sessionId} maxTokens={memory.policy.maxTokens} />} value={summary.content} disabled={active || !!busy}
+        <LongTextEditor key={memory.summary!.id} label={t('sessionMemory.summaryLabel')} hideLabel headerExtra={<SummaryTokenCount text={summary.content} sessionId={sessionId} maxTokens={memory.policy.maxTokens} t={t} />} value={summary.content} disabled={active || !!busy}
           mode="preview" onModeChange={() => {
             if (active || busy) return
             setEditError(undefined)
             setEdit({ id: memory.summary!.id, entryCount: memory.session.entryCount, original: summary.content, content: summary.content })
           }} onChange={() => {}} onCommit={() => {}}
-          previewModeLabel="预览" sourceModeLabel="编辑摘要" previewEmptyLabel="摘要为空" disableCodeWrapLabel="关闭换行" enableCodeWrapLabel="自动换行"
-          clearLabel="清空" clearedLabel="已清空" copiedLabel="已复制" copyFailedLabel="复制失败" copyLabel="复制全文"
-          restoreInitialLabel="恢复初始内容" undoEditLabel="撤销编辑" undoLabel="撤销" minHeight={360} />
-        {summary.boundary && <footer className={styles.boundary}>记录 {summary.boundary.retiredThroughSequence} 之后的工作保留完整上下文；交接状态更新至记录 {summary.boundary.sourceThroughSequence}。原始记录仍可追溯。</footer>}
+          previewModeLabel={t('sessionMemory.preview')} sourceModeLabel={t('sessionMemory.editSummary')} previewEmptyLabel={t('sessionMemory.summaryEmpty')} disableCodeWrapLabel={t('sessionMemory.disableWrap')} enableCodeWrapLabel={t('sessionMemory.enableWrap')}
+          clearLabel={t('sessionMemory.clear')} clearedLabel={t('sessionMemory.cleared')} copiedLabel={t('sessionMemory.copied')} copyFailedLabel={t('sessionMemory.copyFailed')} copyLabel={t('sessionMemory.copyAll')}
+          restoreInitialLabel={t('sessionMemory.restoreInitial')} undoEditLabel={t('sessionMemory.undoEdit')} undoLabel={t('sessionMemory.undo')} minHeight={360} />
+        {summary.boundary && <footer className={styles.boundary}>{t('sessionMemory.boundaryText', { retired: summary.boundary.retiredThroughSequence, source: summary.boundary.sourceThroughSequence })}</footer>}
       </article> : <div className={styles.empty}>
         <BookOpen size={32} strokeWidth={1.4} />
-        <h3>{active ? '正在整理会话记忆' : '当前还没有运行摘要'}</h3>
-        <p>{active ? '完成后会在安全的交接时机采用，原始记录继续保留。' : '摘要帮助这个会话延续自己的工作。达到条件后自动整理，也可以随时手动开始。'}</p>
-        <span>共同安排与长期线索保存在共享工作区。</span>
+        <h3>{active ? t('sessionMemory.organizing') : t('sessionMemory.noSummary')}</h3>
+        <p>{active ? t('sessionMemory.organizingHint') : t('sessionMemory.noSummaryHint')}</p>
+        <span>{t('sessionMemory.sharedHint')}</span>
       </div>)}
       </div>
     </div>
-    <Dialog open={!!edit} title="编辑会话摘要" description="编辑当前会话的历史摘要。"
+    <Dialog closeLabel={defaultDialogT('common.close')} open={!!edit} title={t('sessionMemory.editTitle')} description={t('sessionMemory.editDescription')}
       onClose={() => { if (!savingSummary && edit?.content === edit?.original) setEdit(undefined) }}
       dismissible={!savingSummary && edit?.content === edit?.original}
-      actions={<><Button variant="secondary" disabled={savingSummary} onClick={() => setEdit(undefined)}>{edit?.content !== edit?.original ? '放弃修改' : '取消'}</Button>
-        <Button disabled={savingSummary || active || !edit?.content.trim() || edit.content === edit.original} onClick={() => void saveSummary()}>{savingSummary ? '正在保存…' : '保存摘要'}</Button></>}>
-      {edit && <LongTextEditor key={edit.id} sourceOnly mode="source" label="摘要内容" headerExtra={<SummaryTokenCount text={edit.content} sessionId={sessionId} maxTokens={memory?.policy.maxTokens} />} value={edit.content} disabled={savingSummary}
+      actions={<><Button variant="secondary" disabled={savingSummary} onClick={() => setEdit(undefined)}>{edit?.content !== edit?.original ? t('sessionMemory.discardChanges') : t('sessionMemory.cancelAction')}</Button>
+        <Button disabled={savingSummary || active || !edit?.content.trim() || edit.content === edit.original} onClick={() => void saveSummary()}>{savingSummary ? t('sessionMemory.saving') : t('sessionMemory.saveSummary')}</Button></>}>
+      {edit && <LongTextEditor key={edit.id} sourceOnly mode="source" label={t('sessionMemory.summaryContent')} headerExtra={<SummaryTokenCount text={edit.content} sessionId={sessionId} maxTokens={memory?.policy.maxTokens} t={t} />} value={edit.content} disabled={savingSummary}
         onChange={content => setEdit(value => value && { ...value, content })} onCommit={content => setEdit(value => value && { ...value, content })}
-        clearLabel="清空" clearedLabel="已清空" copiedLabel="已复制" copyFailedLabel="复制失败" copyLabel="复制全文"
-        restoreInitialLabel="恢复初始内容" undoEditLabel="撤销编辑" undoLabel="撤销" minHeight={360} />}
-      <p className={styles.hint}>摘要上限：{memory?.policy.maxTokens} Token</p>
+        clearLabel={t('sessionMemory.clear')} clearedLabel={t('sessionMemory.cleared')} copiedLabel={t('sessionMemory.copied')} copyFailedLabel={t('sessionMemory.copyFailed')} copyLabel={t('sessionMemory.copyAll')}
+        restoreInitialLabel={t('sessionMemory.restoreInitial')} undoEditLabel={t('sessionMemory.undoEdit')} undoLabel={t('sessionMemory.undo')} minHeight={360} />}
+      <p className={styles.hint}>{t('sessionMemory.summaryLimit', { count: memory?.policy.maxTokens ?? '—' })}</p>
       {editError && <p className={styles.error} role="alert">{editError}</p>}
     </Dialog>
-    <Dialog open={settingsOpen} onClose={() => setSettingsOpen(false)} dismissible={busy !== 'save'} closeOnBackdrop title="总结设置"
-      description="配置当前会话的自动总结策略。"
-      actions={<><Button variant="secondary" disabled={busy === 'save'} onClick={() => setSettingsOpen(false)}>关闭</Button><Button type="submit" form={formId} disabled={!dirty || !!busy}>{busy === 'save' ? '正在保存…' : dirty ? '保存设置' : '已保存'}</Button></>}>
+    <Dialog closeLabel={defaultDialogT('common.close')} open={settingsOpen} onClose={() => setSettingsOpen(false)} dismissible={busy !== 'save'} closeOnBackdrop title={t('sessionMemory.settingsTitle')}
+      description={t('sessionMemory.settingsDescription')}
+      actions={<><Button variant="secondary" disabled={busy === 'save'} onClick={() => setSettingsOpen(false)}>{t('sessionMemory.close')}</Button><Button type="submit" form={formId} disabled={!dirty || !!busy}>{busy === 'save' ? t('sessionMemory.saving') : dirty ? t('sessionMemory.saveSettings') : t('sessionMemory.saved')}</Button></>}>
       {draft && <form id={formId} onSubmit={save} className={styles.settings}>
         <fieldset disabled={busy === 'save'}>
-          <div className={styles.option}><Checkbox label="自动总结" checked={draft.enabled} onChange={event => changePolicy({ ...draft, enabled: event.target.checked })} /><p>达到设定的楼层或 Token 阈值时自动生成历史摘要。</p></div>
+          <div className={styles.option}><Checkbox label={t('sessionMemory.autoSummary')} checked={draft.enabled} onChange={event => changePolicy({ ...draft, enabled: event.target.checked })} /><p>{t('sessionMemory.autoSummaryHint')}</p></div>
           <div className={styles.fields}>{fields.map(field => <label key={field.key}>
-            <span>{field.label}</span>
+            <span>{t(field.label)}</span>
             <input data-loom-ui-text-input="" type="number" min={field.key === 'triggerTokens' ? draft.maxTokens + 1 : field.min} max={field.key === 'bufferFloors' ? draft.triggerFloors - 1 : undefined} step={1} required value={Number.isNaN(draft[field.key]) ? '' : draft[field.key]}
               disabled={!memory?.session.timelineId && (field.key === 'bufferFloors' || field.key === 'triggerFloors')}
               onChange={event => changePolicy({ ...draft, [field.key]: event.target.valueAsNumber })} />
           </label>)}</div>
-          <p className={styles.hint}>触发 Token 数须大于摘要上限；缓冲楼层须小于触发楼层。</p>
-          <div className={styles.option}><Checkbox label="异步总结" checked={draft.asynchronous} onChange={event => changePolicy({ ...draft, asynchronous: event.target.checked })} /><p>在后台生成摘要，不阻塞主会话交互。</p></div>
+          <p className={styles.hint}>{t('sessionMemory.triggerHint')}</p>
+          <div className={styles.option}><Checkbox label={t('sessionMemory.asyncSummary')} checked={draft.asynchronous} onChange={event => changePolicy({ ...draft, asynchronous: event.target.checked })} /><p>{t('sessionMemory.asyncSummaryHint')}</p></div>
         </fieldset>
-        {(error || saved) && <p role={error ? 'alert' : 'status'} className={error ? styles.error : styles.hint}>{error || '设置已保存。'}</p>}
+        {(error || saved) && <p role={error ? 'alert' : 'status'} className={error ? styles.error : styles.hint}>{error || t('sessionMemory.savedHint')}</p>}
       </form>}
     </Dialog>
   </section>
 }
 
-function SummaryTokenCount(props: { text: string; sessionId: string; maxTokens?: number }) {
+function SummaryTokenCount(props: { text: string; sessionId: string; maxTokens?: number; t: Translator }) {
   const result = useTokenCounts([props.text], `session-summary:${props.sessionId}`)
   const count = result.currentCounts[0]
   const exceeded = count !== undefined && props.maxTokens !== undefined && count > props.maxTokens
   return <span className={styles.tokenCount} data-exceeded={exceeded} role="status"
-    title="o200k_base · 与摘要保存上限使用相同计数口径，不应用显示倍率">
-    {result.error ? 'Token 计数失败' : `${count?.toLocaleString() ?? '…'} / ${props.maxTokens?.toLocaleString() ?? '…'} Tokens${result.pending ? ' · 计算中' : ''}${exceeded ? ' · 超出上限' : ''}`}
+    title={props.t('sessionMemory.tokenCountTitle')}>
+    {result.error ? props.t('sessionMemory.tokenCountError') : `${count?.toLocaleString() ?? '…'} / ${props.maxTokens?.toLocaleString() ?? '…'} Tokens${result.pending ? props.t('sessionMemory.calculating') : ''}${exceeded ? props.t('sessionMemory.overLimit') : ''}`}
   </span>
 }

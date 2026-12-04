@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createApplicationRuntime, createStateContentRegistry, createStateContributionRegistry, createOfficialAgentToolRegistry, applicationDocumentTypes, type ApplicationRuntimeOptions } from '@loom-studio/application-runtime'
+import { createAgentToolRegistry, createApplicationRuntime, createNarrativePostprocessRegistry, createStateContentRegistry, createStateContributionRegistry, createOfficialAgentToolRegistry, applicationDocumentTypes, type ApplicationRuntimeOptions } from '@loom-studio/application-runtime'
 import { createAgentStore, createNarrativeStore, createPromptResourceStore } from '@loom-studio/application-runtime/data'
 import { createSqliteDataEngine } from '@loom-studio/kernel/data-engine'
 import { createSqliteDocumentStore } from '@loom-studio/kernel/document-store'
@@ -9,7 +9,7 @@ const defaultPlayerState = {
   $loom: { players: { User: { components: { loom_profile: { name: 'User', description: '' } } } } },
 }
 
-async function setup(withTools = false) {
+async function setup(withTools = false, narrativePostprocessors = createNarrativePostprocessRegistry(), emptyToolRegistry = false) {
   let id = 0
   const createId = (prefix: string) => `${prefix}-${++id}`
   const now = () => '2026-10-07T00:00:00.000Z'
@@ -34,10 +34,10 @@ async function setup(withTools = false) {
     provider: 'fixture', model: 'test', text: 'Done.', message: { role: 'assistant' as const, content: 'Done.' },
   }))
   const runtime = createApplicationRuntime({
-    dataEngine: engine, documents, agents, stateContent, stateContributions,
+    dataEngine: engine, documents, agents, stateContent, stateContributions, narrativePostprocessors,
     narratives: createNarrativeStore({ engine, createId, now }), promptResources: createPromptResourceStore({ engine, createId, now }),
     gateway: { invokeChat: invoke },
-    ...(withTools ? { agentTools: createOfficialAgentToolRegistry() } : {}),
+    ...(emptyToolRegistry ? { agentTools: createAgentToolRegistry([], []) } : withTools ? { agentTools: createOfficialAgentToolRegistry() } : {}),
   })
   if (withTools) await runtime.initialize()
   const installationId = extensionInstallationId('example.counter', { kind: 'global' })
@@ -231,5 +231,88 @@ describe('Timeline State content acceptance', () => {
       expect(f.process).toHaveBeenCalledOnce()
       expect(f.invoke).toHaveBeenCalledOnce()
     } finally { f.engine.close() }
+  })
+})
+
+
+describe('Narrative postprocessing runtime integration', () => {
+  it('applies automatic narrative postprocessors before the transcript and node commit', async () => {
+    const registry = createNarrativePostprocessRegistry()
+    registry.register({
+      id: 'example.rewrite/automatic',
+      label: '修改正文',
+      process: async ({ mode, text }) => mode === 'automatic' ? { text: text.replace('Done.', 'Rewritten.') } : undefined,
+    }, { packageId: 'example.rewrite', target: { kind: 'global' } })
+    const f = await setup(false, registry, true)
+    try {
+      const before = await f.runtime.getNarrativePage({ timelineId: f.target.timelineId, branchId: f.target.branchId })
+      const input = await f.runtime.appendNarrativeInput({
+        ...f.target, nodeId: 'auto-input', expectedHeadNodeId: before.branch.headNodeId ?? null, content: 'Advance',
+      })
+      await f.runtime.updateAgentSession({ agentSessionId: f.target.timelineId, agentPresetId: f.preset.id, narrativeMode: 'automatic' })
+      const request = { agentSessionId: f.target.timelineId, input: 'Advance', narrativeTarget: { ...f.target, inputNodeId: input.node.id } }
+      const result = await f.runtime.invokeAgentTurn(request)
+      expect(result.entries.assistant.entry).toMatchObject({ content: 'Rewritten.' })
+      const page = await f.runtime.getNarrativePage({ timelineId: f.target.timelineId, branchId: f.target.branchId })
+      expect(page.nodes.at(-1)?.body.raw).toBe('Rewritten.')
+    } finally { await f.engine.close() }
+  })
+
+  it('does not run automatic narrative postprocessors for discussion output', async () => {
+    const registry = createNarrativePostprocessRegistry()
+    const process = vi.fn(async ({ text }: { text: string }) => ({ text: `rewritten:${text}` }))
+    registry.register({
+      id: 'example.rewrite/discussion-guard', label: '修改正文', process,
+    }, { packageId: 'example.rewrite', target: { kind: 'global' } })
+    const f = await setup(false, registry, true)
+    try {
+      await f.runtime.updateAgentSession({ agentSessionId: f.target.timelineId, agentPresetId: f.preset.id, narrativeMode: 'automatic' })
+      const result = await f.runtime.invokeAgentTurn({
+        agentSessionId: f.target.timelineId,
+        input: 'Discuss',
+        narrativeTarget: { ...f.target },
+      })
+      expect(result.entries.assistant.entry).toMatchObject({ content: 'Done.' })
+      expect(process).not.toHaveBeenCalled()
+      const page = await f.runtime.getNarrativePage({ timelineId: f.target.timelineId, branchId: f.target.branchId })
+      expect(page.nodes).toEqual([])
+    } finally { await f.engine.close() }
+  })
+
+  it('lists and applies a manual narrative postprocessor with branch and raw-text CAS', async () => {
+    const registry = createNarrativePostprocessRegistry()
+    registry.register({
+      id: 'example.rewrite/manual',
+      label: '修改正文',
+      description: '单独使用工具处理当前叙事正文',
+      process: async ({ mode, text }) => mode === 'manual' ? { text: `${text} [manual]` } : undefined,
+    }, { packageId: 'example.rewrite', target: { kind: 'global' } })
+    const f = await setup(false, registry, true)
+    try {
+      const before = await f.runtime.getNarrativePage({ timelineId: f.target.timelineId, branchId: f.target.branchId })
+      const input = await f.runtime.appendNarrativeInput({
+        ...f.target, nodeId: 'manual-input', expectedHeadNodeId: before.branch.headNodeId ?? null, content: 'Advance',
+      })
+      await f.runtime.updateAgentSession({ agentSessionId: f.target.timelineId, agentPresetId: f.preset.id, narrativeMode: 'automatic' })
+      await f.runtime.invokeAgentTurn({ agentSessionId: f.target.timelineId, input: 'Advance', narrativeTarget: { ...f.target, inputNodeId: input.node.id } })
+      const page = await f.runtime.getNarrativePage({ timelineId: f.target.timelineId, branchId: f.target.branchId })
+      const node = page.nodes.at(-1)!
+      expect(node.kind).toBe('narrative')
+      const listed = await f.runtime.listNarrativePostprocessors(f.target)
+      expect(listed.postprocessors).toEqual([
+        expect.objectContaining({ id: 'example.rewrite/manual', label: '修改正文' }),
+      ])
+      const applied = await f.runtime.applyNarrativePostprocessor({
+        ...f.target,
+        nodeId: node.id,
+        expectedHeadNodeId: page.branch.headNodeId!,
+        expectedRaw: node.body.raw,
+        postprocessorKey: listed.postprocessors[0]!.key,
+      })
+      expect(applied.timeline.id).toBe(f.target.timelineId)
+      expect(applied.branch.id).toBe(f.target.branchId)
+      const updated = await f.runtime.getNarrativePage({ timelineId: f.target.timelineId, branchId: f.target.branchId })
+      expect(updated.nodes.at(-1)?.body.raw).toBe('Done. [manual]')
+    } finally { await f.engine.close() }
   })
 })

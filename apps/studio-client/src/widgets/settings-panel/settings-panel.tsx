@@ -135,6 +135,7 @@ export function SettingsPanel(props: {
   return (
     <section className={styles.settingsPanel} data-loom-component="settings-panel">
       <MasterDetailWorkbench
+      t={props.t}
         navigationScope="local"
         className={styles.workbench}
         defaultMasterWidth={200}
