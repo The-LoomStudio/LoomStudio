@@ -95,3 +95,10 @@
   margin: 0;
   font-size: var(--loom-font-size-2);
 }
+
+.secretStatus {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--loom-color-text-muted);
+  font-size: var(--loom-font-size-1);
+}

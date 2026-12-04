@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { createExtensionRecordArchiveParticipant } from './extension-record-archive.js'
 import { createExtensionAgentTasks } from './extension-agent-tasks.js'
 import { createExtensionNarrativeReader } from './extension-narrative-reader.js'
+import type { createExtensionCredentialStore } from './extension-credentials.js'
 import {
   type ApplicationRuntime,
   type ToolExecutionScope,
@@ -21,6 +22,7 @@ type Dependencies = {
   assets?: AssetStore
   documents?: DocumentStore
   extensionAgentTasks?: ReturnType<typeof createExtensionAgentTasks>
+  extensionCredentials?: ReturnType<typeof createExtensionCredentialStore>
   getKernel(): ReturnType<typeof createKernel>
 }
 
@@ -42,6 +44,8 @@ type ApplicationAdapter = Pick<Parameters<typeof createExtensionHost>[0],
   | 'registerMacroProvider'
   | 'registerPromptProcessor'
   | 'registerStateContentHandler'
+  | 'registerNarrativePostprocessor'
+  | 'useExtensionCredential'
   | 'registerNarrativeContextProvider'
   | 'registerStateContribution'
   | 'runTimelineWork'
@@ -71,6 +75,7 @@ export function createExtensionApplicationAdapter({
   assets,
   documents,
   extensionAgentTasks,
+  extensionCredentials,
   getKernel,
 }: Dependencies): ApplicationAdapter {
   const {
@@ -80,6 +85,7 @@ export function createExtensionApplicationAdapter({
     macroProviders,
     promptProcessors,
     stateContent,
+    narrativePostprocessors,
     narrativeContext,
     stateContributions,
     stores,
@@ -285,6 +291,11 @@ export function createExtensionApplicationAdapter({
     }, owner.target, owner.isAvailable),
     registerPromptProcessor: (processor, owner) => promptProcessors.register(processor, owner.target),
     registerStateContentHandler: (handler, owner) => stateContent.register(handler, owner),
+    registerNarrativePostprocessor: (processor, owner) => narrativePostprocessors.register(processor, owner),
+    useExtensionCredential: (input, signal, operation) => {
+      if (!extensionCredentials) throw new Error('Extension credentials are unavailable')
+      return extensionCredentials.use(input, signal, operation)
+    },
     registerNarrativeContextProvider: (provider, owner) => narrativeContext.register(provider, owner.target, owner.isAvailable),
     registerStateContribution: (contribution, owner, initialize) => stateContributions.register({
       contribution,

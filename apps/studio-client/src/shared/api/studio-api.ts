@@ -62,6 +62,14 @@ type ForkNarrativeBranchInput = NonNullable<StudioRpcInputs['application']['fork
 
 type SwitchNarrativeBranchInput = NonNullable<StudioRpcInputs['application']['switchNarrativeBranch']>
 
+export type NarrativePostprocessorView = {
+  key: string
+  id: string
+  label: string
+  description?: string
+  orderIndex?: number
+}
+
 // ─── Prompt Resource DTOs ───────────────────────────────────────────────────
 
 type CreatePromptResourceInput = NonNullable<StudioRpcInputs['application']['createPromptResource']>
@@ -173,6 +181,9 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
       listConfigs: (input: { packageId: string; target?: ExtensionInstallationTarget; scope?: ExtensionStorageScope }) => trpc.application['listExtensionConfigs'].query(input),
       getConfig: (input: { packageId: string; target?: ExtensionInstallationTarget; scope: ExtensionStorageScope; key: string }) => trpc.application['getExtensionConfig'].query(input),
       upsertConfig: (input: { packageId: string; target?: ExtensionInstallationTarget; scope: ExtensionStorageScope; key: string; value: ClientJsonValue; expectedVersion?: number }) => trpc.application['upsertExtensionConfig'].mutate(input),
+      getCredentialStatus: (input: { packageId: string; target: ExtensionInstallationTarget; scope: ExtensionStorageScope; key: string }): Promise<{ configured: boolean; updatedAt?: string }> => trpc.application['getExtensionCredentialStatus'].query(input),
+      setCredential: (input: { packageId: string; target: ExtensionInstallationTarget; scope: ExtensionStorageScope; key: string; value: string }): Promise<{ configured: boolean; updatedAt?: string }> => trpc.application['setExtensionCredential'].mutate(input),
+      deleteCredential: (input: { packageId: string; target: ExtensionInstallationTarget; scope: ExtensionStorageScope; key: string }): Promise<{ configured: boolean; updatedAt?: string }> => trpc.application['deleteExtensionCredential'].mutate(input),
       listRecords: (input: { packageId: string; target?: ExtensionInstallationTarget; scope?: ExtensionStorageScope; recordType?: string; binding?: ExtensionEntityRef }) => trpc.application['listExtensionRecords'].query(input),
       getRecord: (packageId: string, recordId: string, target?: ExtensionInstallationTarget) => trpc.application['getExtensionRecord'].query({ packageId, recordId, ...(target ? { target } : {}) }),
       invoke: (input: { packageId: string; target?: ExtensionInstallationTarget; method: string; params?: ClientJsonValue }) => trpc.extensions.invoke.mutate(input),
@@ -390,6 +401,8 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
       getEffectivePreview: (input: { timelineId: string; branchId: string }) => trpc.application['getEffectiveNarrativePreview'].query(input),
       appendInput: (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string | null; content: string; attachments?: import('@loom-studio/shared').ChatAttachment[] }) => trpc.application['appendNarrativeInput'].mutate(input),
       editNode: (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string; expectedRaw: string; raw: string }) => trpc.application['editNarrativeNode'].mutate(input),
+      listPostprocessors: (input: { timelineId: string; branchId: string }): Promise<{ postprocessors: NarrativePostprocessorView[] }> => trpc.application['listNarrativePostprocessors'].query(input),
+      applyPostprocessor: (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string; expectedRaw: string; postprocessorKey: string }) => trpc.application['applyNarrativePostprocessor'].mutate(input),
       deleteNode: (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string }) => trpc.application['deleteNarrativeNode'].mutate(input),
       create: (input: CreateNarrativeTimelineInput) => trpc.application['createNarrativeTimeline'].mutate({
         ...input, title: input.title ?? createDefaultTitle('timeline'),

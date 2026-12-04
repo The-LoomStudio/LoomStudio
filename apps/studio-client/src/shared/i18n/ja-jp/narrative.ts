@@ -98,6 +98,7 @@ export const messages = {
   'narrative.runtime.createAgentPresetFirst': '先に Agent パネルで Agent Preset を作成して選択してください',
   'narrative.runtime.fixedRootSession': '物語は固定ルート Session を使用します。入力欄から物語プリセットを切り替えてください。',
   'narrative.runtime.rootSessionDeletedWithStory': '物語のルート Session は物語とともに削除されます',
+  'narrative.postprocess.failed': '本文の書き換えに失敗しました',
   'narrative.reference.timeline': '物語タイムライン',
   'narrative.reference.agentSession': 'Agent セッション',
   'narrative.reference.run': 'この実行ログ',

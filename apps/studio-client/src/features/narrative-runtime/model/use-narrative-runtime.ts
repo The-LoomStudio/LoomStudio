@@ -16,6 +16,7 @@ import type {
 } from '../../../entities/index.js'
 import type { StudioApi } from '../../../shared/api/studio-api.js'
 import { subscribeDataCommits } from '../../../shared/api/data-commit-events.js'
+import { subscribeExtensionEvents } from '../../../shared/api/extension-events.js'
 import {
   loadTranscript, resolveSessionRun,
   type ObservedRun, type RunRecovery,
@@ -87,6 +88,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
   const [branch, setBranch] = useState<NarrativeBranch>()
   const [branches, setBranches] = useState<NarrativeBranch[]>([])
   const [nodes, setNodes] = useState<NarrativeNode[]>(() => input.initialNodes ?? [])
+  const [narrativePostprocessors, setNarrativePostprocessors] = useState<import('../../../shared/api/studio-api.js').NarrativePostprocessorView[]>([])
   const savedOpeningChoice: OpeningChoice = timeline?.opening
     ? timeline.opening.custom ? { kind: 'custom', content: nodes.find(node => node.id === timeline.opening!.nodeId)?.body.raw ?? '' }
       : timeline.opening.id !== undefined ? { kind: 'card', id: timeline.opening.id }
@@ -102,6 +104,38 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
   const narrativeWriteRevisionRef = useRef(0)
   const displayedNarrativeRef = useRef({ timelineId: timeline?.id, branchId: branch?.id, api: input.api })
   displayedNarrativeRef.current = { timelineId: timeline?.id, branchId: branch?.id, api: input.api }
+  useEffect(() => {
+    if (!timeline || !branch) {
+      setNarrativePostprocessors([])
+      return
+    }
+    let disposed = false
+    const listPostprocessors = input.api.narratives.listPostprocessors
+    if (typeof listPostprocessors !== 'function') {
+      setNarrativePostprocessors([])
+      return
+    }
+    const refresh = () => {
+      void listPostprocessors({ timelineId: timeline.id, branchId: branch.id }).then(
+        result => { if (!disposed) setNarrativePostprocessors(result.postprocessors) },
+        () => { if (!disposed) setNarrativePostprocessors([]) },
+      )
+    }
+    refresh()
+    const unsubscribeData = subscribeDataCommits(operations => {
+      if (operations.some(operation =>
+        operation.entityType === 'airp.timelineExtensionParticipation'
+        || operation.entityType === 'airp.extensionInstallation')) refresh()
+    }, refresh)
+    const unsubscribeExtensions = subscribeExtensionEvents({
+      events: { 'extensions.changed': () => refresh() },
+    })
+    return () => {
+      disposed = true
+      unsubscribeData()
+      unsubscribeExtensions()
+    }
+  }, [input.api, timeline?.id, branch?.id])
   const [olderCursor, setOlderCursor] = useState<string>()
   const olderCursorRef = useRef(olderCursor)
   olderCursorRef.current = olderCursor
@@ -1108,6 +1142,28 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     setPromptPreview(undefined)
   }
 
+  async function applyNarrativePostprocessor(nodeId: string, postprocessorKey: string, expectedRaw: string): Promise<void> {
+    const original = nodes.find(node => node.id === nodeId)
+    if (!timeline || !branch?.headNodeId || !original) throw new Error('Narrative postprocessing target is unavailable')
+    const result = await input.api.narratives.applyPostprocessor({
+      timelineId: timeline.id,
+      branchId: branch.id,
+      nodeId,
+      expectedHeadNodeId: branch.headNodeId,
+      expectedRaw,
+      postprocessorKey,
+    })
+    const displayed = displayedNarrativeRef.current
+    if (displayed.api !== input.api || displayed.timelineId !== timeline.id || displayed.branchId !== branch.id) return
+    narrativeWriteRevisionRef.current++
+    setTimeline(current => current?.id === result.timeline.id ? result.timeline : current)
+    setBranch(current => current?.id === result.branch.id ? result.branch : current)
+    setBranches(current => current.map(item => item.id === result.branch.id ? result.branch : item))
+    const replacements = new Map(result.replacements.map(item => [item.previousNodeId, item.node]))
+    setNodes(current => current.map(node => replacements.get(node.id) ?? node))
+    setPromptPreview(undefined)
+  }
+
   async function deleteNarrativeNode(nodeId: string): Promise<void> {
     if (!timeline || !branch?.headNodeId || branch.headNodeId !== nodeId) throw new Error(translate('narrative.runtime.onlyLatestDelete'))
     if (root.activeRun) {
@@ -1473,6 +1529,8 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     composerInput,
     editNarrativeNode,
     deleteNarrativeNode,
+    narrativePostprocessors,
+    applyNarrativePostprocessor,
     hasOlderNarrativeNodes: Boolean(olderCursor),
     input: composerInput,
     lastRun,

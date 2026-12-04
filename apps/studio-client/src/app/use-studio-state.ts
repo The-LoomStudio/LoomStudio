@@ -393,6 +393,8 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     generateNarrativeSwipe: narrativeRuntime.generateSwipe,
     editNarrativeNode: narrativeRuntime.editNarrativeNode,
     deleteNarrativeNode: narrativeRuntime.deleteNarrativeNode,
+    narrativePostprocessors: narrativeRuntime.narrativePostprocessors,
+    applyNarrativePostprocessor: narrativeRuntime.applyNarrativePostprocessor,
     hasOlderNarrativeNodes: Boolean(narrativeRuntime.olderCursor),
     // agent
     agentMessages: narrativeRuntime.agentMessages,

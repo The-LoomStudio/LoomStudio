@@ -2,6 +2,7 @@ import { Button, Checkbox, Field, TextInput, Textarea, type FieldControlProps } 
 import type {
   ExtensionConfigEntry,
   ExtensionInstallationTarget,
+  ExtensionSecretSettingContribution,
   ExtensionSettingContribution,
   ExtensionStorageScope,
   JsonValue,
@@ -14,7 +15,7 @@ import styles from './extension-settings-form.module.scss'
 const TEXT_COMMIT_DELAY_MS = 450
 
 type ExtensionSettingsFormProps = {
-  api: Pick<StudioApi['extensionRuntime'], 'getConfig' | 'listConfigs' | 'upsertConfig'>
+  api: Pick<StudioApi['extensionRuntime'], 'getConfig' | 'listConfigs' | 'upsertConfig' | 'getCredentialStatus' | 'setCredential' | 'deleteCredential'>
   configRevision: number
   packageId: string
   target: ExtensionInstallationTarget
@@ -39,11 +40,12 @@ function ExtensionSettingsFields(props: ExtensionSettingsFormProps) {
     .map(setting => ({ setting, scope: resolveSettingScope(setting, props.scopeContext, props.target) }))
     .sort((left, right) => (left.setting.suggestedOrder ?? 0) - (right.setting.suggestedOrder ?? 0)
       || left.setting.label.localeCompare(right.setting.label)), [props.scopeContext, props.settings, props.target])
+  const storedResolved = resolved.filter(item => item.setting.type !== 'secret')
   const [entries, setEntries] = useState<Record<string, ExtensionConfigEntry>>()
   const [loadError, setLoadError] = useState<string>()
   const [loadAttempt, setLoadAttempt] = useState(0)
   const mountedRef = useRef(false)
-  const scopeSignature = JSON.stringify(resolved.flatMap(item => item.scope ? [item.scope] : []))
+  const scopeSignature = JSON.stringify(storedResolved.flatMap(item => item.scope ? [item.scope] : []))
 
   useEffect(() => {
     mountedRef.current = true
@@ -54,7 +56,7 @@ function ExtensionSettingsFields(props: ExtensionSettingsFormProps) {
     let disposed = false
     setEntries(undefined)
     setLoadError(undefined)
-    const scopes = uniqueScopes(resolved.flatMap(item => item.scope ? [item.scope] : []))
+    const scopes = uniqueScopes(storedResolved.flatMap(item => item.scope ? [item.scope] : []))
     void Promise.all(scopes.map(async scope => await props.api.listConfigs({ packageId: props.packageId, target: props.target, scope })))
       .then(results => {
         if (disposed) return
@@ -79,47 +81,64 @@ function ExtensionSettingsFields(props: ExtensionSettingsFormProps) {
       {groups.map(group => (
         <section className={styles.group} key={group.name}>
           {group.label ? <h4>{group.label}</h4> : null}
-          {group.items.map(({ setting, scope }) => scope ? (
-            <SettingField
-              disabled={!entries || Boolean(loadError)}
-              entry={entries?.[configKey(scope, setting.id)]}
-              key={`${configKey(scope, setting.id)}:${setting.type}`}
-              setting={setting}
-              t={props.t}
-              onCommit={async (value, expectedVersion) => {
-                const result = await props.api.upsertConfig({
-                  packageId: props.packageId, target: props.target, scope, key: setting.id, value,
-                  ...(expectedVersion === undefined ? {} : { expectedVersion }),
-                })
-                if (mountedRef.current) setEntries(current => current ? { ...current, [configKey(scope, setting.id)]: result.config } : current)
-                return result.config
-              }}
-              onLoadLatest={async () => (await props.api.getConfig({ packageId: props.packageId, target: props.target, scope, key: setting.id })).config}
-              onUseLatest={entry => {
-                setEntries(current => {
-                  if (!current) return current
-                  const next = { ...current }
-                  if (entry) next[configKey(scope, setting.id)] = entry
-                  else delete next[configKey(scope, setting.id)]
-                  return next
-                })
-              }}
-            />
-          ) : (
-            <Field id={`extension-setting-${setting.id}`} key={setting.id} label={setting.label} description={setting.description} error={props.t('renderer.settingScopeUnavailable')}>
-              {controlProps => <input {...controlProps} disabled value="" />}
-            </Field>
-          ))}
+          {group.items.map(({ setting, scope }) => {
+            if (setting.type === 'secret') {
+              return scope?.kind === 'global' ? <SecretSettingField
+                api={props.api}
+                key={`secret:${setting.id}`}
+                packageId={props.packageId}
+                scope={scope}
+                setting={setting}
+                target={props.target}
+                t={props.t}
+              /> : <Field id={`extension-setting-${setting.id}`} key={setting.id} label={setting.label} description={setting.description} error={props.t('renderer.settingScopeUnavailable')}>
+                {controlProps => <input {...controlProps} disabled value="" />}
+              </Field>
+            }
+            return scope ? (
+              <SettingField
+                disabled={!entries || Boolean(loadError)}
+                entry={entries?.[configKey(scope, setting.id)]}
+                key={`${configKey(scope, setting.id)}:${setting.type}`}
+                setting={setting}
+                t={props.t}
+                onCommit={async (value, expectedVersion) => {
+                  const result = await props.api.upsertConfig({
+                    packageId: props.packageId, target: props.target, scope, key: setting.id, value,
+                    ...(expectedVersion === undefined ? {} : { expectedVersion }),
+                  })
+                  if (mountedRef.current) setEntries(current => current ? { ...current, [configKey(scope, setting.id)]: result.config } : current)
+                  return result.config
+                }}
+                onLoadLatest={async () => (await props.api.getConfig({ packageId: props.packageId, target: props.target, scope, key: setting.id })).config}
+                onUseLatest={entry => {
+                  setEntries(current => {
+                    if (!current) return current
+                    const next = { ...current }
+                    if (entry) next[configKey(scope, setting.id)] = entry
+                    else delete next[configKey(scope, setting.id)]
+                    return next
+                  })
+                }}
+              />
+            ) : (
+              <Field id={`extension-setting-${setting.id}`} key={setting.id} label={setting.label} description={setting.description} error={props.t('renderer.settingScopeUnavailable')}>
+                {controlProps => <input {...controlProps} disabled value="" />}
+              </Field>
+            )
+          })}
         </section>
       ))}
     </article>
   )
 }
 
+type StoredSettingContribution = Exclude<ExtensionSettingContribution, { type: 'secret' }>
+
 function SettingField(props: {
   disabled: boolean
   entry?: ExtensionConfigEntry
-  setting: ExtensionSettingContribution
+  setting: StoredSettingContribution
   t: Translator
   onCommit(value: JsonValue, expectedVersion?: number): Promise<ExtensionConfigEntry>
   onLoadLatest(): Promise<ExtensionConfigEntry | null>
@@ -329,18 +348,130 @@ function SettingField(props: {
   )
 }
 
+function SecretSettingField(props: {
+  api: Pick<StudioApi['extensionRuntime'], 'getCredentialStatus' | 'setCredential' | 'deleteCredential'>
+  packageId: string
+  scope: Extract<ExtensionStorageScope, { kind: 'global' }>
+  setting: ExtensionSecretSettingContribution
+  target: ExtensionInstallationTarget
+  t: Translator
+}) {
+  const inputId = `extension-secret-${props.setting.id}`
+  const [status, setStatus] = useState<{ configured: boolean }>()
+  const [statusError, setStatusError] = useState<string>()
+  const [value, setValue] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string>()
+  const mountedRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+  useEffect(() => {
+    let disposed = false
+    setStatus(undefined)
+    setStatusError(undefined)
+    void props.api.getCredentialStatus({
+      packageId: props.packageId,
+      target: props.target,
+      scope: props.scope,
+      key: props.setting.id,
+    }).then(result => {
+      if (!disposed && mountedRef.current) setStatus(result)
+    }, reason => {
+      if (!disposed && mountedRef.current) setStatusError(reason instanceof Error ? reason.message : String(reason))
+    })
+    return () => { disposed = true }
+  }, [props.api, props.packageId, props.scope, props.setting.id, props.target])
+
+  async function save() {
+    if (!value.trim() || saving) return
+    setSaving(true)
+    setError(undefined)
+    try {
+      const next = await props.api.setCredential({
+        packageId: props.packageId,
+        target: props.target,
+        scope: props.scope,
+        key: props.setting.id,
+        value,
+      })
+      if (!mountedRef.current) return
+      setStatus(next)
+      setValue('')
+    } catch (reason) {
+      if (mountedRef.current) setError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      if (mountedRef.current) setSaving(false)
+    }
+  }
+
+  async function remove() {
+    if (saving) return
+    setSaving(true)
+    setError(undefined)
+    try {
+      const next = await props.api.deleteCredential({
+        packageId: props.packageId,
+        target: props.target,
+        scope: props.scope,
+        key: props.setting.id,
+      })
+      if (!mountedRef.current) return
+      setStatus(next)
+      setValue('')
+    } catch (reason) {
+      if (mountedRef.current) setError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      if (mountedRef.current) setSaving(false)
+    }
+  }
+
+  const disabled = Boolean(statusError) || saving || status === undefined || props.setting.readOnly === true
+  return (
+    <Field id={inputId} label={props.setting.label} description={props.setting.description} error={error ?? statusError}>
+      {controlProps => <>
+        <small className={styles.secretStatus} role="status">
+          {status?.configured ? props.t('renderer.secretConfigured') : props.t('renderer.secretNotConfigured')}
+        </small>
+        <input
+          {...controlProps}
+          autoComplete="new-password"
+          type="password"
+          disabled={disabled}
+          maxLength={props.setting.maxLength}
+          minLength={props.setting.minLength}
+          placeholder={props.setting.placeholder}
+          required={props.setting.required}
+          value={value}
+          onChange={event => setValue(event.currentTarget.value)}
+          onKeyDown={event => { if (event.key === 'Enter') void save() }}
+        />
+        <div className={styles.actions}>
+          <Button type="button" size="small" disabled={disabled || !value.trim()} onClick={() => void save()}>
+            {saving ? props.t('renderer.settingSaving') : props.t(status?.configured ? 'renderer.secretReplace' : 'renderer.secretSave')}
+          </Button>
+          {status?.configured ? <Button type="button" size="small" variant="danger" disabled={disabled} onClick={() => void remove()}>
+            {props.t('renderer.secretRemove')}
+          </Button> : null}
+        </div>
+      </>}
+    </Field>
+  )
+}
+
 function commitSoon(commit: () => void): void {
   queueMicrotask(commit)
 }
 
-function toDraft(setting: ExtensionSettingContribution, value: JsonValue): boolean | string {
+function toDraft(setting: StoredSettingContribution, value: JsonValue): boolean | string {
   if (setting.type === 'boolean') return typeof value === 'boolean' ? value : setting.default
   if (setting.type === 'number' || setting.type === 'range') return String(typeof value === 'number' ? value : setting.default)
   return typeof value === 'string' ? value : setting.default
 }
 
 function parseSettingValue(
-  setting: ExtensionSettingContribution,
+  setting: StoredSettingContribution,
   draft: boolean | string,
   t: Translator,
 ): { ok: true; value: JsonValue } | { ok: false; error: string } {
@@ -360,7 +491,7 @@ function parseSettingValue(
   return { ok: true, value }
 }
 
-function sameDraftValue(setting: ExtensionSettingContribution, draft: boolean | string, value: JsonValue): boolean {
+function sameDraftValue(setting: StoredSettingContribution, draft: boolean | string, value: JsonValue): boolean {
   return toDraft(setting, value) === draft
 }
 

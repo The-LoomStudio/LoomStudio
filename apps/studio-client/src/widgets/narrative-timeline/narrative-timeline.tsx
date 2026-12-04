@@ -14,7 +14,7 @@ import { ContentErrorBoundary } from '../../shared/ui/content-error-boundary.js'
 import { NarrativeInputSwipePicker } from '../../features/narrative-runtime/ui/narrative-input-swipe-picker.js'
 import type { NarrativeSwipeView } from '../../features/narrative-runtime/model/use-narrative-runtime.js'
 import { ConversationMarkdown as StaticMarkdown } from '../../shared/ui/conversation-markdown/conversation-markdown.js'
-import { Check, ChevronDown, Copy, GitBranch, Link, Pencil, Play, Trash2, X } from 'lucide-react'
+import { Check, ChevronDown, Copy, GitBranch, Link, LoaderCircle, Pencil, Play, Sparkles, Trash2, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useConversationViewport } from '../../shared/ui/conversation-viewport/use-conversation-viewport.js'
 import type { Translator } from '../../shared/i18n/index.js'
@@ -32,6 +32,7 @@ import { Button, LoadingText } from '@loom-studio/ui'
 import { ConversationMessageAction, ConversationMessageChrome, formatConversationTimestamp } from '../../shared/ui/conversation-message-chrome/conversation-message-chrome.js'
 import styles from './narrative-timeline.module.scss'
 import type { ClientRendererHost } from '../../shared/extension-renderer-runtime/client-renderer-host.js'
+import type { NarrativePostprocessorView } from '../../shared/api/studio-api.js'
 import { RendererNodeMountHost } from '../../features/extension-renderers/ui/renderer-node-mount-host.js'
 import { renderTemplateMacros, type MacroRenderContext } from '../../features/state-variables/model/macro-renderer.js'
 import { useNarrativeAnchorNavigation } from './use-narrative-anchor-navigation.js'
@@ -41,6 +42,7 @@ import { TextTokenSummary, TokenSummary } from '../../features/prompt-resources/
 import { useTokenCounts } from '../../shared/tokenizer/use-token-counts.js'
 import { useTokenDisplaySettings } from '../../shared/tokenizer/settings.js'
 import { applyTokenMultiplier } from '@loom-studio/shared/tokenizer/contracts'
+import { notify } from '../../shared/notifications/index.js'
 
 const ConversationMarkdown = lazy(async () => {
   const module = await import('../../features/message-content/ui/message-content.js')
@@ -80,6 +82,8 @@ type NarrativeTimelineProps = {
   hasOlder: boolean
   macroContext?: MacroRenderContext
   onEditNode: (nodeId: string, content: string) => Promise<void>
+  narrativePostprocessors?: NarrativePostprocessorView[]
+  onPostprocessNode?: (nodeId: string, postprocessorKey: string, expectedRaw: string) => Promise<void>
   onDeleteNode?: (node: NarrativeNodeView) => void
   onForkNode: (node: NarrativeNodeView) => void
   onLoadOlder(): Promise<void>
@@ -113,6 +117,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
   const [messageMotion, setMessageMotion] = useState<{ id: string; direction: 'to-edit' | 'to-read' }>()
   const { feedback: copyState, copy: copyText } = useCopyFeedback()
   const { feedback: linkCopyState, copy: copyLink } = useCopyFeedback()
+  const [postprocessAction, setPostprocessAction] = useState<{ nodeId: string; key: string }>()
   const [activeEntryId, setActiveEntryId] = useState(props.anchorNodeId ? undefined : props.timeline[0]?.id)
   const activeEntryFrameRef = useRef<number | undefined>(undefined)
   const pendingAnchorScrollRef = useRef<{ timelineId?: string; nodeId: string } | undefined>(undefined)
@@ -243,6 +248,18 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
 
   async function copyEntryLink(node: NarrativeNodeView) {
     await copyLink(props.getNodeLink(node.id), node.id)
+  }
+
+  async function runPostprocessor(node: NarrativeNodeView, postprocessor: NarrativePostprocessorView) {
+    if (!props.onPostprocessNode || postprocessAction) return
+    setPostprocessAction({ nodeId: node.id, key: postprocessor.key })
+    try {
+      await props.onPostprocessNode(node.id, postprocessor.key, node.body.raw)
+    } catch (error) {
+      notify.failure(props.t('narrative.postprocess.failed'), error)
+    } finally {
+      setPostprocessAction(undefined)
+    }
   }
 
   function scheduleActiveEntryUpdate() {
@@ -446,6 +463,18 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
             >
               {linkCopyState?.id === entry.id && linkCopyState.status === 'copied' ? <Check aria-hidden="true" /> : <Link aria-hidden="true" />}
             </ConversationMessageAction>
+            {role === 'assistant' && props.narrativePostprocessors?.map(postprocessor => {
+              const active = postprocessAction?.nodeId === entry.id && postprocessAction.key === postprocessor.key
+              return <ConversationMessageAction
+                key={postprocessor.key}
+                disabled={props.busy || Boolean(postprocessAction)}
+                description={postprocessor.description}
+                label={postprocessor.label}
+                onClick={() => void runPostprocessor(entry, postprocessor)}
+              >
+                {active ? <LoaderCircle aria-hidden="true" className={styles.postprocessSpinner} /> : <Sparkles aria-hidden="true" />}
+              </ConversationMessageAction>
+            })}
             <ConversationMessageAction label={props.t('timeline.editLocal')} onClick={() => beginEdit(entry)}><Pencil aria-hidden="true" /></ConversationMessageAction>
             <ConversationMessageAction disabled={props.busy} label={props.t('timeline.fork')} onClick={() => props.onForkNode(entry)}><GitBranch aria-hidden="true" /></ConversationMessageAction>
             {(() => {

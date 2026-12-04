@@ -337,7 +337,7 @@ function validateManifest(manifest: Partial<ExtensionManifest>): void {
     if (eventCapabilities !== undefined && (!Array.isArray(eventCapabilities) || !eventCapabilities.every(value => typeof value === 'string'))) {
       throw new Error(`Module capabilities.events.subscribe must be a string array: ${moduleManifest.id}`)
     }
-    for (const capability of ['assets.publish', 'assets.read', 'ai.invoke', 'ai.profiles.read', 'ai.provider.read', 'macros.provide', 'prompt.process', 'narrative.context.provide', 'narrative.read', 'agent.tasks', 'composer.submitTransform', 'vfs.provide', 'resources.provide', 'state.contribute', 'state.read', 'state.write', 'state.processContent', 'ui.notify'] as const) {
+    for (const capability of ['assets.publish', 'assets.read', 'ai.invoke', 'ai.profiles.read', 'ai.provider.read', 'macros.provide', 'prompt.process', 'narrative.context.provide', 'narrative.read', 'narrative.postprocess', 'credentials.use', 'agent.tasks', 'composer.submitTransform', 'vfs.provide', 'resources.provide', 'state.contribute', 'state.read', 'state.write', 'state.processContent', 'ui.notify'] as const) {
       const requested = moduleManifest.capabilities?.[capability]
       if (requested !== undefined && typeof requested !== 'boolean') {
         throw new Error(`Module capabilities.${capability} must be a boolean: ${moduleManifest.id}`)
@@ -532,6 +532,18 @@ function validateSettingContributions(settings: ExtensionSettingContribution[] |
         values.add(option.value)
       }
       if (!values.has(setting.default)) throw new Error(`Manifest Setting default must reference an option: ${setting.id}`)
+      continue
+    }
+    if (setting.type === 'secret') {
+      if (setting.scope !== undefined && setting.scope !== 'global') throw new Error(`Manifest secret Setting requires global scope: ${setting.id}`)
+      if ('default' in setting) throw new Error(`Manifest secret Setting cannot declare a default: ${setting.id}`)
+      if (setting.placeholder !== undefined) assertOptionalManifestText(setting.placeholder, `Setting placeholder (${setting.id})`, 1_024)
+      if (setting.required !== undefined && typeof setting.required !== 'boolean') throw new Error(`Manifest Setting required flag is invalid: ${setting.id}`)
+      assertOptionalNonNegativeInteger(setting.minLength, `Manifest Setting minLength is invalid: ${setting.id}`)
+      assertOptionalNonNegativeInteger(setting.maxLength, `Manifest Setting maxLength is invalid: ${setting.id}`)
+      if (setting.minLength !== undefined && setting.maxLength !== undefined && setting.minLength > setting.maxLength) {
+        throw new Error(`Manifest Setting length range is invalid: ${setting.id}`)
+      }
       continue
     }
     throw new Error(`Manifest Setting type is invalid: ${(setting as { id?: string }).id ?? 'unknown'}`)

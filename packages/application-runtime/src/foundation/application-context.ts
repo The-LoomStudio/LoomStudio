@@ -2,6 +2,7 @@ import { createObservationStore } from '../observability/store.js'
 import { createObservedAiGateway } from '../observability/gateway.js'
 import type { ObservationStore } from '../observability/types.js'
 import { createNarrativeActivityRegistry } from '../extensions/narrative-activity.js'
+import { createNarrativePostprocessRegistry, type NarrativePostprocessRegistry } from '../extensions/narrative-postprocessors.js'
 import { createExtensionReadonlyFilesRegistry } from '../extensions/readonly-files.js'
 import type { AgentStore, NarrativeStore, PromptResourceStore, StateStore, NarrativeSwipeStore, WorkspaceStore } from '../data/index.js'
 import { createStateStore, createWorkspaceStore, createNarrativeSwipeStore } from '../data/index.js'
@@ -44,6 +45,7 @@ export type ApplicationExtensionPorts = {
   macroProviders: MacroProviderRegistry
   promptProcessors: PromptProcessorRegistry
   stateContent: StateContentRegistry
+  narrativePostprocessors: NarrativePostprocessRegistry
   narrativeContext: NarrativeContextRegistry
   stateContributions: StateContributionRegistry
   stores: {
@@ -99,6 +101,7 @@ export type ApplicationRuntimeContext = {
   macroProviders: MacroProviderRegistry
   promptProcessors: PromptProcessorRegistry
   stateContent: StateContentRegistry
+  narrativePostprocessors: NarrativePostprocessRegistry
   stateContributions: StateContributionRegistry
   timelineArchiveParticipants: TimelineArchiveParticipantRegistry
   extensionPorts: ApplicationExtensionPorts
@@ -135,6 +138,7 @@ export function createApplicationRuntimeContext(options: ApplicationRuntimeOptio
   const macroProviders = options.macroProviders ?? createMacroProviderRegistry()
   const promptProcessors = options.promptProcessors ?? createPromptProcessorRegistry()
   const stateContent = options.stateContent ?? createStateContentRegistry()
+  const narrativePostprocessors = options.narrativePostprocessors ?? createNarrativePostprocessRegistry()
   const narrativeContext = options.narrativeContext ?? createNarrativeContextRegistry()
   const stateContributions = options.stateContributions ?? createStateContributionRegistry()
 
@@ -167,6 +171,7 @@ export function createApplicationRuntimeContext(options: ApplicationRuntimeOptio
     macroProviders,
     promptProcessors,
     stateContent,
+    narrativePostprocessors,
     narrativeContext,
     stateContributions,
     stores: {
@@ -215,6 +220,7 @@ export function createApplicationRuntimeContext(options: ApplicationRuntimeOptio
     macroProviders,
     promptProcessors,
     stateContent,
+    narrativePostprocessors,
     stateContributions,
     timelineArchiveParticipants,
     gateway,

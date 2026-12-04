@@ -98,6 +98,7 @@ export const messages = {
   'narrative.runtime.createAgentPresetFirst': 'Create and select an Agent Preset in the Agent panel first',
   'narrative.runtime.fixedRootSession': 'Stories use a fixed root Session. Switch the story preset from the composer.',
   'narrative.runtime.rootSessionDeletedWithStory': 'The story root Session is deleted together with the story',
+  'narrative.postprocess.failed': 'Narrative rewrite failed',
   'narrative.reference.timeline': 'Story timeline',
   'narrative.reference.agentSession': 'Agent session',
   'narrative.reference.run': 'This run log',

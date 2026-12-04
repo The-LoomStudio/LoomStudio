@@ -61,7 +61,7 @@ export function ExtensionWorkspace(props: {
   serverDiagnostics: readonly ClientJsonValue[]
   sessionHost: RendererSessionHost
   t: Translator
-  extensionRuntime: Pick<StudioApi['extensionRuntime'], 'getConfig' | 'listConfigs' | 'upsertConfig'>
+  extensionRuntime: Pick<StudioApi['extensionRuntime'], 'getConfig' | 'listConfigs' | 'upsertConfig' | 'getCredentialStatus' | 'setCredential' | 'deleteCredential'>
   extensionApi: StudioApi['extensions']
   renderScripts(header: ReactNode, category: 'rules' | 'runtime'): ReactNode
   headerActions?: ReactNode
@@ -706,6 +706,7 @@ export function ExtensionWorkspace(props: {
           <TimelineExtensionPanel
             key={JSON.stringify([props.timelineParticipation.timeline?.id, props.timelineParticipation.timeline?.branchId, props.embeddedPackageCard?.id])}
             {...props.timelineParticipation}
+            onRegisterPackage={async packageId => { await props.onImportResources(packageId) }}
             installations={props.installations}
             t={props.t}
           />

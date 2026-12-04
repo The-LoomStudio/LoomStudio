@@ -17,9 +17,9 @@ export function ConversationMessageChrome(props: { actions?: ReactNode; createdA
   )
 }
 
-export function ConversationMessageAction(props: { children: ReactNode; disabled?: boolean; label: string; onClick?: () => void }) {
+export function ConversationMessageAction(props: { children: ReactNode; disabled?: boolean; label: string; description?: string; onClick?: () => void }) {
   return (
-    <IconButton aria-label={props.label} className={styles.action} disabled={props.disabled} onClick={props.onClick}>
+    <IconButton aria-label={props.label} title={props.description ?? props.label} className={styles.action} disabled={props.disabled} onClick={props.onClick}>
       {props.children}
     </IconButton>
   )

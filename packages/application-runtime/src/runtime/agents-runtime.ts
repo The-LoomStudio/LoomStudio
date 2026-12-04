@@ -129,6 +129,7 @@ type AgentsRuntimeContext = Pick<ApplicationRuntimeContext,
   | 'macroProviders'
   | 'promptProcessors'
   | 'stateContent'
+  | 'narrativePostprocessors'
   | 'narratives'
   | 'narrativeContext'
   | 'now'

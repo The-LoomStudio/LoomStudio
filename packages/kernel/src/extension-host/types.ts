@@ -196,6 +196,21 @@ export type ExtensionHostOptions = {
     target: ExtensionInstallationTarget
     isAvailable?(target: import('@loom-studio/extension-sdk').ExtensionTimelineTarget | undefined): Promise<boolean>
   }): Disposable
+  registerNarrativePostprocessor?(processor: import('@loom-studio/extension-sdk').ExtensionNarrativePostprocessor, owner: {
+    packageId: string
+    target: ExtensionInstallationTarget
+    isAvailable?(target: import('@loom-studio/extension-sdk').ExtensionTimelineTarget): Promise<boolean>
+  }): Disposable
+  useExtensionCredential?<T>(
+    input: {
+      packageId: string
+      target: ExtensionInstallationTarget
+      scope: ExtensionStorageScope
+      key: string
+    },
+    signal: AbortSignal,
+    operation: (value: string) => Promise<T>,
+  ): Promise<T>
   registerMacroProvider?(provider: ExtensionMacroProvider, owner: {
     isAvailable?(context: Parameters<ExtensionMacroProvider['resolve']>[0]): Promise<boolean>
     packageId: string

@@ -96,6 +96,7 @@ export const messages = {
   'narrative.runtime.createAgentPresetFirst': '请先在 Agent 面板创建并选择 Agent Preset',
   'narrative.runtime.fixedRootSession': '故事使用固定根 Session，请在输入框切换故事预设',
   'narrative.runtime.rootSessionDeletedWithStory': '故事根 Session 随故事一起删除',
+  'narrative.postprocess.failed': '正文改写失败',
   'narrative.reference.timeline': '剧情时间线',
   'narrative.reference.agentSession': 'Agent 会话',
   'narrative.reference.run': '本次运行日志',

@@ -18,6 +18,7 @@ import { applicationActor } from './context.js'
 import { createCardsRuntimeMethods } from './cards-runtime.js'
 import { createCardDirectoryRuntimeMethods } from './card-directory-sync.js'
 import { createNarrativeRuntimeMethods } from './narrative-runtime.js'
+import { createNarrativePostprocessRuntimeMethods } from './narrative-postprocess-runtime.js'
 import { createSwipeRuntimeMethods } from './swipe-runtime.js'
 import { createAgentsRuntimeMethods } from './agents-runtime.js'
 import { createAgentRunService } from '../agents/agent-run-service.js'
@@ -101,6 +102,7 @@ export function createApplicationRuntime(options: ApplicationRuntimeOptions): Ap
     ...createStateMigrationMethods(ctx),
     ...createResourceAuthoringRuntimeMethods(ctx),
     ...createNarrativeRuntimeMethods(ctx),
+    ...createNarrativePostprocessRuntimeMethods(ctx),
     ...createSwipeRuntimeMethods(ctx),
     ...agentsRuntime,
     runs,

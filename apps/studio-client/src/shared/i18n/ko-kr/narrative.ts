@@ -98,6 +98,7 @@ export const messages = {
   'narrative.runtime.createAgentPresetFirst': '먼저 Agent 패널에서 Agent Preset을 만들고 선택하세요',
   'narrative.runtime.fixedRootSession': '이야기는 고정 루트 Session을 사용합니다. 입력창에서 이야기 프리셋을 전환하세요.',
   'narrative.runtime.rootSessionDeletedWithStory': '이야기 루트 Session은 이야기와 함께 삭제됩니다',
+  'narrative.postprocess.failed': '본문 다시 쓰기에 실패했습니다',
   'narrative.reference.timeline': '이야기 타임라인',
   'narrative.reference.agentSession': 'Agent 세션',
   'narrative.reference.run': '이번 실행 로그',

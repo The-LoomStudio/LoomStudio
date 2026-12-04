@@ -238,10 +238,11 @@ describe('extension manifest contract', () => {
           { id: 'enabled', type: 'boolean', label: 'Enabled', default: true },
           { id: 'mode', type: 'select', label: 'Mode', default: 'quiet', options: [{ value: 'quiet', label: 'Quiet' }] },
           { id: 'intensity', type: 'range', label: 'Intensity', default: 5, min: 0, max: 10 },
+          { id: 'apiKey', type: 'secret', label: 'API Key', scope: 'global', required: true },
         ],
       },
     })
-    expect(manifest.contributes?.settings).toHaveLength(3)
+    expect(manifest.contributes?.settings).toHaveLength(4)
     expect(() => parseExtensionManifest({
       ...base,
       contributes: { settings: [{ id: 'range', type: 'range', label: 'Range', default: 1 }] },
@@ -250,6 +251,14 @@ describe('extension manifest contract', () => {
       ...base,
       contributes: { settings: [{ id: 'mode', type: 'select', label: 'Mode', default: 'missing', options: [{ value: 'quiet', label: 'Quiet' }] }] },
     })).toThrow('default must reference an option')
+    expect(() => parseExtensionManifest({
+      ...base,
+      contributes: { settings: [{ id: 'apiKey', type: 'secret', label: 'API Key', default: 'secret' }] },
+    })).toThrow('cannot declare a default')
+    expect(() => parseExtensionManifest({
+      ...base,
+      contributes: { settings: [{ id: 'apiKey', type: 'secret', label: 'API Key', scope: 'card' }] },
+    })).toThrow('requires global scope')
   })
 
   it('validates Package Prompt Resources and Agent Tool handlers', () => {

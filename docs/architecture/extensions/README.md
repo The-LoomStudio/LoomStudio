@@ -148,6 +148,8 @@ Client Extension 在用户确认迁移后调用 `context.imports.commit(sessionI
 
 顶层 `contributes` 是 Package 携带的声明式资源索引；`modules[*].contributes` 是对应 Module 的 runtime contribution contract。capability request 必须属于具体 Module。
 
+设置贡献支持 `type: "secret"`。该类型不写普通 Extension Config，也不通过设置读取 API 返回明文；它只将值写入 Host SecretStore，并由声明 `credentials.use` 的 Server Module 通过 `ctx.credentials.use()` 受控闭包借用。
+
 Manifest declaration 是静态合同，Runtime registration 是当前事实。开发/测试模式下，未声明的 RPC/Event 产生 warning 并使实例 degraded；生产模式拒绝未声明注册。声明但未注册也会产生 Diagnostic。
 
 全局包替换不是文件、状态和 Host 的跨系统原子事务。停用旧模块前，Manager 在 `.history` 保存本次 `*.recovery.json`，记录原模块 desired/grants、版本及旧包位置。新代码与 catalog 提交后，先保存规范历史，再恢复未变更 runtime/capabilities 的模块状态；能力变化维持禁用并走既有启用授权入口，不自动扩大授权。
@@ -191,6 +193,8 @@ Server Module 通过 `activate(ctx)` 获得当前实例绑定的 capability faca
 
 `ctx.prompt.build` 是只读的独立 Prompt 编译入口，可传本安装拥有的 Preset/Lore 引用或逐次 Anchor 内容；`ctx.ai.invokeModel` 在 `ai.invoke` 权限下以显式 Provider Profile/Model 引用调用普通模型，支持真实流事件与实例取消。两者不要求 Agent Session，不改变全局 Lore Mount；原有 `ctx.ai.invoke` capability-profile 路径保持不变。无独立 Prompt Resource 读取授权时，不可通过 build 按 ID 读取其他来源资源。
 
+声明 `narrative.postprocess` 的 Timeline 参与模块可通过 `ctx.narrative.registerPostprocessor()` 注册最终叙事正文处理器。Host 在自动模式下把最终 `kind: narrative` 的自然语言正文交给已采用处理器；处理器返回文本后才进入 State 内容处理和正式 Transcript / Node 提交。客户端消息底部只对助手叙事节点显示通用手动动作，点击后通过 `application.listNarrativePostprocessors` / `application.applyNarrativePostprocessor` 调用同一处理器，再用现有 Head / raw-text CAS 更新 Node。该接口不处理 reasoning、工具输入、工具结果或讨论回复。
+
 - `ctx.extension.packageId/moduleId/runtime/instanceId`；
 - scoped Logger 和 Diagnostics；
 - 当前 Module 的事件 grant snapshot；
@@ -202,6 +206,7 @@ Server Module 通过 `activate(ctx)` 获得当前实例绑定的 capability faca
 - Package-owned Card Portable Payload publish/read/update/delete/binding；
 - Agent Tool Handler register；
 - Media Asset publish/read 与 Instance scratch materialize；
+- Narrative postprocessor register 与插件专属凭据受控借用；
 - `AbortSignal` 与 dispose callback。
 
 Host 不暴露 Kernel、SQL connection 或内部 Registry，也不保存插件业务状态。

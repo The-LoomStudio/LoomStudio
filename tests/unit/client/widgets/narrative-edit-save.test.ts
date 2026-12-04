@@ -7,7 +7,9 @@ import { createTranslator } from '../../../../apps/studio-client/src/shared/i18n
 
 const hooks = vi.hoisted(() => ({ cursor: 0, values: [] as unknown[] }))
 const liveCounter = vi.hoisted(() => ({ useTokenCounts: vi.fn() }))
+const notification = vi.hoisted(() => ({ failure: vi.fn() }))
 vi.mock('../../../../apps/studio-client/src/shared/tokenizer/use-token-counts.js', () => liveCounter)
+vi.mock('../../../../apps/studio-client/src/shared/notifications/index.js', () => ({ notify: notification }))
 vi.mock('../../../../apps/studio-client/src/shared/tokenizer/settings.js', () => ({
   useTokenDisplaySettings: (selector: (state: { multiplier: number }) => unknown) => selector({ multiplier: 0.6 }),
 }))
@@ -45,6 +47,7 @@ beforeEach(() => {
   hooks.cursor = 0
   hooks.values = []
   liveCounter.useTokenCounts.mockReset().mockReturnValue({ counts: [9, 3], currentCounts: [9, 3], pending: false })
+  notification.failure.mockReset()
 })
 type Element = ReactElement<Record<string, unknown>>
 function elements(value: unknown): Element[] {
@@ -211,5 +214,71 @@ describe('Narrative正文保存', () => {
       expect(tree.find(element => element.props.sourceOnly)?.props).toMatchObject({ value: '  User draft\n', disabled: false })
       expect(tree.some(element => element.props.role === 'alert' && element.props.children === 'Version conflict')).toBe(true)
     }
+  })
+})
+
+describe('Narrative正文后处理动作', () => {
+  it('renders the registered processor label and invokes it with raw CAS text', async () => {
+    const t = createTranslator('zh-CN')
+    const onPostprocessNode = vi.fn(async () => undefined)
+    const raw = '当前正文'
+    const props: ComponentProps<typeof NarrativeTimeline> = {
+      rounds: [], busy: false, emptyTimelineText: '', hasOlder: false,
+      getNodeLink: () => '', onEditNode: vi.fn(), onForkNode: vi.fn(), onLoadOlder: vi.fn(),
+      onNodeAnchorChange: vi.fn(), onPostprocessNode, t, timelineId: 'timeline',
+      narrativePostprocessors: [{
+        key: 'revnovel.narrative-rewriter/rewrite',
+        id: 'revnovel.narrative-rewriter/rewrite',
+        label: '修改正文',
+        description: '单独使用工具处理当前叙事正文',
+      }],
+      timeline: [{
+        id: 'node', timelineId: 'timeline', kind: 'narrative', floor: 1,
+        body: { format: 'loom-markdown.v1', raw }, createdAt: '2026-09-23T00:00:00Z',
+      }],
+    }
+    hooks.cursor = 0
+    hooks.values = []
+    props.rounds = projectTimelineRounds(props.workEntries ?? [], props.timeline, '尚未选择预设', props.activeRun)
+    const action = elements(NarrativeTimeline(props)).find(element =>
+      element.props.label === '修改正文' && typeof element.props.onClick === 'function')
+    expect(action?.props.description).toBe('单独使用工具处理当前叙事正文')
+    ;(action!.props.onClick as () => void)()
+    await Promise.resolve()
+    expect(onPostprocessNode).toHaveBeenCalledWith('node', 'revnovel.narrative-rewriter/rewrite', raw)
+  })
+
+  it('reports postprocessor failures through the shared red notification', async () => {
+    const t = createTranslator('zh-CN')
+    const failure = new Error('第 2/3 段改写失败：HTTP 500')
+    const onPostprocessNode = vi.fn(async () => { throw failure })
+    const props: ComponentProps<typeof NarrativeTimeline> = {
+      rounds: [], busy: false, emptyTimelineText: '', hasOlder: false,
+      getNodeLink: () => '', onEditNode: vi.fn(), onForkNode: vi.fn(), onLoadOlder: vi.fn(),
+      onNodeAnchorChange: vi.fn(), onPostprocessNode, t, timelineId: 'timeline',
+      narrativePostprocessors: [{
+        key: 'revnovel.narrative-rewriter/rewrite',
+        id: 'revnovel.narrative-rewriter/rewrite',
+        label: '修改正文',
+        description: '单独使用工具处理当前叙事正文',
+      }],
+      timeline: [{
+        id: 'node', timelineId: 'timeline', kind: 'narrative', floor: 1,
+        body: { format: 'loom-markdown.v1', raw: '当前正文' }, createdAt: '2026-09-23T00:00:00Z',
+      }],
+    }
+    const render = () => {
+      hooks.cursor = 0
+      props.rounds = projectTimelineRounds(props.workEntries ?? [], props.timeline, '尚未选择预设', props.activeRun)
+      return elements(NarrativeTimeline(props))
+    }
+    const action = render().find(element =>
+      element.props.label === '修改正文' && typeof element.props.onClick === 'function')
+    ;(action!.props.onClick as () => void)()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(notification.failure).toHaveBeenCalledOnce()
+    expect(notification.failure).toHaveBeenCalledWith(t('narrative.postprocess.failed'), failure)
+    expect(render().some(element => element.props.role === 'alert' && element.props.children === failure.message)).toBe(false)
   })
 })
