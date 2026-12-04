@@ -108,10 +108,37 @@
   inset: auto !important;
   width: calc(15px * var(--loom-ui-scale)) !important;
   height: calc(15px * var(--loom-ui-scale)) !important;
+  display: grid;
+  place-items: center;
 }
 
-.loader :global(.sonner-loading-bar) {
-  background: currentColor;
+.loader :global(.sonner-spinner) {
+  display: none;
+}
+
+// Sonner's default loading indicator is a small 12-bar spinner. A single ring
+// reads more clearly at the toast icon size and remains visible over rich colors.
+.loader::after {
+  content: '';
+  width: calc(13px * var(--loom-ui-scale));
+  height: calc(13px * var(--loom-ui-scale));
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: notification-loader-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader::after {
+    animation: none;
+    border-top-color: rgba(255, 255, 255, 0.9);
+  }
+}
+
+@keyframes notification-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .closeButton,
