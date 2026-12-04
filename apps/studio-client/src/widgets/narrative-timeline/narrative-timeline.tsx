@@ -50,6 +50,19 @@ const ConversationMarkdown = lazy(async () => {
 })
 
 const MESSAGE_EDITOR_MIN_HEIGHT = 132
+function createPostprocessOperationId(): string {
+  const randomUUID = globalThis.crypto?.randomUUID
+  if (typeof randomUUID === 'function') return globalThis.crypto.randomUUID()
+  return `narrative-postprocess-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+function formatPostprocessDuration(durationMs: number, t: Translator): string {
+  const seconds = Math.max(1, Math.round(durationMs / 1_000))
+  return seconds >= 60
+    ? t('narrative.work.durationMinutes', { minutes: Math.floor(seconds / 60), seconds: seconds % 60 })
+    : t('narrative.work.durationSeconds', { seconds })
+}
+
 
 type NarrativeNodeView = NarrativeNode
 
@@ -83,7 +96,10 @@ type NarrativeTimelineProps = {
   macroContext?: MacroRenderContext
   onEditNode: (nodeId: string, content: string) => Promise<void>
   narrativePostprocessors?: NarrativePostprocessorView[]
-  onPostprocessNode?: (nodeId: string, postprocessorKey: string, expectedRaw: string) => Promise<void>
+  onPostprocessNode?: (nodeId: string, postprocessorKey: string, expectedRaw: string, operationId?: string) => Promise<void>
+  onPostprocessProgress?: (operationId: string) => Promise<{
+    progress: { message: string; current?: number; total?: number } | null
+  }>
   onDeleteNode?: (node: NarrativeNodeView) => void
   onForkNode: (node: NarrativeNodeView) => void
   onLoadOlder(): Promise<void>
@@ -252,12 +268,54 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
 
   async function runPostprocessor(node: NarrativeNodeView, postprocessor: NarrativePostprocessorView) {
     if (!props.onPostprocessNode || postprocessAction) return
+    const operationId = createPostprocessOperationId()
+    const startedAt = Date.now()
+    let stopped = false
+    let pollInFlight = false
+    let pollTimer: ReturnType<typeof setInterval> | undefined
+    const stopPolling = () => {
+      stopped = true
+      if (pollTimer !== undefined) {
+        clearInterval(pollTimer)
+        pollTimer = undefined
+      }
+    }
+    const updateProgress = (message: string) => {
+      if (!stopped) notify.loading(postprocessor.label, { id: operationId, description: message })
+    }
     setPostprocessAction({ nodeId: node.id, key: postprocessor.key })
+    updateProgress(props.t('narrative.postprocess.preparing'))
+    if (props.onPostprocessProgress) {
+      const poll = async () => {
+        if (stopped || pollInFlight) return
+        pollInFlight = true
+        try {
+          const result = await props.onPostprocessProgress!(operationId)
+          if (!stopped && result.progress) updateProgress(result.progress.message)
+        } catch {
+          // Progress is best effort; the rewrite continues and may still succeed.
+        } finally {
+          pollInFlight = false
+        }
+      }
+      pollTimer = setInterval(() => { void poll() }, 1_500)
+      void poll()
+    }
     try {
-      await props.onPostprocessNode(node.id, postprocessor.key, node.body.raw)
+      await props.onPostprocessNode(node.id, postprocessor.key, node.body.raw, operationId)
+      stopPolling()
+      notify.success(props.t('narrative.postprocess.completed'), {
+        id: operationId,
+        description: props.t('narrative.postprocess.elapsed', {
+          duration: formatPostprocessDuration(Date.now() - startedAt, props.t),
+        }),
+        duration: 4_000,
+      })
     } catch (error) {
-      notify.failure(props.t('narrative.postprocess.failed'), error)
+      stopPolling()
+      notify.failure(props.t('narrative.postprocess.failed'), error, { id: operationId })
     } finally {
+      stopPolling()
       setPostprocessAction(undefined)
     }
   }

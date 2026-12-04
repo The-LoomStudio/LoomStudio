@@ -83,7 +83,7 @@ const page = await ctx.logs.query({ limit: 50, source: 'current' })
 
 - **静态贡献与资源导入**：Package 可以没有 Module，仅携带声明式 Prompt Resource、工具定义或转换规则；静态贡献需经宿主资源导入链才形成 Application 资源。
 - **直接模型与 Prompt 构建**：Server Module 可通过授权的 `ctx.prompt.build` 与 `ctx.ai.invokeModel` 直接调用，不要求 Session（详情见[Provider 与 PromptBuild](../../docs/architecture/application/agent/provider-and-prompt-build.md#extension-直接构建与模型调用)）。
-- **Narrative 后处理**：`narrative.postprocess` 模块可注册 `ctx.narrative.registerPostprocessor()`。宿主只把最终 `kind: narrative` 的自然语言正文交给它；自动模式在正式 Transcript / Node 提交前替换文本，手动模式由消息动作条通过通用 Application API 调用并走现有 Node CAS。处理器不接收 reasoning、工具参数或工具结果。
+- **Narrative 后处理**：`narrative.postprocess` 模块可注册 `ctx.narrative.registerPostprocessor()`。宿主只把最终 `kind: narrative` 的自然语言正文交给它；自动模式在正式 Transcript / Node 提交前替换文本，手动模式由消息动作条通过通用 Application API 调用并走现有 Node CAS。手动调用可在 `process(input)` 中通过 `input.reportProgress({ message, current?, total? })` 上报非正文阶段，宿主持久通知和客户端轮询不由插件直接管理。处理器不接收 reasoning、工具参数或工具结果。
 - **扩展凭证**：Manifest 设置支持 `type: "secret"`，明文仅进入 Host SecretStore。申请 `credentials.use` 的 Server Module 只能通过 `ctx.credentials.use({ key }, async value => ...)` 闭包临时借用；值不会进入普通 Config 或客户端 RPC 响应。
 - **Prompt Processor 与 State**：`ctx.prompt.registerProcessor` 注册候选准备/渲染会话（需 `prompt.process`，读快照另需 `state.read`）；`ctx.state.contribute` 提供新 Timeline 初值；`ctx.state.registerContentHandler` 处理无工具助手回复并返回数据与诊断，由平台负责 CAS 与幂等提交。
 - **Timeline 参与**：声明 `participation: "timeline"` 的扩展在故事显式采用后生效。Server 后台工作使用 `ctx.timeline.run(target, ...)` 绑定受管范围与 `AbortSignal`；Client Module 按当前采用目标与版本激活/重建，并通过 `ctx.state.subscribe` 按 revision 订阅快照。完整采用与事务守卫边界见[Timeline 扩展采用](../../docs/architecture/application/extension/timeline-participation.md)。

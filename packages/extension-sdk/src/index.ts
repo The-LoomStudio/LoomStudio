@@ -872,6 +872,7 @@ export type ExtensionAgentToolContribution = {
 export type {
   ExtensionNarrativePostprocessInput,
   ExtensionNarrativePostprocessMode,
+  ExtensionNarrativePostprocessProgress,
   ExtensionNarrativePostprocessResult,
   ExtensionNarrativePostprocessor,
 } from './narrative-postprocess.js'

@@ -814,6 +814,7 @@ export function App(props: {
             onEditNode={state.editNarrativeNode}
             narrativePostprocessors={state.narrativePostprocessors}
             onPostprocessNode={state.applyNarrativePostprocessor}
+            onPostprocessProgress={state.getNarrativePostprocessorProgress}
             onDeleteNode={node => {
               if (!state.input.trim() && node.kind === 'user-input') state.setInput(node.body.raw)
               void state.deleteNarrativeNode(node.id)

@@ -29,6 +29,16 @@ export const notify = {
     })
   },
 
+  loading(message: string, options?: NotifyOptions): string | number {
+    return toast.loading(message, {
+      id: options?.id,
+      description: options?.description,
+      duration: options?.duration ?? Infinity,
+      action: options?.action,
+      cancel: options?.details ? { label: translate('misc.notification.details'), onClick: () => useNotificationDetails.getState().open(message, options.details!) } : undefined,
+    })
+  },
+
   error(message: string, options?: NotifyOptions): string | number {
     return toast.error(message, {
       id: options?.id,

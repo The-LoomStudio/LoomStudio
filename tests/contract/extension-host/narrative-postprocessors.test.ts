@@ -59,9 +59,12 @@ describe('Extension narrative postprocessor contract', () => {
         id: 'example.postprocess/rewrite',
         label: '修改正文',
         description: '单独使用工具处理当前叙事正文',
-        process: async input => ({
-          text: await ctx.credentials.use({ key: 'apiKey' }, async value => value + ':' + input.text)
-        })
+        process: async input => {
+          input.reportProgress?.({ message: '第 1/2 段请求中…', current: 1, total: 2 })
+          return {
+            text: await ctx.credentials.use({ key: 'apiKey' }, async value => value + ':' + input.text)
+          }
+        }
       })
     }`
     await harness.extensionHost.discover(fixture({ 'narrative.postprocess': true, 'credentials.use': true }, source))
@@ -72,12 +75,16 @@ describe('Extension narrative postprocessor contract', () => {
       label: '修改正文',
       description: '单独使用工具处理当前叙事正文',
     })
+    const reportProgress = vi.fn()
     await expect(processor.process({
-      mode: 'automatic',
+      mode: 'manual',
       text: 'body',
+      nodeId: 'node-1',
       target: { scope: 'timeline', timelineId: 'timeline-1', branchId: 'branch-1' },
       signal: new AbortController().signal,
+      reportProgress,
     })).resolves.toEqual({ text: 'secret-value:body' })
+    expect(reportProgress).toHaveBeenCalledWith({ message: '第 1/2 段请求中…', current: 1, total: 2 })
     expect(timelineWorkInputs[0]).toMatchObject({ timelineId: 'timeline-1', branchId: 'branch-1' })
     expect(credentialInputs).toEqual([
       { packageId: 'example.postprocess', target: { kind: 'global' }, scope: { kind: 'global' }, key: 'apiKey' },

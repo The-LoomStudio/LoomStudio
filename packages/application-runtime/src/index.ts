@@ -52,6 +52,7 @@ export type { NarrativeHistoryReadApproval, ApproveNarrativeHistory } from './na
 export { createNarrativeContextRegistry } from './narrative/context-provider.js'
 export { createNarrativePostprocessRegistry } from './extensions/narrative-postprocessors.js'
 export type { NarrativePostprocessRegistry, NarrativePostprocessorView } from './extensions/narrative-postprocessors.js'
+export type { NarrativePostprocessProgressView } from './runtime/narrative-postprocess-runtime.js'
 export type { NarrativeContextRegistry, ResolvedNarrativeContext } from './narrative/context-provider.js'
 export type { NarrativeContextProjection, NarrativeContextProvider } from '@loom-studio/extension-sdk'
 export { projectNarrativeNodes, projectNarrativeSample } from './narrative/projection.js'

@@ -59,6 +59,25 @@ describe('Narrative postprocessor registry', () => {
     })).rejects.toThrow('empty text')
   })
 
+  it('forwards sanitized manual progress without letting listener failures abort the rewrite', async () => {
+    const registry = createNarrativePostprocessRegistry()
+    registry.register({
+      id: 'pkg/progress', label: 'Progress', process: async input => {
+        input.reportProgress?.({ message: '  第 1/2 段请求中…  ', current: 1, total: 2 })
+        return { text: 'changed' }
+      },
+    }, { packageId: 'pkg', target: { kind: 'global' } })
+    const progress: Array<{ message: string; current?: number; total?: number }> = []
+    await expect(registry.processManual({
+      key: 'pkg/progress', text: 'body', target, nodeId: 'node-1', signal,
+      onProgress: value => {
+        progress.push(value)
+        throw new Error('listener failed')
+      },
+    })).resolves.toEqual({ text: 'changed' })
+    expect(progress).toEqual([{ message: '第 1/2 段请求中…', current: 1, total: 2 }])
+  })
+
   it('aborts in-flight processors and removes registrations on dispose', async () => {
     const registry = createNarrativePostprocessRegistry()
     let seenSignal: AbortSignal | undefined

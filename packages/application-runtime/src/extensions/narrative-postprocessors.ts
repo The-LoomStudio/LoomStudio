@@ -2,6 +2,7 @@ import {
   installedExtensionContributionId,
   type ExtensionInstallationTarget,
   type ExtensionNarrativePostprocessInput,
+  type ExtensionNarrativePostprocessProgress,
   type ExtensionNarrativePostprocessor,
   type ExtensionNarrativePostprocessResult,
   type ExtensionTimelineTarget,
@@ -124,6 +125,7 @@ export function createNarrativePostprocessRegistry() {
       target: ExtensionTimelineTarget
       nodeId: string
       signal: AbortSignal
+      onProgress?(progress: ExtensionNarrativePostprocessProgress): void
     }): Promise<NonNullable<ExtensionNarrativePostprocessResult>> {
       const registration = registrations.get(input.key)
       if (!registration) throw new Error('Narrative postprocessor is unavailable')
@@ -133,6 +135,15 @@ export function createNarrativePostprocessRegistry() {
       signal.throwIfAborted()
       const result = await registration.processor.process({
         mode: 'manual', text: input.text, target: Object.freeze({ ...input.target }), nodeId: input.nodeId, signal,
+        ...(input.onProgress ? { reportProgress: (progress: ExtensionNarrativePostprocessProgress) => {
+          const normalized = normalizeProgress(progress)
+          if (!normalized) return
+          try {
+            input.onProgress!(normalized)
+          } catch {
+            // Progress reporting is best effort and must never fail the rewrite.
+          }
+        } } : {}),
       })
       signal.throwIfAborted()
       if (!result || typeof result.text !== 'string') throw new Error('Narrative postprocessor returned no text')
@@ -155,6 +166,19 @@ function toView(processor: ExtensionNarrativePostprocessor, key: string): Narrat
 function compareProcessors(left: { id: string; orderIndex?: number },
   right: { id: string; orderIndex?: number }): number {
   return (left.orderIndex ?? 0) - (right.orderIndex ?? 0) || left.id.localeCompare(right.id)
+}
+
+function normalizeProgress(value: ExtensionNarrativePostprocessProgress | undefined): ExtensionNarrativePostprocessProgress | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const message = typeof value.message === 'string' ? value.message.trim().slice(0, 500) : ''
+  if (!message) return undefined
+  const current = Number.isSafeInteger(value.current) && value.current! >= 0 ? value.current : undefined
+  const total = Number.isSafeInteger(value.total) && value.total! > 0 ? value.total : undefined
+  return {
+    message,
+    ...(current !== undefined && total !== undefined && current <= total ? { current } : {}),
+    ...(total !== undefined ? { total } : {}),
+  }
 }
 
 function errorMessage(error: unknown): string {

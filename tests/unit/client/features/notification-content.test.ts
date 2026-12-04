@@ -26,6 +26,30 @@ describe('actionable notification content', () => {
       expect(useNotificationDetails.getState().detail?.text).toBe('Card missing: opaque-card-id')
     } finally { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals() }
   })
+  it('keeps a loading notification persistent and replaces it by id on completion', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    try {
+      await act(async () => root.render(createElement(NotificationToaster, { label: '通知' })))
+      const id = 'narrative-postprocess-test'
+      await act(async () => {
+        notify.loading('修改正文', { id, description: '第 1/2 段请求中…' })
+        await new Promise(resolve => setTimeout(resolve, 20))
+      })
+      expect(host.textContent).toContain('修改正文')
+      expect(host.textContent).toContain('第 1/2 段请求中…')
+      await act(async () => {
+        notify.success('正文改写完成', { id, description: '用时 3 秒', duration: 4_000 })
+        await new Promise(resolve => setTimeout(resolve, 20))
+      })
+      expect(host.textContent).toContain('正文改写完成')
+      expect(host.textContent).toContain('用时 3 秒')
+      await act(async () => notify.dismiss(id))
+    } finally { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals() }
+  })
+
   it('identifies the referring preset and missing reference position without inventing a lost name', () => {
     const summary = describeDisplayDiagnostics([{ code: 'text.use_unresolved', message: 'Preset rule reference is unavailable: secret-id', ruleId: 'secret-id', presetId: 'preset-id', presetName: '写作助手', resourceKind: 'rule', referenceIndex: 2 }])
     expect(summary).toContain('写作助手')

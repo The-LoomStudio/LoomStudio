@@ -1,5 +1,5 @@
 import type { JsonValue } from '@loom-studio/shared'
-import { readString } from '../../rpc-params.js'
+import { readOptionalString, readString } from '../../rpc-params.js'
 import { jsonInput, procedure } from '../context.js'
 
 export const narrativePostprocessProcedures = {
@@ -15,5 +15,10 @@ export const narrativePostprocessProcedures = {
     expectedHeadNodeId: readString(params, 'expectedHeadNodeId'),
     expectedRaw: readString(params, 'expectedRaw'),
     postprocessorKey: readString(params, 'postprocessorKey'),
+    operationId: readOptionalString(params, 'operationId'),
   }))).mutation(({ ctx, input }) => ctx.runtime.applyNarrativePostprocessor(input, ctx.request)),
+
+  'getNarrativePostprocessProgress': procedure.input(jsonInput((params: JsonValue | undefined) => ({
+    operationId: readString(params, 'operationId'),
+  }))).query(({ ctx, input }) => ctx.runtime.getNarrativePostprocessProgress(input)),
 }

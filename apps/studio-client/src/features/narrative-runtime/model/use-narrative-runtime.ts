@@ -1142,7 +1142,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     setPromptPreview(undefined)
   }
 
-  async function applyNarrativePostprocessor(nodeId: string, postprocessorKey: string, expectedRaw: string): Promise<void> {
+  async function applyNarrativePostprocessor(nodeId: string, postprocessorKey: string, expectedRaw: string, operationId?: string): Promise<void> {
     const original = nodes.find(node => node.id === nodeId)
     if (!timeline || !branch?.headNodeId || !original) throw new Error('Narrative postprocessing target is unavailable')
     const result = await input.api.narratives.applyPostprocessor({
@@ -1152,6 +1152,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
       expectedHeadNodeId: branch.headNodeId,
       expectedRaw,
       postprocessorKey,
+      ...(operationId ? { operationId } : {}),
     })
     const displayed = displayedNarrativeRef.current
     if (displayed.api !== input.api || displayed.timelineId !== timeline.id || displayed.branchId !== branch.id) return
@@ -1162,6 +1163,10 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     const replacements = new Map(result.replacements.map(item => [item.previousNodeId, item.node]))
     setNodes(current => current.map(node => replacements.get(node.id) ?? node))
     setPromptPreview(undefined)
+  }
+
+  async function getNarrativePostprocessorProgress(operationId: string) {
+    return await input.api.narratives.getPostprocessorProgress({ operationId })
   }
 
   async function deleteNarrativeNode(nodeId: string): Promise<void> {
@@ -1531,6 +1536,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     deleteNarrativeNode,
     narrativePostprocessors,
     applyNarrativePostprocessor,
+    getNarrativePostprocessorProgress,
     hasOlderNarrativeNodes: Boolean(olderCursor),
     input: composerInput,
     lastRun,

@@ -402,7 +402,8 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
       appendInput: (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string | null; content: string; attachments?: import('@loom-studio/shared').ChatAttachment[] }) => trpc.application['appendNarrativeInput'].mutate(input),
       editNode: (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string; expectedRaw: string; raw: string }) => trpc.application['editNarrativeNode'].mutate(input),
       listPostprocessors: (input: { timelineId: string; branchId: string }): Promise<{ postprocessors: NarrativePostprocessorView[] }> => trpc.application['listNarrativePostprocessors'].query(input),
-      applyPostprocessor: (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string; expectedRaw: string; postprocessorKey: string }) => trpc.application['applyNarrativePostprocessor'].mutate(input),
+      applyPostprocessor: (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string; expectedRaw: string; postprocessorKey: string; operationId?: string }) => trpc.application['applyNarrativePostprocessor'].mutate({ ...input, operationId: input.operationId }),
+      getPostprocessorProgress: (input: { operationId: string }) => trpc.application['getNarrativePostprocessProgress'].query(input),
       deleteNode: (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string }) => trpc.application['deleteNarrativeNode'].mutate(input),
       create: (input: CreateNarrativeTimelineInput) => trpc.application['createNarrativeTimeline'].mutate({
         ...input, title: input.title ?? createDefaultTitle('timeline'),

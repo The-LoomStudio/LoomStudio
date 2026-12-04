@@ -395,6 +395,7 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     deleteNarrativeNode: narrativeRuntime.deleteNarrativeNode,
     narrativePostprocessors: narrativeRuntime.narrativePostprocessors,
     applyNarrativePostprocessor: narrativeRuntime.applyNarrativePostprocessor,
+    getNarrativePostprocessorProgress: narrativeRuntime.getNarrativePostprocessorProgress,
     hasOlderNarrativeNodes: Boolean(narrativeRuntime.olderCursor),
     // agent
     agentMessages: narrativeRuntime.agentMessages,
