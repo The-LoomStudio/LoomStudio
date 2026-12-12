@@ -38,23 +38,46 @@ export function MemoryPanel(props: Props) {
     return () => panel?.removeEventListener('loom:memory-navigation', navigate)
   }, [])
   useSyncExternalStore(props.rendererHost.subscribe, props.rendererHost.renderRevision, props.rendererHost.renderRevision)
-  const timelineId = props.timelineId ?? props.defaultTimelineId
-  const timelineQuery = useQuery({
-    queryKey: ['memory-timeline-owner', props.endpoint, timelineId],
-    queryFn: () => props.api.narratives.get(timelineId!), enabled: Boolean(timelineId), retry: false,
+  const currentScope = props.rendererHost.scopeSnapshot()
+  const requestedTimelineId = props.timelineId ?? props.defaultTimelineId
+  const fallbackTimelineId = props.timelineId && props.defaultTimelineId && props.timelineId !== props.defaultTimelineId
+    ? props.defaultTimelineId : undefined
+  const requestedTimelineQuery = useQuery({
+    queryKey: ['memory-timeline-owner', props.endpoint, requestedTimelineId],
+    queryFn: () => props.api.narratives.get(requestedTimelineId!), enabled: Boolean(requestedTimelineId), retry: false,
   })
+  const missingRequestedTimeline = requestedTimelineQuery.error instanceof Error
+    && /timeline not found/i.test(requestedTimelineQuery.error.message)
+  const useFallbackTimeline = Boolean(missingRequestedTimeline && fallbackTimelineId)
+  const fallbackTimelineQuery = useQuery({
+    queryKey: ['memory-timeline-owner', props.endpoint, fallbackTimelineId],
+    queryFn: () => props.api.narratives.get(fallbackTimelineId!), enabled: useFallbackTimeline, retry: false,
+  })
+  const timelineQuery = useFallbackTimeline ? fallbackTimelineQuery : requestedTimelineQuery
+  const timelineId = useFallbackTimeline ? fallbackTimelineId : requestedTimelineId
   const timeline = timelineQuery.data?.timeline
   const cardId = timeline?.createdFrom?.cardId
   const cardQuery = useQuery({ queryKey: ['memory-card-owner', props.endpoint, cardId],
     queryFn: () => props.api.cards.get(cardId!), enabled: Boolean(cardId), retry: false })
   const card = cardQuery.data?.card
   const avatar = card ? cardMediaUrl(card.id, 'avatar', card.media?.avatarAssetId, card.version, card.updatedAt) : undefined
-  const branchId = props.branchId ?? timeline?.activeBranchId
-  const currentScope = props.rendererHost.scopeSnapshot()
+  const timelineBranches = timelineQuery.data?.branches
+  const branchExists = (id?: string) => Boolean(id && timelineBranches?.some(branch => branch.id === id))
+  const branchId = (branchExists(props.branchId) ? props.branchId : undefined)
+    ?? (timelineId === currentScope.timelineId && branchExists(currentScope.branchId) ? currentScope.branchId : undefined)
+    ?? timeline?.activeBranchId
   const scope = { kind: 'timeline' as const, key: timelineId ?? '' }
   const currentTarget = timelineId === currentScope.timelineId && branchId === currentScope.branchId
   const hasMemoryRenderer = currentTarget && props.rendererHost.list('memory.panel').some(renderer =>
     renderer.definition.instanceScope === 'timeline' && props.rendererHost.canUse(rendererContributionKey(renderer), scope))
+  // A stale persisted target must not trap the whole Memory panel. Once the
+  // valid owner is known, rewrite the route to the fallback Timeline and branch.
+  useEffect(() => {
+    if (!timeline || timelineId === undefined || branchId === undefined) return
+    const timelineChanged = props.timelineId !== undefined && props.timelineId !== timelineId
+    const branchChanged = props.branchId !== undefined && props.branchId !== branchId
+    if (timelineChanged || branchChanged) props.onNavigate({ timelineId, branchId, view: props.view })
+  }, [branchId, props.branchId, props.onNavigate, props.timelineId, props.view, timeline, timelineId])
   return <section ref={panelRef} data-memory-detail={props.view === 'plot' && memoryPage === 'detail'} data-loom-mobile-tab-scope="" className={styles.panel} aria-label={t('memory.aria')}>
     <header className={styles.header}>
       <PanelTabs activeId={props.view} ariaLabel={t('memory.typeAria')} items={[
