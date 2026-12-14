@@ -18,7 +18,7 @@
   background: transparent;
   color: var(--loom-color-text-muted, #ced4d8);
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease;
 
   svg, img {
     width: 16px;
@@ -56,7 +56,7 @@
   font-family: inherit;
   font-size: 12px;
   box-sizing: border-box;
-  transition: all 120ms ease;
+  transition: background-color 120ms ease, color 120ms ease;
 
   svg, img {
     width: 16px;
@@ -67,9 +67,7 @@
 
   span {
     max-width: 220px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include text-ellipsis;
     color: var(--loom-color-text-subtle, #9ea9b0);
   }
 
@@ -299,10 +297,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .currentLabel {
@@ -328,9 +323,7 @@
 .currentText {
   color: var(--loom-color-accent-strong, #e6c188);
   font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .unbindLink {
@@ -424,9 +417,14 @@
   font-weight: 600;
   letter-spacing: 0.03em;
   color: var(--loom-color-text-subtle, #9ea9b0);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  @include text-ellipsis;
+}
+
+.groupHeaderRight {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .groupItems {

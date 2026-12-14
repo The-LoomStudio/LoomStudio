@@ -13,7 +13,7 @@
 .breadcrumbs { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; margin-bottom: 0; }
 .breadcrumbs button { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: inherit; cursor: pointer; font: inherit; white-space: nowrap; }
 .breadcrumbs button:disabled { opacity: .4; cursor: default; }
-.breadcrumbs span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.breadcrumbs span { @include text-ellipsis; }
 
 .tokenBar {
   display: inline-flex;
@@ -95,7 +95,7 @@
 .attachment span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 .attachment small { font-size: 12px; color: var(--loom-color-text-muted); }
 .location { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 16px; min-width: 0; }
-.location span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+.location span { @include text-ellipsis; max-width: 240px; }
 .status { display: block; min-height: 20px; text-align: right; }
 .error { color: var(--loom-color-danger); overflow-wrap: anywhere; font-size: 12px; }
 .preview { max-height: 70dvh; max-width: 720px; overflow: auto; overflow-wrap: anywhere; font-size: 14px; line-height: 1.7; }
@@ -106,4 +106,4 @@
 .discovery small { display: block; font-size: 12px; color: var(--loom-color-text-muted); margin-top: 4px; }
 .discovery > div > button, .preview > button { margin-top: 8px; padding: 6px 12px; border: 1px solid var(--loom-color-divider); border-radius: 4px; background: var(--loom-color-surface-subtle); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
 .discovery > div > button:disabled, .preview > button:disabled { opacity: 0.5; cursor: default; }
-@media (max-width: 480px) { .overview { padding: 16px; } .stats { gap: 8px; padding: 12px; } .stats strong { font-size: 16px; } }
+@include respond-below('xs') { .overview { padding: 16px; } .stats { gap: 8px; padding: 12px; } .stats strong { font-size: 16px; } }

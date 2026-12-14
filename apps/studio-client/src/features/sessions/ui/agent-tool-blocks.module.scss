@@ -132,10 +132,7 @@
 
 .toolItemLabel {
   flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
   font-size: 12.5px;
   line-height: 1.4;
 }
@@ -233,7 +230,7 @@
 
 .toolSpinner { animation: summarySpin 1.2s linear infinite; }
 @keyframes summarySpin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .toolSpinner { animation: none; } }
+@include reduced-motion { .toolSpinner { animation: none; } }
 [data-smooth-follow] .toolDetailCode { max-height: none; overflow: visible; }
 
 [data-smooth-follow] .toolGroupViewport { max-height: none; overflow: visible; }
@@ -248,6 +245,6 @@
 }
 
 :global(html[data-loom-motion='reduce']) .toolCollapse { transition: none; }
-@media (prefers-reduced-motion: reduce) {
+@include reduced-motion {
   :global(html:not([data-loom-motion='full'])) .toolCollapse { transition: none; }
 }

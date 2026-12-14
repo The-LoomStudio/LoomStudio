@@ -81,7 +81,7 @@
 }
 
 .info { display: grid; min-width: 0; gap: 1px; }
-.info strong, .info small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.info strong, .info small { @include text-ellipsis; }
 .info strong { font-size: 12px; }
 .info small { color: var(--loom-color-text-subtle); font-size: 10px; }
 
@@ -96,7 +96,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@include reduced-motion {
   .item {
     animation: none;
     opacity: 1;

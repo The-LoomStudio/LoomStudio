@@ -373,9 +373,7 @@
 
   strong {
     display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include text-ellipsis;
     font-size: 13px;
     font-weight: 500;
   }
@@ -384,9 +382,7 @@
     display: block;
     font-size: 11px;
     color: var(--loom-color-text-subtle);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include text-ellipsis;
   }
 }
 
@@ -460,27 +456,14 @@
   strong {
     font-size: 12px;
     font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include text-ellipsis;
   }
 
   small {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include text-ellipsis;
     font-size: 10.5px;
     color: var(--loom-color-text-subtle);
   }
-}
-
-.sectionHeader {
-  margin: 10px 4px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--loom-color-text-subtle);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
 }
 
 .count {
@@ -616,9 +599,7 @@
     margin: 0;
     font-size: 15px;
     font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include text-ellipsis;
   }
 
   span {
@@ -681,9 +662,7 @@
   strong {
     font-size: 12.5px;
     font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include text-ellipsis;
   }
 }
 
@@ -752,10 +731,7 @@
   font-size: 12px;
   line-height: 1.5;
   color: var(--loom-color-text);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
+  @include line-clamp(3);
 }
 
 .transcriptList {
@@ -881,9 +857,7 @@
   strong {
     font-size: 13px;
     font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include text-ellipsis;
   }
 }
 
@@ -981,7 +955,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@include reduced-motion {
   .itemRow {
     animation: none;
     opacity: 1;
@@ -1035,7 +1009,7 @@
 }
 .sessionRole { flex: none; color: var(--loom-color-text-muted); font-size: var(--loom-font-size-1); }
 .sessionActions { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
-@media (max-width: 640px) {
+@include respond-below('narrow') {
   .sessionHeader { flex-wrap: wrap; }
   .sessionActions { flex-wrap: wrap; }
 }

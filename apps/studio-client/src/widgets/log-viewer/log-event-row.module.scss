@@ -42,7 +42,7 @@
   .row { grid-template-columns: 80px 58px minmax(0, 1fr); gap: 8px; }
   .row time { font-size: 10px; }
 }
-@media (max-width: 640px) {
+@include respond-below('narrow') {
   .row { grid-template-columns: 14px 48px minmax(0, 1fr); gap: 6px; }
   .time time { display: none; }
   .source { font-size: 11px; }
@@ -59,11 +59,11 @@
 .record[data-level='error'], .record[data-level='fatal'] { --log-level-color: var(--loom-color-danger); }
 .level { justify-self: start; padding: 2px 5px; border-radius: 3px; color: var(--log-level-color); background: color-mix(in srgb, var(--log-level-color) 15%, transparent); font: 600 10px/1.5 var(--loom-font-family-mono); }
 .source { display: flex; flex-direction: column; gap: 2px; }
-.sourceName, .sourceLink { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sourceName, .sourceLink { @include text-ellipsis; }
 .sourceLink { display: flex; align-items: center; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; color: var(--loom-color-info); font: inherit; text-align: start; cursor: pointer; }
 .sourceLink:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
 .sourceLink:disabled { color: var(--loom-color-text-muted); cursor: default; }
-.source > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; color: var(--loom-color-text-subtle); }
+.source > small { @include text-ellipsis; font-size: 10px; color: var(--loom-color-text-subtle); }
 .message { font-weight: 400; }
 .metrics { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; max-width: 210px; font-variant-numeric: tabular-nums; }
 .duration { color: var(--loom-color-text-muted); }
@@ -81,7 +81,7 @@
   .row { grid-template-columns: 80px 80px minmax(120px, 170px) minmax(0, 1fr) 120px 58px; gap: 8px; }
   .metrics { max-width: 120px; }
 }
-@media (max-width: 760px) {
+@include respond-below('mobile') {
   .row { grid-template-columns: 80px 80px minmax(0, 1fr) 58px; }
   .source { grid-column: 3; }
   .rowActions { grid-column: 4; grid-row: 1; }
@@ -101,7 +101,7 @@
 .headerControl, .headerMessage { min-width: 0; }
 .headerControl select { width: 100%; min-width: 0; height: 32px; box-sizing: border-box; padding-block: 0; font: inherit; }
 .tableHeader { padding-block: 8px; }
-@media (max-width: 760px) {
+@include respond-below('mobile') {
   .headerMetrics { display: none; }
   .headerMessage { grid-column: 2 / -1; grid-row: 2; }
   .headerActions { grid-column: 4; grid-row: 1; }

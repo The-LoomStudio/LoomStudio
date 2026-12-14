@@ -171,10 +171,7 @@
 }
 
 .anchorTrigger span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .anchorTrigger svg {
@@ -335,7 +332,7 @@
   }
 }
 
-@media (max-width: 640px) {
+@include respond-below('narrow') {
   .anchorDialog[data-loom-ui-dialog] {
     width: 100vw;
     height: 100dvh;
@@ -353,7 +350,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@include reduced-motion {
   .metadataPanel {
     transition: none;
   }

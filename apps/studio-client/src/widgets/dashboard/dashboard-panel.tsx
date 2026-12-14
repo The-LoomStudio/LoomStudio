@@ -207,7 +207,7 @@ export function DashboardPanel({ data, period, views: rawViews = dashboardViews,
     </section>
   }
 
-  const providerList = (compact: boolean) => <div className={styles.providers}>{data.usage.map(row => {
+  const providerList = (compact: boolean) => <div>{data.usage.map(row => {
     const brand = resolveModelBrand(row.model) ?? resolveProviderBrand(row.providerProfileId ?? row.provider)
     return <button type="button" key={row.id} className={styles.providerRow} onClick={event => open({ kind: 'provider', id: row.id }, event.currentTarget)} style={toneStyle(row.tone)}>
       <span className={styles.tableEntityIcon}><ModelBrandIcon brand={brand} fallback={<Bot size={15} />} /></span>
@@ -226,7 +226,7 @@ export function DashboardPanel({ data, period, views: rawViews = dashboardViews,
       {view === 'storage' || view === 'resources' ? null : <><span className={styles.periodLabel}>{t('dashboard.rangeLabel')}</span><select aria-label={t('dashboard.rangeAria')} value={period} onChange={event => onPeriodChange(event.target.value as DashboardPeriod)}><option value="7">{t('dashboard.range.thisWeek')}</option><option value="30">{t('dashboard.range.last30Days')}</option><option value="all">{t('dashboard.range.all')}</option></select></>}
     </div></div>
     <div className={styles.scroll}>
-      {detailTitle ? <div className={styles.detail}>
+      {detailTitle ? <div>
         <Button size="small" variant="ghost" onClick={() => setDetail(undefined)}><ArrowLeft size={15} />{t('dashboard.backTo', { view: views.find(item => item.id === view)?.label ?? '' })}</Button>
         <div className={styles.detailHeading}><div><span className={styles.eyebrow}>{selectedStorage ? t('dashboard.eyebrow.storage') : selectedCard ? t('dashboard.eyebrow.play') : t('dashboard.eyebrow.usage')}</span><h2 tabIndex={-1} ref={heading}>{detailTitle}</h2><p>{selectedStorage?.description ?? selectedCard?.subtitle ?? selectedProvider?.model}</p></div>
           {(!selectedStorage || selectedStorage.action) && selectedCard?.canOpen !== false && <Button onClick={() => onAction({ kind: detail!.kind, id: selectedProvider?.providerProfileId ?? detail!.id, label: selectedStorage?.action ?? (selectedCard ? t('dashboard.action.openCharacter') : t('dashboard.action.configureProvider')) })}><ArrowUpRight size={16} />{selectedStorage?.action ?? (selectedCard ? t('dashboard.action.openCharacter') : t('dashboard.action.configureProvider'))}</Button>}
@@ -450,5 +450,5 @@ function UsageChart({ days, grouping = 'model', t = defaultT }: { days: UsageDay
 function StorageBar({ groups, onSelect, t = defaultT }: { groups: StorageGroup[]; onSelect(group: StorageGroup, button: HTMLButtonElement): void; t?: Translator }) {
   const total = groups.reduce((sum, group) => sum + group.bytes, 0)
   if (!groups.length) return <Empty title={t('dashboard.chart.storageEmptyTitle')} description={t('dashboard.chart.storageEmptyDescription')} />
-  return <div className={styles.storageChart}><div className={styles.storageBar} aria-label={t('dashboard.chart.storageBarAria')}>{groups.map(group => <button type="button" key={group.id} style={{ ...toneStyle(group.tone), flex: group.bytes / (total || 1) }} title={`${group.name} · ${bytes(group.bytes)}`} aria-label={t('dashboard.chart.storageItemAria', { name: group.name, size: bytes(group.bytes) })} onClick={event => onSelect(group, event.currentTarget)} />)}</div><div className={styles.legend}>{groups.map(group => <button type="button" key={group.id} style={toneStyle(group.tone)} onClick={event => onSelect(group, event.currentTarget)}><span className={styles.dot} /><span>{group.name}</span><strong>{bytes(group.bytes)}</strong></button>)}</div></div>
+  return <div><div className={styles.storageBar} aria-label={t('dashboard.chart.storageBarAria')}>{groups.map(group => <button type="button" key={group.id} style={{ ...toneStyle(group.tone), flex: group.bytes / (total || 1) }} title={`${group.name} · ${bytes(group.bytes)}`} aria-label={t('dashboard.chart.storageItemAria', { name: group.name, size: bytes(group.bytes) })} onClick={event => onSelect(group, event.currentTarget)} />)}</div><div className={styles.legend}>{groups.map(group => <button type="button" key={group.id} style={toneStyle(group.tone)} onClick={event => onSelect(group, event.currentTarget)}><span className={styles.dot} /><span>{group.name}</span><strong>{bytes(group.bytes)}</strong></button>)}</div></div>
 }

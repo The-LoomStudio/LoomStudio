@@ -143,19 +143,6 @@
   }
 }
 
-.scaleRow {
-  display: grid;
-  width: 100%;
-  min-width: 0;
-  grid-template-columns: minmax(100px, 180px) minmax(60px, 1fr) 56px;
-  align-items: center;
-  gap: 12px;
-  font-size: var(--loom-font-size-3);
-  span { overflow-wrap: anywhere; }
-  input { width: 100%; min-width: 0; }
-  output { text-align: right; font-variant-numeric: tabular-nums; color: var(--loom-color-text-muted); }
-}
-
 .customCssTextarea {
   width: 100%;
   min-height: 240px;
@@ -191,13 +178,7 @@
   span { color: var(--loom-color-text-muted); font-size: var(--loom-font-size-3); overflow-wrap: anywhere; }
 }
 
-
-
 @container (max-width: 380px) {
-  .scaleRow {
-    grid-template-columns: minmax(0, 1fr) 56px;
-    > span { grid-column: 1 / -1; }
-  }
 }
 
 :global(html[data-loom-glass-panels='true']) {

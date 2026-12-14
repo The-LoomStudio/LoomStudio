@@ -4,7 +4,7 @@
 .avatar img.modelBrandIcon { width: 20px; height: 20px; object-fit: contain; }
 .avatar svg { width: 20px; height: 20px; }
 .labels { display: grid; gap: 3px; min-width: 0; }
-.labels strong { font: inherit; font-weight: var(--loom-font-weight-5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.labels strong { @include text-ellipsis; font: inherit; font-weight: var(--loom-font-weight-5); }
 .labels small { min-width: 0; display: flex; align-items: center; gap: 5px; color: var(--loom-color-text-subtle); font-size: var(--loom-font-size-1); }
 .labels small img, .labels small svg { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; }
 

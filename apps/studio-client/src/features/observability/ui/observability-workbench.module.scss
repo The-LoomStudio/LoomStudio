@@ -18,8 +18,6 @@
   pre { margin: 0; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
   button:focus-visible, summary:focus-visible { outline: 2px solid var(--loom-color-accent); outline-offset: -2px; }
 }
-.header { display: flex; align-items: center; flex-wrap: wrap; gap: var(--loom-observation-gap); padding: 10px 16px; }
-.header > svg { color: var(--loom-color-accent); }
 .body { flex: 1; min-height: 0; overflow: hidden; }
 .master { display: flex; flex-direction: column; gap: var(--loom-observation-gap); height: 100%; padding: var(--loom-observation-gap); box-sizing: border-box; }
 .listHeader, .recordMeta, .sectionHeading { display: flex; align-items: center; justify-content: space-between; gap: var(--loom-observation-gap); }
@@ -35,7 +33,7 @@
 .recordModelInfo { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1; overflow: hidden; }
 .recordModelTag { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 170px; color: var(--loom-color-text-muted); font-size: var(--loom-font-size-1); }
 .recordModelBrandIcon { width: 12px; height: 12px; flex: 0 0 12px; object-fit: contain; }
-.recordModelName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recordModelName { @include text-ellipsis; }
 .recordStepCount { white-space: nowrap; font-size: var(--loom-font-size-1); color: var(--loom-color-text-subtle); }
 .status { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; font-size: var(--loom-font-size-2); font-weight: 400; }
 .status[data-status='completed'] { color: var(--loom-color-success); }
@@ -48,18 +46,13 @@
 .recordHeading p, .eyebrow { color: var(--loom-color-text-muted); font-size: var(--loom-font-size-3); }
 .eyebrow { overflow-wrap: anywhere; }
 .eyebrow span { margin-inline: 8px; color: var(--loom-color-text-subtle); }
-.origin { display: flex; flex-wrap: wrap; gap: var(--loom-observation-gap); font-size: var(--loom-font-size-3); color: var(--loom-color-text-muted); }
-.origin span { color: var(--loom-color-text); }
 .detailNavigation { position: sticky; top: 0; z-index: 1; background: var(--loom-color-surface); }
 .detailNavigation > [data-loom-ui-tabs] { padding-inline: 16px; overflow-x: auto; }
 .stepContext { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 16px; }
 .stepContext > button { flex-shrink: 0; }
-.stepContextTitle { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-.stepContextTitle strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stepContextTitle small { white-space: nowrap; }
 .stepContextModel { flex: 1; max-width: none; min-width: 0; display: inline-flex; align-items: center; gap: 6px; overflow: hidden; color: var(--loom-color-text-muted); font-size: var(--loom-font-size-2); }
 .stepModelBrandIcon { width: 14px; height: 14px; flex: 0 0 14px; object-fit: contain; }
-.stepContextModelText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepContextModelText { @include text-ellipsis; }
 @container (max-width: 480px) { .stepContextModel { display: none; } }
 .content { min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px 20px 28px; }
 .content > * { flex-shrink: 0; }
@@ -71,10 +64,7 @@
 .message pre, .source > p, .source > pre, .source > h4 { margin-top: 12px; }
 .message > button { margin-top: 10px; }
 .role { color: var(--loom-color-accent); font-family: var(--loom-font-family-mono); }
-.push { margin-left: auto; }
 .change { font-size: var(--loom-font-size-2); color: var(--loom-color-success); }
-.sourceDiff { margin-top: 16px; min-width: 0; }
-.sourceDiff > pre, .sourceDiff > p { margin-top: 8px; }
 .variable { min-width: 0; border: 1px solid var(--loom-color-divider); border-radius: var(--loom-radius-control); overflow-wrap: anywhere; }
 .variable > summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; padding: 12px 14px; cursor: pointer; }
 .variable > summary::before { content: '›'; color: var(--loom-color-text-muted); }
@@ -104,25 +94,20 @@
 }
 .readNotice { padding: 12px; color: var(--loom-color-text-muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
-.recordSubline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; color: var(--loom-color-text-muted); font-size: var(--loom-font-size-2); }
-.recordSubline > span { overflow-wrap: anywhere; }
 .identity { min-width: 0; font-size: var(--loom-font-size-2); color: var(--loom-color-text-muted); }
 .identity dl { margin: 8px 0; }
 .identity dl > div { display: grid; grid-template-columns: 80px minmax(0, 1fr); align-items: start; gap: 12px; padding: 5px 0; }
 .identity dd { display: flex; align-items: start; gap: 8px; margin: 4px 0; }
 .identity code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.messageHeading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--loom-color-text-muted); }
 .messageText { margin-top: 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; font-family: inherit; }
 .clamped { display: -webkit-box; -webkit-line-clamp: 10; -webkit-box-orient: vertical; overflow: hidden; }
 .messageActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .source { scroll-margin-top: 52px; }
-.header:empty { display: none; }
 :global(html[data-loom-glass-panels='true']) {
   .workbench { background: transparent; }
   .detailNavigation {
     background: rgb(from var(--loom-color-surface) r g b / 0.96);
-    -webkit-backdrop-filter: blur(var(--loom-preview-blur, 18px));
-    backdrop-filter: blur(var(--loom-preview-blur, 18px));
+    @include backdrop-blur(blur(var(--loom-preview-blur, 18px)));
   }
 }
 
@@ -148,8 +133,6 @@
 .unusedSources { margin-top: 6px; color: var(--loom-color-text-muted); }
 .unusedSources > summary { cursor: pointer; padding: 8px 6px; font-size: var(--loom-font-size-2); }
 .sourceDetail { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.sourceBreadcrumb { display: flex; align-items: center; gap: 8px; color: var(--loom-color-text-muted); font-size: var(--loom-font-size-2); }
-.sourceBreadcrumb > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .injection { display: flex; flex-direction: column; gap: 10px; border-block-start: 1px solid var(--loom-color-divider); padding-block-start: 14px; }
 .injection .sectionHeading { flex-wrap: wrap; }
 .evidenceFields { margin: 10px 0; display: flex; flex-direction: column; gap: 10px; }
@@ -203,12 +186,12 @@
 .identityDialog .identity dt { color: var(--loom-color-text-subtle); }
 .identityDialog .identity dd { margin: 0; align-items: center; }
 .identityDialog .identity code { font-size: var(--loom-font-size-1); }
-@media (max-width: 480px) { .referenceLinks { grid-template-columns: 1fr; } .identityDialog .identity dl > div { grid-template-columns: 80px minmax(0, 1fr); gap: 8px; } }
+@include respond-below('xs') { .referenceLinks { grid-template-columns: 1fr; } .identityDialog .identity dl > div { grid-template-columns: 80px minmax(0, 1fr); gap: 8px; } }
 
 .steps { padding: 0 20px; margin-bottom: 10px; flex-shrink: 0; overflow-x: auto; }
 .stepLabel { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
 .stepLabel > span[title] { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 760px) { .steps { padding-inline: 16px; } }
+@include respond-below('mobile') { .steps { padding-inline: 16px; } }
 
 .headingActions { display: inline-flex; align-items: center; gap: 8px; }
 

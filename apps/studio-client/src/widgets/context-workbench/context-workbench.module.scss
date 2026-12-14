@@ -135,9 +135,7 @@
 .bindingItemLabel {
   font-weight: 500;
   font-size: var(--loom-font-size-2, 13px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .bindingItemBadge {

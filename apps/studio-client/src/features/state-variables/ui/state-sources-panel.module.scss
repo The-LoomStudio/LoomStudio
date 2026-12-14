@@ -10,22 +10,6 @@
   letter-spacing: 0;
 }
 
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex: 0 0 auto;
-  gap: 12px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--loom-color-divider);
-
-  h2 {
-    margin: 0;
-    font-size: 14px;
-    overflow-wrap: anywhere;
-  }
-}
-
 .masterPane {
   height: 100%;
   min-height: 0;
@@ -85,40 +69,6 @@
 
 .masterBody {
   flex: 1 1 0;
-  min-height: 0;
-  overflow: auto;
-  padding: 8px;
-  box-sizing: border-box;
-}
-
-.iconButton {
-  min-height: 32px;
-  padding: 6px 4px 10px !important;
-  margin: 0 !important;
-  font-size: var(--loom-font-size-3);
-  line-height: 1;
-  border: 0 !important;
-  background: transparent !important;
-  color: var(--loom-color-text-subtle);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: color 0.12s ease;
-
-  &:hover:not(:disabled) {
-    color: var(--loom-color-text);
-  }
-
-  &:disabled {
-    opacity: 0.35;
-    cursor: default;
-  }
-}
-
-.master {
-  height: 100%;
   min-height: 0;
   overflow: auto;
   padding: 8px;

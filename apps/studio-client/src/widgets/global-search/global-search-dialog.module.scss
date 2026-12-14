@@ -64,7 +64,7 @@
   border-radius: 999px;
   color: var(--loom-color-accent-strong);
   background: color-mix(in srgb, var(--loom-color-accent) 12%, transparent);
-  span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  span { @include text-ellipsis; }
   svg { flex-shrink: 0; }
 }
 .spinner { margin-left: auto; color: var(--loom-color-text-subtle); animation: spin 1s linear infinite; }
@@ -96,7 +96,7 @@
 .resultHeading { min-width: 0; display: flex; align-items: center; gap: 8px; }
 .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
 .kind { color: var(--loom-color-text-subtle); font-size: 10px; flex-shrink: 0; }
-.path, .source { color: var(--loom-color-text-subtle); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path, .source { @include text-ellipsis; color: var(--loom-color-text-subtle); font-size: 11px; }
 .snippet { color: var(--loom-color-text-muted); font-size: 12px; line-height: 1.55; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .enter { flex-shrink: 0; color: var(--loom-color-text-subtle); opacity: 0; }
 .item[data-selected='true'] .enter { opacity: 1; }
@@ -118,7 +118,7 @@
 :global(html[data-loom-motion='reduce']) .dialog,
 :global(html[data-loom-motion='reduce']) .dialog::backdrop,
 :global(html[data-loom-motion='reduce']) .spinner { animation: none !important; }
-@media (prefers-reduced-motion: reduce) {
+@include reduced-motion {
   :global(html:not([data-loom-motion='full'])) .dialog,
   :global(html:not([data-loom-motion='full'])) .dialog::backdrop,
   :global(html:not([data-loom-motion='full'])) .spinner { animation: none !important; }

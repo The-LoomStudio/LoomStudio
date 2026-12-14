@@ -118,7 +118,7 @@
   background: rgb(0 0 0 / 52%);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  backdrop-filter: blur(8px);
+  @include backdrop-blur(blur(8px));
 }
 
 .status,
@@ -179,7 +179,7 @@
   white-space: nowrap;
 }
 
-@media (max-width: 640px) {
+@include respond-below('narrow') {
   .dialog[data-loom-ui-dialog] {
     width: 100vw;
     max-width: 100vw;

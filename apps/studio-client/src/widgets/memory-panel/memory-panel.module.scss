@@ -13,4 +13,4 @@
 .pageTabs button { display:grid; place-items:center; width:36px; height:34px; border:0; border-radius:8px; background:transparent; color:var(--loom-color-text-muted); cursor:pointer; }
 .pageTabs button[aria-selected=true] { background:var(--loom-color-accent-soft); color:var(--loom-color-accent); }
 .pageTabs button:focus-visible { outline:2px solid var(--loom-color-accent); }
-@media(max-width:640px) { .owner { min-height:220px; } .ownerLabels { max-width:60%; } }
+@include respond-below('narrow') { .owner { min-height:220px; } .ownerLabels { max-width:60%; } }

@@ -127,10 +127,10 @@
   background: var(--loom-color-surface);
   box-shadow: 0 8px 28px #0004;
   img { display: block; width: 100%; height: 156px; object-fit: contain; border-radius: 8px; }
-  strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
+  strong { @include text-ellipsis; font-size: 12px; font-weight: 500; }
   span { font-size: 11px; color: var(--loom-color-text-muted); overflow-wrap: anywhere; }
 }
-@media (prefers-reduced-motion: reduce) { .face, .remove { transition: none; } .spinner { animation: none; } }
+@include reduced-motion { .face, .remove { transition: none; } .spinner { animation: none; } }
 
 .download { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; color: var(--loom-color-text); text-decoration: none; border-radius: 8px; font-size: 12px; }
 .download:hover { background: var(--loom-color-surface-muted); }

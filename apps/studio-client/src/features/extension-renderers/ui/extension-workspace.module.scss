@@ -34,7 +34,6 @@
   color: var(--loom-color-text-subtle);
 }
 
-
 .header {
   position: relative;
   padding: 16px 24px;
@@ -56,7 +55,6 @@
 }
 
 .packageTree small,
-.module small,
 .contribution small {
   color: var(--loom-color-text-subtle);
 }
@@ -64,7 +62,6 @@
 .header,
 .header button,
 .actions,
-.module > header,
 .packageHeader,
 .contribution {
   display: flex;
@@ -141,8 +138,6 @@
   overflow-wrap: anywhere;
 }
 
-
-
 .storySummary, .summaryEmpty {
   display: flex;
   align-items: flex-start;
@@ -162,28 +157,30 @@
 
   button,
   .headerActionBtn {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    width: 28px !important;
-    height: 28px !important;
-    min-height: 28px !important;
-    padding: 0 !important;
-    border: 0 !important;
-    border-radius: var(--loom-radius-control) !important;
-    background: transparent !important;
-    color: var(--loom-color-text-muted) !important;
-    cursor: pointer;
-    transition: color 120ms ease, background-color 120ms ease;
+    @include elevate-specificity {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      min-height: 28px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--loom-radius-control);
+      background: transparent;
+      color: var(--loom-color-text-muted);
+      cursor: pointer;
+      transition: color 120ms ease, background-color 120ms ease;
 
-    &:hover {
-      color: var(--loom-color-accent) !important;
-      background: var(--loom-color-surface-hover) !important;
-    }
+      &:hover {
+        color: var(--loom-color-accent);
+        background: var(--loom-color-surface-hover);
+      }
 
-    svg {
-      width: 14px !important;
-      height: 14px !important;
+      svg {
+        width: 14px;
+        height: 14px;
+      }
     }
   }
 }
@@ -231,9 +228,7 @@
     display: block;
     font-size: 11px;
     color: var(--loom-color-text-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include text-ellipsis;
   }
 }
 
@@ -268,31 +263,33 @@
 }
 
 .installPackageBtn {
-  display: inline-flex !important;
-  align-items: center;
-  gap: 5px;
-  width: auto !important;
-  min-height: 32px;
-  margin: 0 !important;
-  padding: 6px 4px 10px !important;
-  border: 0 !important;
-  border-radius: 0;
-  background: transparent !important;
-  color: var(--loom-color-text-muted) !important;
-  font-size: var(--loom-font-size-3);
-  font-weight: var(--loom-font-weight-4, 500);
-  line-height: 1;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: color var(--loom-motion-duration-fast, 120ms) ease;
+  @include elevate-specificity {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    width: auto;
+    min-height: 32px;
+    margin: 0;
+    padding: 6px 4px 10px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--loom-color-text-muted);
+    font-size: var(--loom-font-size-3);
+    font-weight: var(--loom-font-weight-4, 500);
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: color var(--loom-motion-duration-fast, 120ms) ease;
 
-  svg {
-    width: 14px !important;
-    height: 14px !important;
-  }
+    svg {
+      width: 14px;
+      height: 14px;
+    }
 
-  &:hover {
-    color: var(--loom-color-accent) !important;
+    &:hover {
+      color: var(--loom-color-accent);
+    }
   }
 }
 
@@ -332,36 +329,38 @@
 }
 
 .packageToggle {
-  display: flex !important;
-  align-items: center;
-  justify-content: center;
-  width: 28px !important;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 !important;
-  border: 0;
-  background: transparent !important;
-  color: var(--loom-color-text-subtle) !important;
-  opacity: 0.38;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: color 120ms ease, opacity 150ms ease, transform 120ms ease;
+  @include elevate-specificity {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--loom-color-text-subtle);
+    opacity: 0.38;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: color 120ms ease, opacity 150ms ease, transform 120ms ease;
 
-  svg {
-    width: 18px !important;
-    height: 18px !important;
-  }
-
-  &:hover:not(:disabled) {
-    opacity: 0.85;
-  }
-
-  &[aria-pressed='true'] {
-    color: var(--loom-color-accent) !important;
-    opacity: 1;
+    svg {
+      width: 18px;
+      height: 18px;
+    }
 
     &:hover:not(:disabled) {
-      opacity: 0.9;
+      opacity: 0.85;
+    }
+
+    &[aria-pressed='true'] {
+      color: var(--loom-color-accent);
+      opacity: 1;
+
+      &:hover:not(:disabled) {
+        opacity: 0.9;
+      }
     }
   }
 
@@ -462,7 +461,6 @@
 .detailFacts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 
 .packageHeader,
-.module > header,
 .contribution { justify-content: space-between; gap: 12px; }
 .packageHeader {
   margin-bottom: 20px;
@@ -658,19 +656,11 @@
   }
 }
 
-.module {
-  border-top: 1px solid var(--loom-color-divider);
-  padding: 14px 0;
-}
-
-.module > header > div:first-child,
 .contributionMain {
   min-width: 0;
   display: grid;
   gap: 3px;
 }
-
-.contributions { display: grid; gap: 6px; margin-top: 10px; }
 
 .contribution {
   border: 1px solid var(--loom-color-border);
@@ -707,12 +697,9 @@
   button { flex-shrink: 0; }
 }
 
-
 .moduleLinks { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
 
 .cardHeading { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid var(--loom-color-divider); font-size: 14px; font-weight: var(--loom-font-weight-5); }
-
-button.participationSidebarNotice { width: 100%; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; font: inherit; }
 
 .characterSummary .cardHeading {
   padding-bottom: 0;

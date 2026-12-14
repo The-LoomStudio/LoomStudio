@@ -188,7 +188,7 @@
   flex: 1;
   min-width: 0;
   gap: 4px;
-  > strong, > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  > strong, > span { @include text-ellipsis; }
 
   strong {
     font-size: var(--loom-font-size-2);

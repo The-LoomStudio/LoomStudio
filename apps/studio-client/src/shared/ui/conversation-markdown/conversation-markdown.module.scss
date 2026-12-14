@@ -1,3 +1,4 @@
+// style-guard-used: user, assistant
 .content {
   --loom-markdown-inline-code-bg: var(--loom-color-surface-subtle);
   --loom-markdown-inline-code-size: 0.9em;
@@ -87,7 +88,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@include reduced-motion {
   .content img {
     animation: none;
     opacity: 1;

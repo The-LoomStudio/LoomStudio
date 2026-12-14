@@ -273,9 +273,7 @@
   font-weight: 600;
   letter-spacing: 0.03em;
   color: var(--loom-color-text-subtle, #9ea9b0);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  @include text-ellipsis;
 }
 
 .groupHeaderRight {
@@ -373,18 +371,14 @@
   font-size: 13px;
   line-height: 1.25;
   color: var(--loom-color-text, #f2f4f5);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  @include text-ellipsis;
 }
 
 .itemSubtitle {
   font-size: 11px;
   line-height: 1.2;
   color: var(--loom-color-text-subtle, #9ea9b0);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  @include text-ellipsis;
 }
 
 .itemMeta {
@@ -560,9 +554,7 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--loom-color-text, #fff);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  @include text-ellipsis;
   text-align: center;
 }
 

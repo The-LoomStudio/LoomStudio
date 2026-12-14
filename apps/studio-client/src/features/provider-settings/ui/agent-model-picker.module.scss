@@ -88,8 +88,7 @@
 }
 
 /* 预设配置界面中的模型触发器（彻底融入背景，无框无容器色） */
-.selectionTrigger,
-.trigger {
+.selectionTrigger {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -103,7 +102,7 @@
   font-family: inherit;
   font-size: 14px;
   box-sizing: border-box;
-  transition: all 120ms ease;
+  transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease;
 
   &:hover:not(:disabled) {
     background: color-mix(in srgb, var(--loom-color-surface-raised, #394149) 45%, transparent);
@@ -138,10 +137,7 @@
 
 .selectionText {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
   font-weight: 500;
   font-size: 14px;
 }
@@ -154,8 +150,7 @@
 }
 
 :global(html[data-loom-glass-panels='true']) {
-  .selectionTrigger,
-  .trigger {
+  .selectionTrigger {
     background: transparent;
 
     &:hover:not(:disabled),
@@ -305,10 +300,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .currentLabel {
@@ -334,9 +326,7 @@
 .currentText {
   color: var(--loom-color-accent-strong, #e6c188);
   font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .unbindLink {
@@ -431,9 +421,7 @@
   font-weight: 600;
   letter-spacing: 0.03em;
   color: var(--loom-color-text-subtle, #9ea9b0);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  @include text-ellipsis;
 }
 
 .groupHeaderRight {

@@ -265,26 +265,3 @@
   font-size: var(--loom-font-size-2);
 }
 
-.rawToggle {
-  margin-top: 2px;
-
-  > summary {
-    cursor: pointer;
-    font-size: var(--loom-font-size-1);
-    color: var(--loom-color-text-muted);
-  }
-}
-
-.rawPre {
-  max-height: 220px;
-  overflow: auto;
-  margin: 6px 0 0;
-  padding: 8px;
-  border: 1px solid var(--loom-color-divider);
-  border-radius: var(--loom-radius-control);
-  background: var(--loom-color-surface-inset);
-  font-family: var(--loom-font-family-mono);
-  font-size: var(--loom-font-size-1);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}

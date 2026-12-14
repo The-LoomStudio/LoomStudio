@@ -1,0 +1,280 @@
+@use '@/styles/abstracts' as *;
+
+@include respond-below('mobile') {
+  .stageHeaderCenter:has(> [data-expanded='true']) {
+    top: calc(100% + 8px);
+  }
+
+  .stageFloatingHeader {
+    position: fixed !important;
+    top: max(6px, env(safe-area-inset-top, 0px)) !important;
+    left: 6px !important;
+    right: 6px !important;
+    height: 32px !important;
+    padding: 0 !important;
+    z-index: 50 !important;
+    gap: 6px;
+  }
+
+  .stageHeaderLeft {
+    height: 32px;
+    padding: 2px 9px;
+    gap: 2px;
+  }
+
+  .stageHeaderRight {
+    height: 32px;
+    padding: 0;
+    gap: 4px;
+  }
+
+  .stageAgentCapsule {
+    justify-content: center;
+    min-width: 32px;
+    height: 32px;
+    padding: 2px 6px;
+    gap: 4px;
+    max-width: 52px;
+  }
+
+  .stageAgentCapsuleBody {
+    display: none !important;
+  }
+
+  .dockTriggerZone {
+    display: none;
+  }
+
+  .viewModeControl {
+    display: none !important;
+  }
+
+  .windowModeButton {
+    display: none !important;
+  }
+
+  .mobileBackdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 38;
+    display: block;
+    background: rgba(0, 0, 0, 0.45);
+    @include backdrop-blur(blur(4px));
+  }
+
+  .floatingDock:not(.floatingDockActive) {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    transform: translateX(-100%) !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  .floatingDockActive {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    transform: translateX(0);
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    z-index: 40 !important;
+  }
+
+  .workspaceShellLayout {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 38px) !important;
+    height: calc(100% - max(6px, env(safe-area-inset-top, 0px)) - 38px) !important;
+  }
+
+  .workspaceShellLayout .workspacePanel {
+    min-width: 0 !important;
+    left: var(--loom-rail-collapsed-width) !important;
+    right: 0 !important;
+    width: calc(100% - var(--loom-rail-collapsed-width)) !important;
+  }
+
+  .workspaceShellLayout[data-rail-hidden='true'] .workspacePanel {
+    min-width: 0 !important;
+    inset: 0 0 0 0 !important;
+    width: 100% !important;
+  }
+
+  .windowResizeRight {
+    display: none !important;
+  }
+}
+
+.mobileBackdrop {
+  display: none;
+}
+
+:global(html[data-loom-motion='reduce']) {
+  .floatingDock,
+  .stageHeaderButton,
+  .viewModeIconSwap svg {
+    transition: none;
+  }
+
+  .workspaceRail,
+  .workspacePanel,
+  .workspaceMotionClip,
+  .dockBrandTextButton,
+  .railLabel,
+  .railGroupLabel,
+  .dockExpandLeading {
+    transition: none;
+  }
+
+  .railRecentDisclosure {
+    transition: none;
+  }
+
+  .workspaceBody {
+    transition: none;
+  }
+
+  .stageAgentCapsule {
+    transition: none;
+  }
+
+  .panelStage {
+    animation: none !important;
+    transition: none;
+  }
+}
+
+
+// Gate only host-owned effects; theme CSS and JS replacements remain independent.
+.workspacePanel[data-loom-motion-owner]:not([data-loom-motion-owner='native']) {
+  animation: none;
+  transition: none;
+}
+
+.floatingDock:has(.workspacePanel[data-loom-motion-owner]:not([data-loom-motion-owner='native'])) {
+  transition: none;
+
+  &[data-panel-motion='closing'] {
+    width: var(--loom-shell-panel-target-width) !important;
+
+    .workspacePanel { opacity: 1; }
+  }
+}
+
+:global(html[data-loom-native-motion='disable']) {
+  .floatingDock, .workspacePanel, .workspaceRail, .workspaceBody {
+    transition: none;
+  }
+  .workspacePanel { animation: none; }
+}
+
+.workspacePanel[data-loom-motion-owner='native'][data-loom-motion-phase='enter']:not([data-history-direction]) {
+  animation: panel-enter var(--loom-shell-motion-duration-enter) var(--loom-shell-motion-easing) both;
+}
+
+@keyframes panel-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@include respond-below('mobile') {
+  .stageFloatingHeader {
+    transition: none;
+    transform: translateY(calc(var(--loom-mobile-chrome-progress, 0) * (-100% - max(6px, env(safe-area-inset-top, 0px)))));
+  }
+  .workbench[data-mobile-chrome-hidden='true'] .stageFloatingHeader {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+:global(html[data-loom-motion='reduce']) .stageFloatingHeader { transition: none; }
+@include reduced-motion {
+  :global(html:not([data-loom-motion='full'])) .stageFloatingHeader { transition: none; }
+}
+
+@include respond-below('mobile') {
+  .workspaceShellLayout[data-mobile-content='true']:not(:has(.panelStage:not([hidden]) [data-mobile-workspace-pane='master'])) .workspaceRail { visibility: hidden; }
+  .workspaceShellLayout[data-mobile-content='true'] .workspacePanel {
+    left: 0 !important;
+    width: 100% !important;
+  }
+}
+
+// Mobile navigation is a fixed stack. Desktop Dock width/clip animations must not participate.
+@include respond-below('mobile') {
+  .floatingDock,
+  .floatingDock[data-panel-motion='closing'] {
+    width: 100% !important;
+    transition: none !important;
+    --loom-rail-collapsed-width: 48px;
+  }
+  .workspaceRail,
+  .workspacePanel,
+  .workspaceBody,
+  .dockBrandTextButton,
+  .railLabel,
+  .railGroupLabel {
+    transition: none !important;
+    animation: none !important;
+  }
+  .workspaceShellLayout .workspacePanel,
+  .floatingDock[data-panel-motion='closing'] .workspacePanel {
+    left: 0 !important;
+    width: 100% !important;
+    opacity: 1;
+    z-index: 3;
+  }
+  .workspaceShellLayout:has(.panelStage:not([hidden]) [data-mobile-workspace-pane='master']) .workspaceRail {
+    z-index: 4;
+  }
+  .floatingDock[data-panel-motion='closing'] .workspaceShellLayout .workspaceRail {
+    visibility: visible;
+    z-index: 2;
+    clip-path: none;
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@include respond-below('mobile') {
+  .workspacePanel { background: transparent; }
+  .workspaceBody { border-top-left-radius: 0; }
+}
+
+@include respond-below('mobile') {
+  :global(html[data-loom-glass-panels='true']) {
+    // The outer floatingDock owns the material on both desktop and mobile.
+    .workspacePanel { background: transparent; }
+    .workspaceRail { background: transparent; }
+  }
+}
+
+@include respond-below('mobile') {
+  .workspaceShellLayout > .workspaceRail { display: none !important; }
+  // Match the body border, explorer inset and tab label padding.
+  .workspaceHeader { padding-inline: calc(1px + 14px + 4px) !important; }
+  .mobileSidebar {
+    position: absolute; inset: 0; z-index: 45; width: 100%; height: 100%;
+    box-sizing: border-box; padding-top: calc(max(6px, env(safe-area-inset-top, 0px)) + 38px);
+    background: var(--loom-color-surface); overflow: hidden;
+    transform: translate3d(calc((var(--loom-mobile-drawer-progress, 0) - 1) * 100%),0,0);
+    transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+    &[data-open='false'] { pointer-events: none; }
+    &[data-mobile-drawer-dragging='true'] { transition: none; }
+  }
+  :global(html[data-loom-glass-panels='true']) .mobileSidebar {
+    background: color-mix(in srgb, var(--loom-color-surface) var(--loom-preview-opacity, 62%), transparent);
+    @include backdrop-blur(blur(var(--loom-preview-blur, 18px)) saturate(135%));
+  }
+  :global(html[data-loom-motion='reduce']) .mobileSidebar { transition: none; }
+}

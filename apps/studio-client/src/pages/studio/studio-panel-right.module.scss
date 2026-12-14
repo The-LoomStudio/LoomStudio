@@ -34,8 +34,7 @@
 
 :global(html[data-loom-glass-panels='true']) .panelRight {
   background: color-mix(in srgb, var(--loom-color-surface) var(--loom-preview-opacity, 58%), transparent);
-  -webkit-backdrop-filter: blur(var(--loom-preview-blur, 18px)) saturate(135%);
-  backdrop-filter: blur(var(--loom-preview-blur, 18px)) saturate(135%);
+  @include backdrop-blur(blur(var(--loom-preview-blur, 18px)) saturate(135%));
 }
 
 .resizeHandle {
@@ -77,14 +76,10 @@
   }
 }
 
-@media (max-width: 820px) {
+@include respond-below('compact') {
   .panelRight {
     position: fixed !important;
     inset: 0 !important;
-    top: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    bottom: 0 !important;
     width: 100% !important;
     max-width: 100% !important;
     height: 100% !important;

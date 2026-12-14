@@ -17,15 +17,14 @@
   background: color-mix(in srgb, var(--loom-color-surface) var(--loom-preview-opacity, 62%), transparent);
 }
 :global(html[data-loom-material-preview='glass']) .island {
-  -webkit-backdrop-filter: blur(calc(var(--loom-preview-blur, 18px) * 0.7)) saturate(130%);
-  backdrop-filter: blur(calc(var(--loom-preview-blur, 18px) * 0.7)) saturate(130%);
+  @include backdrop-blur(blur(calc(var(--loom-preview-blur, 18px) * 0.7)) saturate(130%));
 }
 .header { display: flex; align-items: stretch; height: 30px; }
 .character, .expand {
   display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: inherit; cursor: pointer; border-radius: 999px;
   &:hover { color: var(--loom-color-accent); }
 }
-.character { flex: 0 1 auto; min-width: 0; padding: 2px 6px; font-size: var(--loom-font-size-3); span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } }
+.character { flex: 0 1 auto; min-width: 0; padding: 2px 6px; font-size: var(--loom-font-size-3); span { @include text-ellipsis; } }
 .avatar { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
 .expand { flex: 1 0 32px; justify-content: flex-end; padding: 6px 12px 6px 4px; svg { transition: transform 200ms ease; } }
 .island[data-expanded='true'] .expand svg { transform: rotate(180deg); }
@@ -64,15 +63,15 @@
 .eyebrow { color: var(--loom-color-text-subtle); font-size: var(--loom-font-size-2); }
 .story { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .storyTitle { flex: 0 1 auto; min-width: 0; }
-.storyTitle strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--loom-font-size-5); font-weight: var(--loom-font-weight-5); }
+.storyTitle strong { @include text-ellipsis; display: block; font-size: var(--loom-font-size-5); font-weight: var(--loom-font-weight-5); }
 .separator { flex-shrink: 0; color: var(--loom-color-text-subtle); }
-.branch { display: flex; flex: 0 1 auto; width: max-content; min-width: 0; max-width: 40%; color: var(--loom-color-text-muted); span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+.branch { display: flex; flex: 0 1 auto; width: max-content; min-width: 0; max-width: 40%; color: var(--loom-color-text-muted); span { @include text-ellipsis; } }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 28px 0 20px; }
 .storyActions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-left: auto; }
 .workspaceLink[data-loom-ui-button] { color: var(--loom-color-info); }
 .danger { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--loom-color-divider); padding-top: 16px; }
 .danger > button { color: var(--loom-color-text-subtle); &:hover:not(:disabled) { color: var(--loom-color-danger); } }
-@media (prefers-reduced-motion: reduce) {
+@include reduced-motion {
   .island, .reveal, .expand svg { transition: none; }
 }
 
@@ -102,11 +101,11 @@
 .choiceText {
   display: grid;
   gap: 3px;
-  > span, > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  > span, > small { @include text-ellipsis; }
   > small { color: var(--loom-color-text-muted); font-size: var(--loom-font-size-2); }
 }
 
-@media (max-width: 768px) {
+@include respond-below('mobile') {
   .body {
     // Reserve the floating header, gap, character row and bottom safe area.
     max-height: max(0px, calc(100dvh - max(6px, env(safe-area-inset-top, 0px)) - env(safe-area-inset-bottom, 0px) - 116px));

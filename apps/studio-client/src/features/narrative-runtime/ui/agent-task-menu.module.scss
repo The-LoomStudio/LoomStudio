@@ -79,7 +79,7 @@
 
 .error { overflow-wrap: anywhere; }
 
-@media (max-width: 480px) {
+@include respond-below('xs') {
   .row { align-items: flex-start; }
   .actions { max-width: 72px; }
   .summary { display: none; }
@@ -97,11 +97,11 @@
 .row:last-child { border-bottom: 0; }
 :global(html[data-loom-motion='reduce']) .expansion,
 :global(html[data-loom-motion='reduce']) .chevron { transition: none; }
-@media (prefers-reduced-motion: reduce) {
+@include reduced-motion {
   :global(html:not([data-loom-motion='full'])) .expansion,
   :global(html:not([data-loom-motion='full'])) .chevron { transition: none; }
 }
-@media (max-width: 768px) {
+@include respond-below('mobile') {
   .bar { flex-direction: column; align-items: flex-start; gap: 0; }
   .toggle { max-width: 100%; text-align: left; }
   .summary { width: 100%; padding-bottom: 4px; white-space: normal; overflow-wrap: anywhere; }
@@ -110,7 +110,7 @@
 .runningIcon { animation: task-running 1.2s linear infinite; }
 @keyframes task-running { to { transform: rotate(360deg); } }
 :global(html[data-loom-motion='reduce']) .runningIcon { animation: none; }
-@media (prefers-reduced-motion: reduce) {
+@include reduced-motion {
   :global(html:not([data-loom-motion='full'])) .runningIcon { animation: none; }
 }
 

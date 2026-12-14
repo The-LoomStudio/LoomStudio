@@ -79,9 +79,7 @@
 .resultText strong,
 .resultText small,
 .resultText span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .resultText strong {

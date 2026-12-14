@@ -88,15 +88,10 @@
   .actions { grid-column: 1 / -1; }
 }
 
-.hint { color: var(--loom-color-text-muted); font-size: 12px; line-height: 1.6; }
-
-@media (max-width: 760px) {
+@include respond-below('mobile') {
   .row { grid-template-columns: minmax(0, 1fr) auto; }
   .actions { grid-column: 1 / -1; justify-content: flex-start; }
 }
-
-.choiceRow { padding: 12px 0; border-bottom: 1px solid var(--loom-color-divider); }
-.choiceRow > label { width: 100%; align-items: flex-start; }
 
 .packageHeading { display: flex; align-items: center; gap: 10px; min-width: 0; }
 

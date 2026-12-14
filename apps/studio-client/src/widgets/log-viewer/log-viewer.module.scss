@@ -27,7 +27,7 @@
 .report { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; }
 .report p { font-size: var(--loom-font-size-1); color: var(--loom-color-warning); }
 .report textarea { box-sizing: border-box; width: 100%; height: min(48dvh, 480px); resize: vertical; margin: 12px 0; font: 12px/1.6 var(--loom-font-family-mono); }
-@media (max-width: 640px) {
+@include respond-below('narrow') {
   .toolbar { gap: 8px; }
   .search { flex-basis: calc(100% - 110px); }
 }

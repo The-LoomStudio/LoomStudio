@@ -40,7 +40,7 @@
   }
 }
 
-@media (max-width: 820px) {
+@include respond-below('compact') {
   .triggerZone {
     display: none;
   }
@@ -57,7 +57,6 @@
     margin: 0 auto 4px;
   }
 }
-
 
 .taskCard {
   position: absolute;
@@ -81,9 +80,9 @@
   padding: 2px 12px;
   border: 0;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--loom-color-surface) 72%, transparent);
-  backdrop-filter: blur(16px) saturate(135%);
+  background: var(--loom-color-surface);
   box-shadow: 0 4px 16px #0002;
+  @include floating-glass(var(--loom-color-surface), 72%, 16px, 135%);
 }
 .taskCapsule { position: relative; justify-self: start; min-width: 0; max-width: 100%; }
 .timelineActions {
@@ -92,7 +91,7 @@
   button { border: 0; border-radius: 999px; background: transparent; color: var(--loom-color-accent); gap: 5px; white-space: nowrap; }
   svg { width: 14px; height: 14px; }
 }
-@media (max-width: 768px) {
+@include respond-below('mobile') {
   .taskCard { grid-template-columns: minmax(0, 1fr) auto; }
   .taskCapsule { height: 38px; border-radius: 999px; }
   .timelineActions:not(:empty) { width: 38px; padding: 0; }
@@ -100,9 +99,7 @@
 }
 .foreground { position: relative; z-index: 1; }
 
-.floatingRecovery { position: absolute; bottom: calc(100% + 4px); left: 0; width: min(440px, 100%); pointer-events: auto; }
-
-@media (max-width: 768px) {
+@include respond-below('mobile') {
   .layer { transition: none; }
   .layer:not([data-pinned='true']):not(:focus-within) {
     transform: translateY(calc(var(--loom-mobile-chrome-progress, 0) * (100% + 72px + env(safe-area-inset-bottom, 0px))));
@@ -113,6 +110,6 @@
   }
 }
 :global(html[data-loom-motion='reduce']) .layer { transition: none; }
-@media (prefers-reduced-motion: reduce) {
+@include reduced-motion {
   :global(html:not([data-loom-motion='full'])) .layer { transition: none; }
 }

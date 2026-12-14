@@ -42,7 +42,7 @@
   z-index: 40;
 }
 
-@media (max-width: 820px) {
+@include respond-below('compact') {
   .canvasStack {
     width: 100%;
   }

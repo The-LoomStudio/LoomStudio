@@ -92,24 +92,6 @@ importers:
         specifier: 4.1.11
         version: 4.1.11(@types/node@24.19.2)(happy-dom@20.14.6)(vite@8.2.2(@types/node@24.19.2)(esbuild@0.28.0)(jiti@2.7.0)(sass@1.101.0)(tsx@4.23.13)(yaml@2.9.0))
 
-  apps/playground:
-    dependencies:
-      '@loom-studio/application-runtime':
-        specifier: workspace:*
-        version: link:../../packages/application-runtime
-      '@loom-studio/kernel':
-        specifier: workspace:*
-        version: link:../../packages/kernel
-      '@loom-studio/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-      diff:
-        specifier: 8.0.2
-        version: 8.0.2
-      yaml:
-        specifier: ^2.9.0
-        version: 2.9.0
-
   apps/studio-client:
     dependencies:
       '@codemirror/commands':
@@ -348,9 +330,6 @@ importers:
 
   official/extensions/story-memory:
     dependencies:
-      '@loom-studio/extension-sdk':
-        specifier: workspace:*
-        version: link:../../../packages/extension-sdk
       '@loom-studio/ui':
         specifier: workspace:*
         version: link:../../../packages/loom-ui
@@ -363,6 +342,10 @@ importers:
       react-dom:
         specifier: 19.3.0
         version: 19.3.0(react@19.3.0)
+    devDependencies:
+      '@loom-studio/extension-sdk':
+        specifier: workspace:*
+        version: link:../../../packages/extension-sdk
 
   packages/ai-gateway:
     dependencies:

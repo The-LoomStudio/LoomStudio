@@ -87,16 +87,16 @@
 }
 .treeToggle:disabled { opacity: 0.25; cursor: default; }
 .treeToggle svg { width: 18px; height: 18px; }
-@media (max-width: 760px) { .heading, .content { padding-inline: 16px; } .tabs { padding-inline: 16px; } }
+@include respond-below('mobile') { .heading, .content { padding-inline: 16px; } .tabs { padding-inline: 16px; } }
 
 .tools { display: flex; align-items: center; gap: 4px; padding: 0 var(--script-inset) 8px; flex-shrink: 0; }
 
 .sourcePicker { padding: 0 var(--script-inset) 8px; }
 .sourceTrigger { width: 100%; justify-content: space-between; }
-.sourceTrigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sourceTrigger span { @include text-ellipsis; }
 
 .mobileFilters { display: none; }
-@media (max-width: 768px) {
+@include respond-below('mobile') {
   .mobileFilters { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px var(--script-inset); }
   .sidebar .toolbar, .sidebar .filterTabs { display: none; }
 }

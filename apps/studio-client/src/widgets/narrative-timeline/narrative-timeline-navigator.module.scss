@@ -130,13 +130,13 @@
   to { opacity: 1; transform: translateY(-50%) translateX(0); }
 }
 
-@media (max-width: 820px) {
+@include respond-below('compact') {
   .navigator {
     display: none;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@include reduced-motion {
   :global(html:not([data-loom-motion='full'])) {
     .tickMark,
     .ticks { transition: none; }

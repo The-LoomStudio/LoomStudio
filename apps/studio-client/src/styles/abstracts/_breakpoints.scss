@@ -1,0 +1,28 @@
+@use 'sass:map';
+
+$loom-breakpoints: (
+  'xs': 480px,
+  'narrow': 640px,
+  'mobile': 768px,
+  'compact': 820px,
+);
+
+@mixin respond-below($bp) {
+  $value: $bp;
+  @if map.has-key($loom-breakpoints, $bp) {
+    $value: map.get($loom-breakpoints, $bp);
+  }
+  @media (max-width: $value) {
+    @content;
+  }
+}
+
+@mixin respond-above($bp) {
+  $value: $bp;
+  @if map.has-key($loom-breakpoints, $bp) {
+    $value: map.get($loom-breakpoints, $bp);
+  }
+  @media (min-width: ($value + 1px)) {
+    @content;
+  }
+}

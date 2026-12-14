@@ -17,7 +17,7 @@
 .period { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding-bottom: 8px; font-size: var(--loom-font-size-3); }
 .periodLabel { flex: none; white-space: nowrap; }
 .period select { width: auto; flex: none; }
-.periodLabel, .muted { color: var(--loom-color-text-muted); }
+.periodLabel { color: var(--loom-color-text-muted); }
 .scroll { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px 28px; scrollbar-gutter: stable; }
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 2px 0 22px; margin-bottom: 22px; border-bottom: 1px solid var(--loom-color-divider); }
 .metric { display: flex; flex-direction: column; gap: 9px; padding: 0 20px; min-width: 0; border-left: 1px solid var(--loom-color-divider); }
@@ -139,10 +139,7 @@
 
 .sliceName {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
   color: var(--loom-color-text);
 }
 
@@ -301,17 +298,13 @@ select.cleanSelect {
 .tableEntityPrimary {
   font-weight: 500;
   color: var(--loom-color-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  @include text-ellipsis;
 }
 
 .tableEntitySecondary {
   color: var(--loom-color-text-subtle);
   font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  @include text-ellipsis;
 }
 
 .chartToolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: -8px; margin-bottom: 8px; }
@@ -322,9 +315,6 @@ select.cleanSelect {
 .day { display: flex; align-items: flex-end; justify-content: center; height: 100%; min-width: 0; padding: 0; border: 0; border-radius: 3px 3px 0 0; background: transparent; cursor: pointer; }
 .day:hover, .day[aria-pressed='true'] { background: color-mix(in srgb, var(--loom-color-accent) 14%, transparent); }
 .bar { display: flex; flex-direction: column-reverse; width: 75%; max-width: 32px; overflow: hidden; border-radius: 3px 3px 0 0; }
-.inputBar { background: color-mix(in srgb, var(--loom-color-accent) 70%, var(--loom-color-surface)); }
-.outputBar { background: var(--loom-color-info); }
-.day[aria-pressed='true'] .inputBar, .day:hover .inputBar { background: var(--loom-color-accent); }
 .axis { display: flex; justify-content: space-between; margin-top: 7px; font-size: var(--loom-font-size-2); color: var(--loom-color-text-muted); }
 .chartCaption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 36px; margin-top: 10px; font-size: var(--loom-font-size-2); }
 .inputLegend::before, .outputLegend::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 2px; background: var(--loom-color-accent); }
@@ -349,8 +339,7 @@ select.cleanSelect {
 .table tbody tr:hover { background: var(--loom-color-surface-emphasis); }
 .table th:first-child, .table td:first-child { padding-left: 12px; }
 .table td:not(:first-child), .table th:not(:first-child) { text-align: right; white-space: nowrap; }
-.table strong, .providerName { font-weight: var(--loom-font-weight-5); }
-.providerName { display: flex; align-items: center; gap: 7px; }
+.table strong { font-weight: var(--loom-font-weight-5); }
 .table small { display: block; margin-top: 5px; color: var(--loom-color-text-muted); font-size: var(--loom-font-size-2); }
 .resourceGroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 24px; align-items: start; }
 .resourceGroup { min-width: 0; }
@@ -403,7 +392,7 @@ select.cleanSelect {
   .storageHero > span { margin-left: 0; flex-basis: 100%; }
   .sectionHeader { flex-wrap: wrap; }
 }
-@media (max-width: 640px) {
+@include respond-below('narrow') {
   .dialog[data-loom-ui-dialog][data-layout='workbench'] { width: calc(100vw - 12px); max-width: calc(100vw - 12px); height: calc(var(--loom-viewport-height, 100dvh) - 12px); max-height: calc(var(--loom-viewport-height, 100dvh) - 12px); }
 }
 

@@ -10,7 +10,7 @@
 .viewport img { position: absolute; top: 50%; left: 50%; max-width: none; max-height: none; transform-origin: center; pointer-events: none; }
 .message { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 14px; max-width: 85%; overflow-wrap: anywhere; }
 .notice { position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); max-width: 85%; margin: 0; padding: 8px 12px; background: #222; color: #fff; border-radius: 4px; font-size: 12px; overflow-wrap: anywhere; pointer-events: none; }
-@media (max-width: 480px) { .toolbar button { width: 36px; height: 40px; } .scale { width: 44px; } .separator { margin: 0 3px; } }
+@include respond-below('xs') { .toolbar button { width: 36px; height: 40px; } .scale { width: 44px; } .separator { margin: 0 3px; } }
 
 .viewer[data-loom-ui-dialog][data-layout='media'] {
   background: transparent;
@@ -18,7 +18,7 @@
 }
 .viewer[data-loom-ui-dialog]::backdrop {
   background: rgb(0 0 0 / 65%);
-  backdrop-filter: blur(6px);
+  @include backdrop-blur(blur(6px));
 }
 .viewer[data-loom-ui-dialog][data-layout='media'] [data-loom-ui-dialog-header] {
   padding: max(var(--loom-page-header-padding, 8px), env(safe-area-inset-top)) max(var(--loom-page-header-padding, 8px), env(safe-area-inset-right)) var(--loom-page-header-padding, 8px) max(var(--loom-page-header-padding, 8px), env(safe-area-inset-left));

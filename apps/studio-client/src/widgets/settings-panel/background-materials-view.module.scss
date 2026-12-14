@@ -145,10 +145,7 @@
   overflow-wrap: anywhere;
 
   strong, span {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
+    @include line-clamp(2);
   }
 
   strong { font-size: 13px; line-height: 18px; font-weight: 500; }
@@ -167,7 +164,7 @@
   gap: 8px;
   padding: 4px 8px 8px 12px;
 
-  small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--loom-color-text-muted); }
+  small { @include text-ellipsis; color: var(--loom-color-text-muted); }
 }
 
 .empty, .note {
@@ -187,9 +184,7 @@
 
   :global([data-loom-ui-dialog-header]) h2 {
     font-size: 14px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include text-ellipsis;
     text-transform: none;
   }
 }
@@ -227,17 +222,6 @@
     font-weight: 600;
     color: var(--loom-color-text);
   }
-}
-
-.range {
-  display: grid;
-  gap: 12px;
-  padding: 12px 0;
-
-  span { display: flex; justify-content: space-between; gap: 12px; }
-  output { color: var(--loom-color-text-muted); font-variant-numeric: tabular-nums; }
-  input { width: 100%; margin: 0; accent-color: var(--loom-color-accent); }
-  input:disabled { opacity: .45; }
 }
 
 .sliderGroup {

@@ -5,7 +5,7 @@
 .treeHint { margin: 12px 16px; color: var(--loom-color-text-muted); font-size: var(--loom-font-size-2); line-height: 1.6; }
 .detail { height: 100%; min-height: 0; display: flex; flex-direction: column; }
 .fileHeader { min-height: 64px; flex: none; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--loom-color-border-subtle, var(--loom-color-divider)); }
-.fileIdentity { min-width: 0; display: flex; align-items: center; gap: 10px; flex: 1; > svg { flex-shrink: 0; color: var(--loom-color-text-muted); } > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; } strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--loom-font-size-3); font-weight: 600; } span { font-size: var(--loom-font-size-1); color: var(--loom-color-text-muted); overflow-wrap: anywhere; } }
+.fileIdentity { min-width: 0; display: flex; align-items: center; gap: 10px; flex: 1; > svg { flex-shrink: 0; color: var(--loom-color-text-muted); } > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; } strong { @include text-ellipsis; font-size: var(--loom-font-size-3); font-weight: 600; } span { font-size: var(--loom-font-size-1); color: var(--loom-color-text-muted); overflow-wrap: anywhere; } }
 .saveState { display: flex; align-items: center; gap: 4px; color: var(--loom-color-text-muted); font-size: var(--loom-font-size-1); margin-right: 8px; white-space: nowrap; }
 .content { min-height: 0; flex: 1; overflow: auto; padding: 0 20px 20px; display: flex; flex-direction: column; gap: 14px; }
 .content > :first-child { margin-top: 20px; }

@@ -120,10 +120,7 @@
 
 .label {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
   color: var(--loom-color-text-subtle);
   font-size: var(--loom-font-size-1);
 }
@@ -317,7 +314,7 @@
   height: 100%;
 }
 
-@media (max-width: 768px) {
+@include respond-below('mobile') {
   .toolbar { position:static; box-shadow:none; }
   .editor[data-compact='true'] .toolbar { position:static; box-shadow:none; }
   .editorHost { scroll-margin-block:12px; }

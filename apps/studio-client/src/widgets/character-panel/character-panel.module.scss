@@ -76,7 +76,6 @@
 .galleryToolbar,
 .profileToolbar,
 .profileIdentity,
-.sectionHeader,
 .sessionsHeader {
   display: flex;
   align-items: center;
@@ -215,7 +214,10 @@
   background: transparent;
   color: var(--loom-color-text-subtle);
   cursor: pointer;
-  transition: all 180ms cubic-bezier(0.2, 0, 0, 1);
+  transition:
+    background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+    color 180ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
 
   svg {
     width: 14px;
@@ -411,7 +413,7 @@
   overflow-wrap: anywhere;
 }
 
-@media (min-width: 641px) {
+@include respond-above('narrow') {
   .profileBackButton {
     display: none !important;
   }
@@ -504,7 +506,6 @@
 .groupDialog {
   width: min(32rem, calc(100% - 24px));
 }
-
 
 .groupRowWrap,
 .groupRow,
@@ -707,126 +708,134 @@
 }
 
 .inlineNameInput {
-  box-sizing: border-box;
-  width: 100%;
-  margin: 0;
-  padding: 3px 0;
-  border: 0 !important;
-  border-bottom: 1.5px solid transparent !important;
-  border-radius: 0;
-  background: transparent;
-  color: var(--loom-color-text);
-  font: inherit;
-  font-size: var(--loom-font-size-6);
-  font-weight: var(--loom-font-weight-7);
-  line-height: 1.25;
-  outline: 0 !important;
-  box-shadow: none !important;
-  transition: border-color 140ms ease;
+  @include elevate-specificity {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 3px 0;
+    border: 0;
+    border-bottom: 1.5px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    color: var(--loom-color-text);
+    font: inherit;
+    font-size: var(--loom-font-size-6);
+    font-weight: var(--loom-font-weight-7);
+    line-height: 1.25;
+    outline: 0;
+    box-shadow: none;
+    transition: border-color 140ms ease;
 
-  &:hover {
-    border-bottom-color: color-mix(in srgb, var(--loom-color-border) 60%, transparent) !important;
-  }
+    &:hover {
+      border-bottom-color: color-mix(in srgb, var(--loom-color-border) 60%, transparent);
+    }
 
-  &:focus {
-    border-bottom-color: var(--loom-color-accent) !important;
-    box-shadow: none !important;
+    &:focus {
+      border-bottom-color: var(--loom-color-accent);
+      box-shadow: none;
+    }
   }
 }
 
 .inlineAuthorInput {
-  box-sizing: border-box;
-  width: 100%;
-  margin: 4px 0 0;
-  padding: 2px 0;
-  border: 0 !important;
-  border-bottom: 1px solid transparent !important;
-  border-radius: 0;
-  background: transparent;
-  color: var(--loom-color-text-muted);
-  font: inherit;
-  font-size: var(--loom-font-size-2);
-  line-height: 1.4;
-  outline: 0 !important;
-  box-shadow: none !important;
-  transition: border-color 140ms ease, color 140ms ease;
+  @include elevate-specificity {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 4px 0 0;
+    padding: 2px 0;
+    border: 0;
+    border-bottom: 1px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    color: var(--loom-color-text-muted);
+    font: inherit;
+    font-size: var(--loom-font-size-2);
+    line-height: 1.4;
+    outline: 0;
+    box-shadow: none;
+    transition: border-color 140ms ease, color 140ms ease;
 
-  &:hover {
-    border-bottom-color: color-mix(in srgb, var(--loom-color-border) 60%, transparent) !important;
-  }
+    &:hover {
+      border-bottom-color: color-mix(in srgb, var(--loom-color-border) 60%, transparent);
+    }
 
-  &:focus {
-    border-bottom-color: var(--loom-color-accent) !important;
-    box-shadow: none !important;
-    color: var(--loom-color-text);
-  }
-
-  &:read-only {
-    cursor: default;
-
-    &:hover,
     &:focus {
-      border-bottom-color: transparent !important;
-      color: var(--loom-color-text-muted);
+      border-bottom-color: var(--loom-color-accent);
+      box-shadow: none;
+      color: var(--loom-color-text);
+    }
+
+    &:read-only {
+      cursor: default;
+
+      &:hover,
+      &:focus {
+        border-bottom-color: transparent;
+        color: var(--loom-color-text-muted);
+      }
     }
   }
 }
 
 .inlineDescriptionInput {
-  box-sizing: border-box;
-  width: 100%;
-  margin-top: 7px;
-  padding: 10px 12px;
-  border: 1px solid transparent;
-  border-radius: var(--loom-radius-control, 6px);
-  background: var(--loom-color-surface-subtle);
-  color: var(--loom-color-text);
-  font: inherit;
-  font-size: var(--loom-font-size-3);
-  line-height: 1.6;
-  resize: vertical;
-  min-height: 120px;
-  outline: 0 !important;
-  box-shadow: none !important;
-  transition: border-color 140ms ease, background 140ms ease;
+  @include elevate-specificity {
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 7px;
+    padding: 10px 12px;
+    border: 1px solid transparent;
+    border-radius: var(--loom-radius-control, 6px);
+    background: var(--loom-color-surface-subtle);
+    color: var(--loom-color-text);
+    font: inherit;
+    font-size: var(--loom-font-size-3);
+    line-height: 1.6;
+    resize: vertical;
+    min-height: 120px;
+    outline: 0;
+    box-shadow: none;
+    transition: border-color 140ms ease, background 140ms ease;
 
-  &:hover {
-    border-color: color-mix(in srgb, var(--loom-color-border) 60%, transparent);
-  }
+    &:hover {
+      border-color: color-mix(in srgb, var(--loom-color-border) 60%, transparent);
+    }
 
-  &:focus {
-    border-color: var(--loom-color-accent);
-    background: var(--loom-color-surface-raised, rgba(255, 255, 255, 0.04));
-    box-shadow: none !important;
+    &:focus {
+      border-color: var(--loom-color-accent);
+      background: var(--loom-color-surface-raised, rgba(255, 255, 255, 0.04));
+      box-shadow: none;
+    }
   }
 }
 
 .inlineOpeningTextarea {
-  box-sizing: border-box;
-  width: 100%;
-  margin-top: 6px;
-  padding: 12px 14px;
-  border: 1px solid transparent;
-  border-radius: var(--loom-radius-control, 6px);
-  background: var(--loom-color-surface-subtle);
-  color: var(--loom-color-text);
-  font: inherit;
-  font-size: var(--loom-font-size-3);
-  line-height: 1.6;
-  resize: vertical;
-  min-height: 240px;
-  outline: 0 !important;
-  box-shadow: none !important;
-  transition: border-color 140ms ease, background 140ms ease;
+  @include elevate-specificity {
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 6px;
+    padding: 12px 14px;
+    border: 1px solid transparent;
+    border-radius: var(--loom-radius-control, 6px);
+    background: var(--loom-color-surface-subtle);
+    color: var(--loom-color-text);
+    font: inherit;
+    font-size: var(--loom-font-size-3);
+    line-height: 1.6;
+    resize: vertical;
+    min-height: 240px;
+    outline: 0;
+    box-shadow: none;
+    transition: border-color 140ms ease, background 140ms ease;
 
-  &:hover {
-    border-color: color-mix(in srgb, var(--loom-color-border) 60%, transparent);
-  }
+    &:hover {
+      border-color: color-mix(in srgb, var(--loom-color-border) 60%, transparent);
+    }
 
-  &:focus {
-    border-color: var(--loom-color-accent);
-    background: var(--loom-color-surface-raised, rgba(255, 255, 255, 0.04));
-    box-shadow: none !important;
+    &:focus {
+      border-color: var(--loom-color-accent);
+      background: var(--loom-color-surface-raised, rgba(255, 255, 255, 0.04));
+      box-shadow: none;
+    }
   }
 }
 
@@ -899,7 +908,7 @@
   font-size: var(--loom-font-size-2, 12px);
   font-weight: 500;
   cursor: pointer;
-  transition: all 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 
   &:hover:not(:disabled) {
     color: var(--loom-color-text);
@@ -920,7 +929,7 @@
   background: transparent;
   color: var(--loom-color-text-subtle);
   cursor: pointer;
-  transition: all 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 
   &:hover:not(:disabled) {
     color: var(--loom-color-danger, #ef4444);
@@ -980,8 +989,6 @@
   white-space: pre-wrap;
 }
 
-
-
 .openingSection {
   display: flex;
   flex-direction: column;
@@ -1009,7 +1016,9 @@
 }
 
 .deleteButton {
-  color: var(--loom-color-danger) !important;
+  @include elevate-specificity {
+    color: var(--loom-color-danger);
+  }
 }
 
 .exportOptions {
@@ -1072,33 +1081,6 @@
   color: var(--loom-color-text-muted);
   font-size: var(--loom-font-size-2);
   line-height: var(--loom-line-height-body);
-}
-
-.remoteImportForm,
-.remoteImportForm label {
-  display: grid;
-  gap: 7px;
-}
-
-.remoteImportForm label > span {
-  color: var(--loom-color-text-muted);
-  font-size: var(--loom-font-size-2);
-}
-
-.remoteImportForm input {
-  min-height: 34px;
-  padding: 6px 8px;
-}
-
-.remoteImportForm p {
-  margin: 0;
-  color: var(--loom-color-text-subtle);
-  font-size: var(--loom-font-size-2);
-  line-height: var(--loom-line-height-body);
-}
-
-.remoteImportForm .remoteImportError {
-  color: var(--loom-color-danger);
 }
 
 .sessions {
@@ -1232,9 +1214,7 @@
   font-weight: var(--loom-font-weight-5, 500);
   color: var(--loom-color-text);
   line-height: 1.35;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .currentBadge {
@@ -1274,7 +1254,7 @@
   letter-spacing: -0.2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
+@include reduced-motion {
   .gridCard img,
   .mediaLabel { transition: none; }
 }
@@ -1350,8 +1330,7 @@
   .galleryToolbar,
   .profileToolbar {
     background: color-mix(in srgb, var(--loom-color-surface) var(--loom-preview-opacity, 62%), transparent);
-    backdrop-filter: blur(var(--loom-preview-blur, 18px)) saturate(135%);
-    -webkit-backdrop-filter: blur(var(--loom-preview-blur, 18px)) saturate(135%);
+    @include backdrop-blur(blur(var(--loom-preview-blur, 18px)) saturate(135%));
   }
 
   .profileHeroShade {
@@ -1363,6 +1342,6 @@
   }
 }
 
-@media (max-width: 768px) {
+@include respond-below('mobile') {
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

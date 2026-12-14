@@ -1,7 +1,50 @@
+@use 'sass:string';
+
 // 单行文本截断
 @mixin text-ellipsis {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+// 多行文本截断
+@mixin line-clamp($lines: 2) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: $lines;
+  overflow: hidden;
+}
+
+// 减弱动态效果偏好收口
+@mixin reduced-motion {
+  @media (prefers-reduced-motion: reduce) {
+    @content;
+  }
+}
+
+// 毛玻璃滤镜前缀收口
+@mixin backdrop-blur($filter) {
+  -webkit-backdrop-filter: $filter;
+  backdrop-filter: $filter;
+}
+
+// 受全局毛玻璃面板开关控制的浮动材质（关闭毛玻璃时保持调用方原有的实色背景）
+@mixin floating-glass(
+  $surface: var(--loom-color-surface),
+  $opacity: var(--loom-preview-opacity, 62%),
+  $blur: var(--loom-preview-blur, 18px),
+  $saturate: 135%
+) {
+  :global(html[data-loom-glass-panels='true']) & {
+    background: color-mix(in srgb, #{$surface} #{$opacity}, transparent);
+    @include backdrop-blur(string.unquote('blur(#{$blur}) saturate(#{$saturate})'));
+  }
+}
+
+// 局部提升当前选择器在 @layer loom-native 内的特异性，无副作用覆盖 @loom-studio/ui 多属性选择器，替代 !important
+@mixin elevate-specificity {
+  &:not(#__loom_override__) {
+    @content;
+  }
 }
