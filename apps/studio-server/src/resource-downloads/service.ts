@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { unzipSync } from 'fflate'
+import { unzipSafely } from '@loom-studio/kernel/platform'
 import { createId } from '@loom-studio/shared'
 import type { Logger } from '@loom-studio/logging'
 import type { ExtensionManifest } from '@loom-studio/extension-sdk'
@@ -118,13 +118,18 @@ export function createResourceDownloadService(options: {
     timer.unref()
     void checkUpdates().catch(error => options.logger?.error('Resource update check failed', { event: 'resource.update.failed', data: { message: safeDownloadError(error) } }))
   }
-  function releaseMetadata(bytes: Uint8Array): { id: string; version: string; manifestUrl?: string } | undefined {
-    const files = unzipSync(bytes, { filter: entry => {
-      if (entry.name !== 'manifest.json') return false
-      if (entry.originalSize > 64 * 1024) throw new Error('Resource Manifest exceeds metadata size limit')
-      return true
-    } })
-    const manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(files['manifest.json'])) as { release?: { id?: unknown; version?: unknown; update?: { manifestUrl?: unknown } } }
+  async function releaseMetadata(bytes: Uint8Array): Promise<{ id: string; version: string; manifestUrl?: string } | undefined> {
+    const files = await unzipSafely(bytes, {
+      maxEntryCount: 10_000,
+      maxEntryBytes: 64 * 1024,
+      maxBundleBytes: 64 * 1024,
+      validatePath: () => {},
+      filterEntry: name => name === 'manifest.json',
+      label: 'Resource Manifest',
+    })
+    const manifestBytes = files.get('manifest.json')
+    if (!manifestBytes) throw new Error('Resource Manifest is missing manifest.json')
+    const manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(manifestBytes)) as { release?: { id?: unknown; version?: unknown; update?: { manifestUrl?: unknown } } }
     if (manifest.release === undefined) return undefined
     const release = manifest.release
     if (!release || typeof release.id !== 'string' || !release.id.trim() || typeof release.version !== 'string' || !semver.valid(release.version)) throw new Error('Resource release metadata requires a stable ID and SemVer version')
@@ -138,18 +143,18 @@ export function createResourceDownloadService(options: {
       return { directory: installed.directory, manifest: installed.manifest }
     }
     if (kind === 'preset') {
-      const artifact = decodePromptResourceZip(bytes)
+      const artifact = await decodePromptResourceZip(bytes)
       if (artifact.resourceKind !== 'preset') throw new Error('Downloaded resource is not a preset')
-      return { release: releaseMetadata(bytes) }
+      return { release: await releaseMetadata(bytes) }
     }
     if (isPng(bytes)) {
       const archive = readCardPngArchive(bytes) ?? readPolyglotArchive(bytes)
-      if (archive) { await decodeCardBundleZip(archive); return { release: releaseMetadata(archive) } }
+      if (archive) { await decodeCardBundleZip(archive); return { release: await releaseMetadata(archive) } }
       // Non-Loom PNGs remain staged for the existing explicit ST conversion importer.
       return {}
     }
     await decodeCardBundleZip(bytes)
-    return { release: releaseMetadata(bytes) }
+    return { release: await releaseMetadata(bytes) }
   }
   async function run(id: string, candidate: PreparedResourceCandidate, controller: AbortController) {
     const entry = task(id)

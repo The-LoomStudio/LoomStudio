@@ -43,7 +43,7 @@ export function createStoryMemory(ctx) {
   async function view(target) {
     const [all, head] = await Promise.all([records(target), latest()]);
     const config = await policy(target, all);
-    const batches = all.filter(item => item.recordType === BATCH && item.data.branchId === target.branchId);
+    const batches = all.filter(item => item.recordType === BATCH);
     const byId = new Map(batches.map(item => [item.id, item]));
     const validity = new Map();
     async function valid(record, visiting = new Set()) {

@@ -1,4 +1,3 @@
-import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Button, Dialog } from '@loom-studio/ui'
 import { t as defaultT, type Translator } from '../../shared/i18n/index.js'

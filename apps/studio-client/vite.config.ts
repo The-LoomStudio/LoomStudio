@@ -10,6 +10,7 @@ const resolvePath = (relative: string) => fileURLToPath(new URL(relative, import
 const packageVersion = JSON.parse(readFileSync(resolvePath('../../package.json'), 'utf8')).version as string
 const studioServerUrl = process.env.STUDIO_SERVER_URL ?? 'http://127.0.0.1:18010'
 const clientPort = Number(process.env.PORT ?? 18011)
+const studioProxyPaths = ['/auth', '/assets', '/card-extensions', '/cards', '/extension-assets', '/extensions', '/trpc'] as const
 const analyzeBundle = process.env.LOOM_ANALYZE_BUNDLE === '1'
 
 export default defineConfig({
@@ -86,16 +87,10 @@ export default defineConfig({
   server: {
     host: process.env.STUDIO_CLIENT_HOST ?? (process.env.LOOM_DEV_LAN === '1' ? '0.0.0.0' : '127.0.0.1'),
     port: clientPort,
-    proxy: {
-      '/auth': studioServerUrl,
-      '/assets': studioServerUrl,
-      '/cards': studioServerUrl,
-      '/extensions': studioServerUrl,
-      '/trpc': studioServerUrl,
-    },
+    proxy: Object.fromEntries(studioProxyPaths.map(path => [path, studioServerUrl])),
   },
   preview: {
-    proxy: Object.fromEntries(['/auth', '/assets', '/cards', '/extensions', '/trpc'].map(path => [path, {
+    proxy: Object.fromEntries(studioProxyPaths.map(path => [path, {
       target: studioServerUrl,
       // Keep the browser's Host and Origin paired for same-origin session checks.
       changeOrigin: false,

@@ -15,9 +15,7 @@ import {
   type LoomScriptMountTarget,
   type LoomScriptSettingDefinition,
   type LoomScriptSettings,
-  type RendererUsages,
   type ScriptTextTransformRule,
-  type TextRuleUsages,
 } from '@loom-studio/shared/loom-scripts'
 import type { LoomScript, LoomScriptMount, LoomScriptOwner } from '../../../entities/index.js'
 import type { StudioApi } from '../../../shared/api/studio-api.js'

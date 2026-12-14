@@ -1,5 +1,3 @@
-import type { messages as zhCN } from '../zh-cn/common.js'
-
 export const messages = {
   'fileTree.folderDetails': '폴더 상세 보기',
   'history.tabRecent': '최근',

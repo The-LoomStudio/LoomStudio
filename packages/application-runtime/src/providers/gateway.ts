@@ -834,7 +834,7 @@ function toApplicationGatewayResult(result: Awaited<ReturnType<ReturnType<typeof
     ...(result.finishReason ? { finishReason: result.finishReason } : {}),
     ...(result.rawFinishReason ? { rawStopReason: result.rawFinishReason } : {}),
     ...(result.usage ? { usage: result.usage } : {}),
-    providerCallId: result.providerCallId ?? createId('provider-call'),
+    ...(result.providerCallId ? { providerCallId: result.providerCallId } : {}),
     ...(result.raw ? { raw: result.raw } : {}),
   }
 }
@@ -858,11 +858,19 @@ function normalizeProviderNetworkError(error: unknown): Error {
   return normalized
 }
 
+function isFetchNetworkTypeError(error: TypeError): boolean {
+  const message = error.message.toLowerCase()
+  return message === 'fetch failed'
+    || message === 'failed to fetch'
+    || message.includes('networkerror')
+    || message.includes('network request failed')
+}
+
 function isProviderNetworkFailure(error: unknown): boolean {
   if (readCauseCode(error)) return true
   let current = error
   for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth += 1) {
-    if (current instanceof TypeError) return true
+    if (current instanceof TypeError && isFetchNetworkTypeError(current)) return true
     current = 'cause' in current ? Reflect.get(current, 'cause') : undefined
   }
   return false

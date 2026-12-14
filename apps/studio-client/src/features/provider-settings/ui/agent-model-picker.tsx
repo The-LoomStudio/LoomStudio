@@ -1,4 +1,3 @@
-import { t as defaultDialogT } from '../../../shared/i18n/index.js'
 import { useRef, useState } from 'react'
 import { Bot, Check, Layers, Server, X } from 'lucide-react'
 import { Button, Dialog, SearchField } from '@loom-studio/ui'

@@ -31,7 +31,7 @@ export function createResourceDownloadUse(options: {
   async function promptArtifact(id: string) {
     const entry = options.downloads.readArtifact(id)
     if (entry.kind !== 'preset') throw new Error('Select a Preset download')
-    return decodePromptResourceZip(await readFile(entry.path))
+    return await decodePromptResourceZip(await readFile(entry.path))
   }
   async function trackAdopted(taskId: string, targetId?: string): Promise<string | undefined> {
     try {
@@ -138,7 +138,7 @@ export function createResourceDownloadUse(options: {
           result = { kind: artifact.kind, message: '扩展文件安装完成；授权和资源采用请在扩展工作台处理' }
         } else {
           if (artifact.kind === 'preset') {
-            const imported = await options.runtime.importPromptResource({ artifact: decodePromptResourceZip(bytes) }, { clientId })
+            const imported = await options.runtime.importPromptResource({ artifact: await decodePromptResourceZip(bytes) }, { clientId })
             result = { kind: artifact.kind, id: imported.resource.id, message: '预设已导入' }
           } else {
             if (!options.cards.cardPng) throw new Error('Card transfer unavailable')

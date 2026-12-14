@@ -1,4 +1,4 @@
-import initialSource from '../../../../../../docs/architecture/extensions/examples/scene-background-card.loom.js?raw'
+import initialSource from './scene-background-card.loom.txt?raw'
 
 export const sceneScriptMetadataId = 'example.scene-background-card'
 let source = initialSource
@@ -21,7 +21,7 @@ export const sceneScriptDevelopment = {
 }
 
 if (import.meta.hot) {
-  import.meta.hot.accept('../../../../../../docs/architecture/extensions/examples/scene-background-card.loom.js?raw', next => {
+  import.meta.hot.accept('./scene-background-card.loom.txt?raw', next => {
     if (!next) return
     source = next.default
     emit()

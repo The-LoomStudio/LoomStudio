@@ -129,7 +129,6 @@ Server 的 `./trpc` 是仅含 `types` 的 package export，Client 通过 TypeScr
 - 正文窗口与编辑生命周期：[`NarrativeTimeline`](../../../apps/studio-client/src/widgets/narrative-timeline/narrative-timeline.tsx)
 - 工作区导航持久化：[`studio-workspace.ts`](../../../apps/studio-client/src/shared/studio-shell/studio-workspace.ts)
 - Shared Lore Mount Schema：[`prompt-resource-contracts.ts`](../../../packages/shared/src/prompt-resource-contracts.ts)
-- Provider 显式目录缓存：[`use-explicit-catalog.ts`](../../../apps/studio-client/src/shared/api/use-explicit-catalog.ts)
 - 消息分段：[`message-segments.ts`](../../../apps/studio-client/src/features/message-content/model/message-segments.ts)
 - 安全 HTML：[`safe-html.ts`](../../../apps/studio-client/src/shared/ui/markdown-content/safe-html.ts)
 - UI 公共依赖出口：[`packages/loom-ui/src/index.ts`](../../../packages/loom-ui/src/index.ts)

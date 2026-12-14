@@ -116,7 +116,7 @@ describe('script management scope controls', () => {
     await click(host.querySelector('[data-file-tree-node-id="scene-card"]'))
     expect(host.querySelector('[aria-label="脚本查看范围"] [aria-selected="true"]')?.textContent).toBe('全局')
     expect(host.querySelector('[aria-label="脚本详情"] [aria-selected="true"]')?.textContent).toBe('源码')
-    await click([...host.querySelectorAll('[aria-label="脚本详情"] [role="tab"]')].find(node => node.textContent === '运行与配置')!)
+    await click([...host.querySelectorAll('[aria-label="脚本详情"] [role="tab"]')].find(node => node.textContent === '运行与授权')!)
     const roleSwitch = host.querySelector('[aria-label="当前角色启用脚本"]')!
     expect(roleSwitch.getAttribute('aria-pressed')).toBe('true')
     expect(host.querySelector('[aria-label="全局启用脚本"]')?.getAttribute('aria-pressed')).toBe('false')
@@ -169,7 +169,7 @@ describe('script management scope controls', () => {
     const refreshMount = vi.spyOn(api, 'refreshMount')
     const { host, changed } = await render(api)
     await click(host.querySelector('[data-file-tree-node-id="scene-card"]'))
-    await click([...host.querySelectorAll('[aria-label="脚本详情"] [role="tab"]')].find(node => node.textContent === '运行与配置')!)
+    await click([...host.querySelectorAll('[aria-label="脚本详情"] [role="tab"]')].find(node => node.textContent === '运行与授权')!)
     const role = host.querySelector('[aria-label="当前角色脚本配置"]')!
     await click(role.querySelector('[role="switch"][aria-label="自动显示"]'))
     await click([...role.querySelectorAll('button')].find(button => button.textContent === '保存配置')!)
@@ -193,7 +193,7 @@ describe('script management scope controls', () => {
     const updateMount = vi.spyOn(api, 'updateMount')
     const { host } = await render(api, 'runtime')
     await click(host.querySelector('[data-file-tree-node-id="status"]'))
-    await click([...host.querySelectorAll('[aria-label="脚本详情"] [role="tab"]')].find(node => node.textContent === '运行与配置')!)
+    await click([...host.querySelectorAll('[aria-label="脚本详情"] [role="tab"]')].find(node => node.textContent === '运行与授权')!)
     const pending = host.querySelector('[aria-label="全局默认配置"]')!
     expect(pending).not.toBeNull()
     const maxDepthInput = pending.querySelector<HTMLInputElement>('input[type="number"][placeholder="不限"]')!

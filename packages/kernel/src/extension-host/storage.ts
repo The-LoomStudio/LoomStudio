@@ -91,7 +91,7 @@ export function createExtensionStorageContext(
         if (existing && !existing.meta.tombstone && input.expectedVersion === undefined) {
           throw new Error(`expectedVersion is required when updating Extension Config: ${input.key}`)
         }
-        const timestamp = new Date().toISOString()
+        const timestamp = (options.now ?? (() => new Date().toISOString()))()
         const result = await options.documents.write({
           id,
           type: extensionConfigDocumentType,
@@ -158,7 +158,7 @@ export function createExtensionStorageContext(
         assertStorageToken(input.recordType, 'Extension Record type')
         await validateStorageScope(options, input.scope, record.target)
         const bindings = await validateEntityRefs(options, input.bindings ?? [], record.target)
-        const timestamp = new Date().toISOString()
+        const timestamp = (options.now ?? (() => new Date().toISOString()))()
         const result = await options.documents.write({
           id: createId('extension-record'),
           type: extensionRecordDocumentType,
@@ -195,7 +195,7 @@ export function createExtensionStorageContext(
             data: structuredClone(input.data),
             bindings,
             createdAt: existing.content.createdAt,
-            updatedAt: new Date().toISOString(),
+            updatedAt: (options.now ?? (() => new Date().toISOString()))(),
           },
           expectedVersion: input.expectedVersion,
           actor,

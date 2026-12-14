@@ -1,8 +1,7 @@
 import { resourceReleaseSchema } from '@loom-studio/shared'
 import { normalizeCardBundleArtifact, type CardBundleArtifact, type PortableExtensionPayloadArtifact } from '@loom-studio/application-runtime/artifacts'
-import { Unzip, UnzipInflate, UnzipPassThrough, zipSync } from 'fflate'
-import { crc32 } from 'node:zlib'
-import { readZipChecksums } from '@loom-studio/kernel/asset-store'
+import { zipSync } from 'fflate'
+import { unzipSafely } from '@loom-studio/kernel/platform'
 import { loadCardResourceFiles, projectCardFiles, restoreCardFiles, validateBundlePath, type CardFilesIndex } from './card-bundle-files.js'
 
 const manifestPath = 'manifest.json'
@@ -152,7 +151,7 @@ export async function decodeCardBundleZip(source: Uint8Array): Promise<{
   background?: CardBundleMedia
 }> {
   if (source.byteLength > maxBundleBytes) throw new Error(`Loom Card package exceeds ${maxBundleBytes} bytes`)
-  const files = await unzipSafely(source)
+  const files = await unzipBundleSafely(source)
   return decodeCardBundleFiles(files)
 }
 
@@ -245,96 +244,13 @@ function readScriptAttachments(
  * Failure semantics: Aborts immediately if entry count, declared size, actual chunk size,
  * or path traversal assertions fail to avoid resource exhaustion or arbitrary file writes.
  */
-function unzipSafely(source: Uint8Array): Promise<Map<string, Uint8Array>> {
-  return new Promise((resolve, reject) => {
-    const checksums = readZipChecksums(source, maxEntryCount)
-    const files = new Map<string, Uint8Array>()
-    let entryCount = 0
-    let declaredTotal = 0
-    let actualTotal = 0
-    let pending = 0
-    let inputComplete = false
-    let settled = false
-    const seenPaths = new Set<string>()
-    const fail = (error: unknown) => {
-      if (settled) return
-      settled = true
-      reject(error instanceof Error ? error : new Error(String(error)))
-    }
-    const finish = () => {
-      if (!settled && inputComplete && pending === 0) {
-        if (seenPaths.size !== checksums.size) {
-          fail(new Error('ZIP local entries do not match the central directory'))
-          return
-        }
-        settled = true
-        resolve(files)
-      }
-    }
-    const unzip = new Unzip(file => {
-      try {
-        const directory = file.name.endsWith('/')
-        validateBundlePath(directory ? file.name.slice(0, -1) : file.name)
-        if (!checksums.has(file.name)) throw new Error(`ZIP entry is missing from the central directory: ${file.name}`)
-        if (seenPaths.has(file.name)) throw new Error(`Duplicate ZIP entry path: ${file.name}`)
-        seenPaths.add(file.name)
-        entryCount += 1
-        if (entryCount > maxEntryCount) throw new Error(`Loom Card package exceeds ${maxEntryCount} entries`)
-        if (file.originalSize !== undefined && (!Number.isSafeInteger(file.originalSize) || file.originalSize < 0 || file.originalSize > maxEntryBytes)) {
-          throw new Error(`Invalid or oversized ZIP entry: ${file.name}`)
-        }
-        declaredTotal += file.originalSize ?? 0
-        if (declaredTotal > maxBundleBytes) throw new Error('Loom Card package expands beyond the allowed size')
-        const chunks: Uint8Array[] = []
-        let actualSize = 0
-        let checksum = 0
-        pending += 1
-        file.ondata = (error, data, final) => {
-          if (settled) return
-          if (error) {
-            fail(error)
-            return
-          }
-          actualSize += data.byteLength
-          actualTotal += data.byteLength
-          if ((file.originalSize !== undefined && actualSize > file.originalSize) || actualSize > maxEntryBytes
-            || actualTotal > maxBundleBytes || (directory && actualSize !== 0)) {
-            fail(new Error(`ZIP entry exceeds its declared size: ${file.name}`))
-            return
-          }
-          chunks.push(data)
-          checksum = crc32(data, checksum)
-          if (!final) return
-          if (checksum !== checksums.get(file.name)) {
-            fail(new Error(`ZIP checksum mismatch: ${file.name}`))
-            return
-          }
-          if (file.originalSize !== undefined && actualSize !== file.originalSize) {
-            fail(new Error(`ZIP entry size mismatch: ${file.name}`))
-            return
-          }
-          if (!directory) files.set(file.name, Buffer.concat(chunks))
-          pending -= 1
-          finish()
-        }
-        file.start()
-      } catch (error) {
-        fail(error)
-      }
-    })
-    unzip.register(UnzipPassThrough)
-    unzip.register(UnzipInflate)
-    try {
-      const chunkSize = 64 * 1024
-      for (let offset = 0; offset < source.byteLength && !settled; offset += chunkSize) {
-        unzip.push(source.subarray(offset, offset + chunkSize), offset + chunkSize >= source.byteLength)
-      }
-      if (pending > 0 && !settled) throw new Error('Truncated Loom Card ZIP entry')
-      inputComplete = true
-      finish()
-    } catch (error) {
-      fail(error)
-    }
+function unzipBundleSafely(source: Uint8Array): Promise<Map<string, Uint8Array>> {
+  return unzipSafely(source, {
+    maxEntryCount,
+    maxEntryBytes,
+    maxBundleBytes,
+    validatePath: validateBundlePath,
+    label: 'Loom Card package',
   })
 }
 

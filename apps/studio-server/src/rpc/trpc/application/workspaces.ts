@@ -90,8 +90,8 @@ export const workspacesProcedures = {
       resourceId: readString(params, 'resourceId'),
     }
   })).query(({ ctx, input }) => ctx.runtime.exportPromptResource(input)),
-  'importPromptResourceZip': procedure.input(jsonInput((params: JsonValue | undefined) => ({ base64: readString(params, 'base64') }))).mutation(({ ctx, input }) => {
-    const artifact = decodePromptResourceZip(Buffer.from(input.base64, 'base64'))
+  'importPromptResourceZip': procedure.input(jsonInput((params: JsonValue | undefined) => ({ base64: readString(params, 'base64') }))).mutation(async ({ ctx, input }) => {
+    const artifact = await decodePromptResourceZip(Buffer.from(input.base64, 'base64'))
     return ctx.runtime.importPromptResource({ artifact }, ctx.request)
   }),
   'exportPromptResourceZip': procedure.input(jsonInput((params: JsonValue | undefined) => ({ resourceId: readString(params, 'resourceId') }))).query(async ({ ctx, input }) => {

@@ -100,7 +100,7 @@ Studio 的临时异步状态按 `bootstrap`、`cards`、`resources`、`provider-
 `@tanstack/react-query`（根应用在 [`main.tsx`](../../../apps/studio-client/src/main.tsx) 配置 `refetchOnWindowFocus: false`、`refetchOnReconnect: false`、`retry: false`、`staleTime: 30_000`）作为已迁移远端状态的权威缓存层，负责同 key 请求去重、缓存、占位保留与失效；Query Cache 不是领域持久化，也不保存未提交草稿。当前权威消费者已覆盖：
 
 - 角色卡目录与详情（[`use-cards.ts`](../../../apps/studio-client/src/features/cards/model/use-cards.ts)）；
-- Provider 账号、AI 能力预设与网关提供商（[`use-provider-settings.ts`](../../../apps/studio-client/src/features/provider-settings/model/use-provider-settings.ts)、[`use-explicit-catalog.ts`](../../../apps/studio-client/src/shared/api/use-explicit-catalog.ts)）；
+- Provider 账号、AI 能力预设与网关提供商（[`use-provider-settings.ts`](../../../apps/studio-client/src/features/provider-settings/model/use-provider-settings.ts)）；
 - 用量、游玩、资源库存与存储/数据库快照（[`use-dashboard.ts`](../../../apps/studio-client/src/features/dashboard/model/use-dashboard.ts)、[`studio-dashboard.tsx`](../../../apps/studio-client/src/app/studio-dashboard.tsx)）；
 - 模型观测与 Inspector 三联排错账本（[`use-observations.ts`](../../../apps/studio-client/src/features/observability/model/use-observations.ts)、[`use-run-ledgers.ts`](../../../apps/studio-client/src/features/observability/model/use-run-ledgers.ts)）；
 - 历史预览与会话摘要状态（[`use-history-previews.ts`](../../../apps/studio-client/src/features/sessions/model/use-history-previews.ts)、[`use-session-summary-status.ts`](../../../apps/studio-client/src/features/sessions/model/use-session-summary-status.ts)、[`session-summary-activity.tsx`](../../../apps/studio-client/src/features/sessions/ui/session-summary-activity.tsx)）；

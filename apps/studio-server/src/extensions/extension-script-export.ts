@@ -23,7 +23,7 @@ export function createExtensionScriptArchiveExporter(options: {
     }
     if (installed.packageVersion !== input.version) throw new Error(`Extension archive version differs from its installed scripts: ${input.packageId}`)
 
-    const files = readExtensionPackageZip(input.archive)
+    const files = await readExtensionPackageZip(input.archive)
     const paths = new Map<string, string>()
     for (const path of Object.keys(files)) {
       const normalized = posix.normalize(path)

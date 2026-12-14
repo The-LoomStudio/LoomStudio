@@ -1,6 +1,7 @@
 import type { ExtensionManifest } from '@loom-studio/extension-sdk'
 import { isRecord, type JsonValue } from '@loom-studio/shared'
-import { unzipSync, zipSync } from 'fflate'
+import { zipSync } from 'fflate'
+import { unzipSafely } from '../platform/index.js'
 import { randomUUID } from 'node:crypto'
 import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -147,7 +148,7 @@ export async function installExtensionPackageFromZip(options: {
   flat?: boolean
   loadPromptResourceFiles?: PromptResourceFileLoader
 }): Promise<InstalledExtensionPackage> {
-  const files = readExtensionPackageZip(options.source)
+  const files = await readExtensionPackageZip(options.source)
   const stagingDirectory = await mkdtemp(join(tmpdir(), 'loom-extension-'))
   try {
     for (const [entryName, bytes] of Object.entries(files)) {
@@ -170,36 +171,18 @@ export async function installExtensionPackageFromZip(options: {
   }
 }
 
-export function readExtensionPackageZip(source: Uint8Array): Record<string, Uint8Array> {
+export async function readExtensionPackageZip(source: Uint8Array): Promise<Record<string, Uint8Array>> {
   if (source.byteLength > maxPackageBytes) {
     throw new Error('Extension Package exceeds the local install size limit')
   }
-  const seenEntries = new Set<string>()
-  let declaredFiles = 0
-  let declaredBytes = 0
-  const files = unzipSync(source, {
-    filter: entry => {
-      safeZipEntryPath('/loom-extension-archive', entry.name)
-      if (seenEntries.has(entry.name)) throw new Error(`Extension Package ZIP contains a duplicate path: ${entry.name}`)
-      seenEntries.add(entry.name)
-      declaredFiles += 1
-      declaredBytes += entry.originalSize ?? 0
-      if (declaredFiles > maxPackageFiles || declaredBytes > maxPackageBytes) {
-        throw new Error('Extension Package exceeds the local install size limit')
-      }
-      return true
-    },
+  const files = await unzipSafely(source, {
+    maxEntryCount: maxPackageFiles,
+    maxEntryBytes: maxPackageBytes,
+    maxBundleBytes: maxPackageBytes,
+    validatePath: path => { safeZipEntryPath('/loom-extension-archive', path) },
+    label: 'Extension Package',
   })
-  const budget = { files: 0, bytes: 0 }
-  for (const [entryName, bytes] of Object.entries(files)) {
-    if (entryName.endsWith('/')) continue
-    budget.files += 1
-    budget.bytes += bytes.byteLength
-    if (budget.files > maxPackageFiles || budget.bytes > maxPackageBytes) {
-      throw new Error('Extension Package exceeds the local install size limit')
-    }
-  }
-  return files
+  return Object.fromEntries(files)
 }
 
 async function resolveZipPackageDirectory(root: string): Promise<string> {
