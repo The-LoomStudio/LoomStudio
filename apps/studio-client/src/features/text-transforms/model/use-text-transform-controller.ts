@@ -16,7 +16,8 @@ import type { StudioApi } from '../../../shared/api/studio-api.js'
 import { t } from '../../../shared/i18n/index.js'
 import type { Translator } from '../../../shared/i18n/index.js'
 import type { ClientRendererHost, ClientRendererRegistration } from '../../../shared/extension-renderer-runtime/client-renderer-host.js'
-import { rendererContributionKey, rendererSurfacePolicies } from '../../../shared/extension-renderer-runtime/renderer-registry.js'
+import type { BuiltinRendererSurface } from '@loom-studio/extension-sdk'
+import { builtinRendererSurfacePolicies, rendererContributionKey } from '../../../shared/extension-renderer-runtime/renderer-registry.js'
 import { notify } from '../../../shared/notifications/index.js'
 import { useTextTransformInspection } from './use-text-transform-inspection.js'
 
@@ -504,7 +505,7 @@ export function listRuntimeRendererRegistrations(host: ClientRendererHost): Arra
   const claims = host.activeClaims()
   const instances = host.instances()
   const diagnostics = host.diagnostics()
-  return (Object.keys(rendererSurfacePolicies) as Array<keyof typeof rendererSurfacePolicies>).flatMap(surface => host.list(surface)).map(registration => {
+  return (Object.keys(builtinRendererSurfacePolicies) as BuiltinRendererSurface[]).flatMap(surface => host.list(surface)).map(registration => {
     const key = rendererContributionKey(registration)
     return {
       key,

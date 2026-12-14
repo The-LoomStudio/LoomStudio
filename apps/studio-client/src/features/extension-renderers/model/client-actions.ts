@@ -67,7 +67,8 @@ export function matchesClientActionCondition(
   placement: ClientActionPlacement,
   context: ClientCommandInvocationContext,
 ): boolean {
-  if (placement.when?.active === 'timeline') return Boolean(context.timelineId)
-  if (placement.when?.active === 'agent-session') return Boolean(context.agentSessionId)
+  if (placement.when?.active === 'timeline' && !context.timelineId) return false
+  if (placement.when?.active === 'agent-session' && !context.agentSessionId) return false
+  if (placement.when?.messageRole && context.messageRole && placement.when.messageRole !== context.messageRole) return false
   return true
 }

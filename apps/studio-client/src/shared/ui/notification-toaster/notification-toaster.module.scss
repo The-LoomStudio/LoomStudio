@@ -7,8 +7,7 @@
   border-radius: var(--loom-radius-popover, 12px);
   color: #fff;
   background: rgba(30, 30, 36, 0.85);
-  backdrop-filter: blur(24px) saturate(190%);
-  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  @include backdrop-blur(blur(24px) saturate(190%));
   border: 0;
   box-shadow: none;
   font-size: var(--loom-font-size-body, 13px);
@@ -57,6 +56,16 @@
       color: #fff;
     }
   }
+
+  &.loading {
+    background: rgba(30, 30, 36, 0.92);
+    border: 1px solid color-mix(in srgb, var(--loom-color-accent) 42%, transparent);
+    box-shadow: none;
+
+    .icon {
+      color: var(--loom-color-accent);
+    }
+  }
 }
 
 .content {
@@ -83,6 +92,7 @@
 }
 
 .icon {
+  position: relative;
   order: 1;
   width: var(--loom-icon-size-5);
   height: var(--loom-icon-size-6);
@@ -91,6 +101,35 @@
   place-items: center;
   color: rgba(255, 255, 255, 0.75);
   margin-top: 1px;
+}
+
+.loader {
+  --size: calc(15px * var(--loom-ui-scale));
+  position: relative;
+  inset: auto;
+  display: grid;
+  place-items: center;
+
+  :global(.sonner-spinner) {
+    top: 50%;
+    left: 50%;
+  }
+
+  :global(.sonner-loading-bar) {
+    background: var(--loom-color-accent);
+  }
+}
+
+@include reduced-motion {
+  .loader,
+  .loader :global(.sonner-loading-bar) {
+    animation: none;
+    transition: none;
+  }
+
+  .loader :global(.sonner-loading-bar) {
+    opacity: 0.65;
+  }
 }
 
 .icon svg {

@@ -12,9 +12,10 @@ import {
   createStatisticsStore,
 } from '@loom-studio/application-runtime/data'
 import { createExtensionAgentTasks } from './extensions/extension-agent-tasks.js'
+import { createExtensionConnectionService } from './extensions/extension-connections.js'
 import { createExtensionApplicationAdapter } from './extensions/extension-application-adapter.js'
 import { createCardTransferService } from './codecs/card-transfer-service.js'
-import { createApplicationRuntime, createObservationStore } from '@loom-studio/application-runtime'
+import { createApplicationRuntime, createObservationStore, createProxiedFetch } from '@loom-studio/application-runtime'
 import { canReadCardExtensionAsset, canExtensionConsumeAsset } from './extensions/extension-asset-access.js'
 import { createAssetStore, createBlobStore } from '@loom-studio/kernel/asset-store'
 import { createInMemoryDiagnosticsRegistry } from '@loom-studio/kernel/diagnostics'
@@ -209,7 +210,7 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           const createSqliteBackup = (prefix: string): Promise<{ filename: string; path: string; sizeBytes: number }> => {
             const run = backupQueue.then(async () => {
               if (databaseFile === ':memory:') {
-                await dataEngine.backup(join(backupRoot, `${prefix}.sqlite`))
+                throw Object.assign(new Error('In-memory SQLite databases cannot be backed up'), { code: 'data.backup_unsupported' })
               }
               await mkdir(backupRoot, { recursive: true })
               const stamp = nowIso().replace(/[:.]/g, '-')
@@ -256,7 +257,13 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             backend: options.secretBackend ?? createKeyringSecretBackend(),
             createId,
             now: nowIso,
-            authorizeUse: (_metadata, context) => context.caller === 'application.ai-gateway',
+            authorizeUse: (metadata, context) => context.caller === 'application.ai-gateway'
+              || (metadata.owner.type === 'resource-source'
+                && metadata.purpose === 'platform-authentication'
+                && context.caller === metadata.owner.id)
+              || (context.caller === 'extension-connection'
+                && metadata.owner.type === 'extension-connection'
+                && metadata.purpose === 'extension.connections'),
             onCleanupFailure: () => {
               diagnostics.add({
                 severity: 'warning',
@@ -362,6 +369,20 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
 
           const extensionAgentTasks = createExtensionAgentTasks({ runtime: applicationRuntime, documents })
           const extensionFileData = createExtensionFileData(localPaths.dataRoot, documents)
+          const proxiedFetch = createProxiedFetch(networkSettings.resolveProxyUrl)
+          const extensionConnections = createExtensionConnectionService({
+            documents,
+            secrets,
+            createId,
+            now: nowIso,
+            listPackages: () => extensionManager ? extensionManager.listPackages().map(pkg => ({
+              packageId: pkg.packageId,
+              displayName: pkg.displayName,
+              target: pkg.target ?? { kind: 'global' as const },
+              connections: pkg.resources?.connections ?? [],
+            })) : [],
+            fetch: proxiedFetch,
+          })
           const resourceDownloads = createResourceDownloadService({
             directory: join(localPaths.cacheRoot, 'resource-downloads'),
             logger: options.logger?.child('resource.downloads'),
@@ -369,7 +390,13 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           resources.resourceDownloads = resourceDownloads
 
           const extensionHost = createExtensionHost({
+            now: nowIso,
             resourceSourceCredentials: createSourceCredentialStore(join(localPaths.configRoot, 'source-credentials.json'), secrets),
+            extensionConnections: {
+              list: (packageId, target, connectionId) => extensionConnections.listForExtension(packageId, target, connectionId),
+              use: (input, signal, operation) => extensionConnections.use(input, signal, operation),
+            },
+            extensionFetch: (input, init) => proxiedFetch(input, init),
             registerResourceSource: adapter => resourceDownloads.registerAdapter({
               ...adapter,
               matches: url => url.protocol === 'https:' && adapter.links.some(link => url.hostname === link.hostname && url.pathname.startsWith(link.pathPrefix)),
@@ -414,10 +441,8 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             deleteData: extensionFileData.removeGlobal,
             officialSetupFile,
             bundledDirectories: useOfficialExtensions
-              ? [
-                join(installationRoot, 'official/extensions/loom-assistant'),
-                join(installationRoot, 'official/extensions/story-memory'),
-              ] : [],
+              ? [join(installationRoot, 'official/extensions/story-memory')]
+              : [],
             bundledEnabledModules: { 'official.story-memory': ['server', 'client'] },
             readCardPackage: input => applicationRuntime.getCardExtensionPackage(input),
             listInstallations: () => applicationRuntime.listExtensionInstallations(),
@@ -563,6 +588,12 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             kernel,
             extensionManager,
             extensionHost,
+            extensionConnections,
+            serverOrigin: () => {
+              const addr = resources.httpServer?.address()
+              const activePort = typeof addr === 'object' && addr ? addr.port : port
+              return `http://127.0.0.1:${activePort}`
+            },
             diagnostics,
             characterCatalog,
             logs: options.logs,
@@ -650,6 +681,7 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
                 return eventBus.subscribe(['extensions.changed', 'extensions.data.changed', 'entity.lifecycle.changed', 'directories.media.changed', 'data.changed', agentRunListChanged], handler)
               },
             },
+            handleExtensionOAuthCallback: url => extensionConnections.handleOAuthCallback(url),
             logger: options.rpcLogger,
           })
           resources.httpServer = httpServer

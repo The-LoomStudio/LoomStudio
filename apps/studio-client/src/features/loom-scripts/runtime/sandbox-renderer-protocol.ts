@@ -3,7 +3,7 @@ import type { JsonValue } from '@loom-studio/shared'
 import { mountIsolatedFrame } from '../../../shared/iframe-runtime/frame-lifecycle.js'
 import { isFrameRecord, serveFrameRequests } from '../../../shared/iframe-runtime/frame-channel.js'
 import { boundFrameHeight, observeFrameSize } from '../../../shared/iframe-runtime/frame-size.js'
-import { readClientNotification } from '../../../shared/extension-renderer-runtime/renderer-notifications.js'
+import { readClientNotification, readClientNotificationId } from '../../../shared/extension-renderer-runtime/renderer-notifications.js'
 
 export type LoomSandboxRendererInstanceOptions = {
   contributionId: string
@@ -16,6 +16,7 @@ export type LoomSandboxRendererInstanceOptions = {
   settings?: Readonly<Record<string, string | number | boolean>>
   stateRead(target: { scope: 'global' } | { scope: 'timeline'; timelineId: string; branchId: string }): Promise<JsonValue>
   notify?(input: ClientNotification): void | Promise<void>
+  dismissNotification?(id: string): void | Promise<void>
   onClose(): void
   onDiagnostic(input: { code: string; message: string }): void
 }
@@ -28,6 +29,14 @@ export function mountLoomSandboxRenderer(root: HTMLElement, context: ClientRende
   let currentContext = toWireContext(context, options, options.inputs)
   const requests = serveFrameRequests(channel.port1, {
     async handle(method, params) {
+      if (method === 'notifications.dismiss') {
+        if (!options.grantedCapabilities.includes('ui.notify')) {
+          throw Object.assign(new Error('Capability ui.notify is not granted'), { code: 'capability.denied' })
+        }
+        const rawId = isFrameRecord(params) && !Object.keys(params).some(key => key !== 'id') ? params.id : params
+        await options.dismissNotification?.(readClientNotificationId(rawId))
+        return null
+      }
       const capability = method === 'state.read' ? 'state.read' : method === 'notifications.show' ? 'ui.notify' : undefined
       return resolveLoomSandboxCapability({ capability, input: params }, options.grantedCapabilities, options.stateRead, options.notify)
     },
@@ -170,7 +179,7 @@ function context(value){
   if(theme?.version===1){document.documentElement.style.colorScheme=theme.colorScheme;for(const [name,value] of Object.entries(theme.tokens))document.documentElement.style.setProperty(name,value);}
   if(value.host?.locale){document.documentElement.lang=value.host.locale;}
   return {...value,scriptSettings:Object.freeze(value.scriptSettings??{}),close:()=>port.postMessage({type:'loom.renderer.close',instanceId}),
-    notifications:{show:async input=>{await client.request('notifications.show',input);}},
+    notifications:{show:async input=>{await client.request('notifications.show',input);},dismiss:async id=>{await client.request('notifications.dismiss',{id});}},
     capabilities:{request:request=>request?.capability==='state.read'?client.request('state.read',request.input):request?.capability==='ui.notify'?client.request('notifications.show',request.input):Promise.reject(new Error('Unknown capability'))}};
 }
 </script>`

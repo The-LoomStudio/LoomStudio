@@ -34,6 +34,7 @@ import {
   type ExtensionModuleRecord,
   type ExtensionModuleSummary,
   type ExtensionScope,
+  type ExtensionServiceRegistry,
   type ScopeEntry,
 } from './types.js'
 import {
@@ -83,6 +84,7 @@ export function createContext(
   record: ExtensionModuleRecord,
   instance: ExtensionInstance,
   options: ExtensionHostOptions,
+  serviceRegistry?: ExtensionServiceRegistry,
 ): ExtensionActivationContext {
   const packageManifest = record.packageManifest
   const moduleManifest = record.moduleManifest
@@ -134,6 +136,14 @@ export function createContext(
   const observationOwner = () => ({ moduleId: moduleManifest.id, instanceId: instance.instanceId, ...observationContext.getStore() })
   const timelineWork = new AsyncLocalStorage<ExtensionTimelineExecution & { lease: ExtensionTimelineLease }>()
   const initializationWork = new AsyncLocalStorage<AbortSignal>()
+  const activeWorkSignals = (): AbortSignal[] => {
+    const signals: AbortSignal[] = [instance.scope.signal]
+    const timelineExecution = timelineWork.getStore()
+    if (timelineExecution) signals.push(timelineExecution.signal)
+    const initSignal = initializationWork.getStore()
+    if (initSignal) signals.push(initSignal)
+    return signals
+  }
   const executionSignal = async (): Promise<AbortSignal> => {
     if (packageManifest.participation !== 'timeline') return instance.scope.signal
     const execution = timelineWork.getStore()
@@ -213,7 +223,7 @@ export function createContext(
   }
 
 
-  const requireTimelineCapability = async (capability: 'narrative.read' | 'agent.tasks' | 'vfs.provide') => {
+  const requireTimelineCapability = async (capability: 'narrative.read' | 'narrative.write' | 'agent.tasks' | 'vfs.provide') => {
     assertScopeActive(instance)
     if (moduleManifest.capabilities?.[capability] !== true) throw new Error(`Extension module requires ${capability}`)
     const execution = timelineWork.getStore()
@@ -279,6 +289,28 @@ export function createContext(
         const handle = { dispose() { active = false; registration.dispose() } }
         instance.scope.track('narrative-activity', handle)
         return handle
+      },
+      editNode: async input => {
+        const execution = await requireTimelineCapability('narrative.write')
+        if (!options.editExtensionNarrative) throw new Error('Narrative editing is unavailable')
+        const result = await options.editExtensionNarrative(
+          { timelineId: execution.target.timelineId, branchId: execution.target.branchId },
+          structuredClone(input),
+          taskOwner,
+        )
+        await executionSignal()
+        return result
+      },
+      appendSwipe: async input => {
+        const execution = await requireTimelineCapability('narrative.write')
+        if (!options.appendExtensionNarrativeSwipe) throw new Error('Narrative swipe appending is unavailable')
+        const result = await options.appendExtensionNarrativeSwipe(
+          { timelineId: execution.target.timelineId, branchId: execution.target.branchId },
+          structuredClone(input),
+          taskOwner,
+        )
+        await executionSignal()
+        return result
       },
     },
     agentTasks: {
@@ -742,6 +774,45 @@ export function createContext(
         assertScopeActive(instance)
         return result
       },
+      requestProviderEndpoint: async input => {
+        assertScopeActive(instance)
+        const method = input?.method ?? 'GET'
+        if (method !== 'GET' && method !== 'POST') {
+          throw new Error(`Unsupported Provider endpoint method: ${String(method)}`)
+        }
+        if (method === 'POST') {
+          if (moduleManifest.capabilities?.['ai.provider.invoke'] !== true) {
+            throw new Error(`Extension module is not allowed to invoke Provider endpoints: ${moduleKey(packageManifest.id, moduleManifest.id)}`)
+          }
+        } else if (moduleManifest.capabilities?.['ai.provider.read'] !== true && moduleManifest.capabilities?.['ai.provider.invoke'] !== true) {
+          throw new Error(`Extension module is not allowed to request Provider endpoints: ${moduleKey(packageManifest.id, moduleManifest.id)}`)
+        }
+        if (!input || typeof input.providerProfileId !== 'string' || !input.providerProfileId.trim()
+          || typeof input.path !== 'string' || !input.path.trim()) {
+          throw new Error('Provider endpoint request requires a Provider Profile ID and path')
+        }
+        const owner = {
+          packageId: packageManifest.id,
+          moduleId: moduleManifest.id,
+          instanceId: instance.instanceId,
+          target: structuredClone(record.target),
+        }
+        if (options.requestProviderEndpoint) {
+          const result = await options.requestProviderEndpoint(structuredClone(input), owner)
+          assertScopeActive(instance)
+          return result
+        }
+        if (method === 'GET' && options.getProviderJson && input.body === undefined && input.headers === undefined && input.auth?.kind !== 'none') {
+          const result = await options.getProviderJson({
+            providerProfileId: input.providerProfileId,
+            path: input.path,
+            ...(input.auth ? { auth: { kind: input.auth.kind } } : {}),
+          }, owner)
+          assertScopeActive(instance)
+          return result
+        }
+        throw new Error('Provider endpoint requests are not available in this host')
+      },
       invoke: async input => {
         assertScopeActive(instance)
         if (moduleManifest.capabilities?.['ai.invoke'] !== true) {
@@ -1091,6 +1162,90 @@ export function createContext(
         const path = join(scratchDirectory, `asset-${randomUUID()}${fileExtension}`)
         await writeFile(path, await options.assets.read(assetId, { maxBytes: materializeOptions?.maxBytes }), { mode: 0o600 })
         return { asset, path }
+      },
+    },
+    connections: {
+      list: async connectionId => {
+        assertScopeActive(instance)
+        if (moduleManifest.capabilities?.['connections.use'] !== true) {
+          throw new Error(`Extension module is not allowed to use Connections: ${moduleKey(packageManifest.id, moduleManifest.id)}`)
+        }
+        if (connectionId !== undefined && (typeof connectionId !== 'string' || !connectionId.trim())) {
+          throw new Error('Connection ID must be a non-empty string when provided')
+        }
+        if (!options.extensionConnections) throw new Error('Extension Connections are not available in this host')
+        return instance.scope.run(async () => {
+          const profiles = await options.extensionConnections!.list(
+            packageManifest.id,
+            structuredClone(record.target),
+            connectionId,
+          )
+          assertScopeActive(instance)
+          return profiles
+        })
+      },
+      use: async (input, operation) => {
+        assertScopeActive(instance)
+        if (moduleManifest.capabilities?.['connections.use'] !== true) {
+          throw new Error(`Extension module is not allowed to use Connections: ${moduleKey(packageManifest.id, moduleManifest.id)}`)
+        }
+        if (!input || typeof input.connectionId !== 'string' || !input.connectionId.trim()) {
+          throw new Error('Connection session requires a non-empty connectionId')
+        }
+        if (input.profileId !== undefined && (typeof input.profileId !== 'string' || !input.profileId.trim())) {
+          throw new Error('Connection profileId must be a non-empty string when provided')
+        }
+        if (typeof operation !== 'function') {
+          throw new Error('Connection session requires an operation callback')
+        }
+        if (!options.extensionConnections) throw new Error('Extension Connections are not available in this host')
+        const signal = AbortSignal.any(activeWorkSignals())
+        signal.throwIfAborted()
+        return instance.scope.run(() => options.extensionConnections!.use(
+          {
+            packageId: packageManifest.id,
+            target: structuredClone(record.target),
+            connectionId: input.connectionId,
+            ...(input.profileId !== undefined ? { profileId: input.profileId } : {}),
+          },
+          signal,
+          session => instance.scope.run(() => operation(session)),
+        ))
+      },
+    },
+    network: {
+      fetch: async (input, init) => {
+        assertScopeActive(instance)
+        if (moduleManifest.capabilities?.['network.fetch'] !== true) {
+          throw new Error(`Extension module is not allowed to fetch network resources: ${moduleKey(packageManifest.id, moduleManifest.id)}`)
+        }
+        const signal = AbortSignal.any([...activeWorkSignals(), ...(init?.signal ? [init.signal] : [])])
+        signal.throwIfAborted()
+        const requestInit: RequestInit = { ...init, signal }
+        return instance.scope.run(() => options.extensionFetch
+          ? options.extensionFetch(input, requestInit, {
+            packageId: packageManifest.id,
+            moduleId: moduleManifest.id,
+            instanceId: instance.instanceId,
+          })
+          : fetch(input, requestInit))
+      },
+    },
+    services: {
+      provide: (serviceId, implementation) => {
+        assertScopeActive(instance)
+        if (!serviceRegistry) throw new Error('Extension services are not available in this host')
+        return serviceRegistry.provide(record, instance, serviceId, implementation)
+      },
+      get: serviceId => {
+        assertScopeActive(instance)
+        if (!serviceRegistry) return undefined
+        return serviceRegistry.get(record, instance, serviceId)
+      },
+      require: serviceId => {
+        assertScopeActive(instance)
+        if (!serviceRegistry) throw new Error(`Required extension service is not available: ${serviceId}`)
+        return serviceRegistry.require(record, instance, serviceId)
       },
     },
     diagnostics: {

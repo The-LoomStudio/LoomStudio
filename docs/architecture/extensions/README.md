@@ -329,7 +329,25 @@ Client Renderer 可提供 `projectNodeWithAnchors(context)`，返回 `{mounts, m
 ### 2026-11 生命周期与管理操作补充
 
 - Card 安装卸载使用 Runtime `uninstallExtensionInstallation`：按安装版本删除安装记录，返回 `resourcesRetained: true`，保留导入资源以供同包重装复用；`removeExtensionPackageResources` 单独负责显式资源删除，不再通过 `uninstall` 布尔参数切换含义。Script Service 监听所属安装、Script 和 mount 的删除提交，剪除对应实例并取消迟到加载，不依赖客户端 SSE。
-- `extensions.previewPackageResources` 使用实际导入预处理生成只读采用计划。现有资源的 update 表示重新采用/覆盖，不一定代表正文不同；没有可靠作者基线时 `localChanges` 为 unknown。引用提示匹配持久数据里的资源 ID，可能包含文本提及，不覆盖所有运行中或外部消费者。界面确认提交携带 fingerprint，提交前和事务内重新校验材料与相关持久版本，变化时要求重新预览；不自动合并。
+- `extensions.previewPackageResources` 使用实际导入预处理生成只读采用计划。现有资源的 update 表示重新采用/覆盖，不一定代表正文不同；没有可靠作者基线时 `localChanges` 为 unknown。引用提示匹配持久数据里的资源 ID，可能包含文本提及，不覆盖所有运行中或外部
+
+### 2026-12 外部连接、同源 Provider 端点与跨扩展服务原语
+
+平台不再为单一特化玩法在内核新增专用业务扩展点，而是收敛为以下正交通用原语：
+
+1. **统一外部连接与凭据基建（`contributes.connections` / `ctx.connections` / `ctx.network.fetch`）**：
+   - 除核心 Chat / Agent LLM 与标准卡包/预设导入外，非 LLM 模型（生图、TTS、特化重写）、角色卡社区平台、加密授权校验等外部服务统一在包级 `contributes.connections` 声明连接模板（支持 `none` / `fields` 密钥表单 / `cookie` / `oauth2` PKCE）。
+   - 凭据统一由宿主 `SecretStore` 加密托管（替换时清理旧 `secretRef`、写失败回滚），并在客户端**提供商浮窗**的独立「扩展服务连接」分区集中管理，不与 LLM 提供商混排；同时从 Inspector 下线调试态 `AiCapabilityLab`。
+   - 服务端模块声明 `connections.use` 后通过 `ctx.connections.list` / `ctx.connections.use` 在调用期读取凭据并支持写回刷新后的 Token；声明 `network.fetch` 后通过 `ctx.network.fetch` 发起请求，自动继承宿主代理配置（Loopback 地址直连）与实例 `AbortSignal`；大体积二进制响应通过现有 `ctx.assets.publish` 落入 `AssetStore` 换取 `assetId`。
+   - OAuth 2.0 授权流通过服务端 `GET /auth/extension-oauth/callback` 完成一次性 `state` 校验与 PKCE 换码，明文凭据绝不下发客户端。
+
+2. **同源模型厂商端点复用（`ctx.ai.requestProviderEndpoint`）**：
+   - 将原只读 `ctx.ai.getProviderJson` 扩展为支持 `GET | POST` 与 JSON body 的同源受控请求（`POST` 需声明 `ai.provider.invoke`，`GET` 兼容 `ai.provider.read` / `ai.provider.invoke`），允许公网 `https:` 及本地 Loopback `http:`（如 Ollama / vLLM），强制同源 Origin 且由宿主代附鉴权头与代理传输（响应上限 4 MiB）。
+   - RAG 等扩展可直接复用用户在「模型提供商」分区已配好的厂商账号调用 `/v1/models`、`/v1/embeddings` 与 `/v1/rerank`，无需重复配置 API Key。
+
+3. **依赖拓扑激活与跨扩展服务注册表（Framework 扩展能力）**：
+   - `ExtensionHost.activateAll` 与 `ExtensionManager.initialize` 均使用基于 `manifest.dependencies` 的稳定拓扑排序 `sortByManifestDependencies`（被依赖方先激活，`disposeAll` 逆序停用）。
+   - 服务端上下文新增 `ctx.services.provide(serviceId, impl)` / `get(serviceId)` / `require(serviceId)`：`serviceId` 强制使用 `${packageId}/` 命名空间，生命周期随 `instance.scope` 自动销毁；跨包读取强制校验 `manifest.dependencies` 声明与 `global` / `card` 作用域边界。消费者。界面确认提交携带 fingerprint，提交前和事务内重新校验材料与相关持久版本，变化时要求重新预览；不自动合并。
 - `extensions.listRecoveryRecords` 只读扫描 `.history` 恢复记录，包含不在 catalog 中的包、损坏或路径异常的记录。管理页显示版本、故障阶段、路径与人工处理指引，不自动移动文件、启用模块或重放授权。
 - 安装结果沿用 installed/failed 并呈现 stage、codeCommitted 和 recovery；资源导入失败使用 import-resources 阶段。已提交后的界面刷新失败与安装失败分开反馈。
 - `extensions.startModuleBatch` 受理后由 Manager 队列执行启停，权限校验沿用逐模块入口，部分失败继续处理其他模块。`getModuleBatch` / `listModuleBatches` 查询状态与逐项结果；完成后发布扩展变更提示。页面离开不取消受理批次。当前进程保留最近100个完成结果及在途批次；重启不自动续作，也不承诺跨重启结果历史。

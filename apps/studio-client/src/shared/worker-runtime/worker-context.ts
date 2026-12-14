@@ -57,7 +57,10 @@ export function createWorkerContext(port: MessagePort, extension: WorkerExtensio
   const context: WorkerExtensionActivationContext = {
     extension, signal: controller.signal, logger: logger(),
     timeline: { getTarget: () => request('timeline.getTarget') },
-    notifications: { show: input => request('notifications.show', input) },
+    notifications: {
+      show: input => request('notifications.show', input),
+      dismiss: id => request('notifications.dismiss', { id }),
+    },
     tokens: { countText: input => request('tokens.countText', input) },
     logs: { query: input => request('logs.query', input) },
     assets: { url: id => request('assets.url', id) },

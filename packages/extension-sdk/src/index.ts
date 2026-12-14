@@ -1,8 +1,20 @@
 export type { ResourceSourceKind, ResourceSourceReference, ResourceSourceCandidate, ResourceSourceAdapter, ResourceDistribution } from './resource-sources.js'
+export type * from './connections.js'
 export type * from './agent-tasks.js'
 export type * from './worker-context.js'
 import type { ExtensionAgentTaskCreate, ExtensionAgentTaskInvoke, ExtensionAgentTaskResult, ExtensionAgentTaskSnapshot, ExtensionAgentTaskProgress } from './agent-tasks.js'
-export type { ExtensionNarrativeSource, ExtensionNarrativeRead, ExtensionNarrativeSnapshot, ExtensionNarrativeActivity, ExtensionReadonlyFiles, ExtensionRecordArchive } from './narrative-work.js'
+export type {
+  ExtensionNarrativeSource,
+  ExtensionNarrativeRead,
+  ExtensionNarrativeSnapshot,
+  ExtensionNarrativeActivity,
+  ExtensionReadonlyFiles,
+  ExtensionRecordArchive,
+  ExtensionNarrativeEditInput,
+  ExtensionNarrativeEditResult,
+  ExtensionNarrativeAppendSwipeInput,
+  ExtensionNarrativeAppendSwipeResult,
+} from './narrative-work.js'
 import type { ClientStyleFactory, ExtensionStyleContribution } from './styles.js'
 export * from './styles.js'
 import type { TextTokenCounter, TokenUsage } from '@loom-studio/shared/tokenizer/contracts'
@@ -192,6 +204,22 @@ export type ExtensionProviderJsonResponse = {
   body?: JsonValue
 }
 
+/**
+ * Host-mediated same-origin HTTP request (GET or POST) against a configured Provider Profile
+ * (e.g. /v1/models, /v1/embeddings, /v1/rerank). Host injects credentials and proxy transport.
+ */
+export type ExtensionProviderEndpointRequest = {
+  providerProfileId: string
+  method?: 'GET' | 'POST'
+  path: string
+  body?: JsonValue
+  headers?: Record<string, string>
+  auth?: { kind: 'bearer' | 'x-api-key' | 'none' }
+  timeoutMs?: number
+}
+
+export type ExtensionProviderEndpointResponse = ExtensionProviderJsonResponse
+
 /** Terminal provider call usage delivered to modules granted events.subscribe:usage. */
 export type AiUsageRecordedEvent = {
   providerProfileId: string
@@ -281,7 +309,9 @@ export type ExtensionModuleRuntime = 'server' | 'client' | 'client-worker'
 import { rendererSurfaces, rendererInstanceScopes } from '@loom-studio/shared/loom-scripts'
 export { rendererSurfaces, rendererInstanceScopes }
 
-export type RendererSurface = (typeof rendererSurfaces)[number]
+export type BuiltinRendererSurface = (typeof rendererSurfaces)[number]
+export type ExtensionSlotSurface = `ext:${string}/${string}`
+export type RendererSurface = BuiltinRendererSurface | ExtensionSlotSurface
 
 export type RendererInstanceScope = (typeof rendererInstanceScopes)[number]
 
@@ -382,7 +412,11 @@ export type ClientComposerTransformContribution = {
   suggestedOrder?: number
 }
 
-export type ClientActionSurface = 'composer.quick-actions' | 'extension.workbench.actions' | 'stage.header.actions'
+export type ClientActionSurface =
+  | 'composer.quick-actions'
+  | 'extension.workbench.actions'
+  | 'stage.header.actions'
+  | 'narrative.message.actions'
 
 export type ClientHostIconName = 'image' | 'refresh' | 'settings' | 'sparkles'
 
@@ -390,10 +424,15 @@ export type ClientCommandDeclaration = {
   id: string
   title: string
   icon?: ClientHostIconName
+  /** Visual container style for action buttons (e.g. 'orb' renders a frameless circular 40x40 badge). */
+  appearance?: 'default' | 'orb'
+  /** Renders a custom icon host slot (`[data-loom-action-icon="<commandId>"]`) inside the button for dynamic Shadow DOM icons. */
+  customIcon?: boolean
 }
 
 export type ClientActionCondition = {
   active?: 'timeline' | 'agent-session'
+  messageRole?: 'assistant' | 'user'
 }
 
 export type ClientActionPlacement = {
@@ -467,6 +506,9 @@ export type ClientCommandInvocationContext = {
   sourceSurface: ClientActionSurface
   workspaceId: string
   timelineId?: string
+  branchId?: string
+  nodeId?: string
+  messageRole?: 'assistant' | 'user'
   agentSessionId?: string
 }
 
@@ -481,6 +523,8 @@ export type RendererContributionDefinition = {
   artifactType?: string
   fallback?: RendererFallback
   adapter?: RendererMountAdapter
+  /** Presentation mode for `shell.focus-surface` ('modal' uses `<dialog>.showModal()`, 'overlay' renders non-modal overlay). */
+  presentation?: 'modal' | 'overlay'
 }
 
 export type RendererContributionOwner =
@@ -540,7 +584,10 @@ export type LoomSandboxRendererWireContext = {
 
 export type LoomSandboxRendererContext = LoomSandboxRendererWireContext & {
   close(): void
-  notifications: { show(input: import('./iframe-context.js').ClientNotification): Promise<void> }
+  notifications: {
+    show(input: import('./iframe-context.js').ClientNotification): Promise<void>
+    dismiss?(id: string): Promise<void>
+  }
   capabilities: {
     request(request: LoomSandboxCapabilityRequest): Promise<JsonValue>
   }
@@ -730,7 +777,10 @@ export type ClientExtensionActivationContext = {
   styles: { register(contributionId: string, activate: ClientStyleFactory): ExtensionRegistrationHandle }
   /** Fixed for a Timeline-participating instance; changing Branch cancels the old instance. */
   timeline: { readonly target?: Readonly<import('./timeline.js').ExtensionTimelineTarget> }
-  notifications: { show(input: import('./iframe-context.js').ClientNotification): Promise<void> }
+  notifications: {
+    show(input: import('./iframe-context.js').ClientNotification): Promise<void>
+    dismiss?(id: string): Promise<void>
+  }
   extension: {
     packageId: string
     moduleId: string
@@ -753,6 +803,11 @@ export type ClientExtensionActivationContext = {
     open(contributionId: string, options?: { scope?: ClientRendererScope; replace?: boolean }): boolean
     close(contributionId: string, scope?: ClientRendererScope): void
     openStandalone(contributionId: string, options?: { scope?: ClientRendererScope }): ClientRendererSessionHandle
+    mountSlot(
+      slotId: string,
+      container: HTMLElement,
+      options?: { scope?: ClientRendererScope; policy?: 'collection' | 'exclusive' },
+    ): ExtensionRegistrationHandle
   }
   records: {
     list(input?: { scope?: ExtensionStorageScope; recordType?: string; binding?: ExtensionEntityRef }): Promise<ExtensionRecordEntry[]>
@@ -917,6 +972,7 @@ export type ExtensionPackageContributions = {
   promptResources?: ExtensionPromptResourceContribution[]
   agentTools?: ExtensionAgentToolContribution[]
   settings?: ExtensionSettingContribution[]
+  connections?: import('./connections.js').ExtensionConnectionContribution[]
 }
 
 export type ExtensionModuleManifest = {
@@ -930,10 +986,14 @@ export type ExtensionModuleManifest = {
     'ai.invoke'?: boolean
     'ai.profiles.read'?: boolean
     'ai.provider.read'?: boolean
+    'ai.provider.invoke'?: boolean
+    'connections.use'?: boolean
+    'network.fetch'?: boolean
     'macros.provide'?: boolean
     'prompt.process'?: boolean
     'narrative.context.provide'?: boolean
     'narrative.read'?: boolean
+    'narrative.write'?: boolean
     'agent.tasks'?: boolean
     'composer.submitTransform'?: boolean
     'vfs.provide'?: boolean
@@ -1208,6 +1268,10 @@ export type ExtensionActivationContext = {
     read(input: import('./narrative-work.js').ExtensionNarrativeRead): Promise<import('./narrative-work.js').ExtensionNarrativeSnapshot>
     validate(source: import('./narrative-work.js').ExtensionNarrativeSource): Promise<boolean>
     subscribe(handler: (event: import('./narrative-work.js').ExtensionNarrativeActivity) => void | Promise<void>): ExtensionRegistrationHandle
+    /** Direct optimistic edit of a node inside timeline.run; requires narrative.write. */
+    editNode(input: import('./narrative-work.js').ExtensionNarrativeEditInput): Promise<import('./narrative-work.js').ExtensionNarrativeEditResult>
+    /** Appends a candidate Swipe to the latest active round inside timeline.run; requires narrative.write. */
+    appendSwipe(input: import('./narrative-work.js').ExtensionNarrativeAppendSwipeInput): Promise<import('./narrative-work.js').ExtensionNarrativeAppendSwipeResult>
   }
   agentTasks: {
     create(input: ExtensionAgentTaskCreate): Promise<{ sessionId: string }>
@@ -1260,6 +1324,8 @@ export type ExtensionActivationContext = {
     listProviderProfiles(): Promise<ExtensionProviderProfileSummary[]>
     /** Same-origin GET with a Host-injected Provider credential; requires ai.provider.read. */
     getProviderJson(input: ExtensionProviderJsonRequest): Promise<ExtensionProviderJsonResponse>
+    /** Same-origin GET or POST against a Provider Profile origin; GET requires ai.provider.read or ai.provider.invoke, POST requires ai.provider.invoke. */
+    requestProviderEndpoint(input: ExtensionProviderEndpointRequest): Promise<ExtensionProviderEndpointResponse>
     invoke(input: Omit<AiGatewayInvokeInput, 'caller'>): Promise<AiGatewayInvokeResult>
     invokeModel(input: {
       model: { providerProfileId: string; modelId: string }
@@ -1372,6 +1438,21 @@ export type ExtensionActivationContext = {
       asset: ExtensionMediaAsset
       path: string
     }>
+  }
+  connections: {
+    list(connectionId?: string): Promise<import('./connections.js').ExtensionConnectionProfileSummary[]>
+    use<T>(
+      input: { connectionId: string; profileId?: string },
+      operation: (session: import('./connections.js').ExtensionConnectionActiveSession) => Promise<T>,
+    ): Promise<T>
+  }
+  network: {
+    fetch(input: string | URL, init?: RequestInit): Promise<Response>
+  }
+  services: {
+    provide<TService = unknown>(serviceId: string, implementation: TService): ExtensionRegistrationHandle
+    get<TService = unknown>(serviceId: string): TService | undefined
+    require<TService = unknown>(serviceId: string): TService
   }
   diagnostics: {
     report(input: Omit<DiagnosticInput, 'packageId' | 'moduleId' | 'extensionId' | 'source'> & { source?: string }): void

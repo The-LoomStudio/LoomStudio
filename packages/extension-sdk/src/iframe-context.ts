@@ -1,6 +1,9 @@
 export type ClientNotification = {
+  id?: string
   message: string
-  level?: 'info' | 'success' | 'warning' | 'error'
+  description?: string
+  level?: 'info' | 'success' | 'warning' | 'error' | 'loading'
+  persistent?: boolean
 }
 
 export type IframeRequestResult =
@@ -8,7 +11,10 @@ export type IframeRequestResult =
   | { ok: false; error: { code: string; message: string } }
 
 export type IframeContext = {
-  notifications: { show(input: ClientNotification): Promise<void> }
+  notifications: {
+    show(input: ClientNotification): Promise<void>
+    dismiss?(id: string): Promise<void>
+  }
   close(): void
   dispose(): void
 }
@@ -98,7 +104,10 @@ export function connectIframeContext(): Promise<IframeContext> {
       window.addEventListener('pagehide', dispose, { once: true })
       port.postMessage({ type: 'loom:ctx.ready', instanceId: event.data.instanceId })
       resolve({
-        notifications: { show: async input => { await client.request('notifications.show', input) } },
+        notifications: {
+          show: async input => { await client.request('notifications.show', input) },
+          dismiss: async id => { await client.request('notifications.dismiss', { id }) },
+        },
         close: () => { if (!disposed) port.postMessage({ type: 'loom:ctx.close' }) },
         dispose,
       })

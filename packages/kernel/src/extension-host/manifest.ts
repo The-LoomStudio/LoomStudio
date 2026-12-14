@@ -3,6 +3,7 @@ import { clientComposerSubmitSurfaces, rendererSurfaces, rendererInstanceScopes 
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import type {
+  ExtensionConnectionContribution,
   ExtensionManifest,
   ExtensionModuleManifest,
   ExtensionPromptResourceContribution,
@@ -16,9 +17,17 @@ import {
 } from './types.js'
 import { isRecord } from '@loom-studio/shared'
 
-const clientActionSurfaces = ['composer.quick-actions', 'extension.workbench.actions', 'stage.header.actions'] as const
+const clientActionSurfaces = ['composer.quick-actions', 'extension.workbench.actions', 'stage.header.actions', 'narrative.message.actions'] as const
 
 const clientHostIcons = ['image', 'refresh', 'settings', 'sparkles'] as const
+
+const extensionSlotSurfacePattern = /^ext:[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/
+
+const connectionCategories = ['model-endpoint', 'resource-platform', 'authorization', 'custom'] as const
+
+function isBuiltinRendererSurface(surface: string): surface is (typeof rendererSurfaces)[number] {
+  return (rendererSurfaces as readonly string[]).includes(surface)
+}
 
 const rendererSurfaceScopes: Record<(typeof rendererSurfaces)[number], readonly (typeof rendererScopes)[number][]> = {
   'shell.background': ['workspace'],
@@ -148,6 +157,7 @@ function validateManifest(manifest: Partial<ExtensionManifest>): void {
   validateTextResourceContributions(manifest.contributes?.transformRules, 'Text Transform Rule')
   validateTextResourceContributions(manifest.contributes?.textExtractors, 'Text Extractor')
   validateSettingContributions(manifest.contributes?.settings)
+  validateConnectionContributions(manifest.contributes?.connections)
   validateStyleContributions(manifest)
   validateBackgroundContributions(manifest)
   const scripts = new Set<string>()
@@ -267,10 +277,17 @@ function validateManifest(manifest: Partial<ExtensionManifest>): void {
       if (rendererIds.has(renderer.id)) throw new Error(`Manifest Renderer id must be unique within a module: ${renderer.id}`)
       rendererIds.add(renderer.id)
       assertOptionalManifestText(renderer.name, `Renderer name (${renderer.id})`, 255)
-      if (!rendererSurfaces.includes(renderer.surface)) throw new Error(`Manifest Renderer surface is invalid: ${renderer.id}`)
-      if (!rendererScopes.includes(renderer.instanceScope)) throw new Error(`Manifest Renderer instanceScope is invalid: ${renderer.id}`)
-      if (!rendererSurfaceScopes[renderer.surface].includes(renderer.instanceScope)) {
-        throw new Error(`Manifest Renderer scope does not match surface: ${renderer.id}`)
+      if (typeof renderer.surface !== 'string') throw new Error(`Manifest Renderer surface is invalid: ${renderer.id}`)
+      if (isBuiltinRendererSurface(renderer.surface)) {
+        if (!rendererScopes.includes(renderer.instanceScope)) throw new Error(`Manifest Renderer instanceScope is invalid: ${renderer.id}`)
+        if (!rendererSurfaceScopes[renderer.surface].includes(renderer.instanceScope)) {
+          throw new Error(`Manifest Renderer scope does not match surface: ${renderer.id}`)
+        }
+      } else {
+        if (!extensionSlotSurfacePattern.test(renderer.surface)) {
+          throw new Error(`Manifest Renderer surface is invalid: ${renderer.id}`)
+        }
+        if (!rendererScopes.includes(renderer.instanceScope)) throw new Error(`Manifest Renderer instanceScope is invalid: ${renderer.id}`)
       }
       if (renderer.suggestedOrder !== undefined && (!Number.isInteger(renderer.suggestedOrder) || Math.abs(renderer.suggestedOrder) > 1_000_000)) {
         throw new Error(`Manifest Renderer suggestedOrder is invalid: ${renderer.id}`)
@@ -281,6 +298,9 @@ function validateManifest(manifest: Partial<ExtensionManifest>): void {
       }
       if (renderer.adapter !== undefined && renderer.adapter !== 'direct' && renderer.adapter !== 'shadow' && renderer.adapter !== 'sandbox-iframe') {
         throw new Error(`Manifest Renderer adapter is invalid: ${renderer.id}`)
+      }
+      if (renderer.presentation !== undefined && renderer.presentation !== 'modal' && renderer.presentation !== 'overlay') {
+        throw new Error(`Manifest Renderer presentation is invalid: ${renderer.id}`)
       }
     }
     const commandIds = new Set<string>()
@@ -294,6 +314,12 @@ function validateManifest(manifest: Partial<ExtensionManifest>): void {
       if (command.icon !== undefined && !clientHostIcons.includes(command.icon)) {
         throw new Error(`Manifest Client Command icon is invalid: ${command.id}`)
       }
+      if (command.appearance !== undefined && command.appearance !== 'default' && command.appearance !== 'orb') {
+        throw new Error(`Manifest Client Command appearance is invalid: ${command.id}`)
+      }
+      if (command.customIcon !== undefined && typeof command.customIcon !== 'boolean') {
+        throw new Error(`Manifest Client Command customIcon must be a boolean: ${command.id}`)
+      }
     }
     const actionKeys = new Set<string>()
     for (const action of moduleManifest.contributes?.actions ?? []) {
@@ -305,9 +331,10 @@ function validateManifest(manifest: Partial<ExtensionManifest>): void {
         throw new Error(`Manifest Client Action suggestedOrder is invalid: ${action.commandId}`)
       }
       if (action.when !== undefined) {
-        if (typeof action.when !== 'object' || action.when === null
-          || Object.keys(action.when).some(key => key !== 'active')
-          || (action.when.active !== undefined && action.when.active !== 'timeline' && action.when.active !== 'agent-session')) {
+        if (typeof action.when !== 'object' || action.when === null || Array.isArray(action.when)
+          || Object.keys(action.when).some(key => key !== 'active' && key !== 'messageRole')
+          || (action.when.active !== undefined && action.when.active !== 'timeline' && action.when.active !== 'agent-session')
+          || (action.when.messageRole !== undefined && action.when.messageRole !== 'assistant' && action.when.messageRole !== 'user')) {
           throw new Error(`Manifest Client Action condition is invalid: ${action.commandId}`)
         }
       }
@@ -337,7 +364,7 @@ function validateManifest(manifest: Partial<ExtensionManifest>): void {
     if (eventCapabilities !== undefined && (!Array.isArray(eventCapabilities) || !eventCapabilities.every(value => typeof value === 'string'))) {
       throw new Error(`Module capabilities.events.subscribe must be a string array: ${moduleManifest.id}`)
     }
-    for (const capability of ['assets.publish', 'assets.read', 'ai.invoke', 'ai.profiles.read', 'ai.provider.read', 'macros.provide', 'prompt.process', 'narrative.context.provide', 'narrative.read', 'agent.tasks', 'composer.submitTransform', 'vfs.provide', 'resources.provide', 'state.contribute', 'state.read', 'state.write', 'state.processContent', 'ui.notify'] as const) {
+    for (const capability of ['assets.publish', 'assets.read', 'ai.invoke', 'ai.profiles.read', 'ai.provider.read', 'ai.provider.invoke', 'connections.use', 'network.fetch', 'macros.provide', 'prompt.process', 'narrative.context.provide', 'narrative.read', 'narrative.write', 'agent.tasks', 'composer.submitTransform', 'vfs.provide', 'resources.provide', 'state.contribute', 'state.read', 'state.write', 'state.processContent', 'ui.notify'] as const) {
       const requested = moduleManifest.capabilities?.[capability]
       if (requested !== undefined && typeof requested !== 'boolean') {
         throw new Error(`Module capabilities.${capability} must be a boolean: ${moduleManifest.id}`)
@@ -468,6 +495,171 @@ function assertStyleCssValue(value: unknown): asserts value is string {
   // eslint-disable-next-line no-control-regex -- Control characters are intentionally rejected or encoded in paths and CSS values.
   if (typeof value !== 'string' || !value.trim() || value.length > 1_024 || /[;{}@\\\x00-\x1f]/.test(value)) {
     throw new Error('Manifest style parameter CSS value is invalid')
+  }
+}
+
+function validateConnectionContributions(connections: ExtensionConnectionContribution[] | undefined): void {
+  if (connections === undefined) return
+  if (!Array.isArray(connections) || connections.length > 100) {
+    throw new Error('Manifest connections must be a bounded array')
+  }
+  const ids = new Set<string>()
+  for (const connection of connections) {
+    if (!isRecord(connection) || typeof connection.id !== 'string' || !connection.id || !extensionStorageTokenPattern.test(connection.id)) {
+      throw new Error(`Manifest Connection id is invalid: ${String((connection as { id?: unknown })?.id)}`)
+    }
+    if (ids.has(connection.id)) throw new Error(`Manifest Connection id must be unique: ${connection.id}`)
+    ids.add(connection.id)
+    if (typeof connection.label !== 'string') throw new Error(`Manifest Connection label is required: ${connection.id}`)
+    assertOptionalManifestText(connection.label, `Connection label (${connection.id})`, 255)
+    assertOptionalManifestText(connection.description, `Connection description (${connection.id})`, 2_048)
+    if (connection.category !== undefined && !(connectionCategories as readonly string[]).includes(connection.category)) {
+      throw new Error(`Manifest Connection category is invalid: ${connection.id}`)
+    }
+    if (connection.allowMultiple !== undefined && typeof connection.allowMultiple !== 'boolean') {
+      throw new Error(`Manifest Connection allowMultiple flag is invalid: ${connection.id}`)
+    }
+    if (connection.configFields !== undefined) {
+      if (!Array.isArray(connection.configFields) || connection.configFields.length > 100) {
+        throw new Error(`Manifest Connection configFields must be a bounded array: ${connection.id}`)
+      }
+      const fieldIds = new Set<string>()
+      for (const field of connection.configFields) {
+        if (!isRecord(field) || typeof field.id !== 'string' || !field.id || !extensionStorageTokenPattern.test(field.id) || fieldIds.has(field.id)) {
+          throw new Error(`Manifest Connection configField id is invalid or duplicated: ${connection.id}`)
+        }
+        fieldIds.add(field.id)
+        if (typeof field.label !== 'string') throw new Error(`Manifest Connection configField label is required: ${connection.id}.${field.id}`)
+        assertOptionalManifestText(field.label, `Connection configField label (${connection.id}.${field.id})`, 255)
+        assertOptionalManifestText(field.description, `Connection configField description (${connection.id}.${field.id})`, 2_048)
+        assertOptionalManifestText(field.placeholder, `Connection configField placeholder (${connection.id}.${field.id})`, 1_024)
+        if (field.required !== undefined && typeof field.required !== 'boolean') {
+          throw new Error(`Manifest Connection configField required flag is invalid: ${connection.id}.${field.id}`)
+        }
+        if (field.type === 'select') {
+          if (!Array.isArray(field.options) || field.options.length === 0 || field.options.length > 100) {
+            throw new Error(`Manifest Connection select configField requires options: ${connection.id}.${field.id}`)
+          }
+          const optionValues = new Set<string>()
+          for (const option of field.options) {
+            if (!isRecord(option) || typeof option.label !== 'string' || typeof option.value !== 'string') {
+              throw new Error(`Manifest Connection select option is invalid: ${connection.id}.${field.id}`)
+            }
+            assertOptionalManifestText(option.label, `Connection option label (${connection.id}.${field.id})`, 255)
+            assertOptionalManifestText(option.value, `Connection option value (${connection.id}.${field.id})`, 255)
+            if (optionValues.has(option.value)) {
+              throw new Error(`Manifest Connection select option value must be unique: ${connection.id}.${field.id}`)
+            }
+            optionValues.add(option.value)
+          }
+          if (field.defaultValue !== undefined && (typeof field.defaultValue !== 'string' || !optionValues.has(field.defaultValue))) {
+            throw new Error(`Manifest Connection select defaultValue must reference an option: ${connection.id}.${field.id}`)
+          }
+        } else if (field.type === 'text' || field.type === 'url') {
+          if (field.options !== undefined) throw new Error(`Manifest Connection non-select configField cannot declare options: ${connection.id}.${field.id}`)
+          if (field.defaultValue !== undefined) {
+            if (typeof field.defaultValue !== 'string' || field.defaultValue.length > 2_048 || field.defaultValue.includes('\0')) {
+              throw new Error(`Manifest Connection configField defaultValue must be a valid string: ${connection.id}.${field.id}`)
+            }
+            if (field.type === 'url' && field.defaultValue !== '') {
+              assertOptionalManifestUrl(field.defaultValue, `Connection configField defaultValue (${connection.id}.${field.id})`)
+            }
+          }
+        } else if (field.type === 'number') {
+          if (field.options !== undefined) throw new Error(`Manifest Connection non-select configField cannot declare options: ${connection.id}.${field.id}`)
+          if (field.defaultValue !== undefined && (typeof field.defaultValue !== 'number' || !Number.isFinite(field.defaultValue))) {
+            throw new Error(`Manifest Connection number configField defaultValue must be finite: ${connection.id}.${field.id}`)
+          }
+        } else if (field.type === 'boolean') {
+          if (field.options !== undefined) throw new Error(`Manifest Connection non-select configField cannot declare options: ${connection.id}.${field.id}`)
+          if (field.defaultValue !== undefined && typeof field.defaultValue !== 'boolean') {
+            throw new Error(`Manifest Connection boolean configField defaultValue must be boolean: ${connection.id}.${field.id}`)
+          }
+        } else {
+          throw new Error(`Manifest Connection configField type is invalid: ${connection.id}.${field.id}`)
+        }
+      }
+    }
+    const auth = connection.auth
+    if (!isRecord(auth)) throw new Error(`Manifest Connection auth is required: ${connection.id}`)
+    if (auth.kind === 'none') {
+      continue
+    }
+    if (auth.kind === 'fields') {
+      validateConnectionSecretFields(auth.fields, connection.id, true)
+      continue
+    }
+    if (auth.kind === 'cookie') {
+      assertOptionalManifestText(auth.label, `Connection cookie label (${connection.id})`, 255)
+      assertOptionalManifestText(auth.placeholder, `Connection cookie placeholder (${connection.id})`, 1_024)
+      continue
+    }
+    if (auth.kind === 'oauth2') {
+      if (!isRecord(auth.oauth2)) throw new Error(`Manifest Connection oauth2 config is required: ${connection.id}`)
+      assertOAuth2EndpointUrl(auth.oauth2.authorizationUrl, `Connection OAuth2 authorizationUrl (${connection.id})`)
+      assertOAuth2EndpointUrl(auth.oauth2.tokenUrl, `Connection OAuth2 tokenUrl (${connection.id})`)
+      assertOptionalManifestText(auth.oauth2.clientId, `Connection OAuth2 clientId (${connection.id})`, 512)
+      if (auth.oauth2.scopes !== undefined) {
+        if (!Array.isArray(auth.oauth2.scopes) || auth.oauth2.scopes.length > 100) {
+          throw new Error(`Manifest Connection OAuth2 scopes must be a bounded array: ${connection.id}`)
+        }
+        for (const scope of auth.oauth2.scopes) {
+          if (typeof scope !== 'string') throw new Error(`Manifest Connection OAuth2 scope must be a string: ${connection.id}`)
+          assertOptionalManifestText(scope, `Connection OAuth2 scope (${connection.id})`, 255)
+        }
+      }
+      if (auth.oauth2.usePkce !== undefined && typeof auth.oauth2.usePkce !== 'boolean') {
+        throw new Error(`Manifest Connection OAuth2 usePkce must be a boolean: ${connection.id}`)
+      }
+      if (auth.extraFields !== undefined) {
+        validateConnectionSecretFields(auth.extraFields, connection.id, false)
+      }
+      continue
+    }
+    throw new Error(`Manifest Connection auth kind is invalid: ${connection.id}`)
+  }
+}
+
+function validateConnectionSecretFields(fields: unknown, connectionId: string, requireNonEmpty: boolean): void {
+  if (!Array.isArray(fields) || fields.length > 100 || (requireNonEmpty && fields.length === 0)) {
+    throw new Error(`Manifest Connection secret fields are invalid: ${connectionId}`)
+  }
+  const secretIds = new Set<string>()
+  for (const field of fields) {
+    if (!isRecord(field) || typeof field.id !== 'string' || !field.id || !extensionStorageTokenPattern.test(field.id) || secretIds.has(field.id)) {
+      throw new Error(`Manifest Connection secret field id is invalid or duplicated: ${connectionId}`)
+    }
+    secretIds.add(field.id)
+    if (typeof field.label !== 'string') throw new Error(`Manifest Connection secret field label is required: ${connectionId}.${field.id}`)
+    assertOptionalManifestText(field.label, `Connection secret field label (${connectionId}.${field.id})`, 255)
+    assertOptionalManifestText(field.description, `Connection secret field description (${connectionId}.${field.id})`, 2_048)
+    assertOptionalManifestText(field.placeholder, `Connection secret field placeholder (${connectionId}.${field.id})`, 1_024)
+    if (field.required !== undefined && typeof field.required !== 'boolean') {
+      throw new Error(`Manifest Connection secret field required flag is invalid: ${connectionId}.${field.id}`)
+    }
+    if (field.type !== 'secret' && field.type !== 'text') {
+      throw new Error(`Manifest Connection secret field type is invalid: ${connectionId}.${field.id}`)
+    }
+  }
+}
+
+function assertOAuth2EndpointUrl(value: unknown, field: string): void {
+  if (typeof value !== 'string') throw new Error(`Manifest ${field} must be an HTTPS or loopback HTTP URL`)
+  assertOptionalManifestText(value, field, 2_048)
+  let parsed: URL
+  try {
+    parsed = new URL(value)
+  } catch {
+    throw new Error(`Manifest ${field} must be an HTTPS or loopback HTTP URL`)
+  }
+  if (parsed.username || parsed.password || parsed.hash) {
+    throw new Error(`Manifest ${field} must not include credentials or fragment`)
+  }
+  const isHttps = parsed.protocol === 'https:'
+  const isLoopbackHttp = parsed.protocol === 'http:'
+    && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]')
+  if (!isHttps && !isLoopbackHttp) {
+    throw new Error(`Manifest ${field} must be an HTTPS or loopback HTTP URL`)
   }
 }
 

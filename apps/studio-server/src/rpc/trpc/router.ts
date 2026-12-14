@@ -3,6 +3,7 @@ import { dashboardRouter } from './dashboard.js'
 import { observabilityProcedures } from './application/observability.js'
 import { agentsProcedures } from './application/agents.js'
 import { cardsProcedures } from './application/cards.js'
+import { extensionConnectionProcedures } from './application/extension-connections.js'
 import { extensionRecordsProcedures } from './application/extension-records.js'
 import { loomScriptsProcedures } from './application/loom-scripts.js'
 import { portablePayloadsProcedures } from './application/portable-payloads.js'
@@ -29,6 +30,7 @@ export const studioTrpcRouter = t.router({
     ...agentsProcedures,
     ...loomScriptsProcedures,
     ...cardsProcedures,
+    ...extensionConnectionProcedures,
     ...extensionRecordsProcedures,
     ...portablePayloadsProcedures,
     ...providersProcedures,

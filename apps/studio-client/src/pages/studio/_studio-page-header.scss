@@ -1,0 +1,356 @@
+@use '@/styles/abstracts' as *;
+
+.stageFloatingHeader {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  height: 32px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 50;
+  background: transparent;
+  pointer-events: none;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.stageHeaderStart { display: flex; align-items: center; gap: 6px; min-width: 0; z-index: 2; }
+
+.stageHeaderLeft {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 2px 9px;
+  gap: 2px;
+  border-radius: 999px;
+  background: var(--loom-color-surface);
+  border: 0;
+  box-shadow: none;
+  pointer-events: auto;
+  z-index: 2;
+  transition:
+    background-color var(--loom-motion-duration-fast) ease,
+    box-shadow var(--loom-motion-duration-fast) ease;
+
+  &:hover {
+    background: var(--loom-color-surface-raised);
+    box-shadow: none;
+  }
+
+  @include floating-glass(var(--loom-color-surface), 72%, 16px, 135%);
+  :global(html[data-loom-glass-panels='true']) &:hover {
+    background: color-mix(in srgb, var(--loom-color-surface) 84%, transparent);
+  }
+}
+
+.stageHeaderCenter {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: calc(100% - 240px);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.stageSearchCapsule {
+  min-width: 32px;
+  max-width: 180px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  padding: 0;
+  border-radius: 999px;
+  border: 0;
+  background: var(--loom-color-surface);
+  color: var(--loom-color-text-muted);
+  box-shadow: none;
+  pointer-events: auto;
+  transition: color var(--loom-motion-duration-fast), background-color var(--loom-motion-duration-fast);
+
+  @include floating-glass(var(--loom-color-surface), 72%, 16px, 135%);
+  &:hover,
+  :global(html[data-loom-glass-panels='true']) &:hover {
+    color: var(--loom-color-accent-strong);
+    background: var(--loom-color-surface-raised);
+  }
+}
+
+.stageSearchOpen, .stageSearchClear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 8px;
+  gap: 6px;
+  border: 0;
+  border-radius: 999px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  svg { flex-shrink: 0; }
+  &:focus-visible { outline: 2px solid var(--loom-color-accent); outline-offset: 2px; }
+}
+.stageSearchOpen { min-width: 0; }
+.stageSearchClear { flex-shrink: 0; padding: 0 7px 0 3px; }
+.stageSearchQuery { @include text-ellipsis; font-size: 12px; }
+
+.stageHeaderRight {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0;
+  gap: 6px;
+  margin-left: auto;
+  pointer-events: auto;
+  z-index: 2;
+}
+
+:global(.loom-stage-extension-action) {
+  width: var(--loom-page-header-control-size);
+  height: var(--loom-page-header-control-size);
+  min-width: var(--loom-page-header-control-size);
+  min-height: var(--loom-page-header-control-size);
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  color: var(--loom-color-text);
+  background: var(--loom-color-background);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+:global(.loom-stage-extension-action svg) {
+  width: var(--loom-page-header-icon-size);
+  height: var(--loom-page-header-icon-size);
+  stroke-width: var(--loom-page-header-icon-stroke);
+}
+
+:global(.loom-stage-extension-action img) {
+  width: var(--loom-page-header-icon-size);
+  height: var(--loom-page-header-icon-size);
+  border-radius: 4px;
+  object-fit: contain;
+}
+
+:global(.loom-stage-orb-action) {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  overflow: visible;
+  position: relative;
+  border-radius: 50%;
+  background: transparent !important;
+  padding: 0;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+:global(.loom-stage-orb-action)::before {
+  display: none;
+}
+
+:global(.loom-stage-orb-action:hover) {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 18%), 0 6px 18px rgb(0 0 0 / 28%);
+}
+
+:global(.loom-stage-orb-action img) {
+  position: relative;
+  z-index: 1;
+  transition: transform 420ms ease;
+}
+
+:global(.loom-stage-orb-action:hover img) {
+  transform: rotate(8deg) scale(1.06);
+}
+
+:global(html[data-loom-material-preview='glass']) :global(.loom-stage-extension-action) {
+  background: color-mix(in srgb, var(--loom-color-surface) var(--loom-preview-opacity, 42%), transparent);
+  @include backdrop-blur(blur(calc(var(--loom-preview-blur, 18px) * 0.7)) saturate(130%));
+  border: 0;
+}
+
+.stageHeaderButton {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: var(--loom-color-text-subtle);
+  cursor: pointer;
+  padding: 0;
+  outline: none;
+  pointer-events: auto;
+  transition:
+    color var(--loom-motion-duration-fast) ease,
+    background-color var(--loom-motion-duration-fast) ease;
+
+  &:hover:not(:disabled) {
+    color: var(--loom-color-accent-strong);
+    background: color-mix(in srgb, var(--loom-color-text) 10%, transparent);
+  }
+
+  &:active:not(:disabled) {
+    color: var(--loom-color-accent-strong);
+    background: color-mix(in srgb, var(--loom-color-text) 15%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--loom-color-accent);
+    outline-offset: -1px;
+  }
+}
+
+.stageHeaderRight :global(.loom-stage-extension-action) {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+
+  &:hover {
+    background: color-mix(in srgb, var(--loom-color-text) 10%, transparent);
+  }
+}
+
+.stageHeaderButtonIcon {
+  width: var(--loom-page-header-icon-size);
+  height: var(--loom-page-header-icon-size);
+  stroke-width: var(--loom-page-header-icon-stroke);
+  pointer-events: none;
+}
+
+.stageAgentCapsule {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 2px 8px 2px 10px;
+  gap: 6px;
+  max-width: 320px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--loom-color-surface);
+  box-shadow: none;
+  color: var(--loom-color-text);
+  cursor: pointer;
+  outline: none;
+  pointer-events: auto;
+  user-select: none;
+  transition:
+    color var(--loom-motion-duration-fast) ease,
+    background-color var(--loom-motion-duration-fast) ease,
+    box-shadow var(--loom-motion-duration-fast) ease;
+
+  @include floating-glass(var(--loom-color-surface), 72%, 16px, 135%);
+
+  &:hover:not(:disabled) {
+    color: var(--loom-color-accent-strong);
+    background: var(--loom-color-surface-raised);
+    box-shadow: none;
+
+    .stageAgentToggleIcon {
+      color: var(--loom-color-text);
+    }
+  }
+
+  :global(html[data-loom-glass-panels='true']) &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--loom-color-surface) 84%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--loom-color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.stageAgentCapsuleOpen {
+  color: var(--loom-color-accent-strong);
+  background: color-mix(in srgb, var(--loom-color-accent) 15%, transparent);
+
+  .stageAgentToggleIcon {
+    color: var(--loom-color-accent-strong);
+  }
+}
+
+.stageAgentCapsuleBody {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.stageAgentTitle {
+  font-size: 13px;
+  font-weight: 500;
+  color: inherit;
+  @include text-ellipsis;
+  max-width: 140px;
+  line-height: 1;
+}
+
+.stageAgentBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--loom-color-text) 10%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--loom-color-text-muted);
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.stageAgentCapsuleTrailing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.stageAgentToggleIcon {
+  width: 14px;
+  height: 14px;
+  stroke-width: var(--loom-page-header-icon-stroke);
+  color: var(--loom-color-text-subtle);
+  flex-shrink: 0;
+  transition: color var(--loom-motion-duration-fast) ease;
+}
+
+
+.stageHeaderButtonActive {
+  @include elevate-specificity {
+    color: var(--loom-color-accent-strong);
+  }
+}
+
+.stageHeaderButton.stageReturnButton {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 999px;
+  background: var(--loom-color-surface);
+  &:hover { background: var(--loom-color-surface-raised); }
+  @include floating-glass(var(--loom-color-surface), 72%, 16px, 135%);
+  :global(html[data-loom-glass-panels='true']) &:hover { background: color-mix(in srgb, var(--loom-color-surface) 84%, transparent); }
+}

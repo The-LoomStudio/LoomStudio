@@ -59,6 +59,16 @@ export const notify = {
     })
   },
 
+  loading(message: string, options?: NotifyOptions): string | number {
+    return toast.loading(message, {
+      id: options?.id,
+      description: options?.description,
+      duration: options?.duration ?? Infinity,
+      action: options?.action,
+      cancel: options?.details ? { label: translate('misc.notification.details'), onClick: () => useNotificationDetails.getState().open(message, options.details!) } : undefined,
+    })
+  },
+
   providerError(error: unknown, t?: Translator, options?: NotifyOptions): string | number {
     const formatted = formatProviderErrorMessage(error, t)
     const translator = t ?? translate

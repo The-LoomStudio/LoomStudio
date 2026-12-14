@@ -3,6 +3,7 @@ import type {
   ExtensionLogFields, ExtensionLogQuery, ExtensionRegistrationHandle, ExtensionStorageScope, JsonValue,
 } from '@loom-studio/extension-sdk'
 import { isFrameRecord, serveFrameRequests } from '../iframe-runtime/frame-channel.js'
+import { readClientNotification, readClientNotificationId } from '../extension-renderer-runtime/renderer-notifications.js'
 
 const invalid = () => Object.assign(new Error('Invalid Worker context parameters'), { code: 'ctx.invalid' })
 const disposedError = () => Object.assign(new Error('Worker context disposed'), { code: 'ctx.disposed' })
@@ -98,10 +99,25 @@ export function createWorkerHostBridge(port: MessagePort, context: ClientExtensi
       case 'assets.url': return context.assets.url(string(raw))
       case 'files.url': return context.files.url(string(raw))
       case 'notifications.show': {
-        const p = record(raw)
-        const notificationLevel = p.level
-        if (notificationLevel !== undefined && (typeof notificationLevel !== 'string' || !['info', 'success', 'warning', 'error'].includes(notificationLevel))) throw invalid()
-        return context.notifications.show({ message: string(p.message), level: notificationLevel as 'info' | 'success' | 'warning' | 'error' | undefined })
+        try {
+          return context.notifications.show(readClientNotification(raw))
+        } catch (error) {
+          if (isFrameRecord(error) && error.code === 'ctx.invalid_request') throw invalid()
+          throw error
+        }
+      }
+      case 'notifications.dismiss': {
+        const rawId = typeof raw === 'string' ? raw : (() => {
+          const p = record(raw)
+          if (Object.keys(p).some(key => key !== 'id')) throw invalid()
+          return p.id
+        })()
+        try {
+          return context.notifications.dismiss?.(readClientNotificationId(rawId))
+        } catch (error) {
+          if (isFrameRecord(error) && error.code === 'ctx.invalid_request') throw invalid()
+          throw error
+        }
       }
       case 'tokens.countText': {
         const p = record(raw)

@@ -111,6 +111,16 @@ export type ExtensionHostOptions = {
   readExtensionNarrative?(target: import('@loom-studio/extension-sdk').ExtensionTimelineTarget, input: import('@loom-studio/extension-sdk').ExtensionNarrativeRead, signal: AbortSignal): Promise<import('@loom-studio/extension-sdk').ExtensionNarrativeSnapshot>
   validateExtensionNarrative?(target: import('@loom-studio/extension-sdk').ExtensionTimelineTarget, source: import('@loom-studio/extension-sdk').ExtensionNarrativeSource, signal: AbortSignal): Promise<boolean>
   subscribeNarrativeActivity?(handler: (event: import('@loom-studio/extension-sdk').ExtensionNarrativeActivity) => void): Disposable
+  editExtensionNarrative?(
+    target: { timelineId: string; branchId: string },
+    input: import('@loom-studio/extension-sdk').ExtensionNarrativeEditInput,
+    owner: { packageId: string; installationId: string },
+  ): Promise<import('@loom-studio/extension-sdk').ExtensionNarrativeEditResult>
+  appendExtensionNarrativeSwipe?(
+    target: { timelineId: string; branchId: string },
+    input: import('@loom-studio/extension-sdk').ExtensionNarrativeAppendSwipeInput,
+    owner: { packageId: string; installationId: string },
+  ): Promise<import('@loom-studio/extension-sdk').ExtensionNarrativeAppendSwipeResult>
   registerReadonlyFiles?(provider: import('@loom-studio/extension-sdk').ExtensionReadonlyFiles, owner: { target: ExtensionInstallationTarget; isAvailable(target: { timelineId: string; branchId: string }): Promise<boolean> }): Disposable
   extensionAgentTasks?: {
     create(owner: { packageId: string; installationId: string }, target: { timelineId: string; branchId: string }, input: import('@loom-studio/extension-sdk').ExtensionAgentTaskCreate, signal: AbortSignal): Promise<{ sessionId: string }>
@@ -173,10 +183,32 @@ export type ExtensionHostOptions = {
   }
   aiCapabilities?: AiGatewayCapabilityRegistry
   aiGateway?: ProfiledAiGateway
+  now?(): string
   invokeModel?: (input: Parameters<import('@loom-studio/extension-sdk').ExtensionActivationContext['ai']['invokeModel']>[0], owner?: { packageId: string; installationId: string; moduleId: string; timelineId?: string } & ExtensionObservationContext) =>
     ReturnType<import('@loom-studio/extension-sdk').ExtensionActivationContext['ai']['invokeModel']>
   listProviderProfiles?(owner: { packageId: string; moduleId: string; instanceId: string; target: ExtensionInstallationTarget }): Promise<import('@loom-studio/extension-sdk').ExtensionProviderProfileSummary[]>
   getProviderJson?(input: import('@loom-studio/extension-sdk').ExtensionProviderJsonRequest, owner: { packageId: string; moduleId: string; instanceId: string; target: ExtensionInstallationTarget }): Promise<import('@loom-studio/extension-sdk').ExtensionProviderJsonResponse>
+  requestProviderEndpoint?(
+    input: import('@loom-studio/extension-sdk').ExtensionProviderEndpointRequest,
+    owner: { packageId: string; moduleId: string; instanceId: string; target: ExtensionInstallationTarget },
+  ): Promise<import('@loom-studio/extension-sdk').ExtensionProviderEndpointResponse>
+  extensionConnections?: {
+    list(
+      packageId: string,
+      target: ExtensionInstallationTarget,
+      connectionId?: string,
+    ): Promise<import('@loom-studio/extension-sdk').ExtensionConnectionProfileSummary[]>
+    use<T>(
+      input: { packageId: string; target: ExtensionInstallationTarget; connectionId: string; profileId?: string },
+      signal: AbortSignal,
+      operation: (session: import('@loom-studio/extension-sdk').ExtensionConnectionActiveSession) => Promise<T>,
+    ): Promise<T>
+  }
+  extensionFetch?: (
+    input: string | URL,
+    init: RequestInit | undefined,
+    owner: { packageId: string; moduleId: string; instanceId: string },
+  ) => Promise<Response>
   buildPrompt?: (input: import('@loom-studio/extension-sdk').ExtensionPromptBuildInput, target: ExtensionInstallationTarget, packageId: string, lease?: import('@loom-studio/extension-sdk').ExtensionTimelineLease, observation?: ExtensionObservationContext) =>
     Promise<import('@loom-studio/extension-sdk').ExtensionPromptBuildResult>
   registerPromptProcessor?(processor: import('@loom-studio/extension-sdk').ExtensionPromptProcessor, owner: {
@@ -323,6 +355,25 @@ export type ExtensionModuleRecord = {
   load?: (instanceId: string) => Promise<import('@loom-studio/extension-sdk').ServerExtensionModule>
   grantCapabilities?: ExtensionModuleCapabilityGrants
   transformContext?: (context: ExtensionActivationContext) => ExtensionActivationContext
+}
+
+export type ExtensionServiceRegistry = {
+  provide<TService = unknown>(
+    record: ExtensionModuleRecord,
+    instance: ExtensionInstance,
+    serviceId: string,
+    implementation: TService,
+  ): { dispose(): void }
+  get<TService = unknown>(
+    record: ExtensionModuleRecord,
+    instance: ExtensionInstance,
+    serviceId: string,
+  ): TService | undefined
+  require<TService = unknown>(
+    record: ExtensionModuleRecord,
+    instance: ExtensionInstance,
+    serviceId: string,
+  ): TService
 }
 
 export const kernelNamespaces = ['system', 'events', 'docs', 'extensions', 'diagnostics']

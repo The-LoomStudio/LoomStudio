@@ -25,7 +25,7 @@ import type { Translator } from '../../../shared/i18n/index.js'
 import type { ClientExtensionHost } from '../model/client-extension-host.js'
 import type { ClientRendererHost } from '../../../shared/extension-renderer-runtime/client-renderer-host.js'
 import type { RendererSessionHost } from '../model/renderer-session.js'
-import { rendererContributionKey, rendererSurfacePolicies } from '../../../shared/extension-renderer-runtime/renderer-registry.js'
+import { getRendererSurfacePolicy, rendererContributionKey } from '../../../shared/extension-renderer-runtime/renderer-registry.js'
 import { clientCommandKey, clientModuleKey, matchesClientActionCondition } from '../model/client-actions.js'
 import { ClientActionIcon } from './client-action-icon.js'
 import { RendererSurfaceHost } from './renderer-surface-host.js'
@@ -1172,7 +1172,7 @@ function RendererContributionRow(props: {
   const registration = props.host.find(key)
   const activeInstances = props.instances.filter(instance => instance.contributionKey === key)
   const claim = props.claims.find(item => item.contributionKey === key)
-  const policy = rendererSurfacePolicies[props.definition.surface]
+  const policy = props.host.surfacePolicy?.(props.definition.surface) ?? getRendererSurfacePolicy(props.definition.surface)
   const diagnostics = props.diagnostics.filter(item => !item.contributionKey || item.contributionKey === key)
   const scopeKey = resolveCurrentScopeKey(props.host, props.definition)
   const ordered = policy === 'collection' ? props.host.list(props.definition.surface) : []

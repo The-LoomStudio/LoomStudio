@@ -84,6 +84,7 @@ type NarrativeTimelineProps = {
   onForkNode: (node: NarrativeNodeView) => void
   onLoadOlder(): Promise<void>
   onNodeAnchorChange: (nodeId: string) => void
+  renderMessageActions?: (node: NarrativeNodeView, role: 'user' | 'assistant') => ReactNode
   rendererHost?: ClientRendererHost
   tail?: ReactNode
   t: Translator
@@ -461,6 +462,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
                 </ConversationMessageAction>
               )
             })()}
+            {props.renderMessageActions?.(entry, role)}
           </>
         )}
       />

@@ -1,7 +1,7 @@
 import { adoptSharedUiStyles } from '../../../shared/extension-renderer-runtime/shared-ui-styles.js'
-import type { ClientDisplayPart, ClientRendererFrameHostMessage, RendererSurface } from '@loom-studio/extension-sdk'
+import type { ClientDisplayPart, ClientRendererFrameHostMessage, RendererConflictPolicy, RendererSurface } from '@loom-studio/extension-sdk'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { rendererContributionKey, rendererSurfacePolicies } from '../../../shared/extension-renderer-runtime/renderer-registry.js'
+import { getRendererSurfacePolicy, rendererContributionKey } from '../../../shared/extension-renderer-runtime/renderer-registry.js'
 import type { ClientRendererContext, ClientRendererHost, ClientRendererRegistration, ClientRendererScope, ClientRendererInstanceHandle } from '../../../shared/extension-renderer-runtime/client-renderer-host.js'
 import { resolveCurrentLocale } from '../../../shared/i18n/index.js'
 import { readClientThemeSnapshot, subscribeClientTheme } from '../model/client-theme.js'
@@ -14,12 +14,13 @@ export function RendererSurfaceHost(props: {
   host: ClientRendererHost
   surface: RendererSurface
   scope: ClientRendererScope
+  policy?: RendererConflictPolicy
   activeContributionKey?: string
   className?: string
 }) {
   const revision = useSyncExternalStore(props.host.subscribe, props.host.renderRevision, props.host.renderRevision)
   const registrations = props.host.list(props.surface).filter(registration => registration.definition.instanceScope === props.scope.kind)
-  const policy = rendererSurfacePolicies[props.surface]
+  const policy = props.policy ?? props.host.surfacePolicy?.(props.surface) ?? getRendererSurfacePolicy(props.surface)
   const activeKey = props.activeContributionKey ?? props.host.activeContributionKey(props.surface, props.scope.key)
   const visible = policy === 'collection' || policy === 'anchored-projection'
     ? registrations

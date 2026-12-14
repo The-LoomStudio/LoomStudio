@@ -1,3 +1,5 @@
+import { createElement } from 'react'
+import { createRoot } from 'react-dom/client'
 import { createExtensionLogWriter, readLogFailure, type ExtensionHostLogWriter, type ExtensionLogQuery, type ExtensionLogPage } from '@loom-studio/logging'
 import { countText } from '../../../shared/tokenizer/client.js'
 import type {
@@ -18,6 +20,7 @@ import type {
   ExtensionConfigEntry,
   ExtensionRecordEntry,
   ExtensionRegistrationHandle,
+  ExtensionSlotSurface,
   ExtensionStorageScope,
   ExtensionInstallationTarget,
   ExtensionTimelineTarget,
@@ -33,9 +36,11 @@ import { createClientWorkerModule, type ClientWorkerHandle } from '../../../shar
 import type { RendererSessionHost } from './renderer-session.js'
 import { rendererContributionKey } from '../../../shared/extension-renderer-runtime/renderer-registry.js'
 import { clientCommandKey, clientModuleKey as moduleKey, matchesClientActionCondition } from './client-actions.js'
-import { readClientNotification } from '../../../shared/extension-renderer-runtime/renderer-notifications.js'
+import { readClientNotification, readClientNotificationId } from '../../../shared/extension-renderer-runtime/renderer-notifications.js'
 import { styleKey, styleRegistry } from '../../themes/model/style-registry.js'
 import { createComposerSubmitTransformRegistry, type ComposerSubmitTransformRegistry } from './composer-submit-transform-registry.js'
+import { RendererSurfaceHost } from '../ui/renderer-surface-host.js'
+import { ContentErrorBoundary } from '../../../shared/ui/content-error-boundary.js'
 
 export type { ManagedClientExtensionPackage } from '../../../entities/index.js'
 
@@ -75,6 +80,9 @@ export type ClientExtensionHost = {
     moduleId: string
     commandId: string
     sourceSurface: ClientActionSurface
+    branchId?: string
+    nodeId?: string
+    messageRole?: 'assistant' | 'user'
   }): Promise<ClientCommandExecutionResult>
   dispose(): Promise<void>
   commandRegistrations(): ClientCommandRegistrationSummary[]
@@ -177,6 +185,8 @@ export function createClientExtensionHost(options: {
   queryLogs?(packageId: string, input: ExtensionLogQuery, installationId?: string): Promise<ExtensionLogPage>
   appearance?: ClientExtensionAppearance
   notify?(owner: string, input: ClientNotification): void
+  dismissNotification?(owner: string, id: string): void
+  clearOwnerNotifications?(owner: string): void
   composerTransforms?: ComposerSubmitTransformRegistry
 }): ClientExtensionHost {
   const active = new Map<string, ActiveClientModule>()
@@ -366,6 +376,8 @@ export function createClientExtensionHost(options: {
         backgrounds,
         appearance,
         notify: options.notify,
+        dismissNotification: options.dismissNotification,
+        clearOwnerNotifications: options.clearOwnerNotifications,
         emit,
       })
       const returnedHandle = await extensionModule.activate(context)
@@ -632,6 +644,9 @@ export function createClientExtensionHost(options: {
         workspaceId: scopes.workspace,
         ...(scopes.cardId ? { cardId: scopes.cardId } : {}),
         ...(scopes.timelineId ? { timelineId: scopes.timelineId } : {}),
+        ...(input.branchId ? { branchId: input.branchId } : {}),
+        ...(input.nodeId ? { nodeId: input.nodeId } : {}),
+        ...(input.messageRole ? { messageRole: input.messageRole } : {}),
         ...(scopes.agentSessionId ? { agentSessionId: scopes.agentSessionId } : {}),
       }
       const resolved = await serialize(async () => {
@@ -750,6 +765,8 @@ function createActivationContext(input: {
   backgrounds: Map<string, RegisteredClientBackground>
   appearance?: ClientExtensionAppearance
   notify?(owner: string, input: ClientNotification): void
+  dismissNotification?(owner: string, id: string): void
+  clearOwnerNotifications?(owner: string): void
   emit(): void
   registerCommand(
     extensionPackage: ManagedClientExtensionPackage,
@@ -803,6 +820,8 @@ function createActivationContext(input: {
     assertTarget(target)
     return snapshot
   }
+  const notificationOwner = `extension:${input.record.key}`
+  const persistentNotificationIds = new Set<string>()
   const notifications = {
     async show(value: ClientNotification): Promise<void> {
       input.record.abortController.signal.throwIfAborted()
@@ -811,9 +830,35 @@ function createActivationContext(input: {
       }
       const notification = readClientNotification(value)
       if (!input.notify) throw new Error('Notification host is unavailable')
-      input.notify(`extension:${input.record.key}`, notification)
+      input.notify(notificationOwner, notification)
+      if (notification.id !== undefined) {
+        if (notification.persistent === true || notification.level === 'loading') {
+          persistentNotificationIds.add(notification.id)
+        } else {
+          persistentNotificationIds.delete(notification.id)
+        }
+      }
+    },
+    async dismiss(id: string): Promise<void> {
+      input.record.abortController.signal.throwIfAborted()
+      if (!input.module.requestedUiCapabilities?.includes('ui.notify') || !input.module.desired.grants?.ui?.includes('ui.notify')) {
+        throw Object.assign(new Error('Capability ui.notify is not granted'), { code: 'capability.denied' })
+      }
+      const validId = readClientNotificationId(id)
+      persistentNotificationIds.delete(validId)
+      input.dismissNotification?.(notificationOwner, validId)
     },
   }
+  input.record.handles.push({
+    dispose: () => {
+      if (input.clearOwnerNotifications) {
+        input.clearOwnerNotifications(notificationOwner)
+      } else if (input.dismissNotification) {
+        for (const id of persistentNotificationIds) input.dismissNotification(notificationOwner, id)
+      }
+      persistentNotificationIds.clear()
+    },
+  })
   return {
     timeline: { ...(timelineTarget ? { target: Object.freeze(structuredClone(timelineTarget)) } : {}) },
     styles: {
@@ -862,7 +907,10 @@ function createActivationContext(input: {
         input.record.abortController.signal.throwIfAborted()
         const declared = input.module.contributions.renderers?.find(candidate => candidate.id === definition.id)
         if (!declared) throw new Error(`Renderer ${definition.id} is not declared in manifest contributes.renderers`)
-        if (declared.surface !== definition.surface || declared.instanceScope !== definition.instanceScope || declared.adapter !== definition.adapter) {
+        if (declared.surface !== definition.surface
+          || declared.instanceScope !== definition.instanceScope
+          || declared.adapter !== definition.adapter
+          || (definition.presentation !== undefined && (declared.presentation ?? 'modal') !== definition.presentation)) {
           throw new Error(`Renderer ${definition.id} does not match its manifest surface/scope`)
         }
         if ((definition.surface === 'narrative.entry.inline' || definition.surface === 'agent.message.inline') && !renderer.projectNode && !renderer.projectNodeWithAnchors) {
@@ -879,7 +927,12 @@ function createActivationContext(input: {
             moduleId: input.module.moduleId,
             ...(installationTarget.kind === 'card' ? { target: installationTarget } : {}),
           },
-          definition,
+          definition: {
+            ...definition,
+            ...(definition.presentation === undefined && declared.presentation !== undefined
+              ? { presentation: declared.presentation }
+              : {}),
+          },
           mount: (root, context) => { assertActive(); return renderer.mount(root, context) },
           ...(renderer.update ? { update: (context: Parameters<NonNullable<ClientRenderer['update']>>[0]) => {
             assertActive(); return renderer.update!(context)
@@ -927,6 +980,57 @@ function createActivationContext(input: {
         if (!scope) throw new Error(`No active Renderer scope is available for ${registration.definition.instanceScope}`)
         const handle = input.sessionHost.open(registration, scope)
         input.record.handles.push(handle)
+        return handle
+      },
+      mountSlot: (slotId, container, mountOptions) => {
+        assertActive()
+        if (!container || typeof container !== 'object' || container.nodeType !== 1 || typeof container.appendChild !== 'function') {
+          throw new Error('mountSlot requires an HTMLElement container')
+        }
+        if (typeof slotId !== 'string' || !slotId.trim()) {
+          throw new Error('Renderer slot surface id is required')
+        }
+        const prefix = `ext:${input.extensionPackage.packageId}/`
+        const localSlot = slotId.startsWith('ext:')
+          ? (slotId.startsWith(prefix) ? slotId.slice(prefix.length) : '')
+          : slotId
+        if (!localSlot || !/^[A-Za-z0-9._-]+$/.test(localSlot)) {
+          throw new Error(`Renderer slot surface must belong to package ${input.extensionPackage.packageId}: ${slotId}`)
+        }
+        const fullSurface = `${prefix}${localSlot}` as ExtensionSlotSurface
+        const policy = mountOptions?.policy
+        if (policy !== undefined && policy !== 'collection' && policy !== 'exclusive') {
+          throw new Error(`Invalid renderer slot policy: ${String(policy)}`)
+        }
+        const resolvedScope: ClientRendererScope = mountOptions?.scope
+          ? structuredClone(mountOptions.scope)
+          : { kind: 'workspace', key: input.rendererHost.scopeSnapshot().workspace }
+        const policyHandle = policy ? input.rendererHost.setSurfacePolicy?.(fullSurface, policy) : undefined
+        const slotRoot = (container.ownerDocument ?? document).createElement('div')
+        slotRoot.dataset.loomExtensionSlot = fullSurface
+        container.appendChild(slotRoot)
+        const root = createRoot(slotRoot)
+        root.render(createElement(ContentErrorBoundary, {
+          fallback: error => createElement('p', { role: 'alert' }, error.message),
+          children: createElement(RendererSurfaceHost, {
+            host: input.rendererHost,
+            scope: resolvedScope,
+            surface: fullSurface,
+            ...(policy ? { policy } : {}),
+          }),
+        }))
+        let disposed = false
+        const dispose = () => {
+          if (disposed) return
+          disposed = true
+          signal.removeEventListener('abort', dispose)
+          root.unmount()
+          slotRoot.remove()
+          void policyHandle?.dispose()
+        }
+        const handle = { dispose }
+        input.record.handles.push(handle)
+        signal.addEventListener('abort', dispose, { once: true })
         return handle
       },
     },

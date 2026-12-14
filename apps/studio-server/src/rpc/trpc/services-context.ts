@@ -34,6 +34,8 @@ export type StudioRpcServices = {
   kernel: KernelRpcCaller
   extensionManager?: import('@loom-studio/kernel').ExtensionManagementService
   extensionHost?: import('@loom-studio/kernel/extension-host').ExtensionHost
+  extensionConnections?: import('../../extensions/extension-connections.js').ExtensionConnectionService
+  serverOrigin?: () => string
   diagnostics?: import('@loom-studio/kernel/diagnostics').DiagnosticsRegistry
   characterCatalog?: import('@loom-studio/kernel').ExtensionCharacterCatalogService
   logs?: LogReader

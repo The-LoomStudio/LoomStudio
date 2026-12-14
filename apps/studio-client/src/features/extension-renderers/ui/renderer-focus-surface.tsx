@@ -16,7 +16,7 @@ export function RendererFocusSurface(props: { host: ClientRendererHost; scope: C
 
 function FocusDialog(props: { activeKey: string; host: ClientRendererHost; scope: ClientRendererScope }) {
   const registration = props.host.find(props.activeKey)
-  const nonModal = registration?.owner.kind === 'extension' && registration.owner.packageId === 'official.the-world'
+  const nonModal = registration?.definition.presentation === 'overlay'
 
   if (nonModal) {
     return (

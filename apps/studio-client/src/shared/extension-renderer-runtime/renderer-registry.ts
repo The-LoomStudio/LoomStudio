@@ -1,4 +1,5 @@
 import type {
+  BuiltinRendererSurface,
   RendererConflictPolicy,
   RendererContributionDefinition,
   RendererContributionRef,
@@ -27,7 +28,7 @@ export type RendererRegistryDiagnostic = {
   contributionKey: string
 }
 
-export const rendererSurfacePolicies: Record<RendererSurface, RendererConflictPolicy> = {
+export const builtinRendererSurfacePolicies: Record<BuiltinRendererSurface, RendererConflictPolicy> = {
   'shell.background': 'exclusive',
   'narrative.entry.inline': 'anchored-projection',
   'narrative.timeline.tail': 'collection',
@@ -39,6 +40,16 @@ export const rendererSurfacePolicies: Record<RendererSurface, RendererConflictPo
   'shell.focus-surface': 'exclusive',
   'statistics.page': 'navigation',
   'standalone.page': 'navigation',
+}
+
+export function getRendererSurfacePolicy(
+  surface: RendererSurface,
+  dynamicPolicy?: RendererConflictPolicy,
+): RendererConflictPolicy {
+  if (Object.prototype.hasOwnProperty.call(builtinRendererSurfacePolicies, surface)) {
+    return builtinRendererSurfacePolicies[surface as BuiltinRendererSurface]
+  }
+  return dynamicPolicy ?? 'collection'
 }
 
 export function rendererContributionKey(identity: RendererContributionRef): string {
@@ -82,13 +93,15 @@ export function orderRendererContributions<T extends RegisteredRendererContribut
 
 export function claimExclusiveRenderer(input: {
   surface: RendererSurface
+  policy?: RendererConflictPolicy
   currentContributionKey?: string
   requestedContributionKey: string
   replace?: boolean
 }):
   | { accepted: true; contributionKey: string; replacedContributionKey?: string }
   | { accepted: false; diagnostic: RendererRegistryDiagnostic } {
-  if (rendererSurfacePolicies[input.surface] !== 'exclusive') {
+  const policy = input.policy ?? getRendererSurfacePolicy(input.surface)
+  if (policy !== 'exclusive') {
     return { accepted: true, contributionKey: input.requestedContributionKey }
   }
   if (!input.currentContributionKey || input.currentContributionKey === input.requestedContributionKey) {

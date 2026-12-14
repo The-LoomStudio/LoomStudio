@@ -62,3 +62,10 @@ State/Workspace 导致的分支提交也可能触发，不能假定事件一定�
 ```
 
 该字段位于节点的 `capabilities` 中。任务调用传入 `activationFacts: {summary: {level: 2}}`，PromptBuild 在发给模型前选择条目。公共条目不设条件。级别不是两份预设，也不要求共享同一个任务 Session；每批仍可创建独立 Session，再在其中修订。
+
+## 正交叙事写原语（`narrative.write`）
+
+与宿主底层的持久化编辑和末端 Swipe 机制一一对应，扩展声明 `narrative.write` 并在活跃 `timeline.run` 作用域内可按需调用两个正交写原语（宿主不替扩展强加合并策略或弹窗状态机，仅强制乐观锁与 `actor: { kind: 'extension', id: packageId }` 审计）：
+
+- **`ctx.narrative.editNode({ nodeId, expectedHeadNodeId, expectedRaw, content })`**：直接调用底层 `editBranchNode` 对任意楼层节点执行 Copy-on-Write 持久化修订，适合加前后缀、结构化文本修正或扩展自建预览确认后的直接落库。
+- **`ctx.narrative.appendSwipe({ expectedHeadNodeId, content, select? })`**：仅对当前分支末端活跃且未关闭的 `SwipeGroup` 追加纯文本候选 Swipe（在单事务内绑定 `agent_transcript_entries` 与 `headEntryId` 并按需切换选中项），适合润色、重译等需要保留原稿可左右回退的场景；非末端或存在进行中 Run 时明确拒绝。

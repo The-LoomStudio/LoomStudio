@@ -36,6 +36,7 @@ export function createStudioHttpServer(options: {
   extensionEvents?: {
     subscribe(handler: (event: StudioEvent) => void): { dispose(): void | Promise<void> }
   }
+  handleExtensionOAuthCallback?(url: URL): Promise<{ ok: boolean; message: string }>
   logger?: Logger
   trpcServices?: StudioRpcServices
   applicationRuntime?: ApplicationRuntime
@@ -98,6 +99,18 @@ export function createStudioHttpServer(options: {
         })
         writeJson(response, 403, { error: { code: 'auth.origin_forbidden', message: 'Request origin is not allowed' } })
       }
+      return
+    }
+
+    if (request.method === 'GET' && request.url?.startsWith('/auth/extension-oauth/callback') && options.handleExtensionOAuthCallback) {
+      const parsedUrl = new URL(request.url, `http://${request.headers.host ?? '127.0.0.1'}`)
+      const outcome = await options.handleExtensionOAuthCallback(parsedUrl).catch(error => ({
+        ok: false,
+        message: error instanceof Error ? error.message : String(error),
+      }))
+      const escaped = outcome.message.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      response.writeHead(outcome.ok ? 200 : 400, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+      response.end(`<!doctype html><html><body style="font-family:system-ui,sans-serif;padding:2rem;background:#111;color:#eee"><h2>${outcome.ok ? 'Connected' : 'Authorization Failed'}</h2><p>${escaped}</p></body></html>`)
       return
     }
 

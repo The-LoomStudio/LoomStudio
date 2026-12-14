@@ -278,3 +278,16 @@ Workbench 解释的是 Manifest declaration、Runtime registration 和当前实�
 - Marker Anchor 尚未接入正式 Narrative Marker 数据源；Match Anchor 已由 Loom Script Runtime 接入 Text Pipeline Match。
 
 在出现第二个真实用例前，不建立通用 CSS 注入系统、Background Stack、任意 HUD / Sidebar 或完整 UI DSL。
+
+## 2026-12 客户端 UI 扩展点补齐与去后门化
+
+- **声明式非模态与通用动作外观**：
+  - `RendererContributionDefinition` 新增 `presentation?: 'modal' | 'overlay'`，`shell.focus-surface` 改为按声明决定渲染 `<ModalDialog>` 或非模态 `.nonModalSurface`；移除宿主对 `official.the-world` 的包名硬编码特判。
+  - `ClientCommandDeclaration` 新增 `appearance?: 'default' | 'orb'`（对应通用圆形按钮样式 `.loom-stage-orb-action`）与 `customIcon?: boolean`（在按钮内渲染通用挂载点 `[data-loom-action-icon="<commandId>"]`），彻底清除宿主中的 `.loom-stage-the-world-action` 与 `data-the-world-toggle` 硬编码。
+- **消息级动作槽位（`narrative.message.actions`）**：
+  - `ClientActionSurface` 新增 `'narrative.message.actions'`，`ClientActionCondition` 支持 `messageRole?: 'assistant' | 'user'`；触发命令时 `ClientCommandInvocationContext` 透传 `branchId`、`nodeId` 与 `messageRole`，供润色、翻译等扩展直接挂载至单条消息操作栏。
+- **动态命名空间 UI 槽位（Framework UI 扩展点）**：
+  - `RendererSurface` 扩充为 `BuiltinRendererSurface | \`ext:${string}/${string}\``，Manifest 校验放行合法动态槽位名。
+  - 客户端上下文新增 `ctx.renderers.mountSlot(slotId, container, options)`：父级扩展在自有 DOM/Shadow DOM 中声明容器并限定 `${packageId}/` 命名空间，由宿主 `ClientRendererHost` 统一托管子扩展渲染、主题变量同步、`ContentErrorBoundary` 错误隔离与卸载清理。
+- **持久进度通知（`loading` / `id` / `dismiss`）**：
+  - `ClientNotification` 支持 `id`、`description`、`level: 'loading'` 与 `persistent`，并新增 `notifications.dismiss(id)`；宿主按 `${owner}:` 隔离通知 ID，对同活跃 `id` 的进度刷新豁免 10 秒 3 次新建频控，并在扩展实例停用时自动清理名下持久通知。

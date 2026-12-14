@@ -1,6 +1,12 @@
 import { createResourceDownloadsClient } from './resource-downloads-client.js'
 import type { JsonValue as ClientJsonValue } from '@loom-studio/shared'
-import type { ExtensionEntityRef, ExtensionInstallationTarget, ExtensionStorageScope } from '@loom-studio/extension-sdk'
+import type {
+  ExtensionConnectionContribution,
+  ExtensionConnectionProfileSummary,
+  ExtensionEntityRef,
+  ExtensionInstallationTarget,
+  ExtensionStorageScope,
+} from '@loom-studio/extension-sdk'
 import type { LogHistoryQuery, LogQuery } from '@loom-studio/logging'
 import type { ReplaceLoreMountsInput } from '@loom-studio/shared'
 import type { TimelineExtensionAdoptionPreview, TimelineExtensionRecoveryPreview } from '../../entities/extension.js'
@@ -86,9 +92,48 @@ type ImportCardBundleInput = NonNullable<StudioRpcInputs['application']['importC
 
 type InspectMacrosInput = NonNullable<StudioRpcInputs['application']['inspectMacros']>
 
+type ExtensionConnectionsTrpc = {
+  listExtensionConnections: {
+    query: (input?: { packageId?: string }) => Promise<{
+      contributions: Array<{
+        packageId: string
+        packageDisplayName: string
+        target: ExtensionInstallationTarget
+        connection: ExtensionConnectionContribution
+      }>
+      profiles: ExtensionConnectionProfileSummary[]
+    }>
+  }
+  saveExtensionConnectionProfile: {
+    mutate: (input: {
+      profileId?: string
+      packageId: string
+      target?: ExtensionInstallationTarget
+      connectionId: string
+      displayName: string
+      config?: Record<string, string | number | boolean>
+      credential?: Record<string, string>
+    }) => Promise<{ profile: ExtensionConnectionProfileSummary }>
+  }
+  deleteExtensionConnectionProfile: {
+    mutate: (input: { profileId: string }) => Promise<{ deletedId: string }>
+  }
+  startExtensionConnectionOAuth: {
+    mutate: (input: {
+      packageId: string
+      target?: ExtensionInstallationTarget
+      connectionId: string
+      profileId?: string
+      displayName?: string
+      config?: Record<string, string | number | boolean>
+    }) => Promise<{ authorizationUrl: string; state: string }>
+  }
+}
+
 export type StudioApi = ReturnType<typeof createStudioApi>
 
 export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient()) {
+  const extensionConnectionsTrpc = trpc.application as unknown as ExtensionConnectionsTrpc
   const providerProfiles = {
     list: (input?: { cursor?: string; limit?: number }) => trpc.application['listProviderProfiles'].query((input ?? {})),
     create: (input: CreateProviderProfileInput) => trpc.application['createProviderProfile'].mutate(input),
@@ -436,6 +481,35 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
     },
     extensionInstallations: {
       list: () => trpc.application['listExtensionInstallations'].query(undefined),
+    },
+    extensionConnections: {
+      list: (input?: { packageId?: string }): Promise<{
+        contributions: Array<{
+          packageId: string
+          packageDisplayName: string
+          target: ExtensionInstallationTarget
+          connection: ExtensionConnectionContribution
+        }>
+        profiles: ExtensionConnectionProfileSummary[]
+      }> => extensionConnectionsTrpc.listExtensionConnections.query(input ?? {}),
+      saveProfile: (input: {
+        profileId?: string
+        packageId: string
+        target?: ExtensionInstallationTarget
+        connectionId: string
+        displayName: string
+        config?: Record<string, string | number | boolean>
+        credential?: Record<string, string>
+      }): Promise<{ profile: ExtensionConnectionProfileSummary }> => extensionConnectionsTrpc.saveExtensionConnectionProfile.mutate(input),
+      deleteProfile: (input: { profileId: string }): Promise<{ deletedId: string }> => extensionConnectionsTrpc.deleteExtensionConnectionProfile.mutate(input),
+      startOAuth: (input: {
+        packageId: string
+        target?: ExtensionInstallationTarget
+        connectionId: string
+        profileId?: string
+        displayName?: string
+        config?: Record<string, string | number | boolean>
+      }): Promise<{ authorizationUrl: string; state: string }> => extensionConnectionsTrpc.startExtensionConnectionOAuth.mutate(input),
     },
     timelineExtensions: {
       inspectResources: (input: { timelineId: string; installationId: string }) => trpc.application['inspectTimelineExtensionResources'].query(input),

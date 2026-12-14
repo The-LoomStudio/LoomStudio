@@ -5,15 +5,16 @@ import type {
   ClientRenderer,
   ClientRendererContext,
   ClientRendererScope,
+  RendererConflictPolicy,
   RendererContributionDefinition,
   RendererContributionOwner,
   RendererSurface,
 } from '@loom-studio/extension-sdk'
 import {
   claimExclusiveRenderer,
+  getRendererSurfacePolicy,
   orderRendererContributions,
   rendererContributionKey,
-  rendererSurfacePolicies,
   type RegisteredRendererContribution,
   type RendererRegistryDiagnostic,
 } from './renderer-registry.js'
@@ -38,7 +39,7 @@ export type ClientRendererRegistration = RegisteredRendererContribution & {
     matches: ReadonlyMap<string, { start: number; end: number }>
   }>
   frame?: ClientRenderer['frame']
-  frameNotifications?: { show(input: ClientNotification): Promise<void>; signal: AbortSignal }
+  frameNotifications?: { show(input: ClientNotification): Promise<void>; dismiss?(id: string): Promise<void>; signal: AbortSignal }
   sandboxMount?: (root: HTMLElement, context: ClientRendererContext) => ClientRendererInstanceHandle
 }
 
@@ -75,6 +76,8 @@ export type ClientRendererHost = {
   setScopeSnapshot(snapshot: ClientRendererScopeSnapshot): void
   scopeSnapshot(): ClientRendererScopeSnapshot
   setUserOrder(surface: RendererSurface, contributionKeys: readonly string[]): void
+  setSurfacePolicy?(surface: RendererSurface, policy: RendererConflictPolicy): ClientRendererHandle
+  surfacePolicy?(surface: RendererSurface): RendererConflictPolicy
   claim(surface: RendererSurface, scopeKey: string, contributionKey: string, options?: { replace?: boolean }): ReturnType<typeof claimExclusiveRenderer>
   release(surface: RendererSurface, scopeKey: string, contributionKey?: string): void
   activeContributionKey(surface: RendererSurface, scopeKey: string): string | undefined
@@ -92,6 +95,7 @@ export type ClientRendererHost = {
 export function createClientRendererHost(): ClientRendererHost {
   const registrations = new Map<string, ClientRendererRegistration>()
   const userOrders = new Map<RendererSurface, readonly string[]>()
+  const customSurfacePolicies = new Map<RendererSurface, Array<{ token: symbol; policy: RendererConflictPolicy }>>()
   const activeManaged = new Map<string, string>()
   const reportedDiagnostics: RendererRegistryDiagnostic[] = []
   const mountedInstances = new Map<string, ClientRendererInstanceSummary>()
@@ -144,6 +148,11 @@ export function createClientRendererHost(): ClientRendererHost {
       if (registration.definition.instanceScope !== kind) continue
       activeManaged.delete(managedClaimKey(registration.definition.surface, scopeKey))
     }
+  }
+
+  function surfacePolicy(surface: RendererSurface): RendererConflictPolicy {
+    const entries = customSurfacePolicies.get(surface)
+    return getRendererSurfacePolicy(surface, entries?.at(-1)?.policy)
   }
 
   return {
@@ -215,18 +224,39 @@ export function createClientRendererHost(): ClientRendererHost {
       userOrders.set(surface, [...new Set(contributionKeys)])
       emit()
     },
+    setSurfacePolicy: (surface, policy) => {
+      const token = Symbol()
+      const entries = customSurfacePolicies.get(surface) ?? []
+      entries.push({ token, policy })
+      customSurfacePolicies.set(surface, entries)
+      let disposed = false
+      return {
+        dispose: () => {
+          if (disposed) return
+          disposed = true
+          const list = customSurfacePolicies.get(surface)
+          if (!list) return
+          const next = list.filter(item => item.token !== token)
+          if (next.length > 0) customSurfacePolicies.set(surface, next)
+          else customSurfacePolicies.delete(surface)
+        },
+      }
+    },
+    surfacePolicy,
     claim: (surface, scopeKey, contributionKey, options) => {
       const registration = registrations.get(contributionKey)
       if (!registration) throw new Error(`Renderer contribution is not registered: ${contributionKey}`)
       if (!scopeAvailable(registration, { kind: registration.definition.instanceScope, key: scopeKey })) throw new Error('Renderer is outside this Card installation scope')
       const claimKey = managedClaimKey(surface, scopeKey)
+      const policy = surfacePolicy(surface)
       const result = claimExclusiveRenderer({
         surface,
+        policy,
         currentContributionKey: activeManaged.get(claimKey),
         requestedContributionKey: contributionKey,
         replace: options?.replace,
       })
-      if (result.accepted && (rendererSurfacePolicies[surface] === 'exclusive' || rendererSurfacePolicies[surface] === 'navigation')) {
+      if (result.accepted && (policy === 'exclusive' || policy === 'navigation')) {
         activeManaged.set(claimKey, contributionKey)
         emit()
       }

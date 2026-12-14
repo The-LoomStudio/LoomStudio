@@ -30,4 +30,4 @@ export type {
 } from './types.js'
 
 export { parseExtensionManifest } from './manifest.js'
-export { createExtensionHost } from './host.js'
+export { createExtensionHost, sortByManifestDependencies } from './host.js'

@@ -60,3 +60,27 @@ export type ExtensionRecordArchive = {
     idMap: { timelineId: string; branchIds: Record<string, string>; nodeIds: Record<string, string>; stateRevisionIds: Record<string, string> }
   }): import('@loom-studio/shared').JsonValue | Promise<import('@loom-studio/shared').JsonValue>
 }
+
+export type ExtensionNarrativeEditInput = {
+  nodeId: string
+  expectedHeadNodeId: string
+  expectedRaw: string
+  content: string
+}
+
+export type ExtensionNarrativeEditResult = {
+  headNodeId: string
+  changesetId: string
+}
+
+export type ExtensionNarrativeAppendSwipeInput = {
+  expectedHeadNodeId: string
+  content: string
+  select?: boolean
+}
+
+export type ExtensionNarrativeAppendSwipeResult = {
+  candidateId: string
+  nodeId: string
+  selected: boolean
+}

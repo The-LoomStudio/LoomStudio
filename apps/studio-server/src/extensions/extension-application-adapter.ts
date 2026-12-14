@@ -28,6 +28,8 @@ type ApplicationAdapter = Pick<Parameters<typeof createExtensionHost>[0],
   | 'registerRecordArchive'
   | 'readExtensionNarrative'
   | 'validateExtensionNarrative'
+  | 'editExtensionNarrative'
+  | 'appendExtensionNarrativeSwipe'
   | 'subscribeNarrativeActivity'
   | 'registerReadonlyFiles'
   | 'extensionAgentTasks'
@@ -38,6 +40,7 @@ type ApplicationAdapter = Pick<Parameters<typeof createExtensionHost>[0],
   | 'invokeModel'
   | 'listProviderProfiles'
   | 'getProviderJson'
+  | 'requestProviderEndpoint'
   | 'buildPrompt'
   | 'registerMacroProvider'
   | 'registerPromptProcessor'
@@ -276,6 +279,28 @@ export function createExtensionApplicationAdapter({
       return profiles
     },
     getProviderJson: (input, _owner) => applicationRuntime.getProviderJson(input),
+    requestProviderEndpoint: (input, _owner) => applicationRuntime.requestProviderEndpoint(input),
+    editExtensionNarrative: async (target, input, owner) => {
+      const result = await applicationRuntime.editNarrativeNode({
+        timelineId: target.timelineId,
+        branchId: target.branchId,
+        nodeId: input.nodeId,
+        expectedHeadNodeId: input.expectedHeadNodeId,
+        expectedRaw: input.expectedRaw,
+        raw: input.content,
+      }, { actor: { kind: 'extension', id: owner.packageId } })
+      return {
+        headNodeId: result.branch.headNodeId ?? input.nodeId,
+        changesetId: result.mutation.changesetId,
+      }
+    },
+    appendExtensionNarrativeSwipe: async (target, input, owner) => await applicationRuntime.appendNarrativeSwipeCandidate({
+      timelineId: target.timelineId,
+      branchId: target.branchId,
+      expectedHeadNodeId: input.expectedHeadNodeId,
+      content: input.content,
+      ...(input.select === undefined ? {} : { select: input.select }),
+    }, { actor: { kind: 'extension', id: owner.packageId } }),
     buildPrompt: async (input, target, packageId, lease, observation) => await applicationRuntime.buildExtensionPrompt(
       input, target, packageId, lease, { observationOrigin: observation },
     ),

@@ -50,6 +50,8 @@ export function useClientExtensionRuntime(input: {
   logger: Logger
   clientLogs: MemoryLogSink
   notify(owner: string, input: ClientNotification): void
+  dismissNotification?(owner: string, id: string): void
+  clearOwnerNotifications?(owner: string): void
   composerTransforms?: ComposerSubmitTransformRegistry
 }) {
   const queryClient = useContext(QueryClientContext)
@@ -66,8 +68,10 @@ export function useClientExtensionRuntime(input: {
     queryLogs: (packageId, query, installationId) => queryExtensionLogs({ current: input.clientLogs }, packageId, query, 'client', installationId),
     appearance: { setBackground: setAppearanceBackground, scoped: { set: setScopedBackground, clear: clearScopedBackground } },
     notify: input.notify,
+    dismissNotification: input.dismissNotification,
+    clearOwnerNotifications: input.clearOwnerNotifications,
     composerTransforms: input.composerTransforms,
-  }), [data, input.rendererHost, input.logger, input.clientLogs, input.notify, input.composerTransforms, sessionHost, setAppearanceBackground, setScopedBackground, clearScopedBackground])
+  }), [data, input.rendererHost, input.logger, input.clientLogs, input.notify, input.dismissNotification, input.clearOwnerNotifications, input.composerTransforms, sessionHost, setAppearanceBackground, setScopedBackground, clearScopedBackground])
   const [packages, setPackages] = useState<ManagedExtensionPackage[]>([])
   const [cardPackages, setCardPackages] = useState<ManagedExtensionPackage[]>([])
   const [error, setError] = useState<Error>()

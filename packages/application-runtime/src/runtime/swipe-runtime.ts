@@ -198,6 +198,137 @@ export function createSwipeRuntimeMethods(ctx: SwipeContext) {
       notifyRestored(ctx, result.value.branch, result.commit.changesetId)
       return { page: await requireNarratives(ctx).getPage({ ...input, limit: 100 }), swipe: await view(ctx, result.value.group) }
     },
+    appendNarrativeSwipeCandidate: async (
+      input: Parameters<ApplicationRuntime['appendNarrativeSwipeCandidate']>[0],
+      request?: RuntimeRequestContext,
+    ): Promise<{ candidateId: string; nodeId: string; selected: boolean }> => {
+      const latest = await ctx.swipes.getLatest(input.branchId)
+      if (!latest || latest.timelineId !== input.timelineId || latest.closed) {
+        throw swipeError('target_missing', 'Active Swipe group not found')
+      }
+      await settleDiscarded(ctx, latest, request)
+      const result = await ctx.dataEngine.transact(
+        narrativeWriteContext(request, 'application.appendNarrativeSwipeCandidate'),
+        async tx => {
+          const store = ctx.swipes.transaction(tx)
+          const group = store.getLatest(input.branchId)
+          if (!group || group.timelineId !== input.timelineId || group.closed) {
+            throw swipeError('target_missing', 'Active Swipe group not found')
+          }
+          if (group.activeRunId) {
+            throw swipeError('busy', 'The writing attempt is still running or suspended')
+          }
+          assertAgentSessionNotExecuting(ctx, group.agentSessionId)
+          if (group.timelineId !== group.agentSessionId) {
+            assertAgentSessionNotExecuting(ctx, group.timelineId)
+          }
+          const narratives = requireNarratives(ctx).transaction(tx)
+          const branch = narratives.getBranch(input.branchId)
+          if (!branch || branch.timelineId !== input.timelineId) {
+            throw swipeError('target_missing', 'Narrative branch no longer exists')
+          }
+          const selected = group.selectedCandidateId
+            ? group.candidates.find(item => item.id === group.selectedCandidateId)
+            : undefined
+          const headNode = branch.headNodeId ? narratives.getNode(branch.headNodeId) : null
+          const matchesSelected = selected
+            ? isCandidateHead(group, selected, headNode)
+            : branch.headNodeId === group.inputNodeId
+          if (branch.headNodeId !== input.expectedHeadNodeId || !matchesSelected) {
+            throw swipeError('conflict', 'Narrative head changed before appending a Swipe candidate')
+          }
+          if (selected?.status === 'completed') {
+            selected.headNodeId = branch.headNodeId
+            selected.headEntryId = branch.headEntryId
+            selected.stateRevisionId = branch.stateHeadRevisionId
+            selected.workspaceRevisionId = branch.workspaceHeadRevisionId
+          }
+
+          const hasTimelineSession = originalTimelineSession(tx, ctx, group.timelineId)
+          const baseEntry = hasTimelineSession ? baselineEntryId(group, tx, ctx) : undefined
+          const baseWorkspaceRevisionId = group.baselineWorkspaceRevisionId ?? branch.workspaceHeadRevisionId
+
+          const baseline = narratives.restoreBranch({
+            timelineId: group.timelineId,
+            branchId: group.branchId,
+            expectedHeadNodeId: branch.headNodeId ?? null,
+            expectedStateHeadRevisionId: branch.stateHeadRevisionId,
+            headNodeId: group.inputNodeId ?? null,
+            ...(hasTimelineSession ? { headEntryId: baseEntry } : {}),
+            stateRevisionId: group.baselineStateRevisionId,
+            workspaceRevisionId: baseWorkspaceRevisionId,
+          })
+
+          const appended = narratives.appendNode({
+            timelineId: group.timelineId,
+            branchId: group.branchId,
+            expectedHeadNodeId: baseline.headNodeId ?? null,
+            stateRevisionId: group.baselineStateRevisionId,
+            body: { format: 'loom-markdown.v1', raw: input.content },
+            source: { agentSessionId: group.timelineId },
+          })
+
+          const candidate: NarrativeSwipeCandidate = {
+            id: ctx.createId('candidate'),
+            status: 'completed',
+            mode: 'swipe',
+            agentSessionId: group.timelineId,
+            runIds: [],
+            inputNodeId: group.inputNodeId,
+            headNodeId: appended.node.id,
+            headEntryId: appended.node.entryId,
+            stateRevisionId: group.baselineStateRevisionId,
+            workspaceRevisionId: group.baselineWorkspaceRevisionId,
+            createdAt: ctx.now(),
+          }
+          group.candidates.push(candidate)
+
+          const shouldSelect = input.select !== false
+          let finalBranch = appended.branch
+          if (shouldSelect) {
+            rememberInputSelection(group)
+            group.selectedCandidateId = candidate.id
+            group.generation += 1
+            rememberInputSelection(group)
+          } else {
+            finalBranch = narratives.restoreBranch({
+              timelineId: group.timelineId,
+              branchId: group.branchId,
+              expectedHeadNodeId: appended.branch.headNodeId ?? null,
+              expectedStateHeadRevisionId: appended.branch.stateHeadRevisionId,
+              headNodeId: (selected ? (selected.status === 'failed' ? group.inputNodeId : selected.headNodeId) : group.inputNodeId) ?? null,
+              ...(hasTimelineSession
+                ? {
+                    headEntryId: selected && selected.status !== 'failed'
+                      ? selected.headEntryId ?? null
+                      : baseEntry ?? null,
+                  }
+                : {}),
+              stateRevisionId: selected && selected.status !== 'failed'
+                ? selected.stateRevisionId
+                : group.baselineStateRevisionId,
+              workspaceRevisionId: (selected && selected.status !== 'failed'
+                ? selected.workspaceRevisionId
+                : group.baselineWorkspaceRevisionId) ?? baseWorkspaceRevisionId,
+            })
+          }
+
+          store.save(group, { expectedRevision: group.revision })
+          return {
+            branch: finalBranch,
+            candidateId: candidate.id,
+            nodeId: appended.node.id,
+            selected: shouldSelect,
+          }
+        },
+      )
+      notifyRestored(ctx, result.value.branch, result.commit.changesetId)
+      return {
+        candidateId: result.value.candidateId,
+        nodeId: result.value.nodeId,
+        selected: result.value.selected,
+      }
+    },
   }
 }
 

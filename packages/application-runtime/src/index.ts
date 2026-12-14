@@ -9,6 +9,7 @@ export { parseCardExtensionAdoptions } from './cards/card.js'
 export { officialPromptResourceIds } from './prompt/prompt-resource-defaults.js'
 export * from './transforms/history-text.js'
 export { createApplicationRuntime } from './runtime/runtime.js'
+export { createProxiedFetch } from './runtime/providers-runtime.js'
 export { extensionInstallationId } from '@loom-studio/extension-sdk'
 export {
   expandTimelineStateBindings,

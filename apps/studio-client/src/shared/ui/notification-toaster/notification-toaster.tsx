@@ -1,4 +1,3 @@
-import { t as defaultDialogT } from '../../i18n/index.js'
 import { Dialog, Button } from '@loom-studio/ui'
 import { useNotificationDetails } from '../../notifications/notification-details-store.js'
 import { Toaster } from 'sonner'
@@ -49,6 +48,8 @@ export function NotificationToaster(props: { label: string }) {
             error: styles.error,
             icon: styles.icon,
             info: styles.info,
+            loader: styles.loader,
+            loading: styles.loading,
             success: styles.success,
             title: styles.title,
             toast: styles.toast,

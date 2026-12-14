@@ -1,20 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildInspectorJsonPreview } from './inspector-json-preview.js'
-import type { JsonValue as ClientJsonValue } from '@loom-studio/shared'
 import type { StudioApi } from '../../shared/api/studio-api.js'
 import { formatNumber, type Translator } from '../../shared/i18n/index.js'
-import type {
-  AiCapabilityProfile,
-  AiGatewayInvokeInput,
-  AiGatewayInvokeResult,
-  ProviderAccount,
-  RegisteredAiGatewayProvider,
-} from '../../entities/index.js'
 import type { ObservationEntry } from '../../entities/observation.js'
 import { RunTroubleshootingLedgers } from '../../features/observability/ui/run-troubleshooting-ledgers.js'
 import type { PromptBuildStep } from '../../features/prompt-build/model/build-prompt-build-steps.js'
 import { PromptBuildFlow } from '../prompt-build-flow/prompt-build-flow.js'
-import { AiCapabilityLab } from '../model-panel/ai-capability-lab.js'
 import styles from './inspector-panel.module.scss'
 
 type InspectorPanelProps = {
@@ -34,35 +25,6 @@ type InspectorPanelProps = {
   resolvePromptBuildSteps?(build: NonNullable<ObservationEntry['build']>): PromptBuildStep[]
   toolPromptBuildTrace?: unknown
   macroInspection?: unknown
-  aiProviders?: RegisteredAiGatewayProvider[]
-  providerAccounts?: ProviderAccount[]
-  aiCapabilityProfiles?: AiCapabilityProfile[]
-  onCreateAiProviderAccount?(input: {
-    providerExtensionId: string
-    displayName: string
-    config: Record<string, ClientJsonValue>
-    credential?: Record<string, string>
-  }): Promise<string | undefined>
-  onCreateAiCapabilityProfile?(input: {
-    providerProfileId: string
-    capabilityId: string
-    displayName: string
-    config: Record<string, ClientJsonValue>
-  }): Promise<string | undefined>
-  onUpdateAiProviderAccount?(input: {
-    providerProfileId: string
-    displayName: string
-    config: Record<string, ClientJsonValue>
-    credential?: Record<string, string>
-  }): Promise<void>
-  onUpdateAiCapabilityProfile?(input: {
-    profileId: string
-    providerProfileId?: string
-    displayName: string
-    config: Record<string, ClientJsonValue>
-  }): Promise<void>
-  onInvokeAiCapability?(input: Omit<AiGatewayInvokeInput, 'signal' | 'caller'>): Promise<AiGatewayInvokeResult>
-  onRefreshAiProviders?(): Promise<void>
   t: Translator
 }
 
@@ -139,22 +101,6 @@ export function InspectorPanel(props: InspectorPanelProps) {
           promptMessages={promptMessages}
           t={props.t}
         />
-      ) : null}
-      {props.aiProviders && props.onInvokeAiCapability ? (
-        <InspectorSection title={props.t('provider.aiLabTitle')}>
-          <AiCapabilityLab
-            providers={props.aiProviders}
-            providerAccounts={props.providerAccounts ?? []}
-            profiles={props.aiCapabilityProfiles ?? []}
-            onCreateProviderAccount={props.onCreateAiProviderAccount ?? (async () => undefined)}
-            onCreateProfile={props.onCreateAiCapabilityProfile ?? (async () => undefined)}
-            onUpdateProviderAccount={props.onUpdateAiProviderAccount ?? (async () => {})}
-            onUpdateProfile={props.onUpdateAiCapabilityProfile ?? (async () => {})}
-            onInvoke={props.onInvokeAiCapability}
-            onRefresh={props.onRefreshAiProviders ?? (async () => {})}
-            t={props.t}
-          />
-        </InspectorSection>
       ) : null}
       <InspectorSection title={props.t('inspector.cardSnapshot')}>
         <JsonBlock truncatedLabel={props.t('inspector.previewTruncated')} value={props.cardSnapshot} />

@@ -45,12 +45,33 @@ import {
 } from './context.js'
 import { officialFakeModelId } from '@loom-studio/ai-gateway'
 import { fetch as undiciFetch, ProxyAgent } from 'undici'
-import type { ExtensionProviderJsonRequest, ExtensionProviderJsonResponse } from '@loom-studio/extension-sdk'
+import type {
+  ExtensionProviderEndpointRequest,
+  ExtensionProviderEndpointResponse,
+  ExtensionProviderJsonRequest,
+  ExtensionProviderJsonResponse,
+} from '@loom-studio/extension-sdk'
 export { officialFakeModelId } from '@loom-studio/ai-gateway'
 
 type ProvidersRuntimeContext = Pick<ApplicationRuntimeContext,
   'dataEngine' | 'aiCapabilities' | 'createId' | 'documents' | 'gateway' | 'now' | 'providerAdapters' | 'resolveProxyUrl' | 'secrets'
 >
+
+export function createProxiedFetch(resolveProxyUrl?: () => string | undefined): (input: string | URL, init?: RequestInit) => Promise<Response> {
+  const agents = new Map<string, ProxyAgent>()
+  return async (input, init) => {
+    const url = typeof input === 'string' ? new URL(input) : input
+    const isLoopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]' || url.hostname === '::1'
+    const proxyUrl = isLoopback ? undefined : resolveProxyUrl?.()
+    if (!proxyUrl) return await fetch(input, init)
+    let dispatcher = agents.get(proxyUrl)
+    if (!dispatcher) {
+      dispatcher = new ProxyAgent(proxyUrl)
+      agents.set(proxyUrl, dispatcher)
+    }
+    return await undiciFetch(input as never, { ...init, dispatcher } as never) as unknown as Response
+  }
+}
 
 export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
   const adminTransports = new Map<string, typeof fetch>()
@@ -65,6 +86,152 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
     }) as typeof fetch
     adminTransports.set(proxyUrl, transport)
     return transport
+  }
+
+  const requestProviderEndpoint = async (
+    input: ExtensionProviderEndpointRequest,
+  ): Promise<ExtensionProviderEndpointResponse> => {
+    if (!input || typeof input.providerProfileId !== 'string' || !input.providerProfileId.trim()
+      || typeof input.path !== 'string' || !input.path.trim()) {
+      throw providerRequestError('ai.provider.invalid_request', 'Provider request requires a Profile ID and path')
+    }
+    const method = input.method ?? 'GET'
+    if (method !== 'GET' && method !== 'POST') {
+      throw providerRequestError('ai.provider.invalid_request', 'Provider request method must be GET or POST')
+    }
+    if (input.headers !== undefined && (!input.headers || typeof input.headers !== 'object' || Array.isArray(input.headers))) {
+      throw providerRequestError('ai.provider.invalid_request', 'Provider request headers must be a plain object')
+    }
+    const profile = await readDocument<ProviderProfileContent>(
+      ctx.documents,
+      input.providerProfileId,
+      applicationDocumentTypes.providerProfile,
+    )
+    const rawBaseUrl = typeof profile.content.config.baseUrl === 'string' ? profile.content.config.baseUrl : undefined
+    if (!rawBaseUrl) throw providerRequestError('ai.provider.unsupported_endpoint', 'Provider has no API base URL configured')
+    let baseUrl: URL
+    let requestUrl: URL
+    try {
+      baseUrl = new URL(rawBaseUrl)
+      // The provider API origin is the security boundary. Relative paths cannot escape it.
+      if (input.path.startsWith('//')) throw new Error('protocol-relative path')
+      requestUrl = new URL(input.path, baseUrl)
+    } catch {
+      throw providerRequestError('ai.provider.unsupported_endpoint', 'Provider request path or API base URL is invalid')
+    }
+    const isLoopback = isLoopbackHostname(baseUrl.hostname)
+    const allowedProtocol = baseUrl.protocol === 'https:' || (isLoopback && baseUrl.protocol === 'http:')
+    if (!allowedProtocol || requestUrl.protocol !== baseUrl.protocol || requestUrl.origin !== baseUrl.origin
+      || requestUrl.username || requestUrl.password) {
+      throw providerRequestError('ai.provider.unsupported_endpoint', 'Provider requests must stay on the configured HTTPS or loopback HTTP origin')
+    }
+    const auth = input.auth ?? { kind: 'bearer' as const }
+    if (auth.kind !== 'bearer' && auth.kind !== 'x-api-key' && auth.kind !== 'none') {
+      throw providerRequestError('ai.provider.invalid_request', 'Provider request auth kind is invalid')
+    }
+    const rawTimeout = typeof input.timeoutMs === 'number' && Number.isFinite(input.timeoutMs)
+      ? input.timeoutMs
+      : 30_000
+    const timeoutMs = Math.min(Math.max(rawTimeout, 1_000), 120_000)
+    const maxResponseBytes = 4 * 1024 * 1024
+    const serializedBody = method === 'POST' && input.body !== undefined
+      ? JSON.stringify(input.body)
+      : undefined
+
+    const executeRequest = async (injectedAuth?: { name: 'Authorization' | 'x-api-key'; value: string }): Promise<ExtensionProviderEndpointResponse> => {
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+      }
+      if (input.headers) {
+        const injectedLower = injectedAuth?.name.toLowerCase()
+        for (const [rawKey, rawValue] of Object.entries(input.headers)) {
+          if (typeof rawValue !== 'string') {
+            throw providerRequestError('ai.provider.invalid_request', 'Provider request header values must be strings')
+          }
+          const key = rawKey.trim()
+          if (!key) continue
+          const lower = key.toLowerCase()
+          if (lower === 'host' || lower === 'content-length') continue
+          if (injectedLower && lower === injectedLower) continue
+          if (lower === 'accept') {
+            headers.Accept = rawValue
+            continue
+          }
+          if (lower === 'content-type') {
+            headers['Content-Type'] = rawValue
+            continue
+          }
+          headers[key] = rawValue
+        }
+      }
+      if (serializedBody !== undefined) {
+        headers['Content-Type'] = 'application/json'
+      }
+      if (injectedAuth) {
+        headers[injectedAuth.name] = injectedAuth.value
+      }
+
+      const transport = isLoopback ? fetch : resolveAdminTransport()
+      let response: Response
+      try {
+        response = await transport(requestUrl, {
+          method,
+          headers,
+          ...(serializedBody !== undefined ? { body: serializedBody } : {}),
+          redirect: 'error',
+          signal: AbortSignal.timeout(timeoutMs),
+        })
+      } catch (error) {
+        throw providerRequestError('ai.provider.read_failed', error instanceof Error && error.name === 'TimeoutError'
+          ? 'Provider request timed out'
+          : 'Provider request failed', error)
+      }
+      const declaredBytes = Number(response.headers.get('content-length'))
+      if (Number.isFinite(declaredBytes) && declaredBytes > maxResponseBytes) {
+        throw providerRequestError('ai.provider.response_too_large', 'Provider response exceeds the size limit')
+      }
+      let text: string
+      try { text = await readProviderResponseBody(response, maxResponseBytes) } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ai.provider.response_too_large') throw error
+        throw providerRequestError('ai.provider.invalid_response', 'Provider response could not be read', error)
+      }
+      let body: ExtensionProviderEndpointResponse['body']
+      if (text.trim()) {
+        try { body = JSON.parse(text) as ExtensionProviderEndpointResponse['body'] } catch {
+          // HTTP status is still useful to callers even when the body is not JSON.
+        }
+      }
+      return {
+        providerProfileId: profile.id,
+        status: response.status,
+        ok: response.ok,
+        ...(body !== undefined ? { body } : {}),
+      }
+    }
+
+    if (auth.kind === 'none' || (isLoopback && !profile.content.secretRef)) {
+      return await executeRequest()
+    }
+    if (!profile.content.secretRef) {
+      throw providerRequestError('ai.provider.credential_missing', 'Provider credential is not configured')
+    }
+    const secrets = requireSecrets(ctx)
+    return await secrets.withSecret(profile.content.secretRef, {
+      caller: 'application.ai-gateway',
+      owner: { type: 'provider-profile', id: profile.id },
+      purpose: 'provider.credentials',
+    }, async secret => {
+      const credential = secret.values.apiKey
+      if (!credential) {
+        if (isLoopback) return await executeRequest()
+        throw providerRequestError('ai.provider.credential_missing', 'Provider credential is missing apiKey')
+      }
+      return await executeRequest(
+        auth.kind === 'bearer'
+          ? { name: 'Authorization', value: `Bearer ${credential}` }
+          : { name: 'x-api-key', value: credential },
+      )
+    })
   }
 
   return {
@@ -137,84 +304,10 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
       }
     },
 
-    getProviderJson: async (input: ExtensionProviderJsonRequest): Promise<ExtensionProviderJsonResponse> => {
-      if (!input || typeof input.providerProfileId !== 'string' || !input.providerProfileId.trim()
-        || typeof input.path !== 'string' || !input.path.trim()) {
-        throw providerRequestError('ai.provider.invalid_request', 'Provider request requires a Profile ID and path')
-      }
-      const profile = await readDocument<ProviderProfileContent>(
-        ctx.documents,
-        input.providerProfileId,
-        applicationDocumentTypes.providerProfile,
-      )
-      const rawBaseUrl = typeof profile.content.config.baseUrl === 'string' ? profile.content.config.baseUrl : undefined
-      if (!rawBaseUrl) throw providerRequestError('ai.provider.unsupported_endpoint', 'Provider has no API base URL configured')
-      let baseUrl: URL
-      let requestUrl: URL
-      try {
-        baseUrl = new URL(rawBaseUrl)
-        // The provider API origin is the security boundary. Relative paths cannot escape it.
-        if (input.path.startsWith('//')) throw new Error('protocol-relative path')
-        requestUrl = new URL(input.path, baseUrl)
-      } catch {
-        throw providerRequestError('ai.provider.unsupported_endpoint', 'Provider request path or API base URL is invalid')
-      }
-      if (baseUrl.protocol !== 'https:' || requestUrl.protocol !== 'https:' || requestUrl.origin !== baseUrl.origin
-        || requestUrl.username || requestUrl.password) {
-        throw providerRequestError('ai.provider.unsupported_endpoint', 'Provider requests must stay on the configured HTTPS origin')
-      }
-      if (!profile.content.secretRef) throw providerRequestError('ai.provider.credential_missing', 'Provider credential is not configured')
-      const auth = input.auth ?? { kind: 'bearer' as const }
-      if (auth.kind !== 'bearer' && auth.kind !== 'x-api-key') {
-        throw providerRequestError('ai.provider.invalid_request', 'Provider request auth kind is invalid')
-      }
-      const secrets = requireSecrets(ctx)
-      return await secrets.withSecret(profile.content.secretRef, {
-        caller: 'application.ai-gateway',
-        owner: { type: 'provider-profile', id: profile.id },
-        purpose: 'provider.credentials',
-      }, async secret => {
-        const credential = secret.values.apiKey
-        if (!credential) throw providerRequestError('ai.provider.credential_missing', 'Provider credential is missing apiKey')
-        let response: Response
-        try {
-          response = await resolveAdminTransport()(requestUrl, {
-            method: 'GET',
-            headers: {
-              Accept: 'application/json',
-              ...(auth.kind === 'bearer' ? { Authorization: `Bearer ${credential}` } : { 'x-api-key': credential }),
-            },
-            redirect: 'error',
-            signal: AbortSignal.timeout(15_000),
-          })
-        } catch (error) {
-          throw providerRequestError('ai.provider.read_failed', error instanceof Error && error.name === 'TimeoutError'
-            ? 'Provider request timed out'
-            : 'Provider request failed', error)
-        }
-        const declaredBytes = Number(response.headers.get('content-length'))
-        if (Number.isFinite(declaredBytes) && declaredBytes > 256 * 1024) {
-          throw providerRequestError('ai.provider.response_too_large', 'Provider response exceeds the size limit')
-        }
-        let text: string
-        try { text = await readProviderResponseBody(response, 256 * 1024) } catch (error) {
-          if (error instanceof Error && 'code' in error && error.code === 'ai.provider.response_too_large') throw error
-          throw providerRequestError('ai.provider.invalid_response', 'Provider response could not be read', error)
-        }
-        let body: ExtensionProviderJsonResponse['body']
-        if (text.trim()) {
-          try { body = JSON.parse(text) as ExtensionProviderJsonResponse['body'] } catch {
-            // HTTP status is still useful to callers even when the body is not JSON.
-          }
-        }
-        return {
-          providerProfileId: profile.id,
-          status: response.status,
-          ok: response.ok,
-          ...(body !== undefined ? { body } : {}),
-        }
-      })
-    },
+    getProviderJson: async (input: ExtensionProviderJsonRequest): Promise<ExtensionProviderJsonResponse> =>
+      await requestProviderEndpoint({ ...input, method: 'GET' }),
+
+    requestProviderEndpoint,
 
     updateProviderProfile: async (input: UpdateProviderProfileInput, requestContext?: RuntimeRequestContext): Promise<UpdateProviderProfileResult> => {
       if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion! < 1) {
@@ -565,6 +658,11 @@ async function toAiCapabilityProfileView(
     createdAt: profile.content.createdAt,
     updatedAt: profile.content.updatedAt,
   }
+}
+
+function isLoopbackHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase()
+  return lower === 'localhost' || lower === '127.0.0.1' || lower === '[::1]' || lower === '::1'
 }
 
 function providerRequestError(code: string, message: string, cause?: unknown): Error {

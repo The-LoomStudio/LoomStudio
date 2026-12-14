@@ -5,10 +5,25 @@
   min-width: 0;
   height: 100%;
   min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   container-type: inline-size;
   overflow: hidden;
   color: var(--loom-color-text);
   background: var(--loom-color-surface);
+}
+
+.panelTabs {
+  min-width: 0;
+  padding: 10px calc(var(--loom-model-panel-gutter) + var(--loom-model-card-inset)) 0;
+  background: var(--loom-color-surface);
+}
+
+.tabBody {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
 .accountsSection {
@@ -162,14 +177,6 @@
   white-space: pre-wrap;
 }
 
-.providerForm label {
-  display: grid;
-  gap: 5px;
-  color: var(--loom-color-text-muted);
-  font-size: var(--loom-font-size-2);
-}
-
-.providerForm input,
 .connectionForm input,
 .modelPicker input {
   width: 100%;
@@ -309,10 +316,7 @@
 }
 
 .accountDisplayName {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .accountModelStack {
@@ -346,9 +350,11 @@
   object-fit: contain;
 }
 
-.accountModelAvatarFallback {
+.accountModelAvatarFallback,
+.brandIconFallback {
   width: var(--loom-icon-size-4);
   height: var(--loom-icon-size-4);
+  flex: 0 0 var(--loom-icon-size-4);
   color: var(--loom-color-text-subtle);
   stroke-width: 1.25;
 }
@@ -403,22 +409,11 @@
   }
 }
 
-.providerForm,
 .accountBody {
   min-width: 0;
   display: grid;
   gap: 13px;
   padding: 4px 12px 14px 26px;
-}
-
-.providerForm > button {
-  justify-self: start;
-  min-height: 28px;
-  border: 0;
-  padding-inline: 0;
-  color: var(--loom-color-accent-strong);
-  background: transparent;
-  font-size: var(--loom-font-size-3);
 }
 
 .hint,
@@ -522,8 +517,7 @@
   color: var(--loom-color-accent-strong);
 }
 
-.modelPicker > form button svg,
-.deleteProvider svg {
+.modelPicker > form button svg {
   width: var(--loom-icon-size-3);
   height: var(--loom-icon-size-3);
   stroke-width: 1.25;
@@ -598,7 +592,7 @@
   opacity: 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
+@include reduced-motion {
   .accountCard > summary > svg:first-child {
     transition: none;
   }
@@ -615,7 +609,7 @@
     gap: 6px;
   }
 
-  .providerForm,
+  
   .accountBody {
     padding-right: 8px;
     padding-left: 20px;
@@ -624,7 +618,8 @@
 }
 
 :global(html[data-loom-glass-panels='true']) {
-  .modelPanel {
+  .modelPanel,
+  .panelTabs {
     background: transparent;
   }
 }
@@ -638,4 +633,149 @@
   .accountsPane {
     overflow: visible;
   }
+}
+
+.connectionsEmptyState {
+  height: 100%;
+  min-height: 220px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+
+  h3 {
+    margin: 0;
+    color: var(--loom-color-text);
+    font-size: var(--loom-font-size-4);
+    font-weight: var(--loom-font-weight-5);
+  }
+
+  p {
+    max-width: 420px;
+    margin: 0;
+    color: var(--loom-color-text-subtle);
+    font-size: var(--loom-font-size-2);
+    line-height: var(--loom-line-height-ui, 1.45);
+  }
+}
+
+.connectionsEmptyIcon {
+  width: 28px;
+  height: 28px;
+  color: var(--loom-color-text-subtle);
+  stroke-width: 1.35;
+}
+
+.connectionsListHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-inline: var(--loom-model-card-inset);
+}
+
+.connectionsListTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  h2 {
+    margin: 0;
+    font-size: var(--loom-font-size-3);
+    font-weight: var(--loom-font-weight-5);
+  }
+
+  span {
+    color: var(--loom-color-text-subtle);
+    font-size: var(--loom-font-size-2);
+  }
+}
+
+.connectionMeta {
+  display: grid;
+  gap: 4px;
+
+  p {
+    margin: 0;
+  }
+}
+
+.connectionCategoryBadge {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--loom-color-surface-subtle);
+  color: var(--loom-color-text-muted);
+  font-size: var(--loom-font-size-1);
+}
+
+.connectionSelect {
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 6px;
+  color: var(--loom-color-text);
+  border: 1px solid var(--loom-color-border);
+  border-radius: var(--loom-radius-control);
+  background: var(--loom-color-surface);
+  font-size: var(--loom-font-size-2);
+}
+
+.connectionTextarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 68px;
+  resize: vertical;
+  padding: 6px 8px;
+  color: var(--loom-color-text);
+  border: 1px solid var(--loom-color-border);
+  border-radius: var(--loom-radius-control);
+  background: var(--loom-color-surface);
+  font-family: var(--loom-font-family-mono);
+  font-size: var(--loom-font-size-2);
+}
+
+.connectionToggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.connectionToggleLabel {
+  display: grid;
+  gap: 2px;
+  color: var(--loom-color-text-muted);
+  font-size: var(--loom-font-size-2);
+}
+
+.oauthActionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.connectionStatusOk,
+.connectionStatusPending {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: var(--loom-font-size-1);
+  font-weight: var(--loom-font-weight-4);
+}
+
+.connectionStatusOk {
+  color: var(--loom-color-success);
+  background: var(--loom-color-success-background);
+}
+
+.connectionStatusPending {
+  color: var(--loom-color-text-subtle);
+  background: var(--loom-color-surface-inset);
 }
