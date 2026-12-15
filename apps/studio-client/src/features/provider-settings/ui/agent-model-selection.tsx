@@ -12,7 +12,7 @@ import type { Translator } from '../../../shared/i18n/index.js'
 import pickerStyles from './agent-model-picker.module.scss'
 
 export function AgentModelSelection(props: {
-  model?: ProviderModelSelection; pending: boolean; open: boolean; error?: string
+  model?: ProviderModelSelection; defaultModel?: ProviderModelSelection | null; pending: boolean; open: boolean; error?: string
   onOpen(): void; onClose(): void
   onSelect(model: ProviderModelSelection | undefined, enable?: boolean): Promise<void>
   modelProfiles: ModelProfile[]; providerAccounts: ProviderAccount[]; t: Translator
@@ -23,8 +23,11 @@ export function AgentModelSelection(props: {
   const account = props.providerAccounts.find(provider => provider.id === current.model?.providerProfileId)
   const modelLabel = current.model
     ? `${account?.displayName ?? current.model.providerProfileId} / ${current.model.modelId}`
-    : props.t('agent.model.unbound')
-  const brand = current.model ? resolveModelBrand(current.model.modelId) : null
+    : props.defaultModel
+      ? props.t('agent.model.followDefault', { model: props.defaultModel.modelId })
+      : props.t('agent.model.unbound')
+  const effectiveModelId = current.model?.modelId ?? props.defaultModel?.modelId
+  const brand = effectiveModelId ? resolveModelBrand(effectiveModelId) : null
 
   return (
     <DropdownMenu open={open} onOpenChange={isOpen => { if (isOpen) props.onOpen(); else props.onClose() }}>

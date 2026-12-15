@@ -13,12 +13,14 @@ import type { Translator } from '../../shared/i18n/index.js'
 import { normalizeSearchText } from '../../shared/lib/text.js'
 import { resolveModelBrand, resolveProviderBrand } from '../../features/provider-settings/model/model-brand.js'
 import { ModelBrandIcon } from '../../features/provider-settings/ui/model-brand-icon.js'
+import { ModelQuickFilters } from '../../features/provider-settings/ui/model-quick-filters.js'
 import styles from './preset-model-quick-picker.module.scss'
 
 type Catalog = { models?: string[]; loading?: boolean; error?: string }
 
 export interface PresetModelQuickPickerProps {
   preset: PromptResource
+  defaultModel?: { providerProfileId: string; modelId: string } | null
   modelProfiles: ModelProfile[]
   providerAccounts: ProviderAccount[]
   onListModels(accountId: string): Promise<string[]>
@@ -37,17 +39,20 @@ export function PresetModelQuickPicker(props: PresetModelQuickPickerProps) {
   const requests = useRef(new Set<string>())
 
   const currentModel = props.preset.model
+  const effectiveModel = currentModel ?? props.defaultModel ?? undefined
   const currentAccount = props.providerAccounts.find(
-    a => a.id === currentModel?.providerProfileId,
+    a => a.id === effectiveModel?.providerProfileId,
   )
   const currentModelLabel = currentModel?.modelId
     ? `${currentAccount?.displayName ?? currentModel.providerProfileId} · ${currentModel.modelId}`
-    : props.t('agent.profile.selectModel')
+    : props.defaultModel?.modelId
+      ? props.t('agent.model.followDefault', { model: props.defaultModel.modelId })
+      : props.t('agent.profile.selectModel')
   const currentAccountBaseUrl = typeof currentAccount?.config.baseUrl === 'string' ? currentAccount.config.baseUrl : ''
   const currentAccountBrand = currentAccount
     ? resolveProviderBrand(currentAccount.displayName, currentAccountBaseUrl, currentAccount.providerExtensionId)
     : undefined
-  const brand = (currentModel?.modelId ? resolveModelBrand(currentModel.modelId) : null) ?? currentAccountBrand ?? null
+  const brand = (effectiveModel?.modelId ? resolveModelBrand(effectiveModel.modelId) : null) ?? currentAccountBrand ?? null
 
   async function loadModels(accountId: string) {
     if (requests.current.has(accountId)) return
@@ -136,7 +141,6 @@ export function PresetModelQuickPicker(props: PresetModelQuickPickerProps) {
         model: null,
         delivery: props.preset.delivery ?? 'stream',
       })
-      setOpen(false)
     } finally {
       setPending(false)
     }
@@ -282,6 +286,7 @@ export function PresetModelQuickPicker(props: PresetModelQuickPickerProps) {
                   onClear={() => setQuery('')}
                 />
               </div>
+              <ModelQuickFilters compact query={query} onSelectQuery={setQuery} />
 
               <div className={styles.itemList} role="listbox" aria-busy={pending}>
                 {props.providerAccounts.length === 0 ? (

@@ -372,6 +372,100 @@
   padding-top: 2px;
 }
 
+.railGroupToggle {
+  width: 100%;
+  height: 24px;
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--loom-color-text-subtle);
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition:
+    color var(--loom-motion-duration-fast) ease,
+    background-color var(--loom-motion-duration-fast) ease;
+
+  &:hover,
+  &[data-active='true'] {
+    color: var(--loom-color-text-muted);
+  }
+
+  &:focus-visible {
+    outline: 1px solid var(--loom-color-accent);
+    outline-offset: -2px;
+    color: var(--loom-color-accent-strong);
+  }
+}
+
+.railGroupToggleIcon {
+  width: 28px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 6px;
+  transition: background-color var(--loom-motion-duration-fast) ease;
+
+  svg {
+    width: 15px;
+    height: 15px;
+    stroke-width: 1.85;
+  }
+}
+
+.railGroupToggle:hover .railGroupToggleIcon {
+  background: var(--loom-color-surface-raised);
+  color: var(--loom-color-text);
+}
+
+.railGroupToggleText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  user-select: none;
+  opacity: 1;
+  transition:
+    opacity var(--loom-shell-motion-duration-exit) var(--loom-shell-motion-easing),
+    clip-path var(--loom-shell-motion-duration-exit) var(--loom-shell-motion-easing);
+}
+
+.railAdvancedDisclosure {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--loom-motion-duration-standard) var(--loom-shell-motion-easing),
+    opacity var(--loom-motion-duration-fast) ease;
+
+  > div {
+    min-height: 0;
+    overflow: hidden;
+  }
+}
+
+.railAdvancedDisclosure[data-expanded='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.railAdvancedList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .railBottomSection {
   display: flex;
   flex-direction: column;
@@ -475,6 +569,19 @@
     clip-path: inset(0 100% 0 0);
     pointer-events: none;
     transition-duration: var(--loom-shell-motion-duration-enter);
+  }
+
+  .railGroupToggle {
+    justify-content: flex-start;
+    padding: 0 13px;
+  }
+
+  .railGroupToggleIcon {
+    width: 16px;
+  }
+
+  .railGroupToggleText {
+    display: none;
   }
 }
 

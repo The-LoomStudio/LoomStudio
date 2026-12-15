@@ -142,6 +142,9 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
       providerProfileId,
       credential,
     }),
+    clearCredential: (providerProfileId: string) => trpc.application['clearProviderCredential'].mutate({
+      providerProfileId,
+    }),
     delete: (providerProfileId: string) => trpc.application['deleteProviderProfile'].mutate({
       providerProfileId,
     }),
@@ -404,6 +407,14 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
       ping: async (providerProfileId: string, modelId: string) => {
         const result = await trpc.application['pingProviderModel'].mutate({ providerProfileId, modelId })
         return result.text
+      },
+      getDefault: async () => {
+        const result = await trpc.application['getDefaultModel'].query()
+        return result.model ?? null
+      },
+      setDefault: async (model: { providerProfileId: string; modelId: string } | null) => {
+        const result = await trpc.application['setDefaultModel'].mutate({ model })
+        return result.model ?? null
       },
     },
     aiGateway: {

@@ -37,6 +37,8 @@ import type { AgentToolDefinition, Card, ContextAssetNode, PresetToolMount, Pres
 import styles from './preset-workbench.module.scss'
 import { AgentModelEditor } from '../../features/prompt-resources/ui/agent-model-editor.js'
 import { NarrativeRangePreview } from './narrative-range-preview.js'
+import { HelpPopover } from '../../shared/ui/help-popover/index.js'
+import { ResourceDownloadsLauncher } from '../resource-downloads/resource-downloads-launcher.js'
 import { PresetModelQuickPicker } from './preset-model-quick-picker.js'
 import type { ModelProfile, ProviderAccount } from '../../entities/index.js'
 
@@ -94,6 +96,8 @@ type PresetWorkbenchProps = {
   onRelatedResourceChanged?(): void | Promise<void>
   active: boolean
   onReturnToLibrary?(): void
+  defaultModel?: { providerProfileId: string; modelId: string } | null
+  resourceDownloadsApi?: StudioApi['resourceDownloads']
   modelProfiles: ModelProfile[]
   providerAccounts: ProviderAccount[]
   onCreateModel(accountId: string, modelId: string): Promise<void>
@@ -214,6 +218,9 @@ export function PresetWorkbench(props: PresetWorkbenchProps) {
   const toolbar = <>
     <IconButton size="small" title={props.t('preset.workbench.newPreset')} aria-label={props.t('preset.workbench.newPreset')} onClick={() => { void configureOperation(() => props.onCreateResource('preset')).catch(() => undefined) }}><Plus size={16} /></IconButton>
     <IconButton size="small" title={props.t('preset.workbench.importPreset')} aria-label={props.t('preset.workbench.importPreset')} onClick={() => importPresetInput.current?.click()}><SquareArrowRightEnter size={16} /></IconButton>
+    {props.resourceDownloadsApi ? (
+      <ResourceDownloadsLauncher compact kind="preset" api={props.resourceDownloadsApi} promptResourceApi={props.promptResourceApi} onChanged={props.onRelatedResourceChanged} t={props.t} />
+    ) : null}
     <input ref={importPresetInput} hidden type="file" accept=".json,.zip" onChange={event => {
       const file = event.target.files?.[0]; event.target.value = ''
       if (file) void configureOperation(() => file.name.endsWith('.zip') && props.onImportResourceZip ? props.onImportResourceZip(file) : props.onImportResource(file)).catch(() => undefined)
@@ -234,7 +241,7 @@ export function PresetWorkbench(props: PresetWorkbenchProps) {
       <PresetLibraryCatalog active={props.active && !editing && libraryTab === 'presets'} t={props.t} sources={sources} items={presets.map(preset => ({
         id: preset.id, sourceId: sourceOf(preset).id, name: preset.rootNode.label,
         iconUrl: presetIconUrl(preset, extensionIdentities),
-        modelLabel: preset.model?.modelId ?? props.t('agent.model.unbound'),
+        modelLabel: preset.model?.modelId ?? (props.defaultModel ? props.t('agent.model.followDefault', { model: props.defaultModel.modelId }) : props.t('agent.model.unbound')),
         toolCount: props.toolMounts.filter(mount => mount.presetResourceId === preset.id && mount.defaultEnabled !== false).length,
         resourceCount: props.loreMounts.filter(mount => mount.source.kind === 'preset' && mount.source.id === preset.id).length + (preset.textUses?.length ?? 0),
         draft: props.draftResourceIds.includes(preset.id),
@@ -246,6 +253,7 @@ export function PresetWorkbench(props: PresetWorkbenchProps) {
           <div onClick={e => e.stopPropagation()}>
             <PresetModelQuickPicker
               preset={preset}
+              defaultModel={props.defaultModel}
               modelProfiles={props.modelProfiles}
               providerAccounts={props.providerAccounts}
               onListModels={props.onListModels}
@@ -532,6 +540,7 @@ export function PresetArrangementWorkbench(props: PresetWorkbenchProps & { onCon
       {selectedResource && (
         <PresetModelQuickPicker
           preset={selectedResource}
+          defaultModel={props.defaultModel}
           modelProfiles={props.modelProfiles}
           providerAccounts={props.providerAccounts}
           onListModels={props.onListModels}
@@ -709,6 +718,7 @@ export function AgentPresetOverview(props: {
   textTransformsApi: StudioApi['textTransforms']
   onOpenTextUse?: (kind: 'rule' | 'extractor', id: string) => void
   installations?: PresetWorkbenchProps['extensionInstallations']
+  defaultModel?: { providerProfileId: string; modelId: string } | null
   modelProfiles: ModelProfile[]
   providerAccounts: ProviderAccount[]
   onCreateModel(accountId: string, modelId: string): Promise<void>
@@ -926,7 +936,7 @@ export function AgentPresetOverview(props: {
           pureRoleplay={pureRoleplay}
           onTogglePureRoleplay={handleTogglePureRoleplay}
           t={props.t}
-          renderModelPicker={input => <AgentModelSelection {...input} modelProfiles={props.modelProfiles}
+          renderModelPicker={input => <AgentModelSelection {...input} defaultModel={props.defaultModel} modelProfiles={props.modelProfiles}
             providerAccounts={props.providerAccounts} onListModels={props.onListModels} t={props.t} />}
         />
       </section>} preset={props.preset} api={props.textTransformsApi} t={props.t}
@@ -1612,18 +1622,29 @@ function ToolMountEditor(props: {
       {props.mount ? (
         <form className={`${styles.toolForm} loom-underlined-fields`} onSubmit={submit}>
           <label className={styles.toolCheckbox}><input checked={draft.defaultEnabled} type="checkbox" onChange={event => setDraft(current => ({ ...current, defaultEnabled: event.target.checked }))} /><span>{props.t('preset.tools.enabledByDefault')}</span></label>
-          <label><span>{props.t('preset.tools.activationJson')}</span><Textarea className={styles.jsonEditor} spellCheck={false} value={draft.activation} onChange={event => setDraft(current => ({ ...current, activation: event.target.value }))} /></label>
-          <fieldset>
-            <legend>{props.t('preset.tools.providerSurface')}</legend>
-            <label><span>{props.t('preset.tools.providerOrder')}</span><input inputMode="numeric" value={draft.providerOrder} onChange={event => setDraft(current => ({ ...current, providerOrder: event.target.value }))} /></label>
-          </fieldset>
-          {props.tool.input.kind === 'structured' ? null : (
-            <fieldset>
-              <legend>{props.t('preset.tools.contentFallback')}</legend>
-              <label><span>{props.t('preset.tools.targetAnchorId')}</span><input value={draft.contentAnchor} onChange={event => setDraft(current => ({ ...current, contentAnchor: event.target.value }))} /></label>
-              <label><span>{props.t('preset.tools.localDepth')}</span><input inputMode="numeric" value={draft.contentDepth} onChange={event => setDraft(current => ({ ...current, contentDepth: event.target.value }))} /></label>
-            </fieldset>
-          )}
+          <details className={styles.advancedDetails}>
+            <summary>{props.t('preset.tools.advancedMount')}</summary>
+            <div className={styles.advancedDetailsBody}>
+              <label>
+                <span className={styles.labelWithHelp}>
+                  {props.t('preset.tools.activationJson')}
+                  <HelpPopover ariaLabel={props.t('preset.tools.activationJson')} content={props.t('preset.tools.activationHelp')} />
+                </span>
+                <Textarea className={styles.jsonEditor} spellCheck={false} value={draft.activation} onChange={event => setDraft(current => ({ ...current, activation: event.target.value }))} />
+              </label>
+              <fieldset>
+                <legend>{props.t('preset.tools.providerSurface')}</legend>
+                <label><span>{props.t('preset.tools.providerOrder')}</span><input inputMode="numeric" value={draft.providerOrder} onChange={event => setDraft(current => ({ ...current, providerOrder: event.target.value }))} /></label>
+              </fieldset>
+              {props.tool.input.kind === 'structured' ? null : (
+                <fieldset>
+                  <legend>{props.t('preset.tools.contentFallback')}</legend>
+                  <label><span>{props.t('preset.tools.targetAnchorId')}</span><input value={draft.contentAnchor} onChange={event => setDraft(current => ({ ...current, contentAnchor: event.target.value }))} /></label>
+                  <label><span>{props.t('preset.tools.localDepth')}</span><input inputMode="numeric" value={draft.contentDepth} onChange={event => setDraft(current => ({ ...current, contentDepth: event.target.value }))} /></label>
+                </fieldset>
+              )}
+            </div>
+          </details>
           {error ? <p className={styles.toolError}>{error}</p> : null}
           <button disabled={pending} type="submit">{props.t('preset.tools.saveMount')}</button>
         </form>

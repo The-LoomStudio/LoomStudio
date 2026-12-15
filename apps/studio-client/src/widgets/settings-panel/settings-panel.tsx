@@ -6,14 +6,16 @@ import { useStudioLayoutStore } from '../../shared/studio-shell/studio-layout-st
 import { ThemeSettings } from '../../features/themes/ui/theme-settings.js'
 import type { ThemeController } from '../../features/themes/model/theme-controller.js'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Columns3, Globe, Info, Layers, Network, Palette, Save, ZoomIn } from 'lucide-react'
+import { AlignJustify, Columns3, DatabaseBackup, FileText, Globe, Info, Layers, Network, Palette, RotateCcw, Save, Type, ZoomIn } from 'lucide-react'
 import { Button, Slider } from '@loom-studio/ui'
+import type { ModelProfile, ProviderAccount } from '../../entities/index.js'
 import type { NetworkSettings } from '../../shared/api/studio-api.js'
 import type { Locale, Translator } from '../../shared/i18n/index.js'
 import { localeLabels, supportedLocales } from '../../shared/i18n/index.js'
 import { MasterDetailWorkbench } from '../../shared/ui/master-detail-workbench/master-detail-workbench.js'
+import { HelpPopover } from '../../shared/ui/help-popover/index.js'
 import { useMotionPreferenceStore, type MotionPreference } from '../../shared/hooks/use-motion-preference.js'
-import { useAppearanceStore } from '../../shared/studio-shell/appearance-store.js'
+import { useAppearanceStore, type SendShortcut } from '../../shared/studio-shell/appearance-store.js'
 import { useTokenDisplaySettings } from '../../shared/tokenizer/settings.js'
 import { BackgroundMaterialsView, type BackgroundOption } from './background-materials-view.js'
 import styles from './settings-panel.module.scss'
@@ -43,6 +45,13 @@ export function SettingsPanel(props: {
   backgrounds?: readonly BackgroundOption[]
   backgroundCardId?: string
   uiScale: number
+  modelProfiles?: ModelProfile[]
+  providerAccounts?: ProviderAccount[]
+  defaultModel?: { providerProfileId: string; modelId: string }
+  onChangeDefaultModel?(model: { providerProfileId: string; modelId: string } | null): Promise<void>
+  onCreateBackup?(): Promise<void>
+  onOpenLogs?(): void
+  onRerunOnboarding?(): void
   onChangeCustomCss(value: string): void
   onChangeLocale(locale: Locale): void
   onChangeUiScale(value: number): void
@@ -51,6 +60,7 @@ export function SettingsPanel(props: {
 }) {
   const [category, setCategory] = useWorkbenchView<SettingsCategory>('settings.category', 'general', ['general', 'network', 'appearance', 'about'])
   const [mobilePane, setMobilePane] = useState<'master' | 'detail'>('master')
+  const [backingUp, setBackingUp] = useState(false)
   useEffect(() => {
     if (props.requestedCategory) { setCategory(props.requestedCategory); setMobilePane('detail') }
   }, [props.requestedCategory, props.previewBackgroundId])
@@ -63,6 +73,12 @@ export function SettingsPanel(props: {
     ? state.scopedBackground.id : state.background?.id ?? null)
   const focusComposerOnStartup = useAppearanceStore(state => state.focusComposerOnStartup)
   const setFocusComposerOnStartup = useAppearanceStore(state => state.setFocusComposerOnStartup)
+  const sendShortcut = useAppearanceStore(state => state.sendShortcut)
+  const setSendShortcut = useAppearanceStore(state => state.setSendShortcut)
+  const narrativeFontSize = useAppearanceStore(state => state.narrativeFontSize)
+  const setNarrativeFontSize = useAppearanceStore(state => state.setNarrativeFontSize)
+  const narrativeLineHeight = useAppearanceStore(state => state.narrativeLineHeight)
+  const setNarrativeLineHeight = useAppearanceStore(state => state.setNarrativeLineHeight)
   const previewFollowState = useAppearanceStore(state => state.followAI)
   const explicitOverrides = useAppearanceStore(state => state.explicitOverrides)
   const resetCanvasWidth = useAppearanceStore(state => state.resetCanvasWidth)
@@ -132,10 +148,15 @@ export function SettingsPanel(props: {
     }
   }
 
+  const defaultModelValue = props.defaultModel
+    ? `${props.defaultModel.providerProfileId}:${props.defaultModel.modelId}`
+    : ''
+  const accountNameById = new Map((props.providerAccounts ?? []).map(account => [account.id, account.displayName]))
+
   return (
     <section className={styles.settingsPanel} data-loom-component="settings-panel">
       <MasterDetailWorkbench
-      t={props.t}
+        t={props.t}
         navigationScope="local"
         className={styles.workbench}
         defaultMasterWidth={200}
@@ -173,24 +194,157 @@ export function SettingsPanel(props: {
                     {supportedLocales.map(locale => <option key={locale} value={locale}>{localeLabels[locale]}</option>)}
                   </select>
                 </label>
-              </section>
-              <section className={styles.settingSection}>
+                {props.onChangeDefaultModel ? (
+                  <label className={styles.settingRow}>
+                    <span className={styles.labelWithHelp}>
+                      <span>{props.t('settings.defaultModel')}</span>
+                      <HelpPopover label={props.t('settings.defaultModel')}>
+                        {props.t('settings.defaultModelHelp')}
+                      </HelpPopover>
+                    </span>
+                    <select
+                      value={defaultModelValue}
+                      disabled={props.busy}
+                      onChange={event => {
+                        const value = event.target.value
+                        if (!value) {
+                          void props.onChangeDefaultModel?.(null)
+                          return
+                        }
+                        const matched = (props.modelProfiles ?? []).find(profile => profile.id === value)
+                        if (matched) {
+                          void props.onChangeDefaultModel?.({
+                            providerProfileId: matched.providerAccountId,
+                            modelId: matched.providerModelId,
+                          })
+                        }
+                      }}
+                    >
+                      <option value="">{props.t('settings.defaultModelNone')}</option>
+                      {(props.modelProfiles ?? []).map(profile => {
+                        const accountName = accountNameById.get(profile.providerAccountId)
+                        return (
+                          <option key={profile.id} value={profile.id}>
+                            {accountName ? `${accountName} · ${profile.displayName}` : profile.displayName}
+                          </option>
+                        )
+                      })}
+                    </select>
+                  </label>
+                ) : null}
                 <label className={styles.settingRow}>
-                  <span>{props.t('settings.focusComposerOnStartup')}</span>
-                  <input type="checkbox" checked={focusComposerOnStartup} onChange={event => setFocusComposerOnStartup(event.currentTarget.checked)} />
+                  <span className={styles.labelWithHelp}>
+                    <span>{props.t('settings.sendShortcut')}</span>
+                    <HelpPopover label={props.t('settings.sendShortcut')}>
+                      {props.t('settings.sendShortcutHelp')}
+                    </HelpPopover>
+                  </span>
+                  <select value={sendShortcut} onChange={event => setSendShortcut(event.target.value as SendShortcut)}>
+                    <option value="enter">{props.t('settings.sendShortcutEnter')}</option>
+                    <option value="mod-enter">{props.t('settings.sendShortcutModEnter')}</option>
+                  </select>
                 </label>
-                <p>{props.t('settings.focusComposerOnStartupHelp')}</p>
               </section>
+
               <section className={styles.settingSection}>
-                <label className={styles.settingRow} title={props.t('tokens.displayMultiplierHelp')}>
-                  <span>{props.t('tokens.displayMultiplier')}</span>
-                  <input aria-label={props.t('tokens.displayMultiplier')} type="number" min="0.01" step="0.05"
-                    value={tokenMultiplier} onChange={event => {
-                      const value = event.currentTarget.valueAsNumber
-                      if (Number.isFinite(value) && value > 0) setTokenMultiplier(value)
-                    }} />
-                </label>
+                <h4 className={styles.sectionTitle}>{props.t('settings.readingTypography')}</h4>
+                <Slider
+                  icon={<Type size={14} />}
+                  label={props.t('settings.narrativeFontSize')}
+                  min={13}
+                  max={24}
+                  step={1}
+                  value={narrativeFontSize ?? 15}
+                  formatValue={v => `${v}px`}
+                  onValueChange={val => setNarrativeFontSize(val)}
+                />
+                <Slider
+                  icon={<AlignJustify size={14} />}
+                  label={props.t('settings.narrativeLineHeight')}
+                  min={1.3}
+                  max={2.2}
+                  step={0.05}
+                  value={narrativeLineHeight ?? 1.75}
+                  formatValue={v => v.toFixed(2)}
+                  onValueChange={val => setNarrativeLineHeight(Number(val.toFixed(2)))}
+                />
+                {narrativeFontSize !== undefined || narrativeLineHeight !== undefined ? (
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setNarrativeFontSize(undefined)
+                      setNarrativeLineHeight(undefined)
+                    }}
+                  >
+                    {props.t('settings.themeRestoreParameter')}
+                  </Button>
+                ) : null}
               </section>
+
+              {(props.onCreateBackup || props.onOpenLogs || props.onRerunOnboarding) ? (
+                <section className={styles.settingSection}>
+                  <h4 className={styles.sectionTitle}>{props.t('settings.maintenance')}</h4>
+                  <div className={styles.maintenanceActions}>
+                    {props.onCreateBackup ? (
+                      <Button
+                        type="button"
+                        disabled={backingUp}
+                        onClick={() => {
+                          setBackingUp(true)
+                          void props.onCreateBackup!().finally(() => setBackingUp(false))
+                        }}
+                      >
+                        <DatabaseBackup aria-hidden="true" size={15} />
+                        {backingUp ? props.t('settings.backingUp') : props.t('settings.backupDatabase')}
+                      </Button>
+                    ) : null}
+                    {props.onOpenLogs ? (
+                      <Button type="button" onClick={props.onOpenLogs}>
+                        <FileText aria-hidden="true" size={15} />
+                        {props.t('settings.openLogsReport')}
+                      </Button>
+                    ) : null}
+                    {props.onRerunOnboarding ? (
+                      <Button type="button" onClick={props.onRerunOnboarding}>
+                        <RotateCcw aria-hidden="true" size={15} />
+                        {props.t('settings.rerunOnboarding')}
+                      </Button>
+                    ) : null}
+                  </div>
+                </section>
+              ) : null}
+
+              <details className={styles.advancedDetails}>
+                <summary>{props.t('settings.advanced')}</summary>
+                <div className={styles.advancedBody}>
+                  <section className={styles.settingSection}>
+                    <label className={styles.settingRow}>
+                      <span className={styles.labelWithHelp}>
+                        <span>{props.t('settings.focusComposerOnStartup')}</span>
+                        <HelpPopover label={props.t('settings.focusComposerOnStartup')}>
+                          {props.t('settings.focusComposerOnStartupHelp')}
+                        </HelpPopover>
+                      </span>
+                      <input type="checkbox" checked={focusComposerOnStartup} onChange={event => setFocusComposerOnStartup(event.currentTarget.checked)} />
+                    </label>
+                  </section>
+                  <section className={styles.settingSection}>
+                    <label className={styles.settingRow}>
+                      <span className={styles.labelWithHelp}>
+                        <span>{props.t('tokens.displayMultiplier')}</span>
+                        <HelpPopover label={props.t('tokens.displayMultiplier')}>
+                          {props.t('tokens.displayMultiplierHelp')}
+                        </HelpPopover>
+                      </span>
+                      <input aria-label={props.t('tokens.displayMultiplier')} type="number" min="0.01" step="0.05"
+                        value={tokenMultiplier} onChange={event => {
+                          const value = event.currentTarget.valueAsNumber
+                          if (Number.isFinite(value) && value > 0) setTokenMultiplier(value)
+                        }} />
+                    </label>
+                  </section>
+                </div>
+              </details>
             </>
           ) : category === 'network' ? (
             <form className={styles.settingSection} onSubmit={event => { void saveNetworkSettings(event) }}>
@@ -244,6 +398,12 @@ export function SettingsPanel(props: {
                     <Button type="button" disabled={!uiScaleOverridden} onClick={resetUiScale}>{props.t('settings.themeRestoreParameter')}</Button>
                   </section>
                   <section className={styles.settingSection}>
+                    <div className={styles.labelWithHelp}>
+                      <span className={styles.sectionTitle}>{props.t('settings.canvasWidth')}</span>
+                      <HelpPopover label={props.t('settings.canvasWidth')}>
+                        {props.t('settings.canvasWidthDesc')}
+                      </HelpPopover>
+                    </div>
                     <Slider
                       icon={<Columns3 size={14} />}
                       label={props.t('settings.canvasWidth')}
@@ -257,23 +417,13 @@ export function SettingsPanel(props: {
                     <Button type="button" disabled={!explicitOverrides.canvasWidth} onClick={resetCanvasWidth}>{props.t('settings.themeRestoreParameter')}</Button>
                   </section>
                   <section className={styles.settingSection}>
-                    <Button type="button" onClick={resetMaterial}>{props.t('settings.themeRestoreParameter')} · {props.t('appearance.surfaceMode')}</Button>
-                  </section>
-                  <section className={styles.settingSection}>
-                    <Slider
-                      icon={<Layers size={14} />}
-                      label={props.t('settings.narrativeOverscan')}
-                      min={0}
-                      max={50}
-                      step={1}
-                      value={narrativeOverscan}
-                      formatValue={v => `${v}`}
-                      onValueChange={val => setNarrativeOverscan(val)}
-                    />
-                  </section>
-                  <section className={styles.settingSection}>
                     <label className={styles.settingRow}>
-                      <span>{props.t('settings.motion')}</span>
+                      <span className={styles.labelWithHelp}>
+                        <span>{props.t('settings.motion')}</span>
+                        <HelpPopover label={props.t('settings.motion')}>
+                          {props.t('settings.motionDesc')}
+                        </HelpPopover>
+                      </span>
                       <select value={motionPreference} onChange={event => setMotionPreference(event.target.value as MotionPreference)}>
                         <option value="system">{props.t('settings.motionSystem')}</option>
                         <option value="full">{props.t('settings.motionFull')}</option>
@@ -282,12 +432,38 @@ export function SettingsPanel(props: {
                     </label>
                   </section>
                   <section className={styles.settingSection}>
-                    <label className={styles.settingRow}>
-                      <span>{props.t('settings.customCss')}</span>
-                      <textarea className={styles.customCssTextarea} placeholder={props.t('settings.customCssPlaceholder')}
-                        spellCheck={false} value={props.customCss} onChange={event => props.onChangeCustomCss(event.target.value)} />
-                    </label>
+                    <Button type="button" onClick={resetMaterial}>{props.t('settings.themeRestoreParameter')} · {props.t('appearance.surfaceMode')}</Button>
                   </section>
+                  <details className={styles.advancedDetails}>
+                    <summary>{props.t('settings.advanced')}</summary>
+                    <div className={styles.advancedBody}>
+                      <section className={styles.settingSection}>
+                        <div className={styles.labelWithHelp}>
+                          <span className={styles.sectionTitle}>{props.t('settings.narrativeOverscan')}</span>
+                          <HelpPopover label={props.t('settings.narrativeOverscan')}>
+                            {props.t('settings.narrativeOverscanHelp')}
+                          </HelpPopover>
+                        </div>
+                        <Slider
+                          icon={<Layers size={14} />}
+                          label={props.t('settings.narrativeOverscan')}
+                          min={0}
+                          max={50}
+                          step={1}
+                          value={narrativeOverscan}
+                          formatValue={v => `${v}`}
+                          onValueChange={val => setNarrativeOverscan(val)}
+                        />
+                      </section>
+                      <section className={styles.settingSection}>
+                        <label className={styles.settingRow}>
+                          <span>{props.t('settings.customCss')}</span>
+                          <textarea className={styles.customCssTextarea} placeholder={props.t('settings.customCssPlaceholder')}
+                            spellCheck={false} value={props.customCss} onChange={event => props.onChangeCustomCss(event.target.value)} />
+                        </label>
+                      </section>
+                    </div>
+                  </details>
                 </div>
               )}
               onFollowStateChange={setPreviewFollowState}

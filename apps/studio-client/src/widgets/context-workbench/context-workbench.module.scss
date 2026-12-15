@@ -132,9 +132,22 @@
   }
 }
 
+.bindingItemMain {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .bindingItemLabel {
   font-weight: 500;
   font-size: var(--loom-font-size-2, 13px);
+  @include text-ellipsis;
+}
+
+.bindingItemMeta {
+  font-size: var(--loom-font-size-0, 11px);
+  color: var(--loom-color-text-subtle);
   @include text-ellipsis;
 }
 
@@ -186,6 +199,278 @@
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
 
+.loreStatusIconTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  color: var(--loom-color-text-muted);
+  transition: background-color var(--loom-motion-duration-fast, 120ms) ease, color var(--loom-motion-duration-fast, 120ms) ease;
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  &:hover {
+    background: var(--loom-color-surface-emphasis);
+    color: var(--loom-color-text);
+  }
+
+  &[data-tone='warning'] {
+    color: var(--loom-color-warning, #e5a00d);
+  }
+}
+
+.loreStatusPopover {
+  width: 292px;
+}
+
+.loreStatusSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.loreStatusRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--loom-font-size-1, 12px);
+}
+
+.loreStatusRowLabel {
+  color: var(--loom-color-text-subtle);
+  flex-shrink: 0;
+}
+
+.loreStatusRowValue {
+  color: var(--loom-color-text);
+  font-weight: 500;
+  min-width: 0;
+  @include text-ellipsis;
+
+  &[data-disabled='true'] {
+    color: var(--loom-color-warning, #e5a00d);
+    font-weight: 400;
+  }
+}
+
+.loreStatusPoolBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.loreStatusBookList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 108px;
+  overflow-y: auto;
+  padding-left: 8px;
+  border-left: 1px solid var(--loom-color-divider);
+}
+
+.loreStatusBookBtn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--loom-color-text);
+  font-size: var(--loom-font-size-1, 12px);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--loom-color-accent-strong);
+    background: color-mix(in srgb, var(--loom-color-text) 6%, transparent);
+  }
+}
+
+.loreStatusBookName {
+  min-width: 0;
+  @include text-ellipsis;
+}
+
+.loreStatusBookCount {
+  flex-shrink: 0;
+  font-size: var(--loom-font-size-0, 11px);
+  color: var(--loom-color-text-subtle);
+}
+
+.loreStatusPoolEmpty {
+  padding-left: 8px;
+  font-size: var(--loom-font-size-0, 11px);
+  color: var(--loom-color-text-subtle);
+}
+
+.loreStatusPresetLink {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--loom-color-accent);
+  font-size: var(--loom-font-size-1, 12px);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.loreStatusDivider {
+  height: 1px;
+  margin: 10px 0;
+  background: var(--loom-color-divider);
+}
+
+.loreLegendTitle {
+  font-size: var(--loom-font-size-0, 11px);
+  font-weight: 600;
+  color: var(--loom-color-text-subtle);
+  margin-bottom: 6px;
+}
+
+.loreLegendList {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.loreLegendItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--loom-font-size-1, 12px);
+  color: var(--loom-color-text-subtle);
+}
+
+.loreLegendDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+
+  &[data-tone='always'] {
+    background: var(--loom-color-info, #89b4fa);
+  }
+
+  &[data-tone='conditional'] {
+    background: var(--loom-color-success, #a6e3a1);
+  }
+
+  &[data-tone='manual'] {
+    background: var(--loom-color-text-subtle);
+  }
+}
+
+.allBooksCatalog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  height: 100%;
+  padding: 8px 10px 10px;
+  overflow: hidden;
+}
+
+.allBooksList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.allBooksItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--loom-radius-control);
+  background: transparent;
+  color: var(--loom-color-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--loom-duration-fast, 120ms) ease;
+
+  &:hover {
+    background: var(--loom-color-surface-raised);
+  }
+
+  &[data-active='true'] {
+    background: color-mix(in srgb, var(--loom-color-accent-strong) 12%, transparent);
+  }
+}
+
+.allBooksItemMain {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.allBooksItemTitle {
+  font-size: var(--loom-font-size-2, 13px);
+  font-weight: 500;
+  @include text-ellipsis;
+}
+
+.allBooksItemMeta {
+  font-size: var(--loom-font-size-0, 11px);
+  color: var(--loom-color-text-subtle);
+  @include text-ellipsis;
+}
+
+.allBooksItemCount {
+  flex-shrink: 0;
+  font-size: var(--loom-font-size-0, 11px);
+  color: var(--loom-color-text-subtle);
+}
+
+.allBooksBackBar {
+  display: flex;
+  align-items: center;
+  padding: 4px 10px 2px;
+  flex-shrink: 0;
+}
+
+.allBooksBackBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--loom-color-text-subtle);
+  font-size: var(--loom-font-size-1, 12px);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--loom-color-text);
+  }
 }

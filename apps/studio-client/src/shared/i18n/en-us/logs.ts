@@ -73,4 +73,5 @@ export const messages = {
   'logs.gap.evicted': '{{count}} older log records were evicted from memory.',
   'logs.gap.reset': 'The log buffer was rebuilt and cannot continue from the previous position.',
   'logs.error': 'Failed to load logs: {{message}}',
+  'logs.copyReportAction': 'Copy report',
 } satisfies Record<keyof typeof zhCN, string>

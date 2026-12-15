@@ -124,7 +124,12 @@ export function CardResourceDirectory(props: {
     ...[...ownedLore, ...ownedPresets, ...references].map(resource => [resource.id, resource.rootNode] as const),
     ...extensionResources.map(resource => [`resource:${resource.id}`, resource.rootNode] as const),
   ])
-  const { nodes, targets } = buildCardResourceTree(visible, promptRoots)
+  const flattenLoreIds = new Set([
+    ...ownedLore.map(resource => resource.id),
+    ...references.filter(resource => resource.resourceKind === 'lore').map(resource => resource.id),
+    ...extensionResources.filter(resource => resource.resourceKind === 'lore').map(resource => `resource:${resource.id}`),
+  ])
+  const { nodes, targets } = buildCardResourceTree(visible, promptRoots, { flattenIds: flattenLoreIds })
   function navigate(next: Location) {
     setLocation(next)
   }
@@ -176,8 +181,11 @@ export function CardResourceDirectory(props: {
           navigate(target)
         }}
         renderIcon={item => visible.some(group => group.key === item.id)
-          ? icon(item.id as FolderKey) : item.kind === 'folder'
-            ? <Folder size={16} aria-hidden="true" /> : <FileText size={16} aria-hidden="true" />} />
+          ? icon(item.id as FolderKey)
+          : readCardLoreTarget(item.id, targets, [...ownedLore, ...references, ...extensionResources])
+            ? <BookOpen size={16} aria-hidden="true" />
+            : item.kind === 'folder'
+              ? <Folder size={16} aria-hidden="true" /> : <FileText size={16} aria-hidden="true" />} />
     </div> : null}
     {location.item && resource && ['lore', 'agents', 'references', 'extensions'].includes(location.folder ?? '')
       ? <div className={styles.directoryDetail}>

@@ -331,6 +331,7 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   requestProviderEndpoint(input: ExtensionProviderEndpointRequest): Promise<ExtensionProviderEndpointResponse>
   updateProviderProfile(input: UpdateProviderProfileInput, context?: RuntimeRequestContext): Promise<UpdateProviderProfileResult>
   replaceProviderCredential(input: ReplaceProviderCredentialInput, context?: RuntimeRequestContext): Promise<ReplaceProviderCredentialResult>
+  clearProviderCredential(input: ClearProviderCredentialInput, context?: RuntimeRequestContext): Promise<ClearProviderCredentialResult>
   deleteProviderProfile(input: DeleteProviderProfileInput, context?: RuntimeRequestContext): Promise<DeleteProviderProfileResult>
   createAiCapabilityProfile(input: CreateAiCapabilityProfileInput, context?: RuntimeRequestContext): Promise<CreateAiCapabilityProfileResult>
   getAiCapabilityProfile(input: GetAiCapabilityProfileInput): Promise<GetAiCapabilityProfileResult>
@@ -339,6 +340,8 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   deleteAiCapabilityProfile(input: DeleteAiCapabilityProfileInput, context?: RuntimeRequestContext): Promise<DeleteAiCapabilityProfileResult>
   listProviderModels(input: ListProviderModelsInput, context?: RuntimeRequestContext): Promise<ListProviderModelsResult>
   pingProviderModel(input: PingProviderModelInput, context?: RuntimeRequestContext): Promise<PingProviderModelResult>
+  getDefaultModel(): Promise<{ model?: ProviderModelSelection }>
+  setDefaultModel(input: { model: ProviderModelSelection | null }, context?: RuntimeRequestContext): Promise<{ model?: ProviderModelSelection }>
   getAgentToolSummary(input: { toolId: string }): Promise<{ tool: { id: string } | null }>
   listAgentTools(): Promise<{ tools: AgentToolEntry[] }>
   importExtensionPackageResources(input: ImportExtensionPackageResourcesInput, context?: RuntimeRequestContext): Promise<ImportExtensionPackageResourcesResult>
@@ -1395,6 +1398,7 @@ export type ReplaceCardPortableExtensionPayloadsResult = {
 export type ProviderCredentialStatus = {
   configured: boolean
   updatedAt?: string
+  hint?: string
 }
 
 export type ProviderProfileView = {
@@ -1462,6 +1466,15 @@ export type ReplaceProviderCredentialInput = {
 
 export type ReplaceProviderCredentialResult = {
   credential: ProviderCredentialStatus
+}
+
+export type ClearProviderCredentialInput = {
+  providerProfileId: string
+}
+
+export type ClearProviderCredentialResult = {
+  credential: ProviderCredentialStatus
+  credentialCleanupPending: boolean
 }
 
 export type DeleteProviderProfileInput = {
@@ -1794,6 +1807,7 @@ export type ProviderProfileContent = {
   displayName: string
   config: JsonObject
   secretRef?: SecretRef
+  credentialHint?: string
   enabledModelIds: string[]
   createdAt: string
   updatedAt: string

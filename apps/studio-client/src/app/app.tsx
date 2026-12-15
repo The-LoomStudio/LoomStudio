@@ -11,7 +11,7 @@ import { useRecentCharacters } from '../features/recent-characters/model/use-rec
 import type { RecentCharacter } from '../features/recent-characters/model/recent-characters.js'
 import { Button, Dialog } from '@loom-studio/ui'
 import { StudioOnboarding } from '../features/onboarding/ui/studio-onboarding.js'
-import { assistantPresetId, completeOnboarding, readOnboardingComplete } from '../features/onboarding/model/onboarding-preferences.js'
+import { assistantPresetId, completeOnboarding, readOnboardingComplete, resetOnboarding } from '../features/onboarding/model/onboarding-preferences.js'
 import { onboardingCopy } from '../features/onboarding/model/onboarding-copy.js'
 import onboardingStyles from '../features/onboarding/ui/studio-onboarding.module.scss'
 import { AppStatusPage } from './app-status-page.js'
@@ -278,7 +278,7 @@ export function App(props: {
     document.head.append(sheet)
     document.dispatchEvent(new Event('loom:theme-changed'))
     return () => { sheet.remove() }
-  }, [appearance.canvasWidth, appearance.material, appearance.explicitOverrides, uiScale, uiScaleOverridden])
+  }, [appearance.canvasWidth, appearance.narrativeFontSize, appearance.narrativeLineHeight, appearance.material, appearance.explicitOverrides, uiScale, uiScaleOverridden])
   const setUiScale = useStudioLayoutStore(current => current.setUiScale)
   const composerPinned = useStudioLayoutStore(current => current.composerPinned)
   const toggleComposerPinned = useStudioLayoutStore(current => current.toggleComposerPinned)
@@ -650,7 +650,7 @@ export function App(props: {
     globalSearchQuery,
     searchMatch: !globalSearchQuery.trim() ? undefined : searchMatch?.query === globalSearchQuery ? searchMatch
       : navigation.route.resourceId && navigation.route.assetId ? { resourceId: navigation.route.resourceId, nodeId: navigation.route.assetId, query: globalSearchQuery, requestId: 0 } : undefined })
-  const panels = createStudioPanels({ state, onDeleteCards: deleteCards, recentCharacters, openRecentCharacter, extensionCardContext, uiState, navigation, rendererHost, clientExtensions, themeController, clientLogs: props.clientLogs, resourcePanels, assetWorkspaceId, cardsBusy, providerBusy, agentPresetBusy, activePresetId, sourceCardId, sessionBusy, openStateSource, openAgentSession, onTextTransformsChanged, uiScale, setUiScale, backgrounds: clientExtensions.host.backgrounds(), userBackgrounds })
+  const panels = createStudioPanels({ state, onDeleteCards: deleteCards, onRerunOnboarding: () => { resetOnboarding(); setOnboardingComplete(false) }, recentCharacters, openRecentCharacter, extensionCardContext, uiState, navigation, rendererHost, clientExtensions, themeController, clientLogs: props.clientLogs, resourcePanels, assetWorkspaceId, cardsBusy, providerBusy, agentPresetBusy, activePresetId, sourceCardId, sessionBusy, openStateSource, openAgentSession, onTextTransformsChanged, uiScale, setUiScale, backgrounds: clientExtensions.host.backgrounds(), userBackgrounds })
 
   const studio = (
     <StudioPage

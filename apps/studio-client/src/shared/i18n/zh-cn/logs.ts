@@ -71,4 +71,5 @@ export const messages = {
   'logs.gap.evicted': '较早的 {{count}} 条日志已从内存中淘汰。',
   'logs.gap.reset': '日志缓冲区已经重建，无法从之前的位置继续读取。',
   'logs.error': '日志读取失败：{{message}}',
+  'logs.copyReportAction': '复制故障报告',
 } as const

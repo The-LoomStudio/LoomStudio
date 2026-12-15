@@ -3,11 +3,12 @@ import { ResourceDownloadsLauncher } from '../resource-downloads/resource-downlo
 import { CardDeleteConfirmation } from '../../features/cards/ui/card-delete-confirmation.js'
 import { CharacterUpdateDialog } from '../../features/cards/ui/character-update-dialog.js'
 import { CardPackageUpdateDialog } from '../../features/resource-updates/ui/card-package-update-dialog.js'
-import { ArrowDownUp, ArrowLeft, ArrowUpCircle, BookOpen, Check, ChevronLeft, ChevronRight, Circle, Combine, Download, FileArchive, Folder, GitFork, Grid2X2, ImageDown, List, Pencil, Play, Plus, RefreshCw, SquareArrowRightEnter, Trash2, X } from 'lucide-react'
+import { ArrowDownUp, ArrowLeft, ArrowUpCircle, BookOpen, Check, ChevronLeft, ChevronRight, Circle, Combine, Download, FileArchive, Folder, GitFork, Grid2X2, ImageDown, List, MoreHorizontal, Pencil, Play, Plus, RefreshCw, SquareArrowRightEnter, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent, type FormEvent } from 'react'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger, Dialog, SearchField, Toggle, type MenuAction } from '@loom-studio/ui'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger, Dialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, SearchField, Toggle, type MenuAction } from '@loom-studio/ui'
 import { formatDateTime, type Translator } from '../../shared/i18n/index.js'
-import { useCharacterGalleryStore, type CharacterGroupFilter } from './character-gallery-store.js'
+import { useCharacterGalleryStore, type CharacterGroupFilter, type CharacterSortBy } from './character-gallery-store.js'
+import { useRecentCharacters } from '../../features/recent-characters/model/use-recent-characters.js'
 import { useCharacterProfileNavigation } from './use-character-profile-navigation.js'
 import { MasterDetailWorkbench } from '../../shared/ui/master-detail-workbench/master-detail-workbench.js'
 import { PanelTabs } from '../../shared/ui/panel-tabs/index.js'
@@ -160,13 +161,36 @@ export function CharacterPanel(props: CharacterPanelProps) {
   }, [detail.data?.timelines, timelineSortOrder])
   const latestTimeline = timelineSortOrder === 'desc' ? sortedTimelines[0] : sortedTimelines.at(-1)
 
+  const recentCharacters = useRecentCharacters(props.endpoint)
+  const recentRank = useMemo(
+    () => new Map(recentCharacters.map((entry, index) => [entry.cardId, index])),
+    [recentCharacters],
+  )
   const groupedCards = useMemo(() => filterCardsByGroup(galleryCards, organization.assignments, organization.activeGroupId), [galleryCards, organization.activeGroupId, organization.assignments])
   const filteredCards = useMemo(() => {
     const normalizedQuery = normalizeSearchText(query)
-    if (!normalizedQuery) return groupedCards
-    return groupedCards.filter(card => [card.name, card.userName, card.description].some(value => value?.toLocaleLowerCase().includes(normalizedQuery)))
-  }, [groupedCards, query])
+    const matched = normalizedQuery
+      ? groupedCards.filter(card => [card.name, card.userName, card.description].some(value => value?.toLocaleLowerCase().includes(normalizedQuery)))
+      : groupedCards
+    return sortCharacterCards(matched, organization.sortBy, recentRank)
+  }, [groupedCards, query, organization.sortBy, recentRank])
   const visibleCards = filteredCards.slice(0, visibleCount)
+  const showRecentSplit = !query.trim() && !organization.activeGroupId && organization.sortBy === 'recent'
+  const recentVisibleCards = useMemo(
+    () => showRecentSplit ? visibleCards.filter(card => recentRank.has(card.id)) : [],
+    [showRecentSplit, visibleCards, recentRank],
+  )
+  const otherVisibleCards = useMemo(
+    () => showRecentSplit ? visibleCards.filter(card => !recentRank.has(card.id)) : visibleCards,
+    [showRecentSplit, visibleCards, recentRank],
+  )
+  const hasRecentSection = showRecentSplit && recentVisibleCards.length > 0 && otherVisibleCards.length > 0
+  const sortOptions: Array<{ id: CharacterSortBy; label: string }> = [
+    { id: 'recent', label: props.t('character.sortRecent') },
+    { id: 'updated', label: props.t('character.sortUpdated') },
+    { id: 'name', label: props.t('character.sortName') },
+  ]
+  const currentSortLabel = sortOptions.find(opt => opt.id === organization.sortBy)?.label ?? props.t('character.sortRecent')
 
   useEffect(() => {
     setVisibleCount(GALLERY_PAGE_SIZE)
@@ -510,26 +534,39 @@ export function CharacterPanel(props: CharacterPanelProps) {
                         notify.failure(props.t('character.operationFailed'), err)
                       })}><Plus aria-hidden="true" /></button>
                     </div>
-                    <div className={styles.viewSwitcher} role="group" aria-label={props.t('character.gallery')}>
+                    <div className={styles.galleryToolbarRight}>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            aria-label={props.t('character.sortLabel')}
+                            className={styles.sortControlBtn}
+                            title={props.t('character.sortLabel')}
+                            type="button"
+                          >
+                            <ArrowDownUp size={13} aria-hidden="true" />
+                            <span>{currentSortLabel}</span>
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" side="bottom">
+                          {sortOptions.map(option => (
+                            <DropdownMenuItem
+                              key={option.id}
+                              icon={organization.sortBy === option.id ? <Check size={14} aria-hidden="true" /> : undefined}
+                              onSelect={() => organization.setSortBy(option.id)}
+                            >
+                              {option.label}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                       <button
-                        aria-label={props.t('character.grid')}
-                        aria-pressed={galleryMode === 'grid'}
-                        className={`${styles.viewSwitcherBtn} ${galleryMode === 'grid' ? styles.viewSwitcherBtnActive : ''}`}
-                        title={props.t('character.grid')}
+                        aria-label={props.t(galleryMode === 'grid' ? 'character.list' : 'character.grid')}
+                        className={styles.toolbarButton}
+                        title={props.t(galleryMode === 'grid' ? 'character.list' : 'character.grid')}
                         type="button"
-                        onClick={() => setGalleryMode('grid')}
+                        onClick={() => setGalleryMode(current => current === 'grid' ? 'list' : 'grid')}
                       >
-                        <Grid2X2 aria-hidden="true" />
-                      </button>
-                      <button
-                        aria-label={props.t('character.list')}
-                        aria-pressed={galleryMode === 'list'}
-                        className={`${styles.viewSwitcherBtn} ${galleryMode === 'list' ? styles.viewSwitcherBtnActive : ''}`}
-                        title={props.t('character.list')}
-                        type="button"
-                        onClick={() => setGalleryMode('list')}
-                      >
-                        <List aria-hidden="true" />
+                        {galleryMode === 'grid' ? <List aria-hidden="true" /> : <Grid2X2 aria-hidden="true" />}
                       </button>
                     </div>
                   </div>
@@ -547,7 +584,57 @@ export function CharacterPanel(props: CharacterPanelProps) {
             </header>
 
             {refreshError ? <p role="alert" className={styles.mediaNotice}>{refreshError}</p> : null}
-            {filteredCards.length === 0 ? <p className={styles.empty}>{props.t('character.empty')}</p> : (
+            {filteredCards.length === 0 ? <p className={styles.empty}>{props.t('character.empty')}</p> : hasRecentSection ? (
+              <div className={styles.gallerySections}>
+                <section className={styles.gallerySection}>
+                  <h4 className={styles.gallerySectionTitle}>{props.t('character.sectionRecent')}</h4>
+                  <div className={galleryMode === 'grid' ? styles.grid : styles.list}>
+                    {recentVisibleCards.map(card => (
+                      <CharacterCard
+                        active={card.id === selected?.id}
+                        card={card}
+                        key={card.id}
+                        loadMedia={props.active}
+                        mediaUrl={mediaUrl(card, 'avatar')}
+                        mode={galleryMode}
+                        selected={selectedCardIds.has(card.id)}
+                        selectionMode={selectionMode}
+                        t={props.t}
+                        onDelete={() => setPendingDeleteIds([card.id])}
+                        onOpenGroups={() => openGroupPicker([card.id])}
+                        onOpenProfile={() => openProfile(card)}
+                        onSelect={() => enterSelectionMode(card.id)}
+                        onToggleSelection={() => toggleCardSelection(card.id)}
+                      />
+                    ))}
+                  </div>
+                </section>
+                <section className={styles.gallerySection}>
+                  <h4 className={styles.gallerySectionTitle}>{props.t('character.sectionAll')}</h4>
+                  <div className={galleryMode === 'grid' ? styles.grid : styles.list}>
+                    {otherVisibleCards.map(card => (
+                      <CharacterCard
+                        active={card.id === selected?.id}
+                        card={card}
+                        key={card.id}
+                        loadMedia={props.active}
+                        mediaUrl={mediaUrl(card, 'avatar')}
+                        mode={galleryMode}
+                        selected={selectedCardIds.has(card.id)}
+                        selectionMode={selectionMode}
+                        t={props.t}
+                        onDelete={() => setPendingDeleteIds([card.id])}
+                        onOpenGroups={() => openGroupPicker([card.id])}
+                        onOpenProfile={() => openProfile(card)}
+                        onSelect={() => enterSelectionMode(card.id)}
+                        onToggleSelection={() => toggleCardSelection(card.id)}
+                      />
+                    ))}
+                    <div ref={gallerySentinelRef} className={styles.gallerySentinel}>{props.t('character.galleryCount', { shown: visibleCards.length, total: filteredCards.length })}</div>
+                  </div>
+                </section>
+              </div>
+            ) : (
               <div className={galleryMode === 'grid' ? styles.grid : styles.list}>
                 {visibleCards.map(card => (
                   <CharacterCard
@@ -656,10 +743,51 @@ export function CharacterPanel(props: CharacterPanelProps) {
               <span>{props.t('character.title')}</span>
               <div>
                 {selectionMode && !selectedCardIds.has(selected.id) ? <button aria-label={props.t('character.select')} className={styles.toolbarButton} title={props.t('character.select')} type="button" onClick={() => enterSelectionMode(selected.id)}><Circle aria-hidden="true" /></button> : null}
-                <button aria-label={props.t('character.updateCard')} className={styles.toolbarButton} disabled={props.busy} title={props.t('character.updateCard')} type="button" onClick={() => setUpdateCardDialogOpen(true)}><ArrowUpCircle aria-hidden="true" /></button>
-                <button aria-label={props.t('character.export')} className={styles.toolbarButton} disabled={props.busy} title={props.t('character.export')} type="button" onClick={() => setExportCard(selected)}><Download aria-hidden="true" /></button>
-                <button aria-label={props.t('character.forkWork')} className={styles.toolbarButton} disabled={props.busy} title={props.t('character.forkWork')} type="button" onClick={() => void props.onForkCard(selected.id, selected.version).catch(() => undefined)}><GitFork aria-hidden="true" /></button>
-                <button aria-label={props.t('character.delete')} className={`${styles.toolbarButton} ${styles.deleteButton}`} disabled={props.busy} title={props.t('character.delete')} type="button" onClick={() => setPendingDeleteIds([selected.id])}><Trash2 aria-hidden="true" /></button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      aria-label={props.t('character.moreActions')}
+                      className={styles.toolbarButton}
+                      disabled={props.busy}
+                      title={props.t('character.moreActions')}
+                      type="button"
+                    >
+                      <MoreHorizontal aria-hidden="true" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" side="bottom">
+                    <DropdownMenuItem
+                      icon={<ArrowUpCircle size={15} aria-hidden="true" />}
+                      disabled={props.busy}
+                      onSelect={() => setUpdateCardDialogOpen(true)}
+                    >
+                      {props.t('character.updateCard')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      icon={<Download size={15} aria-hidden="true" />}
+                      disabled={props.busy}
+                      onSelect={() => setExportCard(selected)}
+                    >
+                      {props.t('character.export')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      icon={<GitFork size={15} aria-hidden="true" />}
+                      disabled={props.busy}
+                      onSelect={() => void props.onForkCard(selected.id, selected.version).catch(() => undefined)}
+                    >
+                      {props.t('character.forkWork')}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      icon={<Trash2 size={15} aria-hidden="true" />}
+                      tone="danger"
+                      disabled={props.busy}
+                      onSelect={() => setPendingDeleteIds([selected.id])}
+                    >
+                      {props.t('character.delete')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             </header>
 
@@ -1002,6 +1130,28 @@ function CharacterGroupDialog(props: {
   )
 }
 
+
+function sortCharacterCards(
+  cards: CharacterCardSummary[],
+  sortBy: CharacterSortBy,
+  recentRank: ReadonlyMap<string, number>,
+): CharacterCardSummary[] {
+  const list = [...cards]
+  if (sortBy === 'name') {
+    return list.sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: 'base' }))
+  }
+  if (sortBy === 'updated') {
+    return list.sort((left, right) => (right.updatedAt ?? '').localeCompare(left.updatedAt ?? '') || left.name.localeCompare(right.name))
+  }
+  return list.sort((left, right) => {
+    const leftRank = recentRank.get(left.id)
+    const rightRank = recentRank.get(right.id)
+    if (leftRank !== undefined && rightRank !== undefined) return leftRank - rightRank
+    if (leftRank !== undefined) return -1
+    if (rightRank !== undefined) return 1
+    return (right.updatedAt ?? '').localeCompare(left.updatedAt ?? '') || left.name.localeCompare(right.name)
+  })
+}
 
 function filterCardsByGroup(cards: CharacterCardSummary[], assignments: Record<string, string | undefined>, activeGroupId: CharacterGroupFilter): CharacterCardSummary[] {
   if (!activeGroupId) return cards

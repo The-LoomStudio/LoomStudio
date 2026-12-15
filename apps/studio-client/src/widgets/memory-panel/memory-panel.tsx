@@ -55,6 +55,14 @@ export function MemoryPanel(props: Props) {
   const currentTarget = timelineId === currentScope.timelineId && branchId === currentScope.branchId
   const hasMemoryRenderer = currentTarget && props.rendererHost.list('memory.panel').some(renderer =>
     renderer.definition.instanceScope === 'timeline' && props.rendererHost.canUse(rendererContributionKey(renderer), scope))
+  const autoFallbackKeyRef = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const targetKey = timelineId && branchId ? `${timelineId}:${branchId}` : undefined
+    if (!targetKey || props.view !== 'plot' || timelineQuery.isPending || timelineQuery.error || hasMemoryRenderer) return
+    if (autoFallbackKeyRef.current === targetKey) return
+    autoFallbackKeyRef.current = targetKey
+    props.onNavigate({ timelineId, branchId, view: 'workspace' })
+  }, [props.view, timelineId, branchId, timelineQuery.isPending, timelineQuery.error, hasMemoryRenderer, props.onNavigate])
   return <section ref={panelRef} data-memory-detail={props.view === 'plot' && memoryPage === 'detail'} data-loom-mobile-tab-scope="" className={styles.panel} aria-label={t('memory.aria')}>
     <header className={styles.header}>
       <PanelTabs activeId={props.view} ariaLabel={t('memory.typeAria')} items={[

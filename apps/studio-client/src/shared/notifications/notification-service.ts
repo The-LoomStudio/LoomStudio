@@ -1,4 +1,5 @@
 import { useNotificationDetails } from './notification-details-store.js'
+import { useProviderConnectionStatus } from './provider-connection-store.js'
 import { toast } from 'sonner'
 import type { Translator } from '../i18n/index.js'
 import { formatProviderErrorMessage } from './provider-error.js'
@@ -72,6 +73,7 @@ export const notify = {
   providerError(error: unknown, t?: Translator, options?: NotifyOptions): string | number {
     const formatted = formatProviderErrorMessage(error, t)
     const translator = t ?? translate
+    useProviderConnectionStatus.getState().markError(formatted.title)
     return toast.error(formatted.title, {
       id: options?.id ?? 'provider-error-active',
       description: options?.description,

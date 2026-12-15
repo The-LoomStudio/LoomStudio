@@ -542,3 +542,31 @@
   align-items: center;
   gap: 6px;
 }
+
+.advancedDetails {
+  margin-top: 4px;
+
+  > summary {
+    cursor: pointer;
+    color: var(--loom-color-text-muted);
+    font-size: var(--loom-font-size-2);
+    user-select: none;
+    padding: 4px 0;
+
+    &:hover {
+      color: var(--loom-color-text);
+    }
+  }
+}
+
+.advancedDetailsBody {
+  display: grid;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.labelWithHelp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

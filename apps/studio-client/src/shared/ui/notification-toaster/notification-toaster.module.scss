@@ -188,3 +188,25 @@
   pointer-events: none;
   transition: none;
 }
+
+.detailPre {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--loom-radius-control);
+  background: var(--loom-color-surface-subtle);
+  color: var(--loom-color-text);
+  font-family: var(--loom-font-family-mono);
+  font-size: var(--loom-font-size-2);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 55vh;
+  overflow: auto;
+  user-select: text;
+}
+
+.detailActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

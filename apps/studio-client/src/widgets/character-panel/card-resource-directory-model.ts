@@ -20,8 +20,19 @@ export function classifyCardPromptResources(card: Card | undefined, resources: P
   }
 }
 
-export function buildCardResourceTree(groups: CardResourceGroup[], promptRoots: Map<string, ContextAssetNode>) {
+function countPromptAssetEntries(node: ContextAssetNode): number {
+  let count = node.kind === 'entry' || node.kind === 'script' ? 1 : 0
+  for (const child of node.children ?? []) count += countPromptAssetEntries(child)
+  return count
+}
+
+export function buildCardResourceTree(
+  groups: CardResourceGroup[],
+  promptRoots: Map<string, ContextAssetNode>,
+  options?: { flattenIds?: ReadonlySet<string> },
+) {
   const targets = new Map<string, CardResourceLocation>()
+  const flattenIds = options?.flattenIds
   const promptNode = (group: CardResourceFolder, ownerId: string, asset: ContextAssetNode): FileTreeNode => {
     const id = `${group}:${ownerId}:${asset.id}`
     targets.set(id, { folder: group, item: ownerId, nodeId: asset.id })
@@ -32,7 +43,20 @@ export function buildCardResourceTree(groups: CardResourceGroup[], promptRoots: 
   }
   const entryNode = (group: CardResourceFolder, entry: CardResourceEntry): FileTreeNode => {
     const root = promptRoots.get(entry.id)
-    if (root) return promptNode(group, entry.id, root)
+    if (root) {
+      if (flattenIds?.has(entry.id)) {
+        const id = `${group}:${entry.id}:${root.id}`
+        targets.set(id, { folder: group, item: entry.id, nodeId: root.id })
+        const count = countPromptAssetEntries(root)
+        return {
+          id,
+          label: root.label,
+          kind: 'entry',
+          ...(count > 0 ? { meta: String(count) } : {}),
+        }
+      }
+      return promptNode(group, entry.id, root)
+    }
     const id = `${group}:${entry.id}`
     targets.set(id, { folder: group, item: entry.id })
     return {

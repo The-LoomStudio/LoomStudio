@@ -73,4 +73,5 @@ export const messages = {
   'logs.gap.evicted': '이전 {{count}}개의 로그가 메모리에서 제거되었습니다.',
   'logs.gap.reset': '로그 버퍼가 재구축되어 이전 위치에서 읽을 수 없습니다.',
   'logs.error': '로그 읽기 실패: {{message}}',
+  'logs.copyReportAction': '오류 보고서',
 } satisfies Record<keyof typeof zhCN, string>

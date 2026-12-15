@@ -41,7 +41,7 @@ export function BackgroundMaterialsView(props: {
   onFollowStateChange(value: boolean): void
   onMaterialChange(value: MaterialValue): void
 }) {
-  const [page, setPage] = useState<AppearancePage>('background')
+  const [page, setPage] = useState<AppearancePage>(() => props.previewBackgroundId ? 'background' : (props.general ? 'general' : 'background'))
   const [query, setQuery] = useState('')
   const [previewId, setPreviewId] = useState<string | null>(null)
   const [previewMode, setPreviewMode] = useState<'image' | 'material'>('image')
@@ -59,9 +59,9 @@ export function BackgroundMaterialsView(props: {
     else groups.set(item.group.id, { ...item.group, items: [item] })
   }
   const pages: { id: AppearancePage; label: string }[] = [
+    ...(props.general ? [{ id: 'general' as const, label: props.t('appearance.general') }] : []),
     { id: 'background', label: props.t('appearance.background') },
     { id: 'material', label: props.t('appearance.material') },
-    ...(props.general ? [{ id: 'general' as const, label: props.t('appearance.general') }] : []),
   ]
   const modes = { solid: props.t('appearance.solid'), translucent: props.t('appearance.translucent'), glass: props.t('appearance.glass') }
 

@@ -1345,3 +1345,48 @@
 @include respond-below('mobile') {
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+.galleryToolbarRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sortControlBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--loom-color-text-subtle);
+  font-size: var(--loom-font-size-1, 12px);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--loom-duration-fast, 120ms) ease;
+
+  &:hover {
+    color: var(--loom-color-text);
+  }
+}
+
+.gallerySections {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gallerySection {
+  display: flex;
+  flex-direction: column;
+}
+
+.gallerySectionTitle {
+  margin: 0;
+  padding: 6px 14px 2px;
+  font-size: var(--loom-font-size-0, 11px);
+  font-weight: 500;
+  color: var(--loom-color-text-subtle);
+  letter-spacing: 0.02em;
+}

@@ -1,5 +1,5 @@
 import { isPromptMessageSequence } from '@loom-studio/shared'
-import { Anchor, Book, Bot, Code2, Cog, Copy, Cpu, FileText, Folder, FolderOpen, FolderPlus, MessageSquare, MessagesSquare, Pencil, Plus, Trash2, UserRound, Wrench } from 'lucide-react'
+import { Anchor, ArrowRightLeft, Book, Bot, Code2, Cog, Copy, Cpu, FileText, Folder, FolderOpen, FolderPlus, MessageSquare, MessagesSquare, Pencil, Plus, Trash2, UserRound, Wrench } from 'lucide-react'
 import type { ContextAssetNode } from '../../../entities/index.js'
 import { t as defaultT, type Translator } from '../../../shared/i18n/index.js'
 import type { MenuAction } from '@loom-studio/ui'
@@ -9,6 +9,8 @@ type ContextAssetTreeActionsInput = {
   onAdd(parentId: string): void
   onDelete(id: string): void
   onDuplicate(id: string): void
+  onCopyToResource?(id: string): void
+  onMoveToResource?(id: string): void
   onRename?(id: string): void
   onViewAnchors?(id: string): void
   onAddFolder?(parentId: string): void
@@ -185,6 +187,12 @@ export function readContextAssetTreeActions(
     items.push({ id: 'edit-separator', type: 'separator', label: input.t('context.menuGroupEdit') })
   }
   if (canDuplicate) items.push({ icon: <Copy aria-hidden="true" />, id: 'duplicate', label: input.t('context.actionDuplicate'), onSelect: () => input.onDuplicate(node.id) })
+  if (canDuplicate && input.onCopyToResource) {
+    items.push({ icon: <Copy aria-hidden="true" />, id: 'copyToResource', label: input.t('context.actionCopyToBook'), onSelect: () => input.onCopyToResource!(node.id) })
+  }
+  if (canDuplicate && input.onMoveToResource) {
+    items.push({ icon: <ArrowRightLeft aria-hidden="true" />, id: 'moveToResource', label: input.t('context.actionMoveToBook'), onSelect: () => input.onMoveToResource!(node.id) })
+  }
   if (!isReadOnlyContextAssetTreeNode(node)) {
     items.push({ icon: <Pencil aria-hidden="true" />, id: 'rename', label: input.t('context.actionRename'), onSelect: () => input.onRename?.(node.id) })
   }

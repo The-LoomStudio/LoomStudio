@@ -49,3 +49,28 @@
 .extraFilters { display: grid; gap: 16px; }
 .extraFilters label { display: grid; gap: 6px; color: var(--loom-color-text-muted); }
 .extraFilters > button { justify-self: start; }
+
+.reportButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--loom-radius-control);
+  background: transparent;
+  color: var(--loom-color-text-muted);
+  font-size: var(--loom-font-size-2);
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    color: var(--loom-color-text);
+    background: var(--loom-color-surface-subtle);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}

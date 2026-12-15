@@ -79,7 +79,7 @@ export function StudioPanelRight(props: StudioPanelRightProps) {
 
   if (props.mobile) return (
     <Dialog closeLabel={defaultDialogT('common.close')} id={props.id ?? 'studio-panel-right'} open={props.open} onClose={props.onClose}
-      title="Agent Session" layout="workbench" mobileOpenHandle={props.showMobileHandle} mobileOpenHandleLabel={t('misc.panel.openAgentSession')} onOpen={props.onOpen} className={styles.mobileSession}>
+      title={t('misc.panel.agentSessionTitle')} layout="workbench" mobileOpenHandle={props.showMobileHandle} mobileOpenHandleLabel={t('misc.panel.openAgentSession')} onOpen={props.onOpen} className={styles.mobileSession}>
       <div className={styles.body}>{props.children}</div>
       {props.footer ? <footer className={styles.footer}>{props.footer}</footer> : null}
     </Dialog>

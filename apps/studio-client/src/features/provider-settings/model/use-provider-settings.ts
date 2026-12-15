@@ -34,6 +34,7 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
   const accountsKey = useMemo(() => ['provider-settings', input.endpoint, 'accounts'] as const, [input.endpoint])
   const providersKey = useMemo(() => ['provider-settings', input.endpoint, 'providers'] as const, [input.endpoint])
   const capabilitiesKey = useMemo(() => ['provider-settings', input.endpoint, 'capabilities'] as const, [input.endpoint])
+  const defaultModelKey = useMemo(() => ['provider-settings', input.endpoint, 'defaultModel'] as const, [input.endpoint])
 
   function readProviderAccounts() {
     return collectPages(async cursor => {
@@ -52,6 +53,7 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
   const accountsQuery = useQuery({ queryKey: accountsKey, queryFn: readProviderAccounts, enabled: false })
   const providersQuery = useQuery({ queryKey: providersKey, queryFn: () => input.api.aiGateway.listProviders(), enabled: false })
   const capabilitiesQuery = useQuery({ queryKey: capabilitiesKey, queryFn: readAiCapabilityProfiles, enabled: false })
+  const defaultModelQuery = useQuery({ queryKey: defaultModelKey, queryFn: () => input.api.providerModels.getDefault(), enabled: false })
 
   const providerAccounts = accountsQuery.data ?? []
   const modelProfiles = projectModelProfiles(providerAccounts)
@@ -68,6 +70,7 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
   const refreshProviderAccounts = () => fetchCatalog(accountsKey, readProviderAccounts)
   const refreshAiProviders = () => fetchCatalog(providersKey, () => input.api.aiGateway.listProviders())
   const refreshAiCapabilityProfiles = () => fetchCatalog(capabilitiesKey, readAiCapabilityProfiles)
+  const refreshDefaultModel = () => fetchCatalog(defaultModelKey, () => input.api.providerModels.getDefault())
 
   function setProviderAccounts(update: (items: ProviderAccount[]) => ProviderAccount[]) {
     void queryClient.cancelQueries({ queryKey: accountsKey, exact: true })
@@ -80,17 +83,19 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
   }
 
   async function refreshProviderSettings() {
-    await Promise.all([refreshProviderAccounts(), refreshAiProviders(), refreshAiCapabilityProfiles()])
+    await Promise.all([refreshProviderAccounts(), refreshAiProviders(), refreshAiCapabilityProfiles(), refreshDefaultModel()])
   }
 
   const refreshRef = useRef({
     refreshProviderAccounts,
     refreshAiCapabilityProfiles,
+    refreshDefaultModel,
     refreshProviderSettings,
   })
   refreshRef.current = {
     refreshProviderAccounts,
     refreshAiCapabilityProfiles,
+    refreshDefaultModel,
     refreshProviderSettings,
   }
 
@@ -105,6 +110,13 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
           || op.scope?.entityType === 'documents.*',
         )) {
           void refreshRef.current.refreshProviderAccounts().catch(() => {})
+          void refreshRef.current.refreshDefaultModel().catch(() => {})
+        }
+        if (operations.some(op =>
+          op.entityType === 'airp.defaultModelConfig'
+          || op.scope?.entityType === 'airp.defaultModelConfig',
+        )) {
+          void refreshRef.current.refreshDefaultModel().catch(() => {})
         }
         if (operations.some(op =>
           op.entityType === 'airp.aiCapabilityProfile'
@@ -236,6 +248,14 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
           enabledModelIds: [...new Set([...account.enabledModelIds, model])],
         })
         await refreshProviderAccounts()
+        if (!queryClient.getQueryData(defaultModelKey)) {
+          try {
+            const saved = await input.api.providerModels.setDefault({ providerProfileId: providerAccountId, modelId: model })
+            queryClient.setQueryData(defaultModelKey, saved ?? null)
+          } catch {
+            // Non-blocking: adding a model should still succeed even if setting global default fails.
+          }
+        }
       })
     })
     modelQueueRef.current = task.catch(() => {})
@@ -261,6 +281,29 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
         config: { ...account.config, baseUrl: normalizedBaseUrl },
       }, connection.apiKey?.trim() ? { apiKey: connection.apiKey.trim() } : undefined)
       await refreshProviderAccounts()
+      succeeded = true
+    })
+    return succeeded
+  }
+
+  async function replaceProviderCredential(providerAccountId: string, apiKey: string): Promise<boolean> {
+    const trimmed = apiKey.trim()
+    if (!trimmed) return false
+    let succeeded = false
+    await input.runAction(async () => {
+      await input.api.providerAccounts.replaceCredential(providerAccountId, { apiKey: trimmed })
+      await refreshProviderAccounts()
+      succeeded = true
+    })
+    return succeeded
+  }
+
+  async function clearProviderCredential(providerAccountId: string): Promise<boolean> {
+    let succeeded = false
+    await input.runAction(async () => {
+      const result = await input.api.providerAccounts.clearCredential(providerAccountId)
+      await refreshProviderAccounts()
+      if (result.credentialCleanupPending) notify.warning(t('misc.provider.credentialCleanup'))
       succeeded = true
     })
     return succeeded
@@ -340,12 +383,22 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
     return await input.api.providerModels.list(providerAccountId)
   }
 
+  async function setDefaultModel(model: { providerProfileId: string; modelId: string } | null): Promise<void> {
+    await input.runAction(async () => {
+      const saved = await input.api.providerModels.setDefault(model)
+      queryClient.setQueryData(defaultModelKey, saved)
+    })
+  }
+
   return {
     providerAccountDraft,
     setProviderAccountDraft,
     providerAccounts,
     providerAccountsLoaded: accountsQuery.data !== undefined,
     modelProfiles,
+    defaultModel: defaultModelQuery.data,
+    setDefaultModel,
+    refreshDefaultModel,
     aiProviders: providersQuery.data ?? [],
     aiCapabilityProfiles: capabilitiesQuery.data ?? [],
     refreshProviderSettings,
@@ -360,6 +413,8 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
     createModelProfile,
     updateProviderAccount,
     updateProviderConnection,
+    replaceProviderCredential,
+    clearProviderCredential,
     deleteProviderAccount,
     updateModelProfile,
     deleteModelProfile,

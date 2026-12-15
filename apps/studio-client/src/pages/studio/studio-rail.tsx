@@ -3,8 +3,18 @@ import { useWorkbenchView } from '../../shared/studio-shell/use-workbench-view.j
 import { ChartNoAxesCombined, ChevronDown, ChevronRight } from 'lucide-react'
 import type { Translator } from '../../shared/i18n/index.js'
 import type { StudioPanelId } from '../../shared/studio-shell/studio-layout-store.js'
+import { useProviderConnectionStatus } from '../../shared/notifications/provider-connection-store.js'
 import { STUDIO_PANEL_PRESENTATION } from '../../shared/studio-shell/studio-panel-presentation.js'
 import styles from './studio-page.module.scss'
+
+const ADVANCED_RAIL_PANELS: ReadonlySet<StudioPanelId> = new Set([
+  'state',
+  'macro',
+  'text-transform',
+  'extensions',
+  'inspector',
+  'logs',
+])
 
 type StudioRailProps = {
   compact: boolean
@@ -29,11 +39,20 @@ type RailTabProps = {
 
 export function StudioRail(props: StudioRailProps) {
   const [recentView, setRecentView] = useWorkbenchView('rail.history', 'collapsed', ['collapsed', 'expanded'] as const)
+  const [advancedView, setAdvancedView] = useWorkbenchView('rail.advanced', 'collapsed', ['collapsed', 'expanded'] as const)
   const recentOpen = recentView === 'expanded'
-  const modelStatus = props.modelConfigured === undefined
-    ? 'unknown'
-    : props.modelConfigured ? 'configured' : 'incomplete'
-  const modelLabel = props.t(props.modelConfigured === false ? 'rail.modelIncomplete' : 'rail.model')
+  const isAdvancedActive = props.activePanel !== null && ADVANCED_RAIL_PANELS.has(props.activePanel)
+  const advancedOpen = advancedView === 'expanded' || isAdvancedActive
+  const hasConnectionError = useProviderConnectionStatus(state => state.hasError)
+  const connectionError = useProviderConnectionStatus(state => state.lastError)
+  const modelStatus = hasConnectionError
+    ? 'incomplete'
+    : props.modelConfigured === undefined
+      ? 'unknown'
+      : props.modelConfigured ? 'configured' : 'incomplete'
+  const baseModelLabel = props.t(props.modelConfigured === false ? 'rail.modelIncomplete' : 'rail.model')
+  const modelLabel = hasConnectionError && connectionError ? `${baseModelLabel} · ${connectionError}` : baseModelLabel
+  const advancedLabel = props.t('rail.groupAdvanced')
 
   return (
     <nav className={styles.studioRail} aria-label={props.t('rail.label')} data-loom-component="utility-rail">
@@ -48,9 +67,7 @@ export function StudioRail(props: StudioRailProps) {
           <div className={styles.railGroupLabel}>{props.t('rail.groupEdit')}</div>
           <RailTab activePanel={props.activePanel} panel="user" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
           <RailTab activePanel={props.activePanel} panel="resource" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
-          <RailTab activePanel={props.activePanel} panel="state" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
           <RailTab activePanel={props.activePanel} panel="memory" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
-          <RailTab activePanel={props.activePanel} panel="macro" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
         </div>
 
         <div className={styles.railGroup}>
@@ -73,22 +90,50 @@ export function StudioRail(props: StudioRailProps) {
               <div>{props.recentSessions}</div>
             </div>
           ) : null}
+        </div>
+
+        <div className={styles.railGroup}>
           <button
-            className={styles.railTab}
+            className={styles.railGroupToggle}
             type="button"
-            aria-haspopup="dialog"
-            title={props.t('dashboard.open')}
-            onClick={props.onOpenDashboard}
+            aria-expanded={advancedOpen}
+            aria-label={advancedLabel}
+            title={advancedLabel}
+            data-active={isAdvancedActive || undefined}
+            onClick={() => setAdvancedView(value => value === 'expanded' ? 'collapsed' : 'expanded')}
           >
-            <ChartNoAxesCombined aria-hidden="true" />
-            <span className={styles.railLabel}>{props.t('dashboard.open')}</span>
+            <span className={styles.railGroupToggleText}>{advancedLabel}</span>
+            <span className={styles.railGroupToggleIcon} aria-hidden="true">
+              {advancedOpen ? <ChevronDown /> : <ChevronRight />}
+            </span>
           </button>
+          <div
+            className={styles.railAdvancedDisclosure}
+            data-expanded={advancedOpen}
+            inert={!advancedOpen}
+          >
+            <div className={styles.railAdvancedList}>
+              <RailTab activePanel={props.activePanel} panel="state" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
+              <RailTab activePanel={props.activePanel} panel="macro" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
+              <RailTab activePanel={props.activePanel} panel="text-transform" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
+              <RailTab activePanel={props.activePanel} panel="extensions" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
+              <RailTab activePanel={props.activePanel} panel="inspector" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
+              <RailTab activePanel={props.activePanel} panel="logs" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
+              <button
+                className={styles.railTab}
+                type="button"
+                aria-haspopup="dialog"
+                title={props.t('dashboard.open')}
+                onClick={props.onOpenDashboard}
+              >
+                <ChartNoAxesCombined aria-hidden="true" />
+                <span className={styles.railLabel}>{props.t('dashboard.open')}</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
       <div className={styles.railBottomSection}>
-        <RailTab activePanel={props.activePanel} panel="inspector" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
-        <RailTab activePanel={props.activePanel} panel="logs" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
-        <RailTab activePanel={props.activePanel} panel="extensions" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
         <RailTab activePanel={props.activePanel} panel="settings" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
       </div>
     </nav>

@@ -37,7 +37,7 @@ import { readSessionHistory } from '../agents/session-history.js'
 import { projectTimelinePositions } from '../agents/timeline-position.js'
 import { readAgentRunRecovery, readAgentRunState, readInterruptedAgentRuns, registerAgentExecutor } from '../agents/run-recovery.js'
 import { readDiscussionRetry, restoreDiscussionRetryInTransaction } from '../agents/discussion-retry.js'
-import { assertNonEmpty, assertProviderModelExists } from '../agents/agent.js'
+import { assertNonEmpty, assertProviderModelExists, resolveDefaultProviderModel } from '../agents/agent.js'
 import { buildOpenAIChatPayload, type OpenAIChatPayload } from '../providers/provider-payload.js'
 import { fromStoredResource, readMappedResource, toStoredResourceInput } from '../prompt/prompt-resource-mapper.js'
 import { isPromptActivation, type ActivationFacts } from '../prompt/prompt-activation.js'
@@ -1296,7 +1296,7 @@ async function prepareAgentTurnContent(
     throw new Error(`Agent Preset is not available in this context: ${preset.id}`)
   }
   // Resume keeps accepted messages and tool outcomes, but uses the current model binding.
-  const model = preset.model
+  const model = preset.model ?? await resolveDefaultProviderModel(ctx.documents)
   if (!model) throw new Error(`Agent Preset has no model binding: ${preset.id}`)
   if (requestContext?.agentRun?.continuation?.recovery) await assertProviderModelExists(ctx.documents, model)
   let toolMounts = await ctx.promptResources.listPresetToolMounts({ presetResourceId: preset.id })

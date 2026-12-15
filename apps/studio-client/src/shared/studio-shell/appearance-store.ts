@@ -8,7 +8,10 @@ export type AppearanceState = {
   background: AppearanceBackground | null
   scopedBackground: (AppearanceBackground & { cardId: string; ownerKey: string }) | null
   canvasWidth: number
-  explicitOverrides: { canvasWidth?: true; blur?: true; opacity?: true }
+  narrativeFontSize: number
+  narrativeLineHeight: number
+  sendShortcut: 'enter' | 'mod-enter'
+  explicitOverrides: { canvasWidth?: true; blur?: true; opacity?: true; narrativeFontSize?: true; narrativeLineHeight?: true }
   narrativeOverscan: number
   focusComposerOnStartup: boolean
   followAI: boolean
@@ -18,6 +21,10 @@ export type AppearanceState = {
   clearScopedBackground(ownerKey: string, backgroundId?: string): void
   setCanvasWidth(width: number): void
   resetCanvasWidth(): void
+  setNarrativeFontSize(size: number): void
+  setNarrativeLineHeight(lineHeight: number): void
+  resetNarrativeTypography(): void
+  setSendShortcut(shortcut: 'enter' | 'mod-enter'): void
   resetMaterial(): void
   setMaterialParameter(parameter: 'blur' | 'opacity', value: number | undefined): void
   setNarrativeOverscan(count: number): void
@@ -28,6 +35,9 @@ export type AppearanceState = {
 
 export const APPEARANCE_DEFAULTS = {
   canvasWidth: 720,
+  narrativeFontSize: 15,
+  narrativeLineHeight: 1.75,
+  sendShortcut: 'enter' as const,
   material: { mode: 'glass', blur: 18, opacity: 62, glassPanels: true } satisfies AppearanceMaterial,
 }
 
@@ -35,6 +45,9 @@ export const useAppearanceStore = create<AppearanceState>()(persist((set) => ({
   background: null,
   scopedBackground: null,
   canvasWidth: APPEARANCE_DEFAULTS.canvasWidth,
+  narrativeFontSize: APPEARANCE_DEFAULTS.narrativeFontSize,
+  narrativeLineHeight: APPEARANCE_DEFAULTS.narrativeLineHeight,
+  sendShortcut: APPEARANCE_DEFAULTS.sendShortcut,
   explicitOverrides: {},
   narrativeOverscan: 5,
   focusComposerOnStartup: false,
@@ -45,14 +58,36 @@ export const useAppearanceStore = create<AppearanceState>()(persist((set) => ({
   clearScopedBackground: (ownerKey, backgroundId) => set(state => state.scopedBackground?.ownerKey === ownerKey
     && (backgroundId === undefined || state.scopedBackground.id === backgroundId) ? { scopedBackground: null } : state),
   setCanvasWidth: canvasWidth => set(state => ({ canvasWidth, explicitOverrides: { ...state.explicitOverrides, canvasWidth: true } })),
-  resetCanvasWidth: () => set(state => ({
-    canvasWidth: APPEARANCE_DEFAULTS.canvasWidth,
-    explicitOverrides: { blur: state.explicitOverrides.blur, opacity: state.explicitOverrides.opacity },
+  resetCanvasWidth: () => set(state => {
+    const explicitOverrides = { ...state.explicitOverrides }
+    delete explicitOverrides.canvasWidth
+    return { canvasWidth: APPEARANCE_DEFAULTS.canvasWidth, explicitOverrides }
+  }),
+  setNarrativeFontSize: narrativeFontSize => set(state => ({
+    narrativeFontSize,
+    explicitOverrides: { ...state.explicitOverrides, narrativeFontSize: true },
   })),
-  resetMaterial: () => set(state => ({
-    material: { ...APPEARANCE_DEFAULTS.material },
-    explicitOverrides: { ...(state.explicitOverrides.canvasWidth ? { canvasWidth: true as const } : {}) },
+  setNarrativeLineHeight: narrativeLineHeight => set(state => ({
+    narrativeLineHeight,
+    explicitOverrides: { ...state.explicitOverrides, narrativeLineHeight: true },
   })),
+  resetNarrativeTypography: () => set(state => {
+    const explicitOverrides = { ...state.explicitOverrides }
+    delete explicitOverrides.narrativeFontSize
+    delete explicitOverrides.narrativeLineHeight
+    return {
+      narrativeFontSize: APPEARANCE_DEFAULTS.narrativeFontSize,
+      narrativeLineHeight: APPEARANCE_DEFAULTS.narrativeLineHeight,
+      explicitOverrides,
+    }
+  }),
+  setSendShortcut: sendShortcut => set({ sendShortcut }),
+  resetMaterial: () => set(state => {
+    const explicitOverrides = { ...state.explicitOverrides }
+    delete explicitOverrides.blur
+    delete explicitOverrides.opacity
+    return { material: { ...APPEARANCE_DEFAULTS.material }, explicitOverrides }
+  }),
   setMaterialParameter: (parameter, value) => set(state => {
     const explicitOverrides = { ...state.explicitOverrides }
     if (value === undefined) delete explicitOverrides[parameter]
@@ -84,6 +119,11 @@ export const useAppearanceStore = create<AppearanceState>()(persist((set) => ({
           ? { id: background.id, image: background.image } : current.background,
       canvasWidth: typeof saved.canvasWidth === 'number' && Number.isFinite(saved.canvasWidth)
         && saved.canvasWidth >= 540 && saved.canvasWidth <= 1120 ? saved.canvasWidth : current.canvasWidth,
+      narrativeFontSize: typeof saved.narrativeFontSize === 'number' && Number.isFinite(saved.narrativeFontSize)
+        && saved.narrativeFontSize >= 12 && saved.narrativeFontSize <= 24 ? saved.narrativeFontSize : current.narrativeFontSize,
+      narrativeLineHeight: typeof saved.narrativeLineHeight === 'number' && Number.isFinite(saved.narrativeLineHeight)
+        && saved.narrativeLineHeight >= 1.3 && saved.narrativeLineHeight <= 2.2 ? saved.narrativeLineHeight : current.narrativeLineHeight,
+      sendShortcut: saved.sendShortcut === 'mod-enter' || saved.sendShortcut === 'enter' ? saved.sendShortcut : current.sendShortcut,
       narrativeOverscan: typeof saved.narrativeOverscan === 'number' && Number.isInteger(saved.narrativeOverscan)
         && saved.narrativeOverscan >= 0 && saved.narrativeOverscan <= 50 ? saved.narrativeOverscan : current.narrativeOverscan,
       focusComposerOnStartup: saved.focusComposerOnStartup === true,
@@ -104,6 +144,8 @@ export const useAppearanceStore = create<AppearanceState>()(persist((set) => ({
         ...(flags.canvasWidth === true ? { canvasWidth: true as const } : {}),
         ...(flags.blur === true ? { blur: true as const } : {}),
         ...(flags.opacity === true ? { opacity: true as const } : {}),
+        ...(flags.narrativeFontSize === true ? { narrativeFontSize: true as const } : {}),
+        ...(flags.narrativeLineHeight === true ? { narrativeLineHeight: true as const } : {}),
       }
     } else {
       restored.explicitOverrides = {}
@@ -113,6 +155,9 @@ export const useAppearanceStore = create<AppearanceState>()(persist((set) => ({
   partialize: state => ({
     background: state.background,
     canvasWidth: state.canvasWidth,
+    narrativeFontSize: state.narrativeFontSize,
+    narrativeLineHeight: state.narrativeLineHeight,
+    sendShortcut: state.sendShortcut,
     explicitOverrides: state.explicitOverrides,
     narrativeOverscan: state.narrativeOverscan,
     focusComposerOnStartup: state.focusComposerOnStartup,

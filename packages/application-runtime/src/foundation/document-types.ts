@@ -1,6 +1,7 @@
 export const applicationDocumentTypes = {
   cardSource: 'airp.cardSource',
   providerProfile: 'airp.providerProfile',
+  defaultModelConfig: 'airp.defaultModelConfig',
   userProfiles: 'airp.userProfiles',
   userBackgrounds: 'airp.userBackgrounds',
   aiCapabilityProfile: 'airp.aiCapabilityProfile',

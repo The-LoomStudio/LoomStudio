@@ -37,7 +37,10 @@ export function GlobalSearchDialog({ open, search, recent, t, onClose, onOpenPan
 
   useEffect(() => {
     if (open) { setPresented(true); return }
-    if (motion === 'reduce') { setPresented(false); return }
+    if (motion === 'reduce' || (typeof window !== 'undefined' && window.innerWidth <= 768)) {
+      setPresented(false)
+      return
+    }
     const timer = window.setTimeout(() => setPresented(false), 140)
     return () => window.clearTimeout(timer)
   }, [open, motion])

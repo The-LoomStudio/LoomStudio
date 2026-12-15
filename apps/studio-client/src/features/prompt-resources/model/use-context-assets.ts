@@ -300,6 +300,61 @@ export function useContextAssets(input: UseContextAssetsInput) {
     return nextSelectedId
   }
 
+  async function copyContextAssetToResource(id: string, targetResourceId: string): Promise<string | undefined> {
+    let createdId: string | undefined
+    await enqueueMutation(async () => {
+      const targetResource = scope.resources.find(resource => resource.id === targetResourceId)
+      if (!targetResource) return
+      const creation = duplicateContextAssetNode(scope.resources.map(resource => resource.rootNode), id)
+      if (!creation) return
+      const result = await input.api.promptResources.createAsset({
+        resourceId: targetResource.id,
+        targetAssetId: targetResource.rootNode.id,
+        position: 'inside',
+        asset: creation.asset,
+      })
+      applyResource(result.resource)
+      createdId = creation.asset.id
+      recordEdit({
+        label: input.t('history.context.duplicate'),
+        changesetId: result.mutation.changesetId,
+        anchor: { documentId: targetResource.id, subjectId: creation.asset.id },
+      })
+    })
+    return createdId
+  }
+
+  async function moveContextAssetToResource(id: string, targetResourceId: string): Promise<string | undefined> {
+    let createdId: string | undefined
+    await enqueueMutation(async () => {
+      const sourceResourceId = readResourceId(id)
+      if (sourceResourceId === targetResourceId) return
+      const targetResource = scope.resources.find(resource => resource.id === targetResourceId)
+      if (!targetResource) return
+      const creation = duplicateContextAssetNode(scope.resources.map(resource => resource.rootNode), id)
+      if (!creation) return
+      const created = await input.api.promptResources.createAsset({
+        resourceId: targetResource.id,
+        targetAssetId: targetResource.rootNode.id,
+        position: 'inside',
+        asset: creation.asset,
+      })
+      applyResource(created.resource)
+      createdId = creation.asset.id
+      const deleted = await input.api.promptResources.deleteAsset({
+        resourceId: sourceResourceId,
+        assetId: id,
+      })
+      applyResource(deleted.resource)
+      recordEdit({
+        label: input.t('history.context.move'),
+        changesetId: deleted.mutation.changesetId,
+        anchor: { documentId: targetResource.id, subjectId: creation.asset.id },
+      })
+    })
+    return createdId
+  }
+
   async function deleteContextAsset(id: string, currentSelectedId?: string): Promise<string | undefined> {
     let nextSelectedId: string | undefined
     await enqueueMutation(async () => {
@@ -367,6 +422,8 @@ export function useContextAssets(input: UseContextAssetsInput) {
     addContextAssetMessageSequence,
     addContextAssetInZone,
     duplicateContextAsset,
+    copyContextAssetToResource,
+    moveContextAssetToResource,
     deleteContextAsset,
   }
 }

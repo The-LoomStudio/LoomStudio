@@ -4,13 +4,15 @@ import { APPEARANCE_DEFAULTS, useAppearanceStore, type AppearanceState } from '.
 
 /** Native values stay beneath theme defaults; only deliberate user choices enter the final layer. */
 export function createAppearanceCss(
-  appearance: Pick<AppearanceState, 'canvasWidth' | 'material' | 'explicitOverrides'>,
+  appearance: Pick<AppearanceState, 'canvasWidth' | 'narrativeFontSize' | 'narrativeLineHeight' | 'material' | 'explicitOverrides'>,
   uiScale: number,
   uiScaleOverridden: boolean,
 ): string {
   const overrides: string[] = []
   if (uiScaleOverridden) overrides.push(`--loom-ui-scale:${uiScale / 100};`)
   if (appearance.explicitOverrides.canvasWidth) overrides.push(`--loom-canvas-width:${appearance.canvasWidth}px;`)
+  if (appearance.explicitOverrides.narrativeFontSize) overrides.push(`--loom-narrative-font-size:${appearance.narrativeFontSize}px;`)
+  if (appearance.explicitOverrides.narrativeLineHeight) overrides.push(`--loom-narrative-line-height:${appearance.narrativeLineHeight};`)
   if (appearance.explicitOverrides.blur) overrides.push(`--loom-preview-blur:${appearance.material.blur}px;`)
   if (appearance.explicitOverrides.opacity) overrides.push(`--loom-preview-opacity:${appearance.material.opacity}%;`)
   return `@layer loom-native { :root { --loom-ui-scale:1; --loom-canvas-width:${APPEARANCE_DEFAULTS.canvasWidth}px; --loom-preview-blur:${APPEARANCE_DEFAULTS.material.blur}px; --loom-preview-opacity:${APPEARANCE_DEFAULTS.material.opacity}%; } }

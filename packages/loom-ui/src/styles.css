@@ -310,6 +310,15 @@ input[type='radio'][data-loom-ui-radio]:disabled {
   box-shadow: none;
 }
 
+[data-loom-ui-search-field] input::-webkit-search-cancel-button,
+[data-loom-ui-search-field] input::-webkit-search-decoration,
+[data-loom-ui-search-field] input::-webkit-search-results-button,
+[data-loom-ui-search-field] input::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
 [data-loom-ui-search-field] button,
 [data-loom-ui-search-field] [data-clear-placeholder] {
   width: 24px;

@@ -11,8 +11,9 @@ export function resolveLoreScope(
   globalMountIds: ReadonlySet<string>,
   cardResourceIds: ReadonlySet<string>,
   installations: readonly { id: string; target: { kind: string } }[],
-  scope: 'current' | 'global',
+  scope: 'current' | 'global' | 'all',
 ): PromptResource[] {
+  if (scope === 'all') return [...lore]
   if (scope === 'current') return lore.filter(resource => cardResourceIds.has(resource.id))
   const globalInstallations = new Set(installations.filter(item => item.target.kind === 'global').map(item => item.id))
   return lore.filter(resource => globalMountIds.has(resource.id)

@@ -33,8 +33,33 @@ export function executionActivity(execution: NarrativeSessionExecution): string 
   if (execution.state === 'paused') return translate('narrative.executionView.paused')
   if (execution.state !== 'running') return undefined
   const step = execution.steps.at(-1)
-  if (step?.kind === 'tool' && step.state === 'running') return translate('narrative.executionView.calling', { name: '' }) + `step.title}`
+  if (step?.kind === 'tool' && step.state === 'running') return translate('narrative.executionView.calling', { name: step.title })
   if (step?.kind === 'thinking' && step.state === 'running') return translate('narrative.executionView.thinking')
   if (step?.kind === 'narrative' && step.state === 'running') return translate('narrative.executionView.writing')
   return translate('narrative.executionView.replying')
+}
+
+export function communicationSummary(
+  communication: { execution: NarrativeSessionExecution; discussions: readonly NarrativeSessionExecution[] },
+  t: typeof translate = translate,
+): string | undefined {
+  const allSteps = [
+    ...communication.execution.steps,
+    ...communication.discussions.flatMap(discussion => discussion.steps),
+  ]
+  const toolSteps = allSteps.filter(step => step.kind === 'tool')
+  if (toolSteps.length > 0) {
+    const primaryTool = toolSteps[toolSteps.length - 1]?.title?.trim()
+    if (primaryTool) {
+      return t('narrative.timeline.summaryToolAndSteps', { tool: primaryTool, count: toolSteps.length })
+    }
+    return t('narrative.timeline.summarySteps', { count: toolSteps.length })
+  }
+  if (communication.discussions.length > 0) {
+    return t('narrative.timeline.summaryDiscussions', { count: communication.discussions.length })
+  }
+  if (allSteps.length > 0) {
+    return t('narrative.timeline.summarySteps', { count: allSteps.length })
+  }
+  return undefined
 }

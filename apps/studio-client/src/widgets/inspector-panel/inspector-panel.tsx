@@ -115,7 +115,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
         {buildNotice ? <p className={styles.previewNotice}>{buildNotice}</p> : null}
         <PromptBuildFlow steps={promptBuildSteps} />
       </InspectorSection>
-      <InspectorSection title="PromptBuild Trace" onExpandedChange={handleBuildSectionExpanded}>
+      <InspectorSection title={props.t('inspector.promptBuildTrace')} onExpandedChange={handleBuildSectionExpanded}>
         {buildNotice ? <p className={styles.previewNotice}>{buildNotice}</p> : null}
         <JsonBlock truncatedLabel={props.t('inspector.previewTruncated')} value={promptBuildTrace} />
       </InspectorSection>
@@ -131,14 +131,14 @@ export function InspectorPanel(props: InspectorPanelProps) {
         </details> : null}
         <JsonBlock truncatedLabel={props.t('inspector.previewTruncated')} value={promptMessages} />
       </InspectorSection>
-      <InspectorSection title="Provider Payload">
+      <InspectorSection title={props.t('inspector.providerPayload')}>
         <JsonBlock truncatedLabel={props.t('inspector.previewTruncated')} value={props.providerPayloadPreview} />
       </InspectorSection>
-      <InspectorSection title="ToolPromptBuild Trace" onExpandedChange={handleBuildSectionExpanded}>
+      <InspectorSection title={props.t('inspector.toolPromptBuildTrace')} onExpandedChange={handleBuildSectionExpanded}>
         {buildNotice ? <p className={styles.previewNotice}>{buildNotice}</p> : null}
         <JsonBlock truncatedLabel={props.t('inspector.previewTruncated')} value={toolPromptBuildTrace} />
       </InspectorSection>
-      <InspectorSection title="Macro Inspection" onExpandedChange={handleBuildSectionExpanded}>
+      <InspectorSection title={props.t('inspector.macroInspection')} onExpandedChange={handleBuildSectionExpanded}>
         {buildNotice ? <p className={styles.previewNotice}>{buildNotice}</p> : null}
         <JsonBlock truncatedLabel={props.t('inspector.previewTruncated')} value={macroInspection} />
       </InspectorSection>

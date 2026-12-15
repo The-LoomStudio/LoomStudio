@@ -210,7 +210,7 @@ export function LogViewer(props: {
       <label className={styles.technical}><Checkbox checked={technical} onChange={event => setTechnical(event.target.checked)} />{props.t('logs.technical')}</label>
       <div className={styles.actions}>
         {!historyMode && <IconButton aria-label={props.t('logs.refresh')} disabled={loading} onClick={() => { resetFollowingLatest(); void current.refresh() }}><RefreshCw size={15} /></IconButton>}
-        <IconButton aria-label={props.t('logs.report')} disabled={!sourceReady || !records.length} onClick={previewReport}><Copy size={15} /></IconButton>
+        <button type="button" className={styles.reportButton} aria-label={props.t('logs.report')} title={props.t('logs.report')} disabled={!sourceReady || !records.length} onClick={previewReport}><Copy size={14} aria-hidden="true" /><span>{props.t('logs.copyReportAction')}</span></button>
         <IconButton aria-label={props.t('logs.download')} disabled={!sourceReady || !visibleRecords.length} onClick={() => downloadBlob(new Blob([JSON.stringify(visibleRecords, null, 2)], { type: 'application/json' }), `loom-logs-${new Date().toISOString().replaceAll(':', '-')}.json`)}><Download size={15} /></IconButton>
       </div>
     </div>

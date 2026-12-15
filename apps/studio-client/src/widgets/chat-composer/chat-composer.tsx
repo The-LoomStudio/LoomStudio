@@ -1,7 +1,8 @@
 import { AttachmentCards } from '../../features/attachments/attachment-cards.js'
 import { t as translate, type Translator } from '../../shared/i18n/index.js'
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
-import { ArrowUp, Lock, MessageCircle, Swords, Pause, Square, Play, Plus, Paperclip, RotateCcw, Unlock } from 'lucide-react'
+import { ArrowUp, Eye, Lock, MessageCircle, Swords, Pause, Square, Play, Plus, Paperclip, RotateCcw, Unlock } from 'lucide-react'
+import { useAppearanceStore } from '../../shared/studio-shell/appearance-store.js'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -58,6 +59,7 @@ type ChatComposerProps = AttachmentComposerProps & {
 
 export function ChatComposer(props: ChatComposerProps) {
   const t = props.t ?? translate
+  const sendShortcut = useAppearanceStore(state => state.sendShortcut)
   const [dragging, setDragging] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const baseContentRef = useRef<HTMLDivElement>(null)
@@ -89,7 +91,7 @@ export function ChatComposer(props: ChatComposerProps) {
   return (
     <form className={styles.composer} data-loom-component="chat-composer" ref={composerRef} onSubmit={props.onSubmit}>
       <div className={styles.composerBody}>
-        <div className={styles.inputSurface} data-loom-anchor="narrative-composer-surface" data-dragging={dragging || undefined}
+        <div className={styles.inputSurface} data-loom-anchor="narrative-composer-surface" data-input-mode={props.inputMode} data-dragging={dragging || undefined}
           onDragOver={event => { if (props.onAddAttachments && Array.from(event.dataTransfer.types).includes('Files')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; setDragging(true) } }}
           onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) }}
           onDrop={event => { setDragging(false); if (props.onAddAttachments && event.dataTransfer.files.length) { event.preventDefault(); props.onAddAttachments(Array.from(event.dataTransfer.files)) } }}>
@@ -119,11 +121,15 @@ export function ChatComposer(props: ChatComposerProps) {
               placeholder={props.placeholder}
               value={props.input}
               onChange={event => props.onChangeInput(event.target.value)}
-              onKeyDown={props.inputMode ? event => {
-                if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
+              onKeyDown={event => {
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return
+                const shouldSubmit = sendShortcut === 'mod-enter'
+                  ? (event.metaKey || event.ctrlKey) && !event.altKey
+                  : !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey
+                if (!shouldSubmit) return
                 event.preventDefault()
                 if (props.canSend && !props.textareaDisabled && !(props.runStatus === 'suspended' && !props.input.trim() && !props.attachments?.length)) event.currentTarget.form?.requestSubmit()
-              } : undefined}
+              }}
               disabled={props.textareaDisabled}
             />
             <div className={styles.composerFooter}>
@@ -133,7 +139,8 @@ export function ChatComposer(props: ChatComposerProps) {
                   <button
                     aria-label={t(props.inputMode === 'discussion' ? 'misc.composer.switchToRoleplay' : 'misc.composer.switchToChat')}
                     aria-pressed={props.inputMode === 'discussion'}
-                    className={styles.utilityButton}
+                    className={styles.modeToggle}
+                    data-mode={props.inputMode}
                     title={t(props.inputMode === 'discussion' ? 'misc.composer.switchToRoleplay' : 'misc.composer.switchToChat')}
                     type="button"
                     disabled={!props.onInputModeChange}
@@ -142,10 +149,11 @@ export function ChatComposer(props: ChatComposerProps) {
                       event.currentTarget.form?.querySelector('textarea')?.focus()
                     }}
                   >
-                    {props.inputMode === 'discussion' ? <MessageCircle aria-hidden="true" strokeWidth={1.7} /> : <Swords aria-hidden="true" strokeWidth={1.7} />}
+                    {props.inputMode === 'discussion' ? <MessageCircle aria-hidden="true" strokeWidth={1.8} /> : <Swords aria-hidden="true" strokeWidth={1.8} />}
+                    <span>{t(props.inputMode === 'discussion' ? 'misc.composer.modeDiscussion' : 'misc.composer.modeRoleplay')}</span>
                   </button>
                 ) : null}
-                {props.onAddAttachments || props.quickActions?.length ? (
+                {props.onAddAttachments || props.quickActions?.length || props.onPreviewPrompt ? (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <button aria-label={props.moreLabel} className={styles.utilityButton} title={props.moreLabel} type="button">
@@ -154,6 +162,11 @@ export function ChatComposer(props: ChatComposerProps) {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" side="top">
                       {props.onAddAttachments ? <DropdownMenuItem icon={<Paperclip aria-hidden="true" size={16} />} onSelect={() => fileRef.current?.click()}>{t('misc.composer.uploadFile')}</DropdownMenuItem> : null}
+                      {props.onPreviewPrompt ? (
+                        <DropdownMenuItem disabled={!props.canPreviewPrompt} icon={<Eye aria-hidden="true" size={16} />} onSelect={props.onPreviewPrompt}>
+                          {props.previewLabel}
+                        </DropdownMenuItem>
+                      ) : null}
                       {props.quickActions?.map(action => (
                         <DropdownMenuItem disabled={action.disabled} icon={action.icon} key={action.id} onSelect={action.onSelect}>
                           {action.label}
@@ -187,16 +200,6 @@ export function ChatComposer(props: ChatComposerProps) {
                 ) : null}
               </div>
               <div className={styles.composerActions}>
-                {props.onPreviewPrompt ? (
-                  <button
-                    className={styles.previewButton}
-                    onClick={props.onPreviewPrompt}
-                    disabled={!props.canPreviewPrompt}
-                    type="button"
-                  >
-                    {props.previewLabel}
-                  </button>
-                ) : null}
                 {props.sendLeadingAction}
                 {props.runStatus === 'running' && !props.input.trim() && !props.attachments?.length ? (
                   <button
@@ -226,7 +229,7 @@ export function ChatComposer(props: ChatComposerProps) {
                     className={styles.sendButton}
                     type="submit"
                     disabled={!props.canSend}
-                    title={props.sendLabel}
+                    title={`${props.sendLabel} · ${t(sendShortcut === 'mod-enter' ? 'misc.composer.sendWithModEnter' : 'misc.composer.sendWithEnter')}`}
                   >
                     <ArrowUp aria-hidden="true" absoluteStrokeWidth strokeWidth={1.7} />
                   </button>

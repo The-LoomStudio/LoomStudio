@@ -73,4 +73,5 @@ export const messages = {
   'logs.gap.evicted': '古い {{count}} 件のログがメモリから消去されました。',
   'logs.gap.reset': 'ログバッファが再構築されたため、以前の位置から読み込むことはできません。',
   'logs.error': 'ログの読み込みに失敗しました：{{message}}',
+  'logs.copyReportAction': '障害レポート',
 } satisfies Record<keyof typeof zhCN, string>

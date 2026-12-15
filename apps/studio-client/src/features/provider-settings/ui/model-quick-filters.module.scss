@@ -1,0 +1,51 @@
+.filterRow,
+.filterRowCompact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.filterRowCompact {
+  gap: 2px 10px;
+  padding: 6px 10px 2px;
+}
+
+.filterChip,
+.filterChipActive {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 2px 5px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--loom-color-text-muted);
+  font-size: var(--loom-font-size-1);
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--loom-motion-duration-fast) ease,
+    border-color var(--loom-motion-duration-fast) ease;
+
+  &:hover {
+    color: var(--loom-color-text);
+  }
+}
+
+.filterChipActive {
+  color: var(--loom-color-accent-strong);
+  border-bottom-color: var(--loom-color-accent);
+
+  &:hover {
+    color: var(--loom-color-accent-strong);
+  }
+}
+
+.filterIcon {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+}

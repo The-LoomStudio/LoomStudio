@@ -51,6 +51,11 @@ export const providersProcedures = {
       credential: readRequiredStringRecord(params, 'credential'),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.replaceProviderCredential(input, ctx.request)),
+  'clearProviderCredential': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['clearProviderCredential']>[0] => {
+    return {
+      providerProfileId: readString(params, 'providerProfileId'),
+    }
+  })).mutation(({ ctx, input }) => ctx.runtime.clearProviderCredential(input, ctx.request)),
   'deleteProviderProfile': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['deleteProviderProfile']>[0] => {
     return {
       providerProfileId: readString(params, 'providerProfileId'),
@@ -102,6 +107,17 @@ export const providersProcedures = {
       text: readOptionalString(params, 'text'),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.pingProviderModel(input, ctx.request)),
+  'getDefaultModel': procedure.query(({ ctx }) => ctx.runtime.getDefaultModel()),
+  'setDefaultModel': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['setDefaultModel']>[0] => {
+    const raw = params && typeof params === 'object' && !Array.isArray(params) ? (params as Record<string, JsonValue>).model : undefined
+    if (raw === null || raw === undefined) return { model: null }
+    if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Expected model object or null')
+    const record = raw as Record<string, JsonValue>
+    if (typeof record.providerProfileId !== 'string' || typeof record.modelId !== 'string') {
+      throw new Error('Expected providerProfileId and modelId strings')
+    }
+    return { model: { providerProfileId: record.providerProfileId, modelId: record.modelId } }
+  })).mutation(({ ctx, input }) => ctx.runtime.setDefaultModel(input, ctx.request)),
 }
 
 function readRequiredStringRecord(params: JsonValue | undefined, key: string): Record<string, string> {

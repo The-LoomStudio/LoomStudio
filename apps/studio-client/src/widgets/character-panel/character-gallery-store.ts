@@ -10,12 +10,14 @@ type CharacterGroup = {
 }
 
 export type CharacterGroupFilter = 'ungrouped' | string | undefined
+export type CharacterSortBy = 'recent' | 'updated' | 'name'
 
 type CharacterGalleryState = {
   activeGroupId: CharacterGroupFilter
   assignments: Record<string, string | undefined>
   groupsOpen: boolean
   groups: CharacterGroup[]
+  sortBy: CharacterSortBy
   assignCards(cardIds: string[], groupId?: string): void
   createGroup(name: string): string | undefined
   deleteGroup(groupId: string): void
@@ -23,13 +25,14 @@ type CharacterGalleryState = {
   renameGroup(groupId: string, name: string): void
   setActiveGroup(groupId: CharacterGroupFilter): void
   setGroupsOpen(open: boolean): void
+  setSortBy(sortBy: CharacterSortBy): void
 }
 
-type PersistedCharacterGalleryState = Pick<CharacterGalleryState, 'activeGroupId' | 'assignments' | 'groups'>
+type PersistedCharacterGalleryState = Pick<CharacterGalleryState, 'activeGroupId' | 'assignments' | 'groups' | 'sortBy'>
 
 const STORAGE_KEY = 'loom-character-gallery'
 function createDefaultCharacterGalleryState(): PersistedCharacterGalleryState {
-  return { activeGroupId: undefined, assignments: {}, groups: [] }
+  return { activeGroupId: undefined, assignments: {}, groups: [], sortBy: 'recent' }
 }
 
 export function sanitizeCharacterGalleryState(value: unknown): PersistedCharacterGalleryState {
@@ -54,7 +57,8 @@ export function sanitizeCharacterGalleryState(value: unknown): PersistedCharacte
     ? value.activeGroupId
     : undefined
 
-  return { activeGroupId, assignments, groups }
+  const sortBy: CharacterSortBy = value.sortBy === 'updated' || value.sortBy === 'name' ? value.sortBy : 'recent'
+  return { activeGroupId, assignments, groups, sortBy }
 }
 
 export const useCharacterGalleryStore = create<CharacterGalleryState>()(
@@ -96,6 +100,7 @@ export const useCharacterGalleryStore = create<CharacterGalleryState>()(
         activeGroupId: activeGroupId === 'ungrouped' || state.groups.some(group => group.id === activeGroupId) ? activeGroupId : undefined,
       })),
       setGroupsOpen: groupsOpen => set({ groupsOpen }),
+      setSortBy: sortBy => set({ sortBy }),
     }),
     {
       name: STORAGE_KEY,
@@ -105,6 +110,7 @@ export const useCharacterGalleryStore = create<CharacterGalleryState>()(
         activeGroupId: state.activeGroupId,
         assignments: state.assignments,
         groups: state.groups,
+        sortBy: state.sortBy,
       }),
     },
   ),

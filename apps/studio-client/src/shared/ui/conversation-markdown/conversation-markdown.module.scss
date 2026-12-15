@@ -7,8 +7,8 @@
   max-width: 100%;
   color: var(--loom-color-text);
   font-family: inherit;
-  font-size: var(--loom-font-size-body);
-  line-height: var(--loom-line-height-reading);
+  font-size: var(--loom-narrative-font-size, var(--loom-font-size-body));
+  line-height: var(--loom-narrative-line-height, var(--loom-line-height-reading));
   overflow-wrap: anywhere;
 }
 

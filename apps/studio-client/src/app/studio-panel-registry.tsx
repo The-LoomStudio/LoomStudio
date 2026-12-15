@@ -1,3 +1,4 @@
+import { notify } from '../shared/notifications/index.js'
 import type { RecentCharacter } from '../features/recent-characters/model/recent-characters.js'
 import { resolvePackageResourceTarget } from '../features/extension-renderers/model/package-resource-target.js'
 import { extensionInstallationId } from '@loom-studio/extension-sdk'
@@ -64,6 +65,7 @@ export function createStudioPanels(input: {
   openAgentSession: (sessionId: string) => Promise<void>
   onDeleteCards: StudioState['deleteCards']
   onTextTransformsChanged: () => void
+  onRerunOnboarding?: () => void
   uiScale: number
   setUiScale: (scale: number) => void
   userBackgrounds: UserBackgroundLibrary
@@ -173,6 +175,11 @@ export function createStudioPanels(input: {
     model: () => (
       <LazyModelPanel
         selectedProviderId={navigation.toolSearchParams.get('providerProfileId') ?? undefined}
+        defaultModel={state.defaultModel}
+        agentPresets={state.agentPresets}
+        aiCapabilityProfiles={state.aiCapabilityProfiles}
+        onOpenPreset={presetId => { void navigation.openResource('agent', presetId) }}
+        onSetDefaultModel={state.setDefaultModel}
         busy={providerBusy}
         providerAccountDraft={state.providerAccountDraft}
         modelProfiles={state.modelProfiles}
@@ -186,6 +193,8 @@ export function createStudioPanels(input: {
         onDeleteProviderAccount={state.deleteProviderAccount}
         onListProviderModels={state.listProviderModels}
         onUpdateProviderConnection={state.updateProviderConnection}
+        onReplaceProviderCredential={state.replaceProviderCredential}
+        onClearProviderCredential={state.clearProviderCredential}
         onUpdateTokenMultiplier={(id, multiplier) => state.updateModelProfile(id, { tokenMultiplier: multiplier })}
       />
     ),
@@ -546,6 +555,20 @@ export function createStudioPanels(input: {
         onChangeCustomCss={state.setCustomCss}
         onChangeLocale={state.setLocale}
         localePending={state.localePending}
+        modelProfiles={state.modelProfiles}
+        providerAccounts={state.providerAccounts}
+        defaultModel={state.defaultModel}
+        onChangeDefaultModel={state.setDefaultModel}
+        onCreateBackup={async () => {
+          try {
+            const result = await state.api.dashboard.createBackup()
+            notify.success(state.t('dashboard.backup.created', { filename: result.filename }))
+          } catch (error) {
+            notify.failure(state.t('dashboard.backup.failed'), error instanceof Error ? error.message : String(error))
+          }
+        }}
+        onOpenLogs={() => navigation.openPanel('logs')}
+        onRerunOnboarding={input.onRerunOnboarding}
         onChangeUiScale={setUiScale}
         onUpdateNetworkSettings={state.updateNetworkSettings}
       />

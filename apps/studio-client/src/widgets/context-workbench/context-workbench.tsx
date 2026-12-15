@@ -1,11 +1,12 @@
-import { t as defaultDialogT } from '../../shared/i18n/index.js'
+import { formatNumber, t as defaultDialogT } from '../../shared/i18n/index.js'
 import { useWorkbenchView } from '../../shared/studio-shell/use-workbench-view.js'
 import { ResourceUnavailable } from '../../shared/ui/resource-unavailable/resource-unavailable.js'
 import type { ResourceSearchReveal } from '../../shared/lib/search-match.js'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ScanEye, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, BookCopy, ScanEye, Trash2, X } from 'lucide-react'
 import { DEFAULT_ASSET_VIEW_STATE, useStudioLayoutStore } from '../../shared/studio-shell/studio-layout-store.js'
 import { AssetWorkbenchLayout } from '../../shared/ui/asset-workbench-layout/asset-workbench-layout.js'
+import { HelpPopover } from '../../shared/ui/help-popover/index.js'
 import { PanelTabs } from '../../shared/ui/panel-tabs/index.js'
 import { normalizeSearchText } from '../../shared/lib/text.js'
 import { readPromptResourceWorkbenchRoot } from '../../features/prompt-resources/model/prompt-resource-view.js'
@@ -15,13 +16,33 @@ import { PromptResourceToolbar } from '../../features/prompt-resources/ui/prompt
 import { useResourceTokenSnapshot } from '../../features/prompt-resources/model/use-resource-token-snapshot.js'
 import { Dialog, SearchField } from '@loom-studio/ui'
 import type { Card, ContextAssetNode, PromptResource, LoreMount, LoreMountSource } from '../../entities/index.js'
+import type { CharacterCardSummary } from '../../features/cards/model/character-card-summary.js'
 import type { Translator } from '../../shared/i18n/index.js'
 import styles from './context-workbench.module.scss'
 import { loreRevealExpandedIds, readLoreTreeMeta, resolveLoreScope, resolveLoreTarget } from './lore-target.js'
 
+function summarizeLoreResource(resource: PromptResource): { entries: number; estimatedTokens: number } {
+  let entries = 0
+  let chars = 0
+  const visit = (node: ContextAssetNode) => {
+    if (node.kind === 'entry' || node.kind === 'script') {
+      entries += 1
+      chars += (node.body?.length ?? 0) + (node.label?.length ?? 0)
+    }
+    for (const child of node.children ?? []) visit(child)
+  }
+  visit(resource.rootNode)
+  return { entries, estimatedTokens: chars > 0 ? Math.ceil(chars / 3) : 0 }
+}
+
 type ContextWorkbenchProps = {
   extensionInstallations?: import('../../entities/index.js').ListExtensionInstallationsResult['installations']
   card?: Card
+  cards?: CharacterCardSummary[]
+  activePreset?: { id: string; name: string; useCardLore: boolean; useGlobalLore: boolean }
+  onOpenPreset?: (presetId: string) => void
+  onCopyNodeToResource?: (id: string, targetResourceId: string) => Promise<string | undefined>
+  onMoveNodeToResource?: (id: string, targetResourceId: string) => Promise<string | undefined>
   resources: PromptResource[]
   loreMounts: LoreMount[]
   onChangeNode: (id: string, partial: Partial<ContextAssetNode>) => void
@@ -75,6 +96,9 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string>()
   const [bindingOpen, setBindingOpen] = useState(false)
+  const [transferState, setTransferState] = useState<{ mode: 'copy' | 'move'; nodeId: string; sourceResourceId: string }>()
+  const [openedAllResourceId, setOpenedAllResourceId] = useState<string>()
+  const [allBooksQuery, setAllBooksQuery] = useState('')
   const [internalSelectedResourceId, setInternalSelectedResourceId] = useState<string>()
   const [temporarySelection, setTemporarySelection] = useState<{
     resourceId: string; nodeId: string; routeAssetId?: string; requestId?: number
@@ -95,7 +119,7 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
     return loreResources.find(r => r.id === props.routeAssetId || Boolean(findContextAssetNode([r.rootNode], props.routeAssetId)))
   }, [props.routeResourceId, props.routeAssetId, loreResources])
 
-  const [scopeFilter, setScopeFilter] = useWorkbenchView<'current' | 'global'>('lore.scope', 'current', ['current', 'global'])
+  const [scopeFilter, setScopeFilter] = useWorkbenchView<'current' | 'global' | 'all'>('lore.scope', 'current', ['current', 'global', 'all'])
 
   const globalMountIds = useMemo(() => new Set(
     props.loreMounts
@@ -103,10 +127,34 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
       .map(m => m.loreResourceId)
   ), [props.loreMounts])
 
-  const collection = useMemo(() => resolveLoreScope(
-    loreResources, globalMountIds, cardResourceIds, props.extensionInstallations ?? [], scopeFilter,
-  ), [loreResources, globalMountIds, cardResourceIds, props.extensionInstallations, scopeFilter])
+  const cardPoolResources = useMemo(
+    () => resolveLoreScope(loreResources, globalMountIds, cardResourceIds, props.extensionInstallations ?? [], 'current'),
+    [loreResources, globalMountIds, cardResourceIds, props.extensionInstallations],
+  )
+  const globalPoolResources = useMemo(
+    () => resolveLoreScope(loreResources, globalMountIds, cardResourceIds, props.extensionInstallations ?? [], 'global'),
+    [loreResources, globalMountIds, cardResourceIds, props.extensionInstallations],
+  )
+  const useCardLore = props.activePreset?.useCardLore ?? true
+  const useGlobalLore = props.activePreset?.useGlobalLore ?? true
+  const loreStatusTone: 'active' | 'warning' = useCardLore && useGlobalLore ? 'active' : 'warning'
+  const loreStatusSummary = useCardLore && useGlobalLore
+    ? props.t('context.loreStatus.bothActive')
+    : !useCardLore && !useGlobalLore
+      ? props.t('context.loreStatus.allDisabled')
+      : !useGlobalLore
+        ? props.t('context.loreStatus.globalDisabled')
+        : props.t('context.loreStatus.cardDisabled')
+
+  const openedAllResource = scopeFilter === 'all' && openedAllResourceId
+    ? loreResources.find(resource => resource.id === openedAllResourceId)
+    : undefined
+  const collection = useMemo(() => {
+    if (scopeFilter === 'all') return openedAllResource ? [openedAllResource] : []
+    return resolveLoreScope(loreResources, globalMountIds, cardResourceIds, props.extensionInstallations ?? [], scopeFilter)
+  }, [loreResources, globalMountIds, cardResourceIds, props.extensionInstallations, scopeFilter, openedAllResource])
   const target = resolveLoreTarget(collection, loreResources, props.routeResourceId)
+  const showAllBooksCatalog = scopeFilter === 'all' && !openedAllResource && !target.temporary
   const targetResources = target.resources
   const revealKey = JSON.stringify([props.routeResourceId, props.routeAssetId, props.searchMatch?.requestId])
   const temporaryExpandedIds = temporaryExpansion?.key === revealKey ? temporaryExpansion.ids
@@ -310,29 +358,145 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
       onMobilePaneChange={pane => setAssetPane('resources', props.workspaceId, pane)}
       header={(
         <div className={styles.header}>
-        <PanelTabs
-          activeId={scopeFilter}
-          ariaLabel={props.t('context.authoring.views')}
-          items={[
-            { id: 'current', label: props.t('context.scope.currentCharacter') },
-            { id: 'global', label: props.t('context.scope.global') },
-          ]}
-          onChange={id => {
-            setBindingOpen(false)
-            setScopeFilter(id as 'current' | 'global')
-          }}
-        />
+          <PanelTabs
+            activeId={scopeFilter}
+            ariaLabel={props.t('context.authoring.views')}
+            items={[
+              { id: 'current', label: props.t('context.scope.currentCharacter') },
+              { id: 'global', label: props.t('context.scope.global') },
+              { id: 'all', label: props.t('context.scope.all') },
+            ]}
+            onChange={id => {
+              setBindingOpen(false)
+              setOpenedAllResourceId(undefined)
+              setScopeFilter(id as 'current' | 'global' | 'all')
+            }}
+          />
         </div>
       )}
       toolbar={(
         <PromptResourceToolbar
+          leadingActions={(
+            <HelpPopover
+              align="start"
+              contentClassName={styles.loreStatusPopover}
+              label={`${props.t('context.loreStatus.label')} · ${loreStatusSummary}`}
+              side="bottom"
+              trigger={(
+                <span className={styles.loreStatusIconTrigger} data-tone={loreStatusTone}>
+                  <BookCopy aria-hidden="true" />
+                </span>
+              )}
+            >
+              <div className={styles.loreStatusSection}>
+                {props.activePreset ? (
+                  <div className={styles.loreStatusRow}>
+                    <span className={styles.loreStatusRowLabel}>{props.t('context.loreStatus.presetLabel')}</span>
+                    <span className={styles.loreStatusRowValue}>{props.activePreset.name}</span>
+                  </div>
+                ) : null}
+                <div className={styles.loreStatusPoolBlock}>
+                  <div className={styles.loreStatusRow}>
+                    <span className={styles.loreStatusRowLabel}>{props.t('context.loreStatus.cardPool')}</span>
+                    <span className={styles.loreStatusRowValue} data-disabled={useCardLore ? undefined : 'true'}>
+                      {useCardLore
+                        ? props.t('context.loreStatus.poolEnabled', { count: cardPoolResources.length })
+                        : props.t('context.loreStatus.poolDisabled')}
+                    </span>
+                  </div>
+                  {useCardLore ? (
+                    cardPoolResources.length > 0 ? (
+                      <div className={styles.loreStatusBookList}>
+                        {cardPoolResources.map(book => {
+                          const summary = summarizeLoreResource(book)
+                          return (
+                            <button
+                              key={book.id}
+                              type="button"
+                              className={styles.loreStatusBookBtn}
+                              onClick={() => {
+                                setScopeFilter('current')
+                                handleSelectResource(book.id)
+                              }}
+                            >
+                              <span className={styles.loreStatusBookName}>{book.rootNode.label}</span>
+                              <span className={styles.loreStatusBookCount}>{props.t('context.bindings.entryCount', { count: summary.entries })}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    ) : <span className={styles.loreStatusPoolEmpty}>{props.t('context.loreStatus.poolEmpty')}</span>
+                  ) : null}
+                </div>
+                <div className={styles.loreStatusPoolBlock}>
+                  <div className={styles.loreStatusRow}>
+                    <span className={styles.loreStatusRowLabel}>{props.t('context.loreStatus.globalPool')}</span>
+                    <span className={styles.loreStatusRowValue} data-disabled={useGlobalLore ? undefined : 'true'}>
+                      {useGlobalLore
+                        ? props.t('context.loreStatus.poolEnabled', { count: globalPoolResources.length })
+                        : props.t('context.loreStatus.poolDisabled')}
+                    </span>
+                  </div>
+                  {useGlobalLore ? (
+                    globalPoolResources.length > 0 ? (
+                      <div className={styles.loreStatusBookList}>
+                        {globalPoolResources.map(book => {
+                          const summary = summarizeLoreResource(book)
+                          return (
+                            <button
+                              key={book.id}
+                              type="button"
+                              className={styles.loreStatusBookBtn}
+                              onClick={() => {
+                                setScopeFilter('global')
+                                handleSelectResource(book.id)
+                              }}
+                            >
+                              <span className={styles.loreStatusBookName}>{book.rootNode.label}</span>
+                              <span className={styles.loreStatusBookCount}>{props.t('context.bindings.entryCount', { count: summary.entries })}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    ) : <span className={styles.loreStatusPoolEmpty}>{props.t('context.loreStatus.poolEmpty')}</span>
+                  ) : null}
+                </div>
+                {props.activePreset && props.onOpenPreset ? (
+                  <button
+                    type="button"
+                    className={styles.loreStatusPresetLink}
+                    onClick={() => props.onOpenPreset!(props.activePreset!.id)}
+                  >
+                    {props.t('context.loreStatus.openPreset')}
+                    <ArrowUpRight size={12} aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+              <div className={styles.loreStatusDivider} aria-hidden="true" />
+              <div className={styles.loreLegendTitle}>{props.t('context.loreStatus.legendTitle')}</div>
+              <ul className={styles.loreLegendList}>
+                <li className={styles.loreLegendItem}>
+                  <span className={styles.loreLegendDot} data-tone="always" aria-hidden="true" />
+                  <span>{props.t('context.loreStatus.legendAlways')}</span>
+                </li>
+                <li className={styles.loreLegendItem}>
+                  <span className={styles.loreLegendDot} data-tone="conditional" aria-hidden="true" />
+                  <span>{props.t('context.loreStatus.legendConditional')}</span>
+                </li>
+                <li className={styles.loreLegendItem}>
+                  <span className={styles.loreLegendDot} data-tone="manual" aria-hidden="true" />
+                  <span>{props.t('context.loreStatus.legendOnDemand')}</span>
+                </li>
+              </ul>
+            </HelpPopover>
+          )}
           tokenSnapshot={tokenSnapshot}
           resourceKind="lore"
-          resources={targetResources}
+          resources={showAllBooksCatalog ? loreResources : targetResources}
           selectedResourceId={selectedResourceId}
           t={props.t}
           bindResourcesLabel={props.t(scopeFilter === 'global' ? 'context.globalBindings.action' : 'context.cardBindings.action')}
-          onBindResources={scopeFilter === 'global' || props.card ? () => setBindingOpen(true) : undefined}
+          onBindResources={scopeFilter === 'all' ? undefined : (scopeFilter === 'global' || props.card ? () => setBindingOpen(true) : undefined)}
           onCreate={props.onCreateResource}
           draftResourceIds={props.draftResourceIds}
           onDiscardDraft={props.onDiscardDraft}
@@ -341,7 +505,10 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
           onDuplicate={props.onDuplicateResource}
           onImport={props.onImportResource}
           onImportZip={props.onImportResourceZip}
-          onSelect={handleSelectResource}
+          onSelect={id => {
+            if (scopeFilter === 'all') setOpenedAllResourceId(id)
+            handleSelectResource(id)
+          }}
         />
       )}
       onExplorerWidthChange={width => setExplorerWidth('resources', width)}
@@ -350,7 +517,74 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
       explorer={(
         <div className={styles.resourceExplorer}>
           {unavailableBoundIds.map(id => <p key={id} role="status">{props.t('context.bindings.unavailable', { id })}</p>)}
-          <ContextAssetExplorer
+          {showAllBooksCatalog ? (
+            <div className={styles.allBooksCatalog}>
+              <SearchField
+                aria-label={props.t('context.allBooks.searchPlaceholder')}
+                clearLabel={props.t('context.search.clear')}
+                placeholder={props.t('context.allBooks.searchPlaceholder')}
+                value={allBooksQuery}
+                onChange={event => setAllBooksQuery(event.target.value)}
+                onClear={() => setAllBooksQuery('')}
+              />
+              <div className={styles.allBooksList}>
+                {(() => {
+                  const normalized = normalizeSearchText(allBooksQuery)
+                  const filtered = loreResources.filter(resource =>
+                    !normalized || normalizeSearchText(resource.rootNode.label).includes(normalized),
+                  )
+                  if (filtered.length === 0) {
+                    return <span className={styles.bindingEmpty}>{props.t('context.allBooks.empty')}</span>
+                  }
+                  return filtered.map(resource => {
+                    const summary = summarizeLoreResource(resource)
+                    const isGlobal = globalMountIds.has(resource.id) || resource.origin?.kind === 'builtin'
+                    const isCurrent = cardResourceIds.has(resource.id)
+                    const scopeBadge = isGlobal && isCurrent
+                      ? props.t('context.scope.globalAndCurrent')
+                      : isGlobal
+                        ? props.t('context.scope.globalDefault')
+                        : isCurrent
+                          ? props.t('context.scope.currentCard')
+                          : undefined
+                    return (
+                      <button
+                        key={resource.id}
+                        type="button"
+                        className={styles.allBooksItem}
+                        onClick={() => {
+                          setOpenedAllResourceId(resource.id)
+                          handleSelectResource(resource.id)
+                        }}
+                      >
+                        <span className={styles.allBooksItemMain}>
+                          <strong className={styles.allBooksItemTitle}>{resource.rootNode.label}</strong>
+                          {scopeBadge ? <small className={styles.allBooksItemMeta}>{scopeBadge}</small> : null}
+                        </span>
+                        <small className={styles.allBooksItemCount}>
+                          {props.t('context.bindings.entryCount', { count: summary.entries })}
+                        </small>
+                      </button>
+                    )
+                  })
+                })()}
+              </div>
+            </div>
+          ) : (
+            <>
+              {scopeFilter === 'all' && openedAllResource ? (
+                <div className={styles.allBooksBackBar}>
+                  <button
+                    type="button"
+                    className={styles.allBooksBackBtn}
+                    onClick={() => setOpenedAllResourceId(undefined)}
+                  >
+                    <ArrowLeft size={14} aria-hidden="true" />
+                    <span>{props.t('context.allBooks.back')}</span>
+                  </button>
+                </div>
+              ) : null}
+              <ContextAssetExplorer
             highlightQuery={props.globalSearchQuery}
             tokenSnapshot={tokenSnapshot}
             formatMeta={readLoreTreeMeta}
@@ -380,6 +614,14 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
             }}
             onBatchToggleEnabled={props.onBatchToggleEnabled}
             onDuplicateNode={props.onDuplicateNode}
+            onCopyToResource={props.onCopyNodeToResource && loreResources.length > 1 ? id => {
+              const source = loreResources.find(r => Boolean(findContextAssetNode([r.rootNode], id)))
+              if (source) setTransferState({ mode: 'copy', nodeId: id, sourceResourceId: source.id })
+            } : undefined}
+            onMoveToResource={props.onMoveNodeToResource && loreResources.length > 1 ? id => {
+              const source = loreResources.find(r => Boolean(findContextAssetNode([r.rootNode], id)))
+              if (source) setTransferState({ mode: 'move', nodeId: id, sourceResourceId: source.id })
+            } : undefined}
             onRenameNode={props.onRenameNode}
             onExpandedIdsChange={expandedIds => target.temporary ? setTemporaryExpansion({ key: revealKey, ids: expandedIds }) : setExpandedIds('resources', props.workspaceId, expandedIds)}
             onMoveNode={(draggedId, targetId, position) => {
@@ -394,8 +636,11 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
               props.onCommitNode(id, { enabled })
             }}
           />
+            </>
+          )}
           <ResourceBindingDialog
             boundIds={boundIds}
+            cards={props.cards}
             readonlyIds={readonlyGlobalIds}
             extensionInstallations={props.extensionInstallations}
             description={props.t(scopeFilter === 'global' ? 'context.globalBindings.description' : 'context.cardBindings.description')}
@@ -407,6 +652,23 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
               ? props.onReplaceLoreMounts({ kind: 'manual', id: 'global' }, resourceIds.filter(id => !readonlyGlobalIds.has(id)))
               : props.onReplaceCardResources(props.card!.id, resourceIds, props.card!.version)}
             onClose={() => setBindingOpen(false)}
+          />
+          <LoreTransferDialog
+            mode={transferState?.mode ?? 'copy'}
+            open={Boolean(transferState)}
+            resources={loreResources}
+            sourceResourceId={transferState?.sourceResourceId}
+            t={props.t}
+            onClose={() => setTransferState(undefined)}
+            onSelectTarget={async targetResourceId => {
+              if (!transferState) return
+              if (transferState.mode === 'copy') {
+                await props.onCopyNodeToResource?.(transferState.nodeId, targetResourceId)
+              } else {
+                await props.onMoveNodeToResource?.(transferState.nodeId, targetResourceId)
+              }
+              setTransferState(undefined)
+            }}
           />
         </div>
       )}
@@ -466,6 +728,7 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
 
 function ResourceBindingDialog(props: {
   boundIds: string[]
+  cards?: CharacterCardSummary[]
   readonlyIds?: ReadonlySet<string>
   extensionInstallations?: import('../../entities/index.js').ListExtensionInstallationsResult['installations']
   description: string
@@ -479,12 +742,26 @@ function ResourceBindingDialog(props: {
   const [pending, setPending] = useState(false)
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string>()
+  const ownersByResourceId = useMemo(() => {
+    const map = new Map<string, string[]>()
+    for (const card of props.cards ?? []) {
+      for (const resourceId of card.promptResourceIds ?? []) {
+        const list = map.get(resourceId) ?? []
+        if (!list.includes(card.name)) list.push(card.name)
+        map.set(resourceId, list)
+      }
+    }
+    return map
+  }, [props.cards])
   const bound = props.boundIds.map(id => {
     const resource = props.resources.find(candidate => candidate.id === id)
     return { id, resource }
   })
-  const available = props.resources.filter(resource => resource.resourceKind === 'lore' && !props.boundIds.includes(resource.id)
-    && normalizeSearchText(`${resource.rootNode.label} ${resource.resourceKind}`).includes(normalizeSearchText(query)))
+  const available = props.resources.filter(resource => {
+    if (resource.resourceKind !== 'lore' || props.boundIds.includes(resource.id)) return false
+    const owners = ownersByResourceId.get(resource.id)?.join(' ') ?? ''
+    return normalizeSearchText(`${resource.rootNode.label} ${owners}`).includes(normalizeSearchText(query))
+  })
 
   async function change(ids: string[]) {
     setPending(true)
@@ -575,7 +852,16 @@ function ResourceBindingDialog(props: {
                 ? props.t('promptResource.official')
                 : isExtension
                   ? origin.packageId
-                  : resource.resourceKind
+                  : undefined
+              const owners = ownersByResourceId.get(resource.id)
+              const summary = summarizeLoreResource(resource)
+              const metaParts = [
+                owners && owners.length > 0 ? owners.join(' / ') : undefined,
+                props.t('context.bindings.entryCount', { count: summary.entries }),
+                summary.estimatedTokens > 0
+                  ? props.t('context.bindings.tokenEstimate', { count: formatNumber(summary.estimatedTokens) })
+                  : undefined,
+              ].filter(Boolean)
 
               return (
                 <button
@@ -585,8 +871,100 @@ function ResourceBindingDialog(props: {
                   type="button"
                   onClick={() => void change([...props.boundIds, resource.id])}
                 >
+                  <span className={styles.bindingItemMain}>
+                    <strong className={styles.bindingItemLabel}>{resource.rootNode.label}</strong>
+                    {metaParts.length > 0 ? (
+                      <small className={styles.bindingItemMeta}>{metaParts.join(' · ')}</small>
+                    ) : null}
+                  </span>
+                  {badgeLabel ? <small className={styles.bindingItemBadge}>{badgeLabel}</small> : null}
+                </button>
+              )
+            })
+          )}
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+function LoreTransferDialog(props: {
+  mode: 'copy' | 'move'
+  open: boolean
+  resources: PromptResource[]
+  sourceResourceId?: string
+  t: Translator
+  onSelectTarget(targetResourceId: string): Promise<void>
+  onClose(): void
+}) {
+  const [query, setQuery] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string>()
+
+  useEffect(() => {
+    if (props.open) {
+      setQuery('')
+      setError(undefined)
+    }
+  }, [props.open])
+
+  const targets = props.resources.filter(resource =>
+    resource.id !== props.sourceResourceId
+    && normalizeSearchText(resource.rootNode.label).includes(normalizeSearchText(query)),
+  )
+
+  async function handleSelect(targetResourceId: string) {
+    setPending(true)
+    setError(undefined)
+    try {
+      await props.onSelectTarget(targetResourceId)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Dialog
+      closeLabel={defaultDialogT('common.close')}
+      closeOnBackdrop={!pending}
+      description={props.t('context.transfer.description')}
+      dismissible={!pending}
+      open={props.open}
+      title={props.t(props.mode === 'copy' ? 'context.transfer.copyTitle' : 'context.transfer.moveTitle')}
+      onClose={props.onClose}
+    >
+      <div className={styles.bindingEditor}>
+        {error ? <p role="alert">{error}</p> : null}
+        <SearchField
+          autoFocus
+          aria-label={props.t('context.transfer.searchPlaceholder')}
+          clearLabel={props.t('context.search.clear')}
+          disabled={pending}
+          placeholder={props.t('context.transfer.searchPlaceholder')}
+          value={query}
+          onChange={event => setQuery(event.target.value)}
+          onClear={() => setQuery('')}
+        />
+        <div className={styles.bindingResults}>
+          {targets.length === 0 ? (
+            <span className={styles.bindingEmpty}>{props.t('context.transfer.empty')}</span>
+          ) : (
+            targets.map(resource => {
+              const summary = summarizeLoreResource(resource)
+              return (
+                <button
+                  className={styles.bindingItem}
+                  disabled={pending}
+                  key={resource.id}
+                  type="button"
+                  onClick={() => void handleSelect(resource.id)}
+                >
                   <strong className={styles.bindingItemLabel}>{resource.rootNode.label}</strong>
-                  <small className={styles.bindingItemBadge}>{badgeLabel}</small>
+                  <small className={styles.bindingItemBadge}>
+                    {props.t('context.bindings.entryCount', { count: summary.entries })}
+                  </small>
                 </button>
               )
             })

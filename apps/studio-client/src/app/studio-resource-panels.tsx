@@ -92,6 +92,8 @@ export function StudioResourcePanels(props: {
         searchMatch={props.searchMatch}
         textTransformsApi={state.textTransformsApi}
         onOpenTextUse={(_kind, id) => navigation.openPath(`/studio/extensions?extensionView=scripts&scriptFilter=rules&scriptId=${encodeURIComponent(id)}&temporary=1`)}
+        defaultModel={state.defaultModel}
+        resourceDownloadsApi={state.api.resourceDownloads}
         modelProfiles={state.modelProfiles}
         onCreateModel={state.createModelProfile}
         onListModels={state.listProviderModels}
@@ -145,6 +147,25 @@ export function StudioResourcePanels(props: {
           else void navigation.openUri(formatEntityReference({ kind: 'entity', type: 'resource', id }), replace)
         }}
         card={props.currentCard}
+        cards={state.cards}
+        activePreset={(() => {
+          const presetId = state.selectedAgentPresetId ?? state.narrativeAgentSession?.agentPresetId
+          const preset = presetId ? state.agentPresets.find(item => item.id === presetId) : undefined
+          return preset ? {
+            id: preset.id,
+            name: preset.rootNode.label || preset.id,
+            useCardLore: preset.useCardLore ?? true,
+            useGlobalLore: preset.useGlobalLore ?? true,
+          } : undefined
+        })()}
+        onOpenPreset={presetId => {
+          uiState.setSelectedPresetId(presetId)
+          const resource = state.promptResourceDrafts.find(item => item.id === presetId)
+          if (resource) navigation.openResource('preset', presetId, resource.rootNode.id)
+          else void navigation.openPanel('agent')
+        }}
+        onCopyNodeToResource={state.copyContextAssetToResource}
+        onMoveNodeToResource={state.moveContextAssetToResource}
         loreMounts={state.loreMounts}
         onReplaceLoreMounts={state.replaceLoreMounts}
         onReplaceCardResources={state.replaceCardPromptResources}

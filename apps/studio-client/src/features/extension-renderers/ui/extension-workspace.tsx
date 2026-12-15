@@ -13,7 +13,7 @@ import { ExtensionCharacterCatalog } from './extension-character-catalog.js'
 import { ExtensionIcon } from '../../../shared/ui/extension-icon/extension-icon.js'
 import type { JsonValue as ClientJsonValue } from '@loom-studio/shared'
 import type { ClientActionPlacement, ClientCommandDeclaration, ExtensionInstallationTarget, RendererContributionDefinition } from '@loom-studio/extension-sdk'
-import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpCircle, Component, ExternalLink, Loader2, Package, PackageMinus, PackageOpen, PackagePlus, Power, RefreshCw, TerminalSquare, ToggleLeft, ToggleRight, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpCircle, Component, ExternalLink, Loader2, MoreHorizontal, Package, PackageMinus, PackageOpen, PackagePlus, Power, RefreshCw, TerminalSquare, ToggleLeft, ToggleRight, Trash2 } from 'lucide-react'
 import type { ResourceUpdateRecord } from '../../../../../studio-server/src/resource-downloads/types.js'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -35,7 +35,7 @@ import { toggleExtensionPackage } from '../model/toggle-extension-package.js'
 import { ExtensionRemoteControls, RemoteExtensionInstall } from './remote-extension-install.js'
 import { ExtensionEnableDialog } from './extension-enable-dialog.js'
 import { confirm } from '../../../shared/ui/confirm-dialog/index.js'
-import { Button, Dialog } from '@loom-studio/ui'
+import { Button, Dialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@loom-studio/ui'
 import { PanelTabs } from '../../../shared/ui/panel-tabs/index.js'
 import { TimelineExtensionPanel, type TimelineExtensionPanelProps } from './timeline-extension-panel.js'
 import styles from './extension-workspace.module.scss'
@@ -762,15 +762,11 @@ export function ExtensionWorkspace(props: {
                             {selected.available ? props.t('renderer.available') : props.t('renderer.unavailable')}
                           </span>
                         </div>
-                        <code>{selected.packageId}@{selected.version}</code>
-                        {installation ? <small>{props.t('renderer.review.versions', { code: selected.version, resources: installation.packageVersion })}</small> : null}
+                        <small className={styles.packageVersionLine}>v{selected.version}</small>
                       </div>
                     </div>
                     <div className={styles.packageToolbarRow}>
                       {props.serverDiagnostics.length > 0 && <InfoDialog title={`${props.t('renderer.serverDiagnostics')} · ${props.serverDiagnostics.length}`}><pre>{JSON.stringify(props.serverDiagnostics, null, 2)}</pre></InfoDialog>}
-                      <button type="button" className={styles.actionBtn} onClick={() => navigate(buildStudioLogPath({ packageId: selected.packageId }))} title={props.t('logs.viewExtension')} aria-label={props.t('logs.viewExtension')}>
-                        <TerminalSquare aria-hidden="true" />
-                      </button>
                       {props.resourceDownloadsApi ? (
                         <button
                           type="button"
@@ -783,41 +779,67 @@ export function ExtensionWorkspace(props: {
                           <RefreshCw size={15} className={checkingUpdates ? 'animate-spin' : undefined} aria-hidden="true" />
                         </button>
                       ) : null}
-                      {props.settingScopeContext.cardId ? (
-                        <button
-                          className={styles.actionBtn}
-                          disabled={Boolean(busyKey) || !selected.available}
-                          type="button"
-                          onClick={() => {
-                            void (async () => {
-                              const cardId = props.settingScopeContext.cardId
-                              if (!cardId || !await confirm({ title: props.t('renderer.attachPackage'), message: props.t('renderer.attachPackageConfirm', { name: selected.displayName }) })) return
-                              void run(`${selected.packageId}/attach`, async () => {
-                                await props.onAttachPackage(cardId, selected.packageId, selected.version)
-                                notify.success(props.t('renderer.packageAttached'))
-                              })
-                            })()
-                          }}
-                          title={props.t('renderer.attachPackage')} aria-label={props.t('renderer.attachPackage')}
-                        >
-                          <PackagePlus aria-hidden="true" />
-                        </button>
-                      ) : null}
-                      {packageResourceCount(selected) > 0 ? (
-                        <>
-                          <button className={styles.actionBtn} disabled={busyKey === `${selected.packageId}/resources`} type="button" onClick={() => void run(`${selected.packageId}/resources`, () => importResources(selected.packageId))} title={props.t('renderer.importResources')} aria-label={props.t('renderer.importResources')}>
-                            <PackageOpen aria-hidden="true" />
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button type="button" className={styles.actionBtn} title={props.t('renderer.moreActions')} aria-label={props.t('renderer.moreActions')}>
+                            <MoreHorizontal size={15} aria-hidden="true" />
                           </button>
-                          <button className={`${styles.actionBtn} ${styles.actionBtnDanger}`} disabled={busyKey === `${selected.packageId}/resources`} type="button" onClick={() => void run(`${selected.packageId}/resources`, () => removeResources(selected.packageId))} title={props.t('renderer.removeResources')} aria-label={props.t('renderer.removeResources')}>
-                            <Trash2 aria-hidden="true" />
-                          </button>
-                        </>
-                      ) : null}
-                      {selected.sourceKinds.length === 1 && (selected.sourceKinds[0] === 'installed' || selected.sourceKinds[0] === 'dev-link') ? (
-                        <button className={`${styles.actionBtn} ${styles.actionBtnDanger}`} disabled={busyKey === `${selected.packageId}/uninstall`} type="button" onClick={() => void run(`${selected.packageId}/uninstall`, () => uninstallPackage(selected.packageId, selected.version))} title={props.t('renderer.uninstall')} aria-label={props.t('renderer.uninstall')}>
-                          <PackageMinus aria-hidden="true" />
-                        </button>
-                      ) : null}
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" sideOffset={4}>
+                          <DropdownMenuItem onSelect={() => navigate(buildStudioLogPath({ packageId: selected.packageId }))}>
+                            <TerminalSquare size={14} aria-hidden="true" />
+                            <span>{props.t('logs.viewExtension')}</span>
+                          </DropdownMenuItem>
+                          {props.settingScopeContext.cardId ? (
+                            <DropdownMenuItem
+                              disabled={Boolean(busyKey) || !selected.available}
+                              onSelect={() => {
+                                void (async () => {
+                                  const cardId = props.settingScopeContext.cardId
+                                  if (!cardId || !await confirm({ title: props.t('renderer.attachPackage'), message: props.t('renderer.attachPackageConfirm', { name: selected.displayName }) })) return
+                                  void run(`${selected.packageId}/attach`, async () => {
+                                    await props.onAttachPackage(cardId, selected.packageId, selected.version)
+                                    notify.success(props.t('renderer.packageAttached'))
+                                  })
+                                })()
+                              }}
+                            >
+                              <PackagePlus size={14} aria-hidden="true" />
+                              <span>{props.t('renderer.attachPackage')}</span>
+                            </DropdownMenuItem>
+                          ) : null}
+                          {packageResourceCount(selected) > 0 ? (
+                            <>
+                              <DropdownMenuItem
+                                disabled={busyKey === `${selected.packageId}/resources`}
+                                onSelect={() => void run(`${selected.packageId}/resources`, () => importResources(selected.packageId))}
+                              >
+                                <PackageOpen size={14} aria-hidden="true" />
+                                <span>{props.t('renderer.importResources')}</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                disabled={busyKey === `${selected.packageId}/resources`}
+                                onSelect={() => void run(`${selected.packageId}/resources`, () => removeResources(selected.packageId))}
+                              >
+                                <Trash2 size={14} aria-hidden="true" />
+                                <span>{props.t('renderer.removeResources')}</span>
+                              </DropdownMenuItem>
+                            </>
+                          ) : null}
+                          {selected.sourceKinds.length === 1 && (selected.sourceKinds[0] === 'installed' || selected.sourceKinds[0] === 'dev-link') ? (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                disabled={busyKey === `${selected.packageId}/uninstall`}
+                                onSelect={() => void run(`${selected.packageId}/uninstall`, () => uninstallPackage(selected.packageId, selected.version))}
+                              >
+                                <PackageMinus size={14} aria-hidden="true" />
+                                <span>{props.t('renderer.uninstall')}</span>
+                              </DropdownMenuItem>
+                            </>
+                          ) : null}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </header>
                 )
@@ -865,7 +887,16 @@ export function ExtensionWorkspace(props: {
               <PackageControls extensionPackage={selected} clientSummaries={clientSummaries} busy={Boolean(busyKey)}
                 onGrant={(module, grants) => run(`${selected.packageId}/${module.moduleId}/grant`, () => props.onEnable(selected.packageId, module.moduleId, grants, selected.target))}
                 onToggle={togglePackage} t={props.t} />
-              <ModuleNavigation extensionPackage={selected} select={select} t={props.t} />
+              <details className={styles.developerDetails}>
+                <summary>{props.t('renderer.developerDetails')}</summary>
+                <div className={styles.developerDetailsBody}>
+                  <div className={styles.developerMeta}>
+                    <code>{selected.packageId}@{selected.version}</code>
+                    {installation ? <small>{props.t('renderer.review.versions', { code: selected.version, resources: installation.packageVersion })}</small> : null}
+                  </div>
+                  <ModuleNavigation extensionPackage={selected} select={select} t={props.t} />
+                </div>
+              </details>
               </>} />
             </>
           ) : null}

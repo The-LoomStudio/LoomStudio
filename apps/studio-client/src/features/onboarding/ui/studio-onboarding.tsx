@@ -5,6 +5,7 @@ import type { AgentPreset, ProviderAccount, ProviderModelSelection } from '../..
 import type { StudioApi } from '../../../shared/api/studio-api.js'
 import { localeLabels, supportedLocales, type Locale } from '../../../shared/i18n/index.js'
 import { normalizeOpenAICompatibleBaseUrl } from '../../provider-settings/model/provider-base-url.js'
+import { PROVIDER_TEMPLATES } from '../../provider-settings/model/provider-templates.js'
 import { onboardingCopy } from '../model/onboarding-copy.js'
 import { OnboardingView } from './onboarding-view.js'
 import styles from './studio-onboarding.module.scss'
@@ -66,7 +67,13 @@ export function StudioOnboarding(props: {
       saved = result.providerProfile
       if (createdAccount.current?.id === saved.id) createdAccount.current = saved
     }
-    setSelection({ providerProfileId: saved.id, modelId: model.trim() })
+    const chosen = { providerProfileId: saved.id, modelId: model.trim() }
+    setSelection(chosen)
+    try {
+      await props.api.providerModels.setDefault(chosen)
+    } catch {
+      // Non-blocking: default model can still be configured later in Settings or Model Panel.
+    }
     await props.onRefresh()
     next(2)
   }
@@ -99,7 +106,18 @@ export function StudioOnboarding(props: {
         <label>{copy.account}<select value={accountId} onChange={event => { setAccountId(event.target.value); setSelection(undefined); setModel(props.accounts.find(item => item.id === event.target.value)?.enabledModelIds[0] ?? '') }}>
           <option value="">{copy.newAccount}</option>{props.accounts.map(item => <option key={item.id} value={item.id}>{item.displayName}</option>)}
         </select></label>
-        {!accountId ? <><label>{copy.name}<TextInput required value={name} onChange={e => setName(e.target.value)} /></label><label>{copy.url}<input type="url" required value={url} placeholder="https://…/v1" onChange={e => setUrl(e.target.value)} /></label><label>{copy.key}<input type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} /></label></> : null}
+        {!accountId ? <>
+          <div className={styles.templates}>
+            {PROVIDER_TEMPLATES.map(tpl => (
+              <button key={tpl.id} type="button" className={styles.templateBtn} onClick={() => { setName(tpl.displayName); setUrl(tpl.baseUrl) }}>
+                {tpl.displayName}
+              </button>
+            ))}
+          </div>
+          <label>{copy.name}<TextInput required value={name} onChange={e => setName(e.target.value)} /></label>
+          <label>{copy.url}<input type="url" required value={url} placeholder="https://…/v1" onChange={e => setUrl(e.target.value)} /></label>
+          <label>{copy.key}<input type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} /></label>
+        </> : null}
         <label>{copy.model}<TextInput required value={model} list="onboarding-models" onChange={e => { setModel(e.target.value); setSelection(undefined) }} /><datalist id="onboarding-models">{account?.enabledModelIds.map(id => <option key={id} value={id} />)}</datalist></label>
       </fieldset>
       <p className={styles.note}>{copy.modelNote}</p>{selection ? <p role="status" className={styles.note}>{copy.saved}</p> : null}

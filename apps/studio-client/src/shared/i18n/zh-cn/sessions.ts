@@ -124,7 +124,7 @@ export const messages = {
   'timeline.role.assistant': '剧情',
   'timeline.fork': '分支',
   'timeline.copy': '复制消息',
-  'timeline.copyLink': '复制消息链接',
+  'timeline.copyLink': '复制楼层引用，可贴给 Agent',
   'timeline.linkCopied': '消息链接已复制',
   'timeline.linkCopyFailed': '消息链接复制失败',
   'timeline.copied': '消息已复制',

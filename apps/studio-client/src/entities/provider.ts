@@ -18,6 +18,7 @@ type ProviderProfile = {
   credential: {
     configured: boolean
     updatedAt?: string
+    hint?: string
   }
   createdAt: string
   updatedAt: string

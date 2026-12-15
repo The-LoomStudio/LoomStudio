@@ -63,6 +63,8 @@ export function ContextAssetExplorer(props: {
   onAddMessageBlockNode?(parentId: string, role?: 'system' | 'user' | 'assistant'): Promise<string | undefined>
   onDeleteNode(id: string, selectedId?: string): Promise<string | undefined>
   onDuplicateNode(id: string): Promise<string | undefined>
+  onCopyToResource?(id: string): void
+  onMoveToResource?(id: string): void
   onExpandedIdsChange(ids: string[]): void
   onMoveNode(draggedId: string, targetId: string, position: MovePosition): void
   onQueryChange(query: string): void
@@ -224,6 +226,8 @@ export function ContextAssetExplorer(props: {
                 const parentId = path.length > 1 ? path.at(-2)?.id : undefined
                 return selectCreated(props.onDuplicateNode(id), parentId)
               },
+              onCopyToResource: props.onCopyToResource,
+              onMoveToResource: props.onMoveToResource,
               onRename: id => setEditingId(id),
               onViewAnchors: root?.id === item.id ? setAnchorRootId : undefined,
               onChangeRole: props.onChangeRole,

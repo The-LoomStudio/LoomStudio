@@ -12,6 +12,9 @@ export function completeOnboarding(): void {
   // Unlike optional cosmetic preferences, a failed completion write must be visible to the caller.
   localStorage.setItem(completionKey, '1')
 }
+export function resetOnboarding(): void {
+  safeLocalStorage.removeItem(completionKey)
+}
 export function readStudioLocale(): Locale {
   const stored = safeLocalStorage.getItem(localeKey)
   const saved = supportedLocales.find(locale => locale === stored)

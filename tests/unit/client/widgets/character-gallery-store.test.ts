@@ -11,6 +11,7 @@ describe('sanitizeCharacterGalleryState', () => {
       activeGroupId: 'urban',
       assignments: { cardA: 'urban' },
       groups: [{ id: 'urban', name: '都市', order: 1 }],
+      sortBy: 'recent',
     })
   })
 })

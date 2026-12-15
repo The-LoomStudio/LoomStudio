@@ -11,6 +11,7 @@ import { TokenSnapshotControl, TokenSnapshotSummary } from '../resource-token-su
 import type { ResourceTokenSnapshot } from '../../model/use-resource-token-snapshot.js'
 
 type PromptResourceToolbarProps = {
+  leadingActions?: ReactNode
   trailingActions?: ReactNode
   tokenSnapshot?: ResourceTokenSnapshot
   tokenSnapshotIncomplete?: boolean
@@ -66,6 +67,7 @@ export function PromptResourceToolbar(props: PromptResourceToolbarProps) {
     <div className={styles.toolbar}>
       {error && !pendingDelete ? <p role="alert">{error}</p> : null}
       <div className={styles.actions}>
+        {props.leadingActions}
         {props.tokenSnapshot ? <TokenSnapshotControl snapshot={props.tokenSnapshot} t={props.t}
           incomplete={props.tokenSnapshotIncomplete} disabled={!selected} /> : null}
         {selected && props.draftResourceIds.includes(selected.id) ? (

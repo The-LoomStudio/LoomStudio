@@ -1,7 +1,7 @@
 import { ToolCollapse } from '../../features/sessions/ui/agent-tool-blocks.js'
 import type { ReviseUserInput } from '../../features/attachments/user-input-editor.js'
 import { MessageAttachments } from '../../features/attachments/message-attachments.js'
-import { executionActivity } from '../../features/narrative-runtime/model/narrative-execution-view.js'
+import { communicationSummary, executionActivity } from '../../features/narrative-runtime/model/narrative-execution-view.js'
 import { createPortal } from 'react-dom'
 import { readConversationPosition } from '../../shared/ui/conversation-viewport/conversation-position.js'
 import { NarrativeExecutionFlow } from '../../features/narrative-runtime/ui/narrative-execution-flow.js'
@@ -304,6 +304,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
       : undefined
     if (!communication.execution.steps.length && !communication.discussions.length && !activity) return null
     const expanded = expandedCommunication[key] ?? false
+    const collapsedSummary = !expanded ? (activity ?? communicationSummary(communication, props.t)) : undefined
     const selected = latest ? props.inputSwipe?.swipe.candidates.findIndex(candidate => candidate.id === props.inputSwipe?.swipe.selectedCandidateId) : undefined
     return <section className={styles.communicationRecord}>
       <button className={styles.communicationToggle} type="button" aria-expanded={expanded} aria-controls={`communication-${key}`} onClick={() => {
@@ -311,7 +312,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
         setExpandedCommunication(value => ({ ...value, [key]: !expanded }))
       }}>
         <span>{props.t('narrative.timeline.agentConversation')}</span>
-        {!expanded && activity && <span className={styles.communicationActivity} role="status">{activity}</span>}
+        {collapsedSummary && <span className={styles.communicationActivity} role={activity ? 'status' : undefined}>{collapsedSummary}</span>}
         <ChevronDown className={styles.communicationChevron} data-expanded={expanded} aria-hidden="true" />
       </button>
       <ToolCollapse open={expanded} id={`communication-${key}`}>
@@ -451,11 +452,12 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
             <ConversationMessageAction disabled={props.busy} label={props.t('timeline.fork')} onClick={() => props.onForkNode(entry)}><GitBranch aria-hidden="true" /></ConversationMessageAction>
             {(() => {
               const isLatest = index === props.timeline.length - 1
-              const canDelete = Boolean(isLatest && props.onDeleteNode && !props.busy)
+              if (!isLatest || !props.onDeleteNode) return null
+              const canDelete = !props.busy
               return (
                 <ConversationMessageAction
                   disabled={!canDelete}
-                  label={props.t(canDelete ? 'timeline.delete' : 'timeline.deleteUnavailable')}
+                  label={props.t('timeline.delete')}
                   onClick={canDelete ? () => void props.onDeleteNode?.(entry) : undefined}
                 >
                   <Trash2 aria-hidden="true" />

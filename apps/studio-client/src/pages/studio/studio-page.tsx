@@ -499,7 +499,11 @@ export function StudioPage(props: StudioPageProps) {
       </header>
       <StudioRail
         compact={compact}
-        activePanel={props.navigation.route.tool ?? activePanel}
+        activePanel={props.navigation.route.tool === 'extensions'
+          && (props.navigation.toolSearchParams.get('extensionView') === 'scripts'
+            || props.navigation.toolSearchParams.get('extensionView') === 'rules')
+          ? 'text-transform'
+          : (props.navigation.route.tool ?? activePanel)}
         modelConfigured={props.modelConfigured}
         recentSessions={props.recentSessions}
         t={props.t}

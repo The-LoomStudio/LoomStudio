@@ -115,8 +115,31 @@ type SessionsPanelProps = {
 
 export function SessionsPanel(props: SessionsPanelProps) {
   const mediaRevision = useCardMediaRevision()
-  const [showAll, setShowAll] = useState(false)
+  const [showAll, setShowAll] = useState(true)
   const cardId = props.activeTimeline?.createdFrom?.cardId ?? props.selectedCardId
+  const masterChatInputRef = useRef<HTMLInputElement>(null)
+  const [masterImportBusy, setMasterImportBusy] = useState(false)
+  async function handleMasterImportSillyTavernChat(file: File) {
+    const targetCard = cardId ? props.cards.find(c => c.id === cardId) : undefined
+    if (!props.api || !targetCard || masterImportBusy) return
+    setMasterImportBusy(true)
+    try {
+      const converted = parseConvertedChat(await props.api.extensionRuntime.call('sillytavern.importer.convertChat', { jsonl: await file.text() }))
+      const result = await props.api.narratives.importHistory({
+        cardId: targetCard.id,
+        title: file.name.replace(/\.[^.]+$/, '') || targetCard.name,
+        messages: converted.messages.map(message => ({ role: message.role, content: message.content })),
+      })
+      const imported = { timelineId: result.timeline.id, unknownParticipantNamespaces: [], participantFailures: [] }
+      const notice = props.t('sessions.chatImported', { count: converted.messages.length, id: result.timeline.id })
+      notify.success(props.t('misc.sessions.importedMessages', { count: converted.messages.length }), { details: notice })
+      await props.onArchiveImported?.(result.timeline.id, imported)
+    } catch (error) {
+      notify.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setMasterImportBusy(false)
+    }
+  }
   const scopedTimelines = useMemo(() => showAll ? props.timelines : props.timelines.filter(item => !!cardId && item.createdFrom?.cardId === cardId), [props.timelines, showAll, cardId])
   const scopedSessions = useMemo(() => showAll ? props.allAgentSessions : props.allAgentSessions.filter(item => scopedTimelines.some(timeline => timeline.id === item.timelineId)), [props.allAgentSessions, scopedTimelines, showAll])
   const [localFilter, setFilter] = useState<SessionFilter>('all')
@@ -567,6 +590,28 @@ export function SessionsPanel(props: SessionsPanelProps) {
                 </div>
 
                 <div className={styles.toolbarActions}>
+                  {props.api && cardId ? <>
+                    <button
+                      aria-label={props.t('sessions.importChat')}
+                      title={props.t('sessions.importChat')}
+                      className={styles.toolbarIconBtn}
+                      disabled={masterImportBusy}
+                      type="button"
+                      onClick={() => masterChatInputRef.current?.click()}
+                    ><MessageSquareText aria-hidden="true" size={14} /></button>
+                    <input
+                      ref={masterChatInputRef}
+                      hidden
+                      type="file"
+                      accept=".jsonl,application/x-ndjson"
+                      disabled={masterImportBusy}
+                      onChange={event => {
+                        const file = event.target.files?.[0]
+                        event.target.value = ''
+                        if (file) void handleMasterImportSillyTavernChat(file)
+                      }}
+                    />
+                  </> : null}
                   {props.onCreateAgentSession ? <button
                     aria-label={props.t('agent.createSession')} title={props.t('agent.createSession')}
                     className={styles.toolbarIconBtn} type="button"

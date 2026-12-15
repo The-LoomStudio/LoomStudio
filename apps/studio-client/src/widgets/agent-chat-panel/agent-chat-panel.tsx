@@ -9,7 +9,7 @@ import { StreamingViewport } from '../../shared/ui/streaming-viewport/streaming-
 import { UserIdentity, type UserIdentityView } from '../../shared/ui/user-identity/user-identity.js'
 import { ContentErrorBoundary } from '../../shared/ui/content-error-boundary.js'
 import { SelectionToolbar, appendQuote } from '../../shared/ui/selection-toolbar/selection-toolbar.js'
-import { BookOpen, Check, Pencil, ChevronDown, Copy, Plus, Trash2 } from 'lucide-react'
+import { BookOpen, Check, MoreHorizontal, Pencil, ChevronDown, Copy, Plus, Trash2 } from 'lucide-react'
 import { lazy, memo, Suspense, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { AgentTranscriptEntry as AgentTranscriptEntryEntity, AgentPreset, AgentSession, CardSummary, NarrativeTimeline, ProviderAccount } from '../../entities/index.js'
 import type { Translator } from '../../shared/i18n/index.js'
@@ -19,7 +19,7 @@ import { DisplayProjectionStatus } from '../../features/message-content/ui/displ
 import { messageCodeBlockLabels } from '../../features/message-content/ui/message-code-block-labels.js'
 import { useConversationViewport } from '../../shared/ui/conversation-viewport/use-conversation-viewport.js'
 import type { MarkdownCodeBlockLabels } from '../../shared/ui/markdown-content/markdown-code-block.js'
-import { SkeletonText } from '@loom-studio/ui'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, SkeletonText } from '@loom-studio/ui'
 import { confirm } from '../../shared/ui/confirm-dialog/index.js'
 import { ConversationMessageAction, ConversationMessageChrome } from '../../shared/ui/conversation-message-chrome/conversation-message-chrome.js'
 import { ChatComposer } from '../chat-composer/chat-composer.js'
@@ -184,25 +184,44 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
             onClick={() => props.onCreateSession ? setCreateOpen(true) : props.onNewSession?.()}>
             <Plus aria-hidden="true" />
           </button>
-          <button className={styles.sessionAction} type="button"
-            disabled={props.busy || !props.session || !props.onDeleteSession || props.sessionReady === false
-              || props.activeRun?.status === 'running' || props.activeRun?.status === 'suspended'}
-            title={props.t('sessions.delete')} aria-label={props.t('sessions.delete')}
-            onClick={() => {
-              void (async () => {
-                if (props.session && await confirm({
-                  title: props.t('narrative.agentChat.deleteSession'),
-                  message: props.t('sessions.confirmDeleteSession', {
-                    title: props.session.title ?? props.t('sessions.untitledAgentSession'),
-                  }),
-                  danger: true,
-                })) {
-                  props.onDeleteSession?.(props.session.id)
-                }
-              })()
-            }}>
-            <Trash2 aria-hidden="true" />
-          </button>
+          {props.onDeleteSession ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  className={styles.sessionAction}
+                  type="button"
+                  disabled={!props.session || props.sessionReady === false}
+                  title={props.t('narrative.agentChat.moreActions')}
+                  aria-label={props.t('narrative.agentChat.moreActions')}
+                >
+                  <MoreHorizontal aria-hidden="true" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="bottom">
+                <DropdownMenuItem
+                  tone="danger"
+                  icon={<Trash2 aria-hidden="true" size={15} />}
+                  disabled={props.busy || !props.session || props.sessionReady === false
+                    || props.activeRun?.status === 'running' || props.activeRun?.status === 'suspended'}
+                  onSelect={() => {
+                    void (async () => {
+                      if (props.session && await confirm({
+                        title: props.t('narrative.agentChat.deleteSession'),
+                        message: props.t('sessions.confirmDeleteSession', {
+                          title: props.session.title ?? props.t('sessions.untitledAgentSession'),
+                        }),
+                        danger: true,
+                      })) {
+                        props.onDeleteSession?.(props.session.id)
+                      }
+                    })()
+                  }}
+                >
+                  {props.t('sessions.delete')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
         </div>
       </header>
       {props.onboardingHint}

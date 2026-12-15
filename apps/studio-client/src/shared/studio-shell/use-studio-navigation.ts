@@ -122,10 +122,22 @@ export function useStudioNavigation(input: { endpoint: string; api: StudioApi })
   }), [publish])
   const closeTool = useCallback(() => publish({ ...current.current, tool: undefined, toolSearch: undefined }, true, true), [publish])
   const togglePanel = useCallback((panel: StudioPanelId) => {
+    if (panel === 'text-transform') {
+      const view = new URLSearchParams(current.current.toolSearch ?? '').get('extensionView')
+      if (current.current.tool === 'extensions' && (view === 'scripts' || view === 'rules')) return closeTool()
+      return publish({ ...current.current, tool: 'extensions', toolSearch: 'extensionView=rules' }, false, true)
+    }
+    if (panel === 'extensions') {
+      const view = new URLSearchParams(current.current.toolSearch ?? '').get('extensionView')
+      if (current.current.tool === 'extensions' && (view === 'scripts' || view === 'rules')) {
+        return publish({ ...current.current, tool: 'extensions', toolSearch: 'extensionView=packages' }, false, true)
+      }
+      return current.current.tool === 'extensions' ? closeTool() : openPanel('extensions')
+    }
     if (isStudioTool(panel)) return current.current.tool === panel ? closeTool() : openPanel(panel)
     if (current.current.panel === panel) return closePanel()
     return openPanel(panel)
-  }, [closePanel, closeTool, openPanel])
+  }, [closePanel, closeTool, openPanel, publish])
 
   const openUri = (uri: string, replace = false) => {
     setTargetRevision(value => value + 1)
