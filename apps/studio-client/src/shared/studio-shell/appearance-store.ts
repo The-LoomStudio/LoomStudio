@@ -4,13 +4,14 @@ import { safeLocalStorage } from '../browser/safe-local-storage.js'
 
 type AppearanceBackground = { id: string; image: string }
 type AppearanceMaterial = { mode: 'solid' | 'translucent' | 'glass'; blur: number; opacity: number; glassPanels?: boolean }
+export type SendShortcut = 'enter' | 'mod-enter'
 export type AppearanceState = {
   background: AppearanceBackground | null
   scopedBackground: (AppearanceBackground & { cardId: string; ownerKey: string }) | null
   canvasWidth: number
   narrativeFontSize: number
   narrativeLineHeight: number
-  sendShortcut: 'enter' | 'mod-enter'
+  sendShortcut: SendShortcut
   explicitOverrides: { canvasWidth?: true; blur?: true; opacity?: true; narrativeFontSize?: true; narrativeLineHeight?: true }
   narrativeOverscan: number
   focusComposerOnStartup: boolean
@@ -24,7 +25,7 @@ export type AppearanceState = {
   setNarrativeFontSize(size: number): void
   setNarrativeLineHeight(lineHeight: number): void
   resetNarrativeTypography(): void
-  setSendShortcut(shortcut: 'enter' | 'mod-enter'): void
+  setSendShortcut(shortcut: SendShortcut): void
   resetMaterial(): void
   setMaterialParameter(parameter: 'blur' | 'opacity', value: number | undefined): void
   setNarrativeOverscan(count: number): void

@@ -178,7 +178,11 @@ export function createStudioPanels(input: {
         defaultModel={state.defaultModel}
         agentPresets={state.agentPresets}
         aiCapabilityProfiles={state.aiCapabilityProfiles}
-        onOpenPreset={presetId => { void navigation.openResource('agent', presetId) }}
+        onOpenPreset={presetId => {
+          const preset = state.agentPresets.find(item => item.id === presetId)
+          if (preset) void navigation.openResource('agent', presetId, preset.rootNode.id)
+          else void navigation.openPanel('agent')
+        }}
         onSetDefaultModel={state.setDefaultModel}
         busy={providerBusy}
         providerAccountDraft={state.providerAccountDraft}

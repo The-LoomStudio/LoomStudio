@@ -15,7 +15,7 @@ import { localeLabels, supportedLocales } from '../../shared/i18n/index.js'
 import { MasterDetailWorkbench } from '../../shared/ui/master-detail-workbench/master-detail-workbench.js'
 import { HelpPopover } from '../../shared/ui/help-popover/index.js'
 import { useMotionPreferenceStore, type MotionPreference } from '../../shared/hooks/use-motion-preference.js'
-import { useAppearanceStore, type SendShortcut } from '../../shared/studio-shell/appearance-store.js'
+import { APPEARANCE_DEFAULTS, useAppearanceStore, type SendShortcut } from '../../shared/studio-shell/appearance-store.js'
 import { useTokenDisplaySettings } from '../../shared/tokenizer/settings.js'
 import { BackgroundMaterialsView, type BackgroundOption } from './background-materials-view.js'
 import styles from './settings-panel.module.scss'
@@ -47,7 +47,7 @@ export function SettingsPanel(props: {
   uiScale: number
   modelProfiles?: ModelProfile[]
   providerAccounts?: ProviderAccount[]
-  defaultModel?: { providerProfileId: string; modelId: string }
+  defaultModel?: { providerProfileId: string; modelId: string } | null
   onChangeDefaultModel?(model: { providerProfileId: string; modelId: string } | null): Promise<void>
   onCreateBackup?(): Promise<void>
   onOpenLogs?(): void
@@ -79,6 +79,7 @@ export function SettingsPanel(props: {
   const setNarrativeFontSize = useAppearanceStore(state => state.setNarrativeFontSize)
   const narrativeLineHeight = useAppearanceStore(state => state.narrativeLineHeight)
   const setNarrativeLineHeight = useAppearanceStore(state => state.setNarrativeLineHeight)
+  const resetNarrativeTypography = useAppearanceStore(state => state.resetNarrativeTypography)
   const previewFollowState = useAppearanceStore(state => state.followAI)
   const explicitOverrides = useAppearanceStore(state => state.explicitOverrides)
   const resetCanvasWidth = useAppearanceStore(state => state.resetCanvasWidth)
@@ -268,12 +269,11 @@ export function SettingsPanel(props: {
                   formatValue={v => v.toFixed(2)}
                   onValueChange={val => setNarrativeLineHeight(Number(val.toFixed(2)))}
                 />
-                {narrativeFontSize !== undefined || narrativeLineHeight !== undefined ? (
+                {narrativeFontSize !== APPEARANCE_DEFAULTS.narrativeFontSize || narrativeLineHeight !== APPEARANCE_DEFAULTS.narrativeLineHeight ? (
                   <Button
                     type="button"
                     onClick={() => {
-                      setNarrativeFontSize(undefined)
-                      setNarrativeLineHeight(undefined)
+                      resetNarrativeTypography()
                     }}
                   >
                     {props.t('settings.themeRestoreParameter')}

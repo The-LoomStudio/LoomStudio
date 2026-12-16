@@ -1628,7 +1628,9 @@ function ToolMountEditor(props: {
               <label>
                 <span className={styles.labelWithHelp}>
                   {props.t('preset.tools.activationJson')}
-                  <HelpPopover ariaLabel={props.t('preset.tools.activationJson')} content={props.t('preset.tools.activationHelp')} />
+                  <HelpPopover label={props.t('preset.tools.activationJson')}>
+                    {props.t('preset.tools.activationHelp')}
+                  </HelpPopover>
                 </span>
                 <Textarea className={styles.jsonEditor} spellCheck={false} value={draft.activation} onChange={event => setDraft(current => ({ ...current, activation: event.target.value }))} />
               </label>

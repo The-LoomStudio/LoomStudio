@@ -120,7 +120,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
   const masterChatInputRef = useRef<HTMLInputElement>(null)
   const [masterImportBusy, setMasterImportBusy] = useState(false)
   async function handleMasterImportSillyTavernChat(file: File) {
-    const targetCard = cardId ? props.cards.find(c => c.id === cardId) : undefined
+    const targetCard = cardId ? props.cards?.find(c => c.id === cardId) : undefined
     if (!props.api || !targetCard || masterImportBusy) return
     setMasterImportBusy(true)
     try {
@@ -128,7 +128,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
       const result = await props.api.narratives.importHistory({
         cardId: targetCard.id,
         title: file.name.replace(/\.[^.]+$/, '') || targetCard.name,
-        messages: converted.messages.map(message => ({ role: message.role, content: message.content })),
+        messages: converted.messages,
       })
       const imported = { timelineId: result.timeline.id, unknownParticipantNamespaces: [], participantFailures: [] }
       const notice = props.t('sessions.chatImported', { count: converted.messages.length, id: result.timeline.id })

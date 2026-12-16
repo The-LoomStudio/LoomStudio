@@ -87,7 +87,11 @@ export default defineConfig({
   server: {
     host: process.env.STUDIO_CLIENT_HOST ?? (process.env.LOOM_DEV_LAN === '1' ? '0.0.0.0' : '127.0.0.1'),
     port: clientPort,
-    proxy: Object.fromEntries(studioProxyPaths.map(path => [path, studioServerUrl])),
+    proxy: Object.fromEntries(studioProxyPaths.map(path => [path, {
+      target: studioServerUrl,
+      // Keep the browser's Host and Origin paired for same-origin session checks.
+      changeOrigin: false,
+    }])),
   },
   preview: {
     proxy: Object.fromEntries(studioProxyPaths.map(path => [path, {
