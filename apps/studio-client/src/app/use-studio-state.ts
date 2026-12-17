@@ -377,7 +377,6 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     importCards: cardsState.importCards,
     exportCard: cardsState.exportCard,
     forkCard: cardsState.forkCard,
-    directoryApi: cardsState.directoryApi,
     // narrative
     narrativeTimeline: narrativeRuntime.timeline,
     branch: narrativeRuntime.branch,

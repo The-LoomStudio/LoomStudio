@@ -435,19 +435,8 @@ export function useCards(input: UseCardsInput) {
     })
   }
 
-  async function exportCard(card: CardSummary, format: 'png' | 'polyglot' | 'loomcard' | 'directory') {
+  async function exportCard(card: CardSummary, format: 'png' | 'polyglot' | 'loomcard') {
     await input.runAction(async () => {
-      if (format === 'directory') {
-        const preview = await input.api.cards.previewDirectory(card.id)
-        if (preview.conflicts.length) {
-          throw new Error(input.t('character.directoryConflict', { count: preview.conflicts.length }))
-        }
-        const saved = await input.api.cards.saveDirectory(card.id, preview.token)
-        const title = input.t('character.directorySaved', { count: saved.changedFiles })
-        if (saved.cleanupWarning) notify.warning(title, { description: saved.directory, details: saved.cleanupWarning })
-        else notify.success(title, { description: saved.directory })
-        return
-      }
       const suffix = format === 'png' ? 'export.png' : format === 'polyglot' ? 'export.polyglot.png' : 'export.loomcard'
       const response = await fetch(`/cards/${encodeURIComponent(card.id)}/${suffix}`)
       if (!response.ok) {
@@ -503,7 +492,6 @@ export function useCards(input: UseCardsInput) {
   }
 
   return {
-    directoryApi: input.api.directories,
     cards,
     loading: cardsQuery.isPending,
     error: cardsQuery.error ?? cardDetailQuery.error ?? null,

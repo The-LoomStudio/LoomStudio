@@ -1,6 +1,5 @@
 import type { createApplicationRuntime } from '@loom-studio/application-runtime'
 import type { AssetStore } from '@loom-studio/kernel/asset-store'
-import type { createCardDirectoryMedia } from '../resource-directories/card-directory-media.js'
 import type { createExtensionImportConversions } from '../extensions/import-conversion.js'
 import type { createStudioHttpServer } from '../http/http-server.js'
 import {
@@ -18,15 +17,11 @@ import { decodeCardBundleZip, encodeCardBundleZip, type CardBundleMedia } from '
 type Dependencies = {
   applicationRuntime: ReturnType<typeof createApplicationRuntime>
   assets?: AssetStore
-  directoryMedia: ReturnType<typeof createCardDirectoryMedia>
   importConversions: ReturnType<typeof createExtensionImportConversions>
-  saveImportedCard(id: string): Promise<void>
 }
 
-export function createCardTransferService({ applicationRuntime, assets, directoryMedia, importConversions, saveImportedCard }: Dependencies) {
-  const readCardMedia = async (cardId: string, kind: 'avatar' | 'background', assetId?: string, forExport = false): Promise<(CardBundleMedia & { etag?: string }) | undefined> => {
-    const directory = await directoryMedia.read(cardId, kind, assetId, forExport)
-    if (directory) return directory
+export function createCardTransferService({ applicationRuntime, assets, importConversions }: Dependencies) {
+  const readCardMedia = async (kind: 'avatar' | 'background', assetId?: string): Promise<CardBundleMedia | undefined> => {
     if (!assetId) return kind === 'avatar' ? { bytes: defaultCardPng, mediaType: 'image/png' } : undefined
     const media = await assets?.getMediaAsset(assetId)
     if (!media) throw new Error(`Card media Asset is missing: ${assetId}`)
@@ -36,13 +31,12 @@ export function createCardTransferService({ applicationRuntime, assets, director
     return { bytes, mediaType }
   }
   const readCardExport = async (cardId: string) => {
-    const { artifact, snapshot } = await applicationRuntime.captureCardDirectoryState({ cardId })
-    const avatar = (await readCardMedia(cardId, 'avatar', artifact.card.media?.avatarAssetId, true))!
+    const { artifact } = await applicationRuntime.exportCardBundle({ cardId })
+    const avatar = (await readCardMedia('avatar', artifact.card.media?.avatarAssetId))!
     return {
       artifact,
-      snapshot,
       avatar,
-      background: await readCardMedia(cardId, 'background', artifact.card.media?.coverAssetId, true),
+      background: await readCardMedia('background', artifact.card.media?.coverAssetId),
     }
   }
   const importCardArchive = async (input: Awaited<ReturnType<typeof decodeCardBundleZip>>, clientId: string, newCardId?: string) => {
@@ -65,41 +59,35 @@ export function createCardTransferService({ applicationRuntime, assets, director
     // immutable assets. Reclaim through the shared asset lifecycle, not by deleting blobs here.
     return { avatarAssetId, ...(coverAssetId ? { coverAssetId } : {}) }
   }
-  const finishImportedCard = async (result: Awaited<ReturnType<typeof applicationRuntime.importCardBundle>>) => {
-    await saveImportedCard(result.card.id).catch(error => { throw new Error(`Card imported as ${result.card.id}, but directory save failed. Do not import again. ${error instanceof Error ? error.message : String(error)}`) })
-    return result
-  }
   const importArchiveAndSave = async (input: Awaited<ReturnType<typeof decodeCardBundleZip>>, clientId: string) => {
-    return finishImportedCard(await importCardArchive(input, clientId))
+    return importCardArchive(input, clientId)
   }
   const importPng = async (source: Uint8Array, clientId: string) => {
     if (!assets) throw new Error('Assets unavailable')
 
-        const archive = readCardPngArchive(source) ?? readPolyglotArchive(source)
-        if (archive) return await importArchiveAndSave(await decodeCardBundleZip(archive), clientId)
-        const converted = await importConversions.cardPng(source, { clientId: clientId })
-        const artifact = converted.artifact
-        const avatarBytes = converted.avatarBytes ?? readPngImageBytes(source)
-        const media = await assets.createMediaAsset({
-          source: stripPngTextMetadata(avatarBytes),
-          kind: 'card.avatar',
-          mediaType: 'image/png',
-          maxBytes: 32 * 1024 * 1024,
-          actor: { kind: 'client', id: clientId },
-          reason: 'application.importCardPng.media',
-        })
-        artifact.card.media = {
-          avatarAssetId: media.asset.id,
-        }
-        const result = await applicationRuntime.importCardBundle({ artifact }, { clientId: clientId })
-        return finishImportedCard(result)
-
+    const archive = readCardPngArchive(source) ?? readPolyglotArchive(source)
+    if (archive) return await importArchiveAndSave(await decodeCardBundleZip(archive), clientId)
+    const converted = await importConversions.cardPng(source, { clientId: clientId })
+    const artifact = converted.artifact
+    const avatarBytes = converted.avatarBytes ?? readPngImageBytes(source)
+    const media = await assets.createMediaAsset({
+      source: stripPngTextMetadata(avatarBytes),
+      kind: 'card.avatar',
+      mediaType: 'image/png',
+      maxBytes: 32 * 1024 * 1024,
+      actor: { kind: 'client', id: clientId },
+      reason: 'application.importCardPng.media',
+    })
+    artifact.card.media = {
+      avatarAssetId: media.asset.id,
+    }
+    return applicationRuntime.importCardBundle({ artifact }, { clientId: clientId })
   }
   const http: Pick<Parameters<typeof createStudioHttpServer>[0], 'cardMedia' | 'cardPng'> = {
     cardMedia: {
       read: async (cardId, kind) => {
         const { card } = await applicationRuntime.getCard({ cardId })
-        return readCardMedia(cardId, kind, kind === 'avatar' ? card.media?.avatarAssetId : card.media?.coverAssetId)
+        return readCardMedia(kind, kind === 'avatar' ? card.media?.avatarAssetId : card.media?.coverAssetId)
       },
     },
     cardPng: assets ? {

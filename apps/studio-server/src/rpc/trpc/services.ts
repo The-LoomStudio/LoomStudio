@@ -4,8 +4,6 @@ import { retainAiGatewayRun, requireAiGatewayRun } from './ai-operations.js'
 import { jsonInput, serviceProcedure as procedure, t } from './context.js'
 
 const confirmedContent = z.object({ packageId: z.string(), digest: z.string() })
-const card = z.object({ cardId: z.string() })
-const directory = z.object({ directory: z.string() })
 
 export const officialRouter = t.router({
   listContent: procedure.query(({ ctx }) => {
@@ -42,51 +40,6 @@ export const logsRouter = t.router({
     if (!ctx.services.logHistory) throw new Error('History logs are not available')
     if (!input.since || !input.until) throw new Error('History queries require since and until')
     return ctx.services.logHistory.query({ ...readLogQuery(input), since: input.since, until: input.until }, ctx.request.abortSignal)
-  }),
-})
-export const directoriesRouter = t.router({
-  list: procedure.query(async ({ ctx }) => {
-    await ctx.services.startupDirectoryScan
-    if (!ctx.services.directoryCatalog) throw new Error('Directory catalog unavailable')
-    return ctx.services.directoryCatalog.list()
-  }),
-  scan: procedure.query(({ ctx }) => {
-    if (!ctx.services.directoryCatalog) throw new Error('Directory catalog unavailable')
-    return ctx.services.directoryCatalog.scan()
-  }),
-  open: procedure.input(directory).query(({ ctx, input }) => {
-    if (!ctx.services.directoryCatalog) throw new Error('Directory catalog unavailable')
-    return ctx.services.directoryCatalog.open(input.directory)
-  }),
-  attachment: procedure.input(directory.extend({ path: z.string() })).query(({ ctx, input }) => {
-    if (!ctx.services.directoryCatalog) throw new Error('Directory catalog unavailable')
-    return ctx.services.directoryCatalog.attachment(input.directory, input.path)
-  }),
-  import: procedure.input(directory.extend({ token: z.string() })).mutation(async ({ ctx, input }) => {
-    if (!ctx.services.directoryImporter || !ctx.services.directoryCatalog) throw new Error('Directory importer unavailable')
-    const result = await ctx.services.directoryImporter.importDirectory(input.directory, input.token, ctx.request.clientId!)
-    await ctx.services.directoryCatalog.scan()
-    return result
-  }),
-  previewApply: procedure.input(card).query(({ ctx, input }) => {
-    if (!ctx.services.directoryResources) throw new Error('Card directory saving requires the Asset Store')
-    return ctx.services.directoryResources.previewApply(input.cardId)
-  }),
-  applyChanges: procedure.input(card.extend({ token: z.string() })).mutation(({ ctx, input }) => {
-    if (!ctx.services.directoryResources) throw new Error('Card directory saving requires the Asset Store')
-    return ctx.services.directoryResources.apply(input.cardId, input.token, ctx.request)
-  }),
-  previewCard: procedure.input(card).query(({ ctx, input }) => {
-    if (!ctx.services.directoryResources) throw new Error('Card directory saving requires the Asset Store')
-    return ctx.services.directoryResources.previewCard(input.cardId)
-  }),
-  saveCard: procedure.input(card.extend({ token: z.string() })).mutation(({ ctx, input }) => {
-    if (!ctx.services.directoryResources) throw new Error('Card directory saving requires the Asset Store')
-    return ctx.services.directoryResources.saveCard(input.cardId, input.token)
-  }),
-  recoverCard: procedure.input(card).mutation(({ ctx, input }) => {
-    if (!ctx.services.directoryResources) throw new Error('Card directory saving requires the Asset Store')
-    return ctx.services.directoryResources.recoverCard(input.cardId)
   }),
 })
 

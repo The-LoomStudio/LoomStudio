@@ -17,14 +17,14 @@ import { timelineProcedures } from './application/timeline.js'
 import { workspacesProcedures } from './application/workspaces.js'
 import { t } from './context.js'
 import { extensionsRouter, platformRouters } from './kernel.js'
-import { aiRouter, directoriesRouter, logsRouter, officialRouter, settingsRouter } from './services.js'
+import { aiRouter, logsRouter, officialRouter, settingsRouter } from './services.js'
 
 export const studioTrpcRouter = t.router({
   resourceDownloads: resourceDownloadsRouter,
   dashboard: dashboardRouter,
   ...platformRouters,
   extensions: extensionsRouter,
-  official: officialRouter, settings: settingsRouter, logs: logsRouter, directories: directoriesRouter, ai: aiRouter,
+  official: officialRouter, settings: settingsRouter, logs: logsRouter, ai: aiRouter,
   application: t.router({
     ...observabilityProcedures,
     ...agentsProcedures,

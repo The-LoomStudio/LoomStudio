@@ -268,7 +268,6 @@ export function useClientExtensionRuntime(input: {
       unsubscribeEvents = subscribeExtensionEvents({
         onConnected: connected,
         events: {
-          'directories.media.changed': invalidateCardMedia,
           'extensions.changed': () => {
             void queryClient?.invalidateQueries({ queryKey: ['extensions', 'packages'] })
             void refresh()

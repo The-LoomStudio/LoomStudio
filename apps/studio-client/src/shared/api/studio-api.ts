@@ -305,15 +305,6 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
       extract: (input: { source: HistorySource; phase?: TextTransformPhase; extractorId: string; consumerAgentSessionId?: string; extensionTarget?: ExtensionInstallationTarget }) => trpc.application['extractHistory'].mutate(input),
       listRenderers: () => trpc.application['listRenderers'].query(undefined),
     },
-    directories: {
-      importDirectory: (directory: string, token: string) => trpc.directories.import.mutate({ directory, token }),
-      previewApply: (cardId: string) => trpc.directories.previewApply.query({ cardId }),
-      apply: (cardId: string, token: string) => trpc.directories.applyChanges.mutate({ cardId, token }),
-      attachment: (directory: string, path: string) => trpc.directories.attachment.query({ directory, path }),
-      list: () => trpc.directories.list.query(undefined),
-      scan: () => trpc.directories.scan.query(undefined),
-      open: (directory: string) => trpc.directories.open.query({ directory }),
-    },
     userBackgrounds: {
       get: () => trpc.application.getUserBackgrounds.query(undefined),
       add: (input: StudioRpcInputs['application']['addUserBackground']) => trpc.application.addUserBackground.mutate(input),
@@ -347,9 +338,6 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
         ...(options?.includePromptResources ? { includePromptResources: true } : {}),
       }),
       export: (cardId: string) => trpc.application['exportCardBundle'].query({ cardId }),
-      previewDirectory: (cardId: string) => trpc.directories.previewCard.query({ cardId }),
-      saveDirectory: (cardId: string, token: string) => trpc.directories.saveCard.mutate({ cardId, token }),
-      recoverDirectory: (cardId: string) => trpc.directories.recoverCard.mutate({ cardId }),
     },
     workspace: {
       get: (input: StudioRpcInputs['application']['getTimelineWorkspace']) => trpc.application.getTimelineWorkspace.query(input),

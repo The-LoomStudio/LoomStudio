@@ -343,8 +343,6 @@ describe('Client Extension Runtime Effect lifecycle', () => {
       expect(runtime.host.summaries()).toEqual([])
       expect(changed).toHaveBeenCalledTimes(2)
       expect(mediaChanged).toHaveBeenCalledOnce()
-      TestEvents.instance.dispatchEvent(new Event('directories.media.changed'))
-      expect(mediaChanged).toHaveBeenCalledTimes(2)
       mediaChanged.mockRestore()
       expect(hooks.loadModule).toHaveBeenCalledOnce()
     } finally { cleanup(); await runtime.host.dispose() }

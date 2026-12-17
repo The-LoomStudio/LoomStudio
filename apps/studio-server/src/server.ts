@@ -51,10 +51,6 @@ import type { StudioRpcServices } from './rpc/trpc/services-context.js'
 import { createExtensionBatchImporter } from './extensions/import-batch.js'
 import { createExtensionImportConversions } from './extensions/import-conversion.js'
 import { createOfficialContentService } from './official/official-content.js'
-import { createCardDirectoryService } from './resource-directories/card-directory.js'
-import { createCardDirectoryCatalog } from './resource-directories/card-directory-catalog.js'
-import { createCardDirectoryImporter } from './resource-directories/card-directory-import.js'
-import { createCardDirectoryMedia } from './resource-directories/card-directory-media.js'
 
 const defaultPort = 18010
 const defaultClientOrigin = process.env.STUDIO_CLIENT_URL ?? 'http://127.0.0.1:18011'
@@ -98,7 +94,6 @@ type ActiveServerState = {
   scripts?: ReturnType<typeof createScriptService>
   resourceDownloads?: ReturnType<typeof createResourceDownloadService>
   commitPublisher?: { dispose(): void }
-  mediaWatcher?: { dispose(): void }
   httpServer?: ReturnType<typeof createStudioHttpServer>
 }
 
@@ -116,8 +111,6 @@ async function drainResources(resources: ActiveServerState, swallowErrors: boole
     }
   }
 
-  resources.mediaWatcher?.dispose()
-  resources.mediaWatcher = undefined
   resources.commitPublisher?.dispose()
   resources.commitPublisher = undefined
 
@@ -300,12 +293,11 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           })
           const assets = createAssetStore({ engine: dataEngine, blobs, createId, now: nowIso })
 
-          // Stage 3: Wire Runtime, Extension Host/Manager, Kernel, Scripts, Card Directories, and RPC context.
+          // Stage 3: Wire Runtime, Extension Host/Manager, Kernel, Scripts, and RPC context.
           const exportExtensionArchive = createExtensionScriptArchiveExporter({ documents, blobs })
           /* oxlint-disable prefer-const -- Forward-declared for mutually referencing Stage 3 closures. */
           let extensionManager: ReturnType<typeof createServerExtensionManager>
           let kernel: ReturnType<typeof createKernel>
-          let resourceDirectories: ReturnType<typeof createCardDirectoryService>
           let cardTransfer: ReturnType<typeof createCardTransferService>
           let characterCatalog: ReturnType<typeof createExtensionCharacterCatalog>
           /* oxlint-enable prefer-const */
@@ -315,8 +307,8 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             exportExtensionArchive,
             validatePackageAsset: input => extensionManager.validatePackageAsset(input),
             onStateChanged: event => kernel.getEventBus().emit('state.changed', event, { publisher: { kind: 'kernel' }, source: 'application-state' }),
-            withCardDeletion: (id, commit) => extensionManager.withCardDeletions([id], () => resourceDirectories.deleteCard(id, commit)),
-            withCardDeletions: (ids, commit) => extensionManager.withCardDeletions(ids, () => resourceDirectories.deleteCards(ids, commit)),
+            withCardDeletion: (id, commit) => extensionManager.withCardDeletions([id], commit),
+            withCardDeletions: (ids, commit) => extensionManager.withCardDeletions(ids, commit),
             agents,
             dataEngine,
             documents,
@@ -487,10 +479,6 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           })
           resources.scripts = scripts
 
-          kernel.getEventBus().registerDefinition({
-            name: 'directories.media.changed', owner: { kind: 'kernel' }, version: 1,
-            visibility: 'public', stability: 'experimental', summary: 'Card directory media changed',
-          })
           const agentRunListChanged = 'agent.run-list.changed'
           kernel.getEventBus().registerDefinition({
             name: agentRunListChanged, owner: { kind: 'kernel' }, version: 1,
@@ -508,52 +496,7 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             })
           })
 
-          const directoryCatalog = createCardDirectoryCatalog({
-            dataRoot: localPaths.dataRoot,
-            listCardIds: async () => {
-              const ids: string[] = []
-              let cursor: string | undefined
-              do {
-                const page = await applicationRuntime.listCards({ cursor, limit: 100 })
-                ids.push(...page.cards.map(card => card.id))
-                cursor = page.nextCursor
-              } while (cursor)
-              return ids
-            },
-          })
-          const directoryMedia = createCardDirectoryMedia({
-            dataRoot: localPaths.dataRoot,
-            logger: options.logger?.child('card.directory.media'),
-          })
-          resourceDirectories = createCardDirectoryService({
-            dataRoot: localPaths.dataRoot,
-            logger: options.logger?.child('card.directory'),
-            readCard: cardId => cardTransfer.readCardExport(cardId),
-            applyCard: async (cardId, artifact, snapshot, context) => {
-              await applicationRuntime.applyCardDirectoryState({ cardId, artifact, snapshot }, context)
-            },
-          })
-          const cardExists = async (id: string) => {
-            const document = await documents.get(id)
-            return Boolean(document && !document.meta.tombstone)
-          }
-          const saveImportedCard = async (id: string) => {
-            await resourceDirectories.saveImportedCard(id)
-          }
-          const directoryImporter = createCardDirectoryImporter({
-            dataRoot: localPaths.dataRoot,
-            cardExists,
-            isRegistered: async directory => {
-              const catalog = await directoryCatalog.scan()
-              if (catalog.error) throw new Error(catalog.error)
-              const entry = catalog.entries.find(item => item.directory === directory)
-              if (entry?.error) throw new Error(entry.error)
-              return Boolean(entry?.registeredCardId)
-            },
-            importCard: async (bundle, id, clientId) => { await cardTransfer.importCardArchive(bundle, clientId, id) },
-            saveImportedCard,
-          })
-          cardTransfer = createCardTransferService({ applicationRuntime, assets, directoryMedia, importConversions, saveImportedCard })
+          cardTransfer = createCardTransferService({ applicationRuntime, assets, importConversions })
           characterCatalog = createExtensionCharacterCatalog({
             runtime: applicationRuntime,
             readPackage: packageId => extensionManager.readCharacterPackage(packageId),
@@ -576,10 +519,7 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
               createBackup: () => createSqliteBackup('studio-backup'),
             },
             scripts,
-            directoryCatalog,
-            directoryResources: resourceDirectories,
-            directoryImporter,
-            batchImporter: createExtensionBatchImporter({ kernel, runtime: applicationRuntime, assets, saveImportedCard }),
+            batchImporter: createExtensionBatchImporter({ kernel, runtime: applicationRuntime, assets }),
             convertPromptResource: importConversions.promptResource,
             applicationRuntime,
             officialContent: createOfficialContentService(applicationRuntime, officialContentDirectory ? resolve(officialContentDirectory) : undefined),
@@ -611,26 +551,7 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           // Stage 4: Run recovery, start Kernel/Extensions/Scripts, and attach watchers.
           await secrets.retryPendingCleanup({ actor: { kind: 'system', id: 'studio-server' }, reason: 'server.start.secret-cleanup' })
           await resourceDownloads.initialize()
-          const startupDirectoryScan = directoryCatalog.scan()
-          rpcServices.startupDirectoryScan = startupDirectoryScan
-          await startupDirectoryScan
-          const deletionRecoveryErrors = await resourceDirectories.recoverDeletions(async id => {
-            const document = await documents.get(id)
-            return Boolean(document && !document.meta.tombstone)
-          })
-          const recoveryErrors = [
-            ...deletionRecoveryErrors,
-            ...await directoryImporter.recoverImports(),
-            ...await resourceDirectories.recoverApplies(),
-          ]
-          for (const failure of recoveryErrors) {
-            logger?.error(`Card ${failure.cardId} directory recovery requires attention: ${failure.error}`, {
-              event: 'card.directory.recovery_failed',
-              data: { cardId: failure.cardId, error: String(failure.error) },
-            })
-          }
           await observations.ready()
-          await directoryCatalog.scan()
           await applicationRuntime.initialize()
           await extensionAgentTasks.recover()
           await kernel.start()
@@ -646,9 +567,6 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           })
           await extensionManager.initialize()
           await scripts.resolve({ workspaceId: 'workspace' })
-          resources.mediaWatcher = await directoryMedia.watch(() => {
-            kernel.getEventBus().emit('directories.media.changed', {}, { publisher: { kind: 'kernel' }, source: 'studio-server' })
-          })
 
           // Stage 5: Create and bind HTTP server.
           const httpServer = createStudioHttpServer({
@@ -678,7 +596,7 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             extensionEvents: {
               subscribe: handler => {
                 const eventBus = kernel.getEventBus()
-                return eventBus.subscribe(['extensions.changed', 'extensions.data.changed', 'entity.lifecycle.changed', 'directories.media.changed', 'data.changed', agentRunListChanged], handler)
+                return eventBus.subscribe(['extensions.changed', 'extensions.data.changed', 'entity.lifecycle.changed', 'data.changed', agentRunListChanged], handler)
               },
             },
             handleExtensionOAuthCallback: url => extensionConnections.handleOAuthCallback(url),

@@ -42,9 +42,5 @@ export type StudioRpcServices = {
   logHistory?: LogHistoryReader
   networkSettings?: NetworkSettingsStore
   officialContent?: ReturnType<typeof import('../../official/official-content.js').createOfficialContentService>
-  directoryCatalog?: ReturnType<typeof import('../../resource-directories/card-directory-catalog.js').createCardDirectoryCatalog>
-  directoryResources?: ReturnType<typeof import('../../resource-directories/card-directory.js').createCardDirectoryService>
-  directoryImporter?: ReturnType<typeof import('../../resource-directories/card-directory-import.js').createCardDirectoryImporter>
-  startupDirectoryScan?: Promise<unknown>
   emitEvent?: (name: string, payload: JsonValue, context: RpcCallContext) => void
 }

@@ -29,7 +29,7 @@ async function setup() {
   const runtime = createApplicationRuntime({ dataEngine: engine, documents, promptResources, blobs, mediaAssets: { get: id => assets.getMediaAsset(id) } })
   const artifact: CardBundleArtifact = { schemaVersion: 4, artifactId: 'fog', displayName: '雾港', card: { name: '雾港' }, contextAssets: [] }
   const avatar = { bytes: defaultCardPng, mediaType: 'image/png' }
-  const cards = createCardTransferService({ applicationRuntime: runtime, assets, directoryMedia: { read: async () => undefined } as never, importConversions: {} as never, saveImportedCard: async () => {} })
+  const cards = createCardTransferService({ applicationRuntime: runtime, assets, importConversions: {} as never })
   const imported = await cards.importCardArchive({ artifact: structuredClone(artifact), avatar, background: avatar }, 'test')
   const next = { ...artifact, card: { name: '雾港新版' } }
   const archive = encodeCardBundleZip({ artifact: next, avatar })

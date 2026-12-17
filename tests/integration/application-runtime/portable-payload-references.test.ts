@@ -61,8 +61,6 @@ describe('Portable Payload dangling references', () => {
         expect((await runtime.exportCardBundle({ cardId: card.id })).artifact.extensionPayloads)
           .toEqual([{ id: 'config', ...payload }])
       }
-      const captured = await runtime.captureCardDirectoryState({ cardId: cards[0]!.id })
-      expect(captured.artifact.extensionPayloads).toEqual([{ id: 'config', ...payload }])
 
       const deleted = await runtime.deletePortableExtensionPayload({
         payloadId: created.payload.id, expectedVersion: created.payload.version,
@@ -76,7 +74,6 @@ describe('Portable Payload dangling references', () => {
       for (const card of cards) {
         expect((await runtime.getCard({ cardId: card.id })).card).toEqual(card)
         await expect(runtime.exportCardBundle({ cardId: card.id })).rejects.toThrow(missing)
-        await expect(runtime.captureCardDirectoryState({ cardId: card.id })).rejects.toThrow(missing)
       }
 
       await runtime.createPortableExtensionPayload({ artifactPayloadId: 'config', payload })

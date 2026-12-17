@@ -295,7 +295,6 @@ export function createStudioPanels(input: {
         onPreviewCardDeletion={state.previewCardDeletion}
         onExportCard={state.exportCard}
         onForkCard={state.forkCard}
-        directoryApi={state.directoryApi}
         resourceApi={state.api}
         endpoint={state.endpoint}
         onChangeResourceNode={state.previewContextAsset}

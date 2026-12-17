@@ -31,7 +31,7 @@ describe('Card extension platform event projection', () => {
       expect(await projectExtensionEvent(stores, own, b)).toBeUndefined()
       expect(await projectExtensionEvent(stores, own, { ...a, packageId: 'other.package' })).toBeUndefined()
       expect(await projectExtensionEvent(stores, event('extensions.changed', { packageId, action: 'enabled' }), a)).toBeUndefined()
-      for (const name of ['diagnostics.updated', 'extensions.data.changed', 'directories.media.changed']) {
+      for (const name of ['diagnostics.updated', 'extensions.data.changed']) {
         const input = event(name, { changesetId: 'workspace', count: 9 })
         expect(await projectExtensionEvent(stores, input, a)).toBeUndefined()
         expect(await projectExtensionEvent(stores, input, { ...a, target: { kind: 'global' } })).toEqual(input)

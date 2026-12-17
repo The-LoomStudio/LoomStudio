@@ -3,7 +3,7 @@ import { ResourceDownloadsLauncher } from '../resource-downloads/resource-downlo
 import { CardDeleteConfirmation } from '../../features/cards/ui/card-delete-confirmation.js'
 import { CharacterUpdateDialog } from '../../features/cards/ui/character-update-dialog.js'
 import { CardPackageUpdateDialog } from '../../features/resource-updates/ui/card-package-update-dialog.js'
-import { ArrowDownUp, ArrowLeft, ArrowUpCircle, BookOpen, Check, ChevronLeft, ChevronRight, Circle, Combine, Download, FileArchive, Folder, GitFork, Grid2X2, ImageDown, List, MoreHorizontal, Pencil, Play, Plus, RefreshCw, SquareArrowRightEnter, Trash2, X } from 'lucide-react'
+import { ArrowDownUp, ArrowLeft, ArrowUpCircle, BookOpen, Check, ChevronLeft, ChevronRight, Circle, Combine, Download, FileArchive, Folder, GitFork, Grid2X2, ImageDown, List, MoreHorizontal, Pencil, Play, Plus, SquareArrowRightEnter, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent, type FormEvent } from 'react'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger, Dialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, SearchField, Toggle, type MenuAction } from '@loom-studio/ui'
 import { formatDateTime, type Translator } from '../../shared/i18n/index.js'
@@ -15,7 +15,6 @@ import { PanelTabs } from '../../shared/ui/panel-tabs/index.js'
 import type { PromptResource } from '../../entities/index.js'
 import type { MacroRenderContext } from '../../features/state-variables/model/macro-renderer.js'
 import styles from './character-panel.module.scss'
-import { DirectoryDiscoveryNotice, type CardDirectoryApi } from './card-resource-overview.js'
 import { CardResourceDirectory } from './card-resource-directory.js'
 import { cardMediaUrl, useCardMediaRevision } from '../../shared/lib/card-media.js'
 import { normalizeSearchText } from '../../shared/lib/text.js'
@@ -23,7 +22,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { OpeningChoice } from '../../features/cards/model/opening-choice.js'
 import type { CharacterCardSummary } from '../../features/cards/model/character-card-summary.js'
 import { useCharacterProfileEditor } from '../../features/cards/model/use-character-profile-editor.js'
-import { useCardDirectoryDiscovery } from '../../features/cards/model/use-card-directory-discovery.js'
 import { notify } from '../../shared/notifications/index.js'
 import { ImageCropDialog } from '../../shared/ui/image-crop/image-crop-dialog.js'
 import { isAnimatedImageFile } from '../../shared/ui/image-crop/animated-image.js'
@@ -39,8 +37,7 @@ type CharacterPanelProps = {
   onCreateCard(): Promise<void>
   onForkCard(cardId: string, expectedVersion: number): Promise<void>
   onCreateTimelineFromCard(cardId: string, choice?: OpeningChoice, cardVersion?: number): Promise<boolean | void>
-  onExportCard(card: CharacterCardSummary, format: 'png' | 'polyglot' | 'loomcard' | 'directory'): Promise<void>
-  directoryApi?: CardDirectoryApi
+  onExportCard(card: CharacterCardSummary, format: 'png' | 'polyglot' | 'loomcard'): Promise<void>
   resourceApi: Pick<import('../../shared/api/studio-api.js').StudioApi, 'cards' | 'narratives' | 'textTransforms' | 'loomScripts' | 'states' | 'extensions' | 'extensionRuntime' | 'portableExtensionPayloads' | 'resourceDownloads' | 'promptResources'>
   endpoint: string
   onChangeResourceNode(id: string, partial: Partial<import('../../entities/index.js').ContextAssetNode>): void
@@ -95,7 +92,6 @@ export function CharacterPanel(props: CharacterPanelProps) {
   const [includePromptResources, setIncludePromptResources] = useState(true)
   const [exportCard, setExportCard] = useState<CharacterCardSummary>()
   const [profileTab, setProfileTab] = useState<'profile' | 'attachments'>(() => props.resourceDirectoryOpen ? 'attachments' : 'profile')
-  const { discovered, closeDiscovery, refreshing, refreshError, refreshGallery } = useCardDirectoryDiscovery(props.directoryApi, props.onRefreshCards)
   const characterPanelRef = useRef<HTMLDivElement>(null)
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const backgroundInputRef = useRef<HTMLInputElement>(null)
@@ -387,7 +383,6 @@ export function CharacterPanel(props: CharacterPanelProps) {
 
   const overlays = (
     <>
-      {discovered && props.directoryApi ? <DirectoryDiscoveryNotice catalog={discovered} api={props.directoryApi} onRefresh={props.onRefreshCards} t={props.t} onClose={closeDiscovery} /> : null}
       {updateCardDialogOpen && selected ? (
         <CharacterUpdateDialog
           open
@@ -448,7 +443,6 @@ export function CharacterPanel(props: CharacterPanelProps) {
         onClose={() => setExportCard(undefined)}
       >
         <div className={styles.exportOptions}>
-          <ExportOption description={props.t('character.saveDirectoryDescription')} icon={<Folder aria-hidden="true" />} label={props.t('character.saveDirectory')} onClick={() => exportCard && exportSelectedCard(exportCard, 'directory')} />
           <ExportOption description={props.t('character.exportPngDescription')} icon={<ImageDown aria-hidden="true" />} label={props.t('character.exportPng')} onClick={() => exportCard && exportSelectedCard(exportCard, 'png')} />
           <ExportOption description={props.t('character.exportPolyglotDescription')} icon={<Combine aria-hidden="true" />} label={props.t('character.exportPolyglot')} onClick={() => exportCard && exportSelectedCard(exportCard, 'polyglot')} />
           <ExportOption description={props.t('character.exportLoomCardDescription')} icon={<FileArchive aria-hidden="true" />} label={props.t('character.exportLoomCard')} onClick={() => exportCard && exportSelectedCard(exportCard, 'loomcard')} />
@@ -527,7 +521,6 @@ export function CharacterPanel(props: CharacterPanelProps) {
                 <>
                   <div className={styles.galleryToolbarMain}>
                     <div className={styles.galleryActions}>
-                      {props.directoryApi ? <button aria-label={props.t('directory.refresh')} className={styles.toolbarButton} disabled={refreshing || props.busy} title={props.t('directory.refresh')} type="button" onClick={() => void refreshGallery()}><RefreshCw aria-hidden="true" /></button> : null}
                       <button aria-label={props.t('character.import')} className={styles.toolbarButton} disabled={props.busy} title={props.t('character.import')} type="button" onClick={() => cardImportInputRef.current?.click()}><SquareArrowRightEnter aria-hidden="true" /></button>
                       <ResourceDownloadsLauncher compact kind="card" api={props.resourceApi.resourceDownloads} cardId={targetCardId} promptResourceApi={props.resourceApi.promptResources} onChanged={props.onRefreshCards} t={props.t} />
                       <button aria-label={props.t('character.create')} className={styles.createButton} disabled={props.busy} title={props.t('character.create')} type="button" onClick={() => void props.onCreateCard().catch(err => {
@@ -583,7 +576,6 @@ export function CharacterPanel(props: CharacterPanelProps) {
               )}
             </header>
 
-            {refreshError ? <p role="alert" className={styles.mediaNotice}>{refreshError}</p> : null}
             {filteredCards.length === 0 ? <p className={styles.empty}>{props.t('character.empty')}</p> : hasRecentSection ? (
               <div className={styles.gallerySections}>
                 <section className={styles.gallerySection}>
@@ -847,7 +839,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
                 }}
               />
             </div>
-            {profileTab === 'attachments' ? <div role="tabpanel" id="card-attachments-panel" aria-labelledby="card-attachments-tab"><CardResourceDirectory key={selected.id} api={props.resourceApi} endpoint={props.endpoint} directoryApi={props.directoryApi} cardId={selected.id} resources={props.resources ?? []} onChangeNode={props.onChangeResourceNode} onCommitNode={props.onCommitResourceNode} onRefreshCards={props.onRefreshCards} onOpenLore={props.onOpenLore} selectedTreeId={props.resourceDirectorySelectedId} expandedTreeIds={props.resourceDirectoryExpandedIds} onTreeStateChange={props.onResourceDirectoryStateChange} t={props.t} /></div> : <div role="tabpanel" id="card-profile-panel" aria-labelledby="card-profile-tab">
+            {profileTab === 'attachments' ? <div role="tabpanel" id="card-attachments-panel" aria-labelledby="card-attachments-tab"><CardResourceDirectory key={selected.id} api={props.resourceApi} endpoint={props.endpoint} cardId={selected.id} resources={props.resources ?? []} onChangeNode={props.onChangeResourceNode} onCommitNode={props.onCommitResourceNode} onRefreshCards={props.onRefreshCards} onOpenLore={props.onOpenLore} selectedTreeId={props.resourceDirectorySelectedId} expandedTreeIds={props.resourceDirectoryExpandedIds} onTreeStateChange={props.onResourceDirectoryStateChange} t={props.t} /></div> : <div role="tabpanel" id="card-profile-panel" aria-labelledby="card-profile-tab">
               <section className={styles.profileContent}>
                 <div>
                   <h3>{props.t('character.description')}</h3>
@@ -997,7 +989,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
     </aside>
   )
 
-  function exportSelectedCard(card: CharacterCardSummary, format: 'png' | 'polyglot' | 'loomcard' | 'directory') {
+  function exportSelectedCard(card: CharacterCardSummary, format: 'png' | 'polyglot' | 'loomcard') {
     setExportCard(undefined)
     void props.onExportCard(card, format).catch(() => undefined)
   }

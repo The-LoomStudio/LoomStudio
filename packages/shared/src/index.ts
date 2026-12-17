@@ -39,7 +39,6 @@ export type {
   LoreMount,
   LoreMountSource,
 } from './prompt-resource-contracts.js'
-export type { CardDirectoryPreview, CardDirectorySaveResult, CardDirectoryEntry, CardDirectoryCatalog, OpenCardDirectoryResult, CardDirectoryAttachment } from './resource-directories.js'
 export type {
   StateArtifact,
   StateComponentTemplate,

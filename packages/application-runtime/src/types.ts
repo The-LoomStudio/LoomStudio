@@ -216,8 +216,6 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   applyPromptPackageUpdate(input: ApplyPromptPackageUpdateInput, context?: RuntimeRequestContext): Promise<ApplyPromptPackageUpdateResult>
   previewCardPackageUpdate(input: PreviewCardPackageUpdateInput): Promise<PreviewCardPackageUpdateResult>
   applyCardPackageUpdate(input: ApplyCardPackageUpdateInput, context?: RuntimeRequestContext): Promise<UpdateCardResult>
-  captureCardDirectoryState(input: { cardId: string }): Promise<{ artifact: CardBundleArtifact; snapshot: JsonObject }>
-  applyCardDirectoryState(input: { cardId: string; artifact: CardBundleArtifact; snapshot: JsonObject }, context?: RuntimeRequestContext): Promise<{ mutation: { changesetId: string } }>
   initialize(): Promise<void>
   installOfficialContent(input: InstallOfficialContentInput, context?: RuntimeRequestContext): Promise<InstallOfficialContentResult>
   getExtensionStateDefinitions: ReturnType<typeof import('./runtime/state-migration.js').createStateMigrationMethods>['getExtensionStateDefinitions']
