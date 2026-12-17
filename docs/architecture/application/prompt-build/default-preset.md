@@ -74,6 +74,6 @@ Session Contribution 可携带原生消息批次：Native 调用与 `tool` 结�
 
 [`default-preset.test.ts`](../../../../tests/integration/application-runtime/default-preset.test.ts) 使用临时 SQLite 与测试 Gateway，验证创建、复制、宏、Lore、Narrative 文本变换、Session、工具双通道、Preview 与实际请求一致性，以及预留块与编辑位置。
 
-[`compiler.test.ts`](../../../../tests/unit/prompt-builder/compiler.test.ts) 验证骨架隔离、节点开关 / Activation、Session 边界和禁用显式锚点不被旧 fallback 重新注入。自动化验证不代替真实模型的写作效果与缓存测量。
+[`compiler.test.ts`](../../../../tests/unit/application-runtime/compiler.test.ts) 验证骨架隔离、节点开关 / Activation、Session 边界和禁用显式锚点不被旧 fallback 重新注入。自动化验证不代替真实模型的写作效果与缓存测量。
 
 [`default-preset-lifecycle.test.ts`](../../../../tests/integration/application-runtime/default-preset-lifecycle.test.ts) 使用磁盘临时 SQLite 与脚本化模型模拟 105 节点分支剧情、三轮用户交互、七次 Provider 请求、工具实际读写、写后故障、数据库重开、调用前取消及独立 Session。当前使用持久化记忆来源夹具，工具回放和跨轮基线冻结均为普通通过测试；未注册来源的生产迁移路径不由此宣称正确。1～40 楼剧情记忆交接用例另见 `narrative-context.test.ts`；这里的生命周期用例不证明完整自动调度或真实 Provider 容量已经验收。

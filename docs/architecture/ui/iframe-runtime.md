@@ -77,4 +77,4 @@ Loom Script 的 mount/update 串行执行；能力响应不进入这条队列，
 - `tests/unit/client/loom-script-renderer-runtime.test.ts`：并发投影、实例更新和回收。
 - `tests/unit/client/client-extension-host.test.ts`：声明／授权与旧 ctx 撤销。
 - `tests/integration/studio-server/extension-ui-grants.test.ts`：RPC 校验、默认拒绝、重启持久化和撤销。
-- [浏览器探针](../../../tests/probes/client/iframe-runtime.md)：真实 iframe、SDK、异步 mount、导航和尺寸；不读取真实业务数据。
+- 浏览器探针（已移出仓库）：真实 iframe、SDK、异步 mount、导航和尺寸；不读取真实业务数据。

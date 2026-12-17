@@ -107,8 +107,7 @@ ST 扩展导入时只将世界书写入 Prompt Resource，不再复制进内联 
 ## 实现位置
 
 - [Card Artifact 与导入导出](../../../packages/application-runtime/src/cards/card-bundle.ts)
-- [Card 文件投影](../../../apps/studio-server/src/codecs/card-bundle-files.ts)
-- [ZIP 容器](../../../apps/studio-server/src/codecs/card-bundle-zip.ts)
+- [统一打包与 ZIP 容器](../../../apps/studio-server/src/codecs/unified-package-v3.ts)
 - [ZIP 完整性元数据](../../../packages/kernel/src/asset-store/containers/zip-checksums.ts)
 - [PNG 容器](../../../apps/studio-server/src/codecs/card-png.ts)
 - [媒体 HTTP 缓存与路由](../../../apps/studio-server/src/http/http-server.ts)、[Client 媒体 URL 构造](../../../apps/studio-client/src/shared/lib/card-media.ts)

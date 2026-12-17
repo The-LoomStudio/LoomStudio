@@ -15,7 +15,7 @@
 - **资源引用解析 (`src/resource-reference.ts`)**：提供带版本/行范围的 `ResourceReference` 与实体导航 `EntityReference` 的 URI 编解码；只校验引用形状，不查询目标是否存在，也不拥有 UI 展示模型；
 - **Prompt Resource 挂载契约 (`src/prompt-resource-contracts.ts`)**：提供 `LoreMount` 及其列表/替换 Zod Schema；`source` 支持 `manual/global` 和预设消费者，引用保留包内或外部 identity，解析结果允许为 `null`。替换输入在 `loreResourceIds` 与 `mounts` 中严格二选一，后者支持按 Mount ID 保留失效引用；Schema 不决定目标可用性或运行时是否注入；
 - **共享边界 Schema**：Prompt Resource 图标显示元数据由 `promptResourceDisplayMetadataSchema` 约束包 ID、相对路径与可选安装目标；它只验证数据形状，不解析安装或取用图像。其他 Loom Script、Tool Mount 与搜索输入 Schema 也在 `src/` 中由共享包持有，消费者应复用这些合同；
-- **状态与资源目录类型**：定义卡片目录格式（`resource-directories.ts`）与状态贡献契约（`state-contribution.ts`）。
+- **状态贡献类型**：定义扩展/卡片状态贡献契约（`state-contribution.ts`）。
 
 ---
 
@@ -31,7 +31,7 @@
 
 ## 公共入口
 
-Package 通过 `package.json#exports` 提供 11 个公共入口；客户端按需引入子路径可避免在浏览器启动阶段提前加载全量边界 Schema 或词表：
+Package 通过 `package.json#exports` 提供 10 个公共入口；客户端按需引入子路径可避免在浏览器启动阶段提前加载全量边界 Schema 或词表：
 
 | 子路径 | 源码入口 | 职责与说明 |
 |---|---|---|
@@ -40,7 +40,6 @@ Package 通过 `package.json#exports` 提供 11 个公共入口；客户端按�
 | `./macros` | [`src/macros.ts`](./src/macros.ts) | 变量宏渲染引擎（`renderVariableMacros`、`createVariableRenderContext`、`canonicalMacroName`） |
 | `./chat` | [`src/chat.ts`](./src/chat.ts) | 对话消息与附件基础契约（配合 `chat-attachments.ts`） |
 | `./state-contribution` | [`src/state-contribution.ts`](./src/state-contribution.ts) | 扩展/卡片状态贡献契约 |
-| `./resource-directories` | [`src/resource-directories.ts`](./src/resource-directories.ts) | 卡片与资源目录结构类型（`CardDirectoryCatalog` 等） |
 | `./tool-mounts` | [`src/tool-mount-contracts.ts`](./src/tool-mount-contracts.ts) | Tool 挂载契约 Schema |
 | `./loom-scripts` | [`src/loom-script-contracts.ts`](./src/loom-script-contracts.ts) | Loom Script 契约与元数据边界 |
 | `./tokenizer` | [`src/tokenizer/index.ts`](./src/tokenizer/index.ts) | 同步纯文本 Token 计数（`countText`，基于 `gpt-tokenizer` `o200k_base`）；详见 [tokenizer/README.md](./src/tokenizer/README.md) |

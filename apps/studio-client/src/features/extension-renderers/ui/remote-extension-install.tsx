@@ -43,12 +43,6 @@ export function RemoteExtensionInstall(props: {
   const [stagedTask, setStagedTask] = useState<{ taskId: string; token: string }>()
   const [downloadStatus, setDownloadStatus] = useState('')
   const [preview, setPreview] = useState(props.preview)
-  const [bundledDependencies, setBundledDependencies] = useState<Array<{
-    packageId: string
-    bundledVersion: string
-    action: 'install' | 'skip' | 'conflict'
-    reason?: string
-  }>>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<Awaited<ReturnType<StudioApi['extensions']['commitRemoteInstall']>>>()
@@ -126,7 +120,6 @@ export function RemoteExtensionInstall(props: {
           setDownloadStatus(t('renderer.remote.preparingPreview'))
           const previewRes = await props.downloadsApi.previewUse(current.id)
           setStagedTask({ taskId: current.id, token: previewRes.token })
-          setBundledDependencies(previewRes.bundledDependencies ?? [])
           setPreview({
             token: previewRes.token,
             packages: previewRes.packages.map(p => ({
@@ -139,6 +132,7 @@ export function RemoteExtensionInstall(props: {
               commit: p.commit,
               description: p.description,
             })),
+            ...(previewRes.bundledDependencies ? { bundledDependencies: previewRes.bundledDependencies } : {}),
           } as Preview)
         }
         return
@@ -194,7 +188,7 @@ export function RemoteExtensionInstall(props: {
   return <Dialog closeLabel={defaultDialogT('common.close')} open title={t('renderer.install')} dismissible={!busy} onClose={props.onClose}
     actions={<>
       <Button disabled={busy} onClick={props.onClose}>{t(props.firstSetup ? 'renderer.remote.skip' : 'renderer.remote.cancel')}</Button>
-      {!props.preview && preview ? <Button disabled={busy} onClick={() => { setPreview(undefined); setBundledDependencies([]); setError('') }}>{t('renderer.back')}</Button> : null}
+      {!props.preview && preview ? <Button disabled={busy} onClick={() => { setPreview(undefined); setError('') }}>{t('renderer.back')}</Button> : null}
       <Button disabled={busy || (!preview && (!canPrepare || (method === 'official' && officialLoading)))} onClick={() => void (preview ? install() : prepare())}>
         <Download size={16} aria-hidden="true" />{busy ? t('renderer.remote.busy') : preview ? t('renderer.remote.confirm') : t('renderer.remote.prepare')}
       </Button>
@@ -268,9 +262,9 @@ export function RemoteExtensionInstall(props: {
         <span className={styles.source}>{item.source?.url ?? 'ZIP'}</span>
         {item.commit ? <code>{item.commit.slice(0, 12)}</code> : null}
       </li>)}</ul> : null}
-      {preview && bundledDependencies.length > 0 ? <div className={styles.bundledSection}>
-        <strong>随包依赖 ({bundledDependencies.length})</strong>
-        <ul className={styles.bundledList}>{bundledDependencies.map(dep => (
+      {preview?.bundledDependencies && preview.bundledDependencies.length > 0 ? <div className={styles.bundledSection}>
+        <strong>随包依赖 ({preview.bundledDependencies.length})</strong>
+        <ul className={styles.bundledList}>{preview.bundledDependencies.map(dep => (
           <li key={dep.packageId} className={dep.action === 'conflict' ? styles.bundledConflict : styles.bundledItem}>
             <span><code>{dep.packageId}</code> · {dep.bundledVersion}</span>
             <span className={styles.bundledAction}>

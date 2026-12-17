@@ -197,6 +197,7 @@ export function encodeUnifiedCardPackageFiles(
     id: packageId,
     version,
     displayName,
+    ...(parsedRelease?.update ? { update: parsedRelease.update } : {}),
     engines: { studio: '*' },
     character: {
       source: 'character.json',

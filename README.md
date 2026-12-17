@@ -224,8 +224,7 @@ LoomStudio/
 - **[`docs/guide/workspace-development.md`](docs/guide/workspace-development.md)** — 全仓开发规范、共同契约与任务路线
 - **[`docs/guide/beta-release.md`](docs/guide/beta-release.md)** — 玩家安装、数据目录、发行命令与 Beta 限制
 - **[`docs/architecture/`](docs/architecture/)** — 核心领域稳定架构合同（PromptBuild、Timeline / Session、Agent、State、Workspace）
-- **[`docs/workbench/`](docs/workbench/)** — 演进中的设计提案与讨论
-- **本地 `docs/archive/`** — 冻结的历史材料，不代表内容全部已实现；该目录被 Git 忽略，不随 GitHub 仓库分发
+- 个人规划、草稿、议题和历史归档存放于仓库外部工作区，不随本仓库分发
 
 ---
 

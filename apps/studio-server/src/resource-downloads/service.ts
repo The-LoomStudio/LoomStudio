@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { unzipSafely } from '@loom-studio/kernel/platform'
 import { createId } from '@loom-studio/shared'
 import type { Logger } from '@loom-studio/logging'
 import type { ExtensionManifest } from '@loom-studio/extension-sdk'
@@ -121,25 +120,6 @@ export function createResourceDownloadService(options: {
     timer = setInterval(() => { void checkUpdates().catch(error => options.logger?.error('Resource update check failed', { event: 'resource.update.failed', data: { message: safeDownloadError(error) } })) }, 60_000)
     timer.unref()
     void checkUpdates().catch(error => options.logger?.error('Resource update check failed', { event: 'resource.update.failed', data: { message: safeDownloadError(error) } }))
-  }
-  async function releaseMetadata(bytes: Uint8Array): Promise<{ id: string; version: string; manifestUrl?: string } | undefined> {
-    const files = await unzipSafely(bytes, {
-      maxEntryCount: 10_000,
-      maxEntryBytes: 64 * 1024,
-      maxBundleBytes: 64 * 1024,
-      validatePath: () => {},
-      filterEntry: name => name === 'manifest.json',
-      label: 'Resource Manifest',
-    })
-    const manifestBytes = files.get('manifest.json')
-    if (!manifestBytes) throw new Error('Resource Manifest is missing manifest.json')
-    const manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(manifestBytes)) as { release?: { id?: unknown; version?: unknown; update?: { manifestUrl?: unknown } } }
-    if (manifest.release === undefined) return undefined
-    const release = manifest.release
-    if (!release || typeof release.id !== 'string' || !release.id.trim() || typeof release.version !== 'string' || !semver.valid(release.version)) throw new Error('Resource release metadata requires a stable ID and SemVer version')
-    const manifestUrl = release.update?.manifestUrl
-    if (manifestUrl !== undefined && typeof manifestUrl !== 'string') throw new Error('Invalid release update Manifest URL')
-    return { id: release.id, version: release.version, ...(typeof manifestUrl === 'string' ? { manifestUrl: publicUrl(manifestUrl).href } : {}) }
   }
   async function inspect(bytes: Uint8Array, kind: ResourceCandidate['kind'], root: string) {
     if (kind === 'preset' && isLikelyJsonBytes(bytes)) {

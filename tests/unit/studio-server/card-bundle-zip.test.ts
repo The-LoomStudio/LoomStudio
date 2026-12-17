@@ -28,6 +28,7 @@ describe('Unified v3 Card Package', () => {
       id: 'author.fog-harbor',
       version: '1.3.0',
       displayName: '雾港纪事',
+      update: release.update,
     })
 
     const png = encodeCardBundlePng(defaultCardPng, encoded)
