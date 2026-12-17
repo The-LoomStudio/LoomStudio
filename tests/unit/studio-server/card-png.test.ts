@@ -56,6 +56,6 @@ describe('Loom Card PNG', () => {
     const payloadOffset = png.indexOf(Buffer.from('UEsDBA=='))
     expect(payloadOffset).toBeGreaterThan(0)
     png[payloadOffset] = 0x21
-    expect(() => readCardPngArchive(png)).toThrow('Invalid Loom Bundle PNG Base64')
+    expect(() => readCardPngArchive(png)).toThrow('Invalid Loom Package PNG Base64')
   })
 })

@@ -1,7 +1,7 @@
 import type { ExtensionManifest } from '@loom-studio/extension-sdk'
 import { isRecord, type JsonValue } from '@loom-studio/shared'
 import { zipSync } from 'fflate'
-import { unzipSafely } from '../platform/index.js'
+import { unwrapPackageBytes } from '../platform/index.js'
 import { randomUUID } from 'node:crypto'
 import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -172,17 +172,13 @@ export async function installExtensionPackageFromZip(options: {
 }
 
 export async function readExtensionPackageZip(source: Uint8Array): Promise<Record<string, Uint8Array>> {
-  if (source.byteLength > maxPackageBytes) {
-    throw new Error('Extension Package exceeds the local install size limit')
-  }
-  const files = await unzipSafely(source, {
+  const unwrapped = await unwrapPackageBytes(source, {
     maxEntryCount: maxPackageFiles,
     maxEntryBytes: maxPackageBytes,
     maxBundleBytes: maxPackageBytes,
-    validatePath: path => { safeZipEntryPath('/loom-extension-archive', path) },
     label: 'Extension Package',
   })
-  return Object.fromEntries(files)
+  return Object.fromEntries(unwrapped.files)
 }
 
 async function resolveZipPackageDirectory(root: string): Promise<string> {
