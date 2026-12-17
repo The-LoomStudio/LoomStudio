@@ -7,7 +7,6 @@ import type { Logger } from '@loom-studio/logging'
 import type { ResourceDownloadService } from '../resource-downloads/service.js'
 import type { ServerExtensionManager } from '@loom-studio/kernel/extension-manager'
 import type { createCardTransferService } from '../codecs/card-transfer-service.js'
-import { decodePromptResourceZip } from '../codecs/prompt-resource-zip.js'
 import {
   decodeUnifiedCardPackageV3,
   decodeUnifiedPresetPackageV3,
@@ -50,7 +49,7 @@ export function createResourceDownloadUse(options: {
       if (unified.kind !== 'preset') throw new Error('Downloaded package is not a Preset package')
       return decodeUnifiedPresetPackageV3(unified.files, unified.manifest)
     }
-    return await decodePromptResourceZip(bytes)
+    throw new Error('Preset resource must be single-file loom.promptResource v2 JSON or a unified manifestVersion 3 preset package')
   }
   async function trackAdopted(taskId: string, targetId?: string): Promise<string | undefined> {
     try {

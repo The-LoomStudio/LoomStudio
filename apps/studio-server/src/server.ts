@@ -27,7 +27,6 @@ import {
   createServerExtensionManager,
 } from '@loom-studio/kernel/extension-manager'
 import { createExtensionScriptArchiveExporter } from './extensions/extension-script-export.js'
-import { loadPromptResourceFiles } from './codecs/prompt-resource-files.js'
 import { createScriptService } from './scripts/script-service.js'
 import { createKernel } from '@loom-studio/kernel'
 import { queryExtensionLogs, readLogFailure, type Logger, type LogReader, type LogHistoryReader } from '@loom-studio/logging'
@@ -421,7 +420,6 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           extensionManager = createServerExtensionManager({
             logger: options.extensionLogger ?? options.logger?.child('extension.manager'),
             exportExtensionArchive,
-            loadPromptResourceFiles,
             host: extensionHost,
             diagnostics,
             engine: dataEngine,

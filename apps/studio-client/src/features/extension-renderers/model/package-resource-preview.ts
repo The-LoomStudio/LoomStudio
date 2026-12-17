@@ -87,18 +87,17 @@ export function previewPackageResource(entry: PackageResourceEntry, source: stri
     }
     return { ...summary, facts, sections: [], source: JSON.stringify(value, null, 2) }
   }
-  const files = value.schema === 'loom.promptResource.files.v1'
+  if (value.schema === 'loom.promptResource.files.v1') {
+    throw new Error('Split-file Prompt Resource format (loom.promptResource.files.v1) is no longer supported')
+  }
   const root = record(value.rootNode)
   const sections: PreviewSection[] = []
   function visit(raw: unknown, ancestors: string[], depth: number) {
     if (depth > 128) throw new Error('Prompt resource tree exceeds 128 levels')
     const node = record(raw)
-    const meta = files ? record(node.metadata) : node
-    const path = [...ancestors, typeof meta.label === 'string' ? meta.label : String(meta.id ?? '')]
+    const path = [...ancestors, typeof node.label === 'string' ? node.label : String(node.id ?? '')]
     if (node.body !== undefined && typeof node.body !== 'string') throw new Error('Invalid prompt resource body')
-    if (typeof node.body === 'string') sections.push({ label: path.join(' / '), ...(files
-      ? { source: `${entry.source.slice(0, entry.source.lastIndexOf('/') + 1)}${node.body}` }
-      : { body: node.body }) })
+    if (typeof node.body === 'string') sections.push({ label: path.join(' / '), body: node.body })
     if (node.children !== undefined) {
       if (!Array.isArray(node.children)) throw new Error('Invalid prompt resource children')
       node.children.forEach(child => visit(child, path, depth + 1))

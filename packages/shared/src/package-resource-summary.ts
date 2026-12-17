@@ -17,11 +17,13 @@ export function summarizePackageResource(kind: PackageResourceSummaryKind, sourc
   }
   const value = record(JSON.parse(source))
   if (kind === 'preset' || kind === 'lore' || kind === 'prompt') {
+    if (value.schema === 'loom.promptResource.files.v1') {
+      throw new Error('Split-file Prompt Resource format (loom.promptResource.files.v1) is no longer supported')
+    }
     const root = record(value.rootNode)
-    const metadata = value.schema === 'loom.promptResource.files.v1' ? record(root.metadata) : root
     return {
-      title: typeof metadata.label === 'string' ? metadata.label : undefined,
-      description: typeof metadata.meta === 'string' ? metadata.meta : undefined,
+      title: typeof root.label === 'string' ? root.label : undefined,
+      description: typeof root.meta === 'string' ? root.meta : undefined,
     }
   }
   return {

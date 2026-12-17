@@ -1,13 +1,12 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { zipSync, unzipSync, strToU8 } from 'fflate'
+import { zipSync, strToU8 } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { createBuiltinSourceAdapters } from '../../../apps/studio-server/src/resource-downloads/sources.js'
 import { createResourceDownloadService } from '../../../apps/studio-server/src/resource-downloads/service.js'
 import { encodeCardBundleZip } from '../../../apps/studio-server/src/codecs/card-bundle-zip.js'
 import { defaultCardPng } from '../../../apps/studio-server/src/codecs/card-png.js'
-import { encodePromptResourceZip } from '../../../apps/studio-server/src/codecs/prompt-resource-zip.js'
 import type { ResourceDownloadService } from '../../../apps/studio-server/src/resource-downloads/service.js'
 
 function archive(version = '1.0.0', dependencies: unknown[] = []) {
@@ -143,21 +142,18 @@ describe('resource download tasks', () => {
     await service.close()
   }))
 
-  it('verifies optional preset release metadata and keeps legacy packages manual-only', async () => fixture(async directory => {
-    const artifact = { format: 'loom.promptResource' as const, schemaVersion: 2 as const, resourceKind: 'preset' as const, rootNode: { id: 'root', kind: 'module' as const, label: 'Preset', children: [] } }
-    const legacy = encodePromptResourceZip(artifact)
-    const files = unzipSync(legacy)
-    const manifest = JSON.parse(new TextDecoder().decode(files['manifest.json']))
-    files['manifest.json'] = strToU8(JSON.stringify({ ...manifest, release: { id: 'author.preset', version: '1.2.0', update: { manifestUrl: 'https://cdn.example/manifest.json' } } }))
-    const versioned = zipSync(files)
-    const service = createResourceDownloadService({ directory, transport: async url => url.endsWith('legacy.zip') ? legacy : versioned })
+  it('verifies optional preset release metadata on single-file JSON and keeps unversioned presets manual-only', async () => fixture(async directory => {
+    const baseArtifact = { format: 'loom.promptResource' as const, schemaVersion: 2 as const, resourceKind: 'preset' as const, rootNode: { id: 'root', kind: 'module' as const, label: 'Preset', children: [] } }
+    const unversioned = strToU8(JSON.stringify(baseArtifact))
+    const versioned = strToU8(JSON.stringify({ ...baseArtifact, metadata: { release: { id: 'author.preset', version: '1.2.0', update: { manifestUrl: 'https://cdn.example/manifest.json' } } } }))
+    const service = createResourceDownloadService({ directory, transport: async url => url.endsWith('unversioned.json') ? unversioned : versioned })
     await service.initialize()
-    const modern = await service.resolve({ url: 'https://cdn.example/preset.zip', kind: 'preset' })
+    const modern = await service.resolve({ url: 'https://cdn.example/preset.json', kind: 'preset' })
     const modernTask = await service.start({ candidateId: modern.candidates[0]!.id })
     expect(await finished(service, modernTask.id)).toMatchObject({ status: 'ready', packageId: 'author.preset', version: '1.2.0' })
     expect(await service.track({ taskId: modernTask.id })).toMatchObject({ installedVersion: '1.2.0' })
     expect(await service.prepareDependencies(modernTask.id)).toMatchObject({ dependencies: [], candidates: [], unsupported: expect.any(String) })
-    const old = await service.resolve({ url: 'https://cdn.example/legacy.zip', kind: 'preset' })
+    const old = await service.resolve({ url: 'https://cdn.example/unversioned.json', kind: 'preset' })
     const oldTask = await service.start({ candidateId: old.candidates[0]!.id })
     expect(await finished(service, oldTask.id)).toMatchObject({ status: 'ready' })
     expect(service.get(oldTask.id).version).toBeUndefined()

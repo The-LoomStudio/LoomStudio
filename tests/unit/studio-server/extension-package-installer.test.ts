@@ -1,4 +1,3 @@
-import { projectPromptResourceFiles } from '../../../apps/studio-server/src/codecs/prompt-resource-files.js'
 import { mkdtemp, mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -32,28 +31,31 @@ describe('local Extension Package installer', () => {
     } else await expect(installation).rejects.toThrow()
   })
 
-  it.each(['valid', 'missing', 'escape', 'symlink'])('validates indexed Prompt Resource files: %s', async mode => {
+  it('installs single-file Prompt Resource JSON and rejects deprecated files.v1 index', async () => {
     const root = await temporaryRoot()
-    const source = await writePackage(root, 'source', 'example.prompt-files', '1.0.0')
-    const manifest = JSON.parse(await readFile(join(source, 'manifest.json'), 'utf8'))
-    manifest.contributes = { promptResources: [{ id: 'preset', resourceKind: 'prompt', source: './preset/index.json' }] }
-    await writeFile(join(source, 'manifest.json'), JSON.stringify(manifest))
-    const files: Record<string, Uint8Array> = {}
-    const index = projectPromptResourceFiles({ format: 'loom.promptResource', schemaVersion: 2, resourceKind: 'prompt',
-      rootNode: { id: 'root', kind: 'module', label: 'Preset', body: 'Markdown body' } }, files)
-    await mkdir(join(source, 'preset/entries'), { recursive: true })
-    if (mode === 'escape') index.rootNode.body = '../../outside.md'
-    if (mode === 'valid') await writeFile(join(source, 'preset/entries/0.md'), files['entries/0.md']!)
-    if (mode === 'symlink') {
-      await writeFile(join(root, 'outside.md'), 'outside')
-      await symlink(join(root, 'outside.md'), join(source, 'preset/entries/0.md'))
-    }
-    await writeFile(join(source, 'preset/index.json'), JSON.stringify(index))
-    const installation = installExtensionPackageFromDirectory({ sourceDirectory: source, installedDirectory: join(root, 'installed') })
-    if (mode === 'valid') {
-      const installed = await installation
-      expect(await readFile(join(installed.directory, 'preset/entries/0.md'), 'utf8')).toBe('Markdown body')
-    } else await expect(installation).rejects.toThrow()
+    const validSource = await writePackage(root, 'source-valid', 'example.prompt-single', '1.0.0')
+    const validManifest = JSON.parse(await readFile(join(validSource, 'manifest.json'), 'utf8'))
+    validManifest.contributes = { promptResources: [{ id: 'preset', resourceKind: 'prompt', source: './preset.json' }] }
+    await writeFile(join(validSource, 'manifest.json'), JSON.stringify(validManifest))
+    await writeFile(join(validSource, 'preset.json'), JSON.stringify({
+      format: 'loom.promptResource',
+      schemaVersion: 2,
+      resourceKind: 'prompt',
+      rootNode: { id: 'root', kind: 'module', label: 'Preset', body: 'Markdown body' },
+    }))
+    const installed = await installExtensionPackageFromDirectory({ sourceDirectory: validSource, installedDirectory: join(root, 'installed') })
+    expect(await readFile(join(installed.directory, 'preset.json'), 'utf8')).toContain('Markdown body')
+
+    const legacySource = await writePackage(root, 'source-legacy', 'example.prompt-legacy', '1.0.0')
+    const legacyManifest = JSON.parse(await readFile(join(legacySource, 'manifest.json'), 'utf8'))
+    legacyManifest.contributes = { promptResources: [{ id: 'preset', resourceKind: 'prompt', source: './index.json' }] }
+    await writeFile(join(legacySource, 'manifest.json'), JSON.stringify(legacyManifest))
+    await writeFile(join(legacySource, 'index.json'), JSON.stringify({
+      schema: 'loom.promptResource.files.v1',
+      artifact: { format: 'loom.promptResource', schemaVersion: 2, resourceKind: 'prompt' },
+      rootNode: { metadata: { id: 'root', kind: 'module', label: 'Legacy' } },
+    }))
+    await expect(installExtensionPackageFromDirectory({ sourceDirectory: legacySource, installedDirectory: join(root, 'installed') })).rejects.toThrow('no longer supported')
   })
 
   it('rejects a static background package whose declared image is missing before installation', async () => {
@@ -189,7 +191,7 @@ describe('local Extension Package installer', () => {
         '../outside.js': new TextEncoder().encode('nope'),
       }),
       installedDirectory: join(root, 'installed'),
-    })).rejects.toThrow('escapes its root')
+    })).rejects.toThrow('Unsafe package entry path')
   })
 
   it('rejects an oversized ZIP before attempting to unpack it', async () => {
@@ -208,7 +210,7 @@ describe('local Extension Package installer', () => {
         '..\\outside.js': new TextEncoder().encode('nope'),
       }),
       installedDirectory: join(root, 'installed'),
-    })).rejects.toThrow('unsafe path')
+    })).rejects.toThrow('Unsafe package entry path')
   })
 })
 

@@ -15,8 +15,6 @@ import {
 } from '@loom-studio/kernel/extension-manager'
 import { writeJsonAtomically } from '@loom-studio/kernel/platform'
 import { decodeCardBundleZip } from '../codecs/card-bundle-zip.js'
-import { decodePromptResourceZip } from '../codecs/prompt-resource-zip.js'
-import { loadPromptResourceFiles } from '../codecs/prompt-resource-files.js'
 import { isPng, readCardPngArchive, readPolyglotArchive } from '../codecs/card-png.js'
 import {
   decodeUnifiedCardPackageV3,
@@ -165,17 +163,15 @@ export function createResourceDownloadService(options: {
       }
       if (kind === 'preset') decodeUnifiedPresetPackageV3(unified.files, unified.manifest)
       if (kind === 'card') decodeUnifiedCardPackageV3(unified.files, unified.manifest)
-      const installed = await installExtensionPackageFromZip({ source: bytes, installedDirectory: join(root, 'package'), flat: true, loadPromptResourceFiles })
+      const installed = await installExtensionPackageFromZip({ source: bytes, installedDirectory: join(root, 'package'), flat: true })
       return { directory: installed.directory, manifest: installed.manifest }
     }
     if (kind === 'extension') {
-      const installed = await installExtensionPackageFromZip({ source: bytes, installedDirectory: join(root, 'package'), flat: true, loadPromptResourceFiles })
+      const installed = await installExtensionPackageFromZip({ source: bytes, installedDirectory: join(root, 'package'), flat: true })
       return { directory: installed.directory, manifest: installed.manifest }
     }
     if (kind === 'preset') {
-      const artifact = await decodePromptResourceZip(bytes)
-      if (artifact.resourceKind !== 'preset') throw new Error('Downloaded resource is not a preset')
-      return { release: await releaseMetadata(bytes) }
+      throw new Error('Preset downloads must be either single-file loom.promptResource v2 JSON or a unified manifestVersion 3 preset package')
     }
     if (isPng(bytes)) {
       const archive = readCardPngArchive(bytes) ?? readPolyglotArchive(bytes)
@@ -205,13 +201,13 @@ export function createResourceDownloadService(options: {
       if (prepared.target.kind === 'git') {
         const acquired = await (options.acquireGit
           ? options.acquireGit(prepared.target, root, controller.signal)
-          : acquireExtension(prepared.target, root, { signal: controller.signal, loadPromptResourceFiles }))
+          : acquireExtension(prepared.target, root, { signal: controller.signal }))
         manifest = acquired.manifest; directory = acquired.directory
         if (acquired.source?.kind === 'git') {
           const ref = acquired.source.ref
           entry.fixed ||= !!ref && (/^[a-f0-9]{40}$/i.test(ref) || ref.startsWith('refs/tags/'))
         }
-        bytes = await exportExtensionPackageZip(directory, manifest, { loadPromptResourceFiles })
+        bytes = await exportExtensionPackageZip(directory, manifest, )
         entry.task.revision = acquired.commit
       } else {
         bytes = await download(prepared.target.url, { maxBytes: 256 * 1024 * 1024, timeoutMs: 120_000, signal: controller.signal, onProgress(receivedBytes, totalBytes) { entry.task.receivedBytes = receivedBytes; entry.task.totalBytes = totalBytes; entry.task.updatedAt = stamp() } })
@@ -336,7 +332,7 @@ export function createResourceDownloadService(options: {
       const inspection = await mkdtemp(join(options.directory, id, 'dependency-inspection-'))
       try {
         for (const embedded of artifact.extensionPackages ?? []) {
-          const installed = await installExtensionPackageFromZip({ source: Buffer.from(embedded.archiveBase64, 'base64'), installedDirectory: inspection, loadPromptResourceFiles })
+          const installed = await installExtensionPackageFromZip({ source: Buffer.from(embedded.archiveBase64, 'base64'), installedDirectory: inspection })
           if (installed.manifest.id !== embedded.packageId || installed.manifest.version !== embedded.version) throw new Error('Embedded extension Manifest identity differs from Card declaration')
           dependencies.push({ id: embedded.packageId, version: embedded.version, target: 'card', embedded: true })
           dependencies.push(...(installed.manifest.dependencies ?? []).map(dependency => ({ ...dependency, requestedBy: embedded.packageId })))

@@ -81,7 +81,7 @@ Client Extension 在用户确认迁移后调用 `context.imports.commit(sessionI
 
 ```json
 {
-  "manifestVersion": 2,
+  "manifestVersion": 3,
   "id": "author.example",
   "version": "1.0.0",
   "displayName": "Example Package",
