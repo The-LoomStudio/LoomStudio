@@ -278,31 +278,6 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
 
     exportPromptResource: async (input: ExportPromptResourceInput): Promise<ExportPromptResourceResult> => {
       const resource = await readMappedResource(ctx.promptResources, input.resourceId)
-      const mounts = resource.resourceKind === 'preset'
-        ? await ctx.promptResources.listLoreMounts({ source: { kind: 'preset', id: resource.id } })
-        : []
-      const scriptMounts = resource.resourceKind === 'preset'
-        ? (await listDocuments<LoomScriptMountContent>(ctx.documents, applicationDocumentTypes.loomScriptMount))
-          .filter(mount => mount.content.target.kind === 'preset' && mount.content.target.presetId === resource.id)
-        : []
-      const scriptAttachments = await Promise.all(scriptMounts.map(async (mount): Promise<LoomScriptAttachmentArtifact> => {
-        if (!ctx.blobs) throw new Error('Blob Store is required to export Script attachments')
-        const document = await ctx.documents.get(mount.content.scriptDocumentId)
-        if (!document || document.type !== applicationDocumentTypes.loomScript) throw new Error(`Script not found: ${mount.content.scriptDocumentId}`)
-        const script = document.content as LoomScriptContent
-        return { orderIndex: mount.content.orderIndex,
-      ...(typeof mount.content.origin.groupOrder === 'number' ? { groupOrder: mount.content.origin.groupOrder } : {}),
-          ...(mount.content.settings ? { settings: mount.content.settings } : {}),
-      ...(mount.content.ruleUsage ? { ruleUsage: mount.content.ruleUsage } : {}),
-      ...(mount.content.rendererUsage ? { rendererUsage: mount.content.rendererUsage } : {}),
-          ...(script.loreNodeReferences ? { loreNodeReferences: script.loreNodeReferences } : {}),
-          ...(script.loreResourceReferences ? { loreResourceReferences: script.loreResourceReferences } : {}),
-          textResourceIds: exportScriptTextResourceIds(document.id, script),
-          ...(script.textResourceReferences ? { textResourceReferences: script.textResourceReferences } : {}),
-          script: { format: 'loom.script', schemaVersion: 1, fileName: script.source.fileName,
-            source: new TextDecoder('utf-8', { fatal: true }).decode(await ctx.blobs.read(script.source.blobId)) },
-        }
-      }))
       return {
         artifact: {
           format: 'loom.promptResource' as const,
@@ -310,19 +285,12 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
           resourceKind: resource.resourceKind,
           rootNode: resource.rootNode,
           ...(resource.metadata ? { metadata: structuredClone(resource.metadata) } : {}),
-          ...(scriptAttachments.length ? { scriptAttachments } : {}),
           ...(resource.macros !== undefined ? { macros: structuredClone(resource.macros) } : {}),
           ...(resource.macroOptions !== undefined ? { macroOptions: structuredClone(resource.macroOptions) } : {}),
           ...(resource.useCardLore !== undefined ? { useCardLore: resource.useCardLore } : {}),
           ...(resource.useCardText !== undefined ? { useCardText: resource.useCardText } : {}),
           ...(resource.useGlobalLore !== undefined ? { useGlobalLore: resource.useGlobalLore } : {}),
           ...(resource.useGlobalText !== undefined ? { useGlobalText: resource.useGlobalText } : {}),
-          ...(resource.textUses !== undefined ? { textUses: resource.textUses.map(use => ({
-            ...structuredClone(use),
-            reference: use.reference ?? { kind: 'external' as const, resourceId: use.id },
-          })) } : {}),
-          ...(mounts.length ? { loreMounts: mounts.map(mount =>
-            structuredClone(mount.reference ?? { kind: 'external' as const, resourceId: mount.loreResourceId })) } : {}),
         },
       }
     },

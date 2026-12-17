@@ -26,7 +26,6 @@ type PromptResourceToolbarProps = {
   onDelete(resourceId: string): Promise<void>
   onDuplicate(resourceId: string): Promise<string | undefined>
   onImport(file: File): Promise<string | undefined>
-  onImportZip?: (file: File) => Promise<string | undefined>
   onSelect(resourceId: string): void
   onBindResources?(): void
   bindResourcesLabel?: string
@@ -166,7 +165,7 @@ export function PromptResourceToolbar(props: PromptResourceToolbarProps) {
         onChange={event => {
           const file = event.target.files?.[0]
           event.target.value = ''
-          if (file) void selectResult(file.name.toLowerCase().endsWith('.zip') && props.onImportZip ? props.onImportZip(file) : props.onImport(file), props.t('notify.success.imported'))
+          if (file) void selectResult(props.onImport(file), props.t('notify.success.imported'))
         }}
       />
       <Dialog closeLabel={defaultDialogT('common.close')}

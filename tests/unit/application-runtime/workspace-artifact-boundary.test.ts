@@ -323,7 +323,7 @@ describe('card bundle artifact boundary', () => {
         if (kind === 'card-extension') {
           const archive = zipSync({
             'manifest.json': Buffer.from(JSON.stringify({
-              manifestVersion: 2, id: 'example.scripts', version: '1.0.0', displayName: 'Scripts', engines: { studio: '^0.1.0' },
+              manifestVersion: 3, id: 'example.scripts', version: '1.0.0', displayName: 'Scripts', engines: { studio: '^0.1.0' },
               contributes: { loomScripts: [{ id: 'panel', source: './panel.loom.js' }] },
             })),
             'panel.loom.js': Buffer.from(loomScriptSource()),

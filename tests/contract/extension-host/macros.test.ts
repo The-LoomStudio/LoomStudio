@@ -7,7 +7,7 @@ import { createExtensionFixture, createExtensionHostHarness } from './helpers.js
 function fixture(name: string, capability: boolean, providerId = `${name}.tone`, fail = false) {
   return createExtensionFixture(name, {
     manifest: {
-      manifestVersion: 2,
+      manifestVersion: 3,
       id: name,
       version: '0.0.0',
       displayName: name,
@@ -41,7 +41,7 @@ describe('Extension macro registration', () => {
     })
     const directory = createExtensionFixture('installed-macro-context', {
       manifest: {
-        manifestVersion: 2, id: packageId, version: '1.0.0', displayName: 'Macros', engines: { studio: '^0.1.0' },
+        manifestVersion: 3, id: packageId, version: '1.0.0', displayName: 'Macros', engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js', capabilities: { 'macros.provide': true } }],
       },
       source: `export function activate(ctx) {

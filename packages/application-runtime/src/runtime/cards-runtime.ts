@@ -349,11 +349,40 @@ export function createCardsRuntimeMethods(ctx: CardsRuntimeContext) {
       const artifact = await exportCardArtifact({ cardId: input.cardId, documents: ctx.documents, promptResources: ctx.promptResources, blobs: ctx.blobs, exportExtensionArchive: ctx.exportExtensionArchive })
       if ((await ctx.documents.get(input.cardId))?.version !== original.version) throw new Error('Card changed while creating the derived work')
       await assertCardMedia(ctx, artifact.card.media)
-      return await importWorkspaceCardBundle({
+      const now = ctx.now()
+      const forked = await importWorkspaceCardBundle({
         artifact: { ...artifact, artifactId: ctx.createId('card-artifact'), derivedFrom: { artifactId: artifact.artifactId } },
         context: requestContext, documents: ctx.documents, promptResources: ctx.promptResources,
-        dataEngine: ctx.dataEngine, blobs: ctx.blobs, now: ctx.now(),
+        dataEngine: ctx.dataEngine, blobs: ctx.blobs, now,
       })
+      // Contract 2: Card-owned extension installations are independently copied to the forked Card
+      // (new installationId => runtime starts disabled/ungranted; never converted to a dependency ref).
+      const cardOwnedInstallations = (await listDocuments<ExtensionInstallationContent>(ctx.documents, applicationDocumentTypes.extensionInstallation))
+        .filter(inst => inst.content.target.kind === 'card' && inst.content.target.cardId === original.id)
+      if (cardOwnedInstallations.length > 0) {
+        await executeDocumentMutation(ctx.documents, requestContext, 'application.forkCard.copyInstallations', async documents => {
+          for (const inst of cardOwnedInstallations) {
+            const newTarget = { kind: 'card' as const, cardId: forked.card.id }
+            await writeDocument<ExtensionInstallationContent>(documents, {
+              id: extensionInstallationId(inst.content.packageId, newTarget),
+              type: applicationDocumentTypes.extensionInstallation,
+              expectedVersion: 'new',
+              content: {
+                packageId: inst.content.packageId,
+                packageVersion: inst.content.packageVersion,
+                ...(inst.content.participation !== undefined ? { participation: inst.content.participation } : {}),
+                ...(inst.content.dependencies !== undefined ? { dependencies: structuredClone(inst.content.dependencies) } : {}),
+                ...(inst.content.archiveBlobId !== undefined ? { archiveBlobId: inst.content.archiveBlobId } : {}),
+                source: { kind: 'card' },
+                target: newTarget,
+                createdAt: now,
+                updatedAt: now,
+              },
+            })
+          }
+        })
+      }
+      return forked
     },
 
     attachCardExtensionPackage: async (input: AttachCardExtensionPackageInput, requestContext?: RuntimeRequestContext): Promise<UpdateCardResult> => {

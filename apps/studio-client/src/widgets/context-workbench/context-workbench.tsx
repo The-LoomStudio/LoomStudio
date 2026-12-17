@@ -62,8 +62,6 @@ type ContextWorkbenchProps = {
   onDeleteResource: (resourceId: string) => Promise<void>
   onImportResource: (file: File) => Promise<string | undefined>
   onExportResource: (resourceId: string) => Promise<void>
-  onExportResourceZip?: (resourceId: string) => Promise<void>
-  onImportResourceZip?: (file: File) => Promise<string | undefined>
   onReplaceLoreMounts: (source: LoreMountSource, loreResourceIds: string[]) => Promise<void>
   onReplaceCardResources: (cardId: string, resourceIds: string[], expectedVersion: number) => Promise<void>
   selectedResourceId?: string
@@ -504,7 +502,6 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
           onDelete={handleDeleteResource}
           onDuplicate={props.onDuplicateResource}
           onImport={props.onImportResource}
-          onImportZip={props.onImportResourceZip}
           onSelect={id => {
             if (scopeFilter === 'all') setOpenedAllResourceId(id)
             handleSelectResource(id)

@@ -158,7 +158,7 @@ export function createServerScriptRuntime(options: ServerScriptRuntimeOptions) {
       registerModule({
         kind: 'script',
         manifest: {
-          manifestVersion: 2, id: packageId(run), version: run.script.scriptVersion,
+          manifestVersion: 3, id: packageId(run), version: run.script.scriptVersion,
           displayName: run.script.name, engines: { studio: '*' },
           modules: [{ id: run.mountId, entry: 'script.mjs', runtime: 'server', capabilities: moduleCapabilities }],
         },

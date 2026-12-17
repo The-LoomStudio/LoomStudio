@@ -1,7 +1,7 @@
 import { parseExtensionManifest } from '@loom-studio/kernel/extension-host'
 import { describe, expect, it } from 'vitest'
 
-const base = { manifestVersion: 2, id: 'example.theme', version: '1.0.0', displayName: 'Theme', engines: { studio: '*' } }
+const base = { manifestVersion: 3, id: 'example.theme', version: '1.0.0', displayName: 'Theme', engines: { studio: '*' } }
 const theme = { id: 'paper', label: 'Paper', css: './styles/paper.css' }
 const number = { id: 'size', label: 'Size', variable: '--extension-size', type: 'number', min: 8, max: 24, default: 16, unit: 'px' }
 const parse = (contribution: unknown) => parseExtensionManifest({ ...base, contributes: { themes: [contribution] } })

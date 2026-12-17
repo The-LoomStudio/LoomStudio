@@ -1,5 +1,5 @@
 import type { StudioApi } from '../../../shared/api/studio-api.js'
-import { downloadBase64, downloadBlob, encodeBase64 } from '../../../shared/browser/download.js'
+import { downloadBlob } from '../../../shared/browser/download.js'
 import type { Translator } from '../../../shared/i18n/index.js'
 import { sanitizeFileName } from '../../../shared/lib/text.js'
 import type { PresetToolMount, PresetToolMountInput, PromptResource, PromptResourceArtifact, LoreMount, LoreMountSource } from '../../../entities/index.js'
@@ -184,29 +184,6 @@ export function usePromptResourceCommands(input: UsePromptResourceCommandsInput)
     )
   }
 
-  async function importPromptResourceZip(file: File): Promise<string | undefined> {
-    let resourceId: string | undefined
-    await runMutation(async () => {
-      const result = await api.promptResources.importZip(encodeBase64(new Uint8Array(await file.arrayBuffer())))
-      resourceId = result.resource.id
-      setPromptResources(current => [...current, result.resource])
-      recordEdit({
-        label: t('history.context.create'),
-        changesetId: result.mutation.changesetId,
-        anchor: { documentId: result.resource.id, subjectId: result.resource.rootNode.id },
-      })
-      await invalidatePromptResourceState({ resources: true, loreMounts: true })
-    }).catch(error => {
-      if (!resourceId) throw error
-    })
-    return resourceId
-  }
-
-  async function exportPromptResourceZip(resourceId: string): Promise<void> {
-    const result = await api.promptResources.exportZip(resourceId)
-    downloadBase64(result.base64, result.fileName, 'application/zip')
-  }
-
   return {
     updatePresetModel,
     updatePresetMacros,
@@ -215,8 +192,6 @@ export function usePromptResourceCommands(input: UsePromptResourceCommandsInput)
     deletePromptResource,
     importPromptResource,
     exportPromptResource,
-    importPromptResourceZip,
-    exportPromptResourceZip,
     replaceLoreMounts,
     replacePresetToolMounts,
   }

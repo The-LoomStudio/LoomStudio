@@ -20,7 +20,7 @@ describe('Studio Server Extension Package resources', () => {
         packageId, version,
         archiveBase64: Buffer.from(zipSync({
           'manifest.json': new TextEncoder().encode(JSON.stringify({
-            manifestVersion: 2, id: packageId, version, displayName: 'Sandbox resources', engines: { studio: '^0.1.0' },
+            manifestVersion: 3, id: packageId, version, displayName: 'Sandbox resources', engines: { studio: '^0.1.0' },
             contributes: {
               loomScripts: scriptSource ? [{ id: 'scene', source: './scene.loom.js' }] : [],
               promptResources: [{
@@ -527,7 +527,7 @@ async function writeCapabilityPackage(root: string): Promise<string> {
   await mkdir(join(directory, 'dist'), { recursive: true })
   await mkdir(join(directory, 'resources'), { recursive: true })
   await writeFile(join(directory, 'manifest.json'), JSON.stringify({
-    manifestVersion: 2,
+    manifestVersion: 3,
     id: 'example.package-resources',
     version: '1.0.0',
     displayName: 'Package Resources',
@@ -619,7 +619,7 @@ async function writeVersionedResourcePackage(root: string, version: string, cont
   const directory = join(root, 'versioned-resource-package')
   await mkdir(join(directory, 'resources'), { recursive: true })
   await writeFile(join(directory, 'manifest.json'), JSON.stringify({
-    manifestVersion: 2,
+    manifestVersion: 3,
     id: 'example.package-versioned-resources',
     version,
     displayName: 'Versioned Package Resources',

@@ -56,7 +56,7 @@ describe('extension character catalog', () => {
       const source = join(directory, 'catalog-source')
       await mkdir(source)
       await writeFile(join(source, 'manifest.json'), JSON.stringify({
-        manifestVersion: 2, id: packageId, version: '1.0.0', displayName: 'Characters', engines: { studio: '^0.1.0' },
+        manifestVersion: 3, id: packageId, version: '1.0.0', displayName: 'Characters', engines: { studio: '^0.1.0' },
         contributes: { characters: [{ id: 'nom', name: 'Nom', source: './nom.zip' }] },
       }))
       await writeFile(join(source, 'nom.zip'), encodeCardBundleZip({

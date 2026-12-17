@@ -21,7 +21,7 @@ describe('local Extension Package installer', () => {
     const root = await temporaryRoot()
     const archive = zipSync({
       'manifest.json': new TextEncoder().encode(JSON.stringify({
-        manifestVersion: 2, id: 'example.icon', version: '1.0.0', displayName: 'Icon', engines: { studio: '^0.1.0' }, icon,
+        manifestVersion: 3, id: 'example.icon', version: '1.0.0', displayName: 'Icon', engines: { studio: '^0.1.0' }, icon,
       })),
       '..icon.png': new Uint8Array([137, 80, 78, 71]),
     })
@@ -175,7 +175,7 @@ describe('local Extension Package installer', () => {
   it('rejects ZIP paths that escape the temporary package root', async () => {
     const root = await temporaryRoot()
     const manifest = JSON.stringify({
-      manifestVersion: 2,
+      manifestVersion: 3,
       id: 'example.zip-escape',
       version: '1.0.0',
       displayName: 'example.zip-escape',
@@ -228,7 +228,7 @@ async function writePackage(
   const directory = join(root, name)
   await mkdir(join(directory, 'dist'), { recursive: true })
   await writeFile(join(directory, 'manifest.json'), JSON.stringify({
-    manifestVersion: 2,
+    manifestVersion: 3,
     id,
     version,
     displayName: id,

@@ -11,7 +11,7 @@ import { encodePromptResourceZip } from '../../../apps/studio-server/src/codecs/
 import type { ResourceDownloadService } from '../../../apps/studio-server/src/resource-downloads/service.js'
 
 function archive(version = '1.0.0', dependencies: unknown[] = []) {
-  return zipSync({ 'manifest.json': strToU8(JSON.stringify({ manifestVersion: 2, id: 'test.download', version, displayName: 'Download fixture', engines: { studio: '*' }, modules: [], dependencies })) })
+  return zipSync({ 'manifest.json': strToU8(JSON.stringify({ manifestVersion: 3, id: 'test.download', version, displayName: 'Download fixture', engines: { studio: '*' }, modules: [], dependencies })) })
 }
 async function finished(service: ResourceDownloadService, id: string) {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -130,7 +130,7 @@ describe('resource download tasks', () => {
   it('preserves dependency Git targets and checks the downloaded dependency version', async () => fixture(async directory => {
     const service = createResourceDownloadService({ directory, transport: async () => archive('1.0.0', [{ id: 'test.dependency', version: '^2.0.0', source: { kind: 'git', url: 'https://git.example/dependency' } }]), acquireGit: async (_source, root) => {
       const { installExtensionPackageFromZip } = await import('@loom-studio/kernel/extension-manager')
-      const payload = zipSync({ 'manifest.json': strToU8(JSON.stringify({ manifestVersion: 2, id: 'test.dependency', version: '1.0.0', displayName: 'Dependency', engines: { studio: '*' }, modules: [] })) })
+      const payload = zipSync({ 'manifest.json': strToU8(JSON.stringify({ manifestVersion: 3, id: 'test.dependency', version: '1.0.0', displayName: 'Dependency', engines: { studio: '*' }, modules: [] })) })
       return installExtensionPackageFromZip({ source: payload, installedDirectory: root })
     } })
     await service.initialize()
@@ -166,7 +166,7 @@ describe('resource download tasks', () => {
   }))
 
   it('keeps a source association when its declared Manifest discovers a new version', async () => fixture(async directory => {
-    const payload = zipSync({ 'manifest.json': strToU8(JSON.stringify({ manifestVersion: 2, id: 'test.download', version: '1.0.0', displayName: 'Fixture', engines: { studio: '*' }, modules: [], update: { manifestUrl: 'https://metadata.example/manifest.json' } })) })
+    const payload = zipSync({ 'manifest.json': strToU8(JSON.stringify({ manifestVersion: 3, id: 'test.download', version: '1.0.0', displayName: 'Fixture', engines: { studio: '*' }, modules: [], update: { manifestUrl: 'https://metadata.example/manifest.json' } })) })
     const service = createResourceDownloadService({ directory, transport: async url => url.endsWith('manifest.json') ? strToU8(JSON.stringify({ id: 'test.download', version: '1.1.0', distribution: { kind: 'url', url: 'https://cdn.example/new.zip' } })) : payload })
     await service.initialize()
     const sourceUrl = 'https://cdn.example/old.zip'

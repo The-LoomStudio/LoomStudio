@@ -259,6 +259,13 @@ export async function exportExtensionPackageZip(
     ...(manifest.contributes?.agentTools ?? []).map(tool => tool.source),
     ...(manifest.contributes?.transformRules ?? []).map(rule => rule.source),
     ...(manifest.contributes?.textExtractors ?? []).map(extractor => extractor.source),
+    ...(manifest.character ? [
+      manifest.character.source,
+      ...(manifest.character.avatar ? [manifest.character.avatar] : []),
+      ...(manifest.character.background ? [manifest.character.background] : []),
+      ...(manifest.character.preview ? [manifest.character.preview] : []),
+    ] : []),
+    ...(manifest.bundledDependencies ?? []).map(bundled => bundled.path),
     ...(manifest.icon ? [manifest.icon] : []),
   ]) {
     if (!files[entry.replace(/^\.\//, '')]) throw new Error(`Extension Package entry is missing: ${entry}`)
@@ -327,6 +334,13 @@ async function validateInstalledPackage(
     ...(copied.contributes?.promptResources ?? []).map(resource => resource.source),
     ...(copied.contributes?.agentTools ?? []).map(tool => tool.source),
     ...(copied.contributes?.loomScripts ?? []).map(script => script.source),
+    ...(copied.character ? [
+      copied.character.source,
+      ...(copied.character.avatar ? [copied.character.avatar] : []),
+      ...(copied.character.background ? [copied.character.background] : []),
+      ...(copied.character.preview ? [copied.character.preview] : []),
+    ] : []),
+    ...(copied.bundledDependencies ?? []).map(bundled => bundled.path),
     ...(copied.icon ? [copied.icon] : []),
   ]) {
     const candidate = resolve(directory, entry)

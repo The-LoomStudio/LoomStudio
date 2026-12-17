@@ -133,8 +133,6 @@ type PresetWorkbenchProps = {
   onDeleteResource: (resourceId: string) => Promise<void>
   onImportResource: (file: File) => Promise<string | undefined>
   onExportResource: (resourceId: string) => Promise<void>
-  onExportResourceZip?: (resourceId: string) => Promise<void>
-  onImportResourceZip?: (file: File) => Promise<string | undefined>
   onReplaceToolMounts: (presetId: string, mounts: PresetToolMountInput[], expectedMountIds: string[]) => Promise<void>
   onReplaceLoreMounts: (source: { kind: 'preset'; id: string }, mounts: Array<{ id: string } | { loreResourceId: string }>, expectedMountIds: string[]) => Promise<void>
   onUpdateTool: (tool: AgentToolDefinition) => Promise<void> | void
@@ -221,9 +219,9 @@ export function PresetWorkbench(props: PresetWorkbenchProps) {
     {props.resourceDownloadsApi ? (
       <ResourceDownloadsLauncher compact kind="preset" api={props.resourceDownloadsApi} promptResourceApi={props.promptResourceApi} onChanged={props.onRelatedResourceChanged} t={props.t} />
     ) : null}
-    <input ref={importPresetInput} hidden type="file" accept=".json,.zip" onChange={event => {
+    <input ref={importPresetInput} hidden type="file" accept=".json" onChange={event => {
       const file = event.target.files?.[0]; event.target.value = ''
-      if (file) void configureOperation(() => file.name.endsWith('.zip') && props.onImportResourceZip ? props.onImportResourceZip(file) : props.onImportResource(file)).catch(() => undefined)
+      if (file) void configureOperation(() => props.onImportResource(file)).catch(() => undefined)
     }} />
   </>
   return <div className={styles.libraryHost}>
@@ -583,7 +581,6 @@ export function PresetArrangementWorkbench(props: PresetWorkbenchProps & { onCon
           onDelete={handleDeleteResource}
           onDuplicate={props.onDuplicateResource}
           onImport={props.onImportResource}
-          onImportZip={props.onImportResourceZip}
           onSelect={setSelectedResourceId}
         />
       )}

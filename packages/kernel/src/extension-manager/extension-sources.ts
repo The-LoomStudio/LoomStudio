@@ -119,6 +119,15 @@ export async function discoverExtensionSources(options: {
       for (const tool of manifest.contributes?.agentTools ?? []) {
         await assertEntryInsideDirectory(directory, tool.source)
       }
+      if (manifest.character) {
+        await assertEntryInsideDirectory(directory, manifest.character.source)
+        if (manifest.character.avatar) await assertEntryInsideDirectory(directory, manifest.character.avatar)
+        if (manifest.character.background) await assertEntryInsideDirectory(directory, manifest.character.background)
+        if (manifest.character.preview) await assertEntryInsideDirectory(directory, manifest.character.preview)
+      }
+      for (const bundled of manifest.bundledDependencies ?? []) {
+        await assertEntryInsideDirectory(directory, bundled.path)
+      }
       if (manifest.icon) await assertEntryInsideDirectory(directory, manifest.icon)
       discovered.push({ ...source, directory, manifest })
     } catch (error) {

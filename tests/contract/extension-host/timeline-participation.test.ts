@@ -15,7 +15,7 @@ describe('Timeline-scoped Extension execution', () => {
     })
     await harness.extensionHost.discover(createExtensionFixture('timeline-storage', {
       manifest: {
-        manifestVersion: 2, id: 'example.storageScope', version: '1.0.0', displayName: 'Storage',
+        manifestVersion: 3, id: 'example.storageScope', version: '1.0.0', displayName: 'Storage',
         participation: 'timeline', engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js',
           contributes: { rpc: [{ name: 'example.storageScope.write' }, { name: 'example.storageScope.list' }] } }],
@@ -65,7 +65,7 @@ describe('Timeline-scoped Extension execution', () => {
     })
     const directory = createExtensionFixture('timeline-context-sources', {
       manifest: {
-        manifestVersion: 2, id: 'example.contexts', version: '1.0.0', displayName: 'Contexts',
+        manifestVersion: 3, id: 'example.contexts', version: '1.0.0', displayName: 'Contexts',
         participation: 'timeline', engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js',
           capabilities: { 'macros.provide': true, 'narrative.context.provide': true, 'state.read': true, 'state.write': true, 'state.processContent': true } }],
@@ -152,7 +152,7 @@ describe('Timeline-scoped Extension execution', () => {
     })
     const directory = createExtensionFixture('timeline-participation', {
       manifest: {
-        manifestVersion: 2, id: 'example.story', version: '1.0.0', displayName: 'Story',
+        manifestVersion: 3, id: 'example.story', version: '1.0.0', displayName: 'Story',
         participation: 'timeline', engines: { studio: '^0.1.0' },
         modules: [{
           id: 'server', runtime: 'server', entry: './dist/index.js',

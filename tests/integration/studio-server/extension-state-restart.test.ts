@@ -30,7 +30,7 @@ describe('Studio Server Extension state restart', () => {
       packageId, version: '1.0.0',
       archiveBase64: Buffer.from(zipSync({
         'manifest.json': new TextEncoder().encode(JSON.stringify({
-          manifestVersion: 2, id: packageId, version: '1.0.0', displayName: 'Card lifecycle',
+          manifestVersion: 3, id: packageId, version: '1.0.0', displayName: 'Card lifecycle',
           engines: { studio: '^0.1.0' },
           modules: [{
             id: 'server', runtime: 'server', entry: './index.mjs',
@@ -186,7 +186,7 @@ export function activate(ctx) {
     const sourceDirectory = join(root, 'package-source')
     await mkdir(sourceDirectory)
     await writeFile(join(sourceDirectory, 'manifest.json'), JSON.stringify({
-      manifestVersion: 2,
+      manifestVersion: 3,
       id: 'example.state',
       version: '1.0.0',
       displayName: 'State Subscription',

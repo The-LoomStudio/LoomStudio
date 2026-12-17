@@ -463,8 +463,6 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
         ...(name ? { name } : {}),
       }),
       export: (resourceId: string) => trpc.application['exportPromptResource'].query({ resourceId }),
-      importZip: (base64: string) => trpc.application['importPromptResourceZip'].mutate({ base64 }),
-      exportZip: (resourceId: string) => trpc.application['exportPromptResourceZip'].query({ resourceId }),
       createAsset: (input: CreatePromptResourceAssetInput) => trpc.application['createPromptResourceAsset'].mutate(input),
       updateAsset: (input: UpdatePromptResourceAssetInput) => trpc.application['updatePromptResourceAsset'].mutate(input),
       updateAssets: (input: UpdatePromptResourceAssetsInput) => trpc.application['updatePromptResourceAssets'].mutate(input),

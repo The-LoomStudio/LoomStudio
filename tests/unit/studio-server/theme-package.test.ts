@@ -93,7 +93,7 @@ it('installs a module-free static background package and exposes its catalog and
     await mkdir(join(source, 'Assets'), { recursive: true })
     await writeFile(join(source, 'Assets/scene.svg'), image)
     await writeFile(join(source, 'manifest.json'), JSON.stringify({
-      manifestVersion: 2, id: 'fixture.backgrounds', version: '1.0.0', displayName: '背景来源',
+      manifestVersion: 3, id: 'fixture.backgrounds', version: '1.0.0', displayName: '背景来源',
       engines: { studio: '^0.1.0' }, modules: [], contributes: { backgrounds },
     }))
     const manager = createServerExtensionManager({

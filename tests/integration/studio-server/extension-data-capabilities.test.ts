@@ -254,7 +254,7 @@ async function writeExtensionPackage(root: string): Promise<string> {
   const directory = join(root, 'extension-data-capabilities')
   await mkdir(join(directory, 'dist'), { recursive: true })
   await writeFile(join(directory, 'manifest.json'), JSON.stringify({
-    manifestVersion: 2,
+    manifestVersion: 3,
     id: 'example.data-capabilities',
     version: '1.0.0',
     displayName: 'Extension Data Capabilities',

@@ -15,7 +15,6 @@ import {
   replaceLoreMountsInputSchema,
   type JsonValue,
 } from '@loom-studio/shared'
-import { decodePromptResourceZip, encodePromptResourceZip } from '../../../codecs/prompt-resource-zip.js'
 import {
   isRecord,
   readOptionalBoolean,
@@ -90,14 +89,6 @@ export const workspacesProcedures = {
       resourceId: readString(params, 'resourceId'),
     }
   })).query(({ ctx, input }) => ctx.runtime.exportPromptResource(input)),
-  'importPromptResourceZip': procedure.input(jsonInput((params: JsonValue | undefined) => ({ base64: readString(params, 'base64') }))).mutation(async ({ ctx, input }) => {
-    const artifact = await decodePromptResourceZip(Buffer.from(input.base64, 'base64'))
-    return ctx.runtime.importPromptResource({ artifact }, ctx.request)
-  }),
-  'exportPromptResourceZip': procedure.input(jsonInput((params: JsonValue | undefined) => ({ resourceId: readString(params, 'resourceId') }))).query(async ({ ctx, input }) => {
-    const { artifact } = await ctx.runtime.exportPromptResource({ resourceId: input.resourceId })
-    return { fileName: `${artifact.resourceKind}-${input.resourceId}.loom-prompt.zip`, base64: Buffer.from(encodePromptResourceZip(artifact)).toString('base64') }
-  }),
   'updatePromptResourceMacros': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['updatePromptResourceMacros']>[0] => {
     return {
       resourceId: readString(params, 'resourceId'),

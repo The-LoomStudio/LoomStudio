@@ -153,7 +153,7 @@ describe('Text rules become Script contributions', () => {
     const source = '---\nid: local.rule\nname: Local\nregex: secret\n---\n```html\n<div>$&</div>\n```'
     const { script } = await f.runtime.importLoomScript({ owner, fileName: 'local.md', source })
     await f.runtime.reorderLoomScripts({ groups: [{ owner, scriptIds: [script.id], groupOrder: 7 }] })
-    const manifest = { manifestVersion: 2, id: packageId, version: '1.0.0', displayName: 'Local', engines: { studio: '*' } }
+    const manifest = { manifestVersion: 3, id: packageId, version: '1.0.0', displayName: 'Local', engines: { studio: '*' } }
     const archive = zipSync({ 'manifest.json': new TextEncoder().encode(JSON.stringify(manifest)) })
     const exported = await createExtensionScriptArchiveExporter(f)({ archive, packageId, version: '1.0.0', installationId: installed.installationId })
     const files = unzipSync(exported)
@@ -194,7 +194,7 @@ describe('Text rules become Script contributions', () => {
     await f.runtime.updateLoomScriptMount({ mountId: refreshed.id, expectedVersion: refreshed.version, enabled: refreshed.enabled,
       orderIndex: refreshed.orderIndex, grantedCapabilities: [], settings: { caption: 'saved value' } })
     const archive = zipSync({
-      'manifest.json': new TextEncoder().encode(JSON.stringify({ manifestVersion: 2, id: packageId, version: '1.0.0', displayName: 'Rules', engines: { studio: '*' },
+      'manifest.json': new TextEncoder().encode(JSON.stringify({ manifestVersion: 3, id: packageId, version: '1.0.0', displayName: 'Rules', engines: { studio: '*' },
         contributes: { transformRules: [{ id: 'replacement', source: 'rule.json' }], promptResources: [input.promptResources[0]!.contribution] } })),
       'rule.json': new TextEncoder().encode(JSON.stringify(definition)),
       'preset.json': new TextEncoder().encode(JSON.stringify(input.promptResources[0]!.artifact)),

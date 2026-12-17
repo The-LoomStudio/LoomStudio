@@ -390,7 +390,7 @@ async function writeTestPackage(root: string): Promise<string> {
   const directory = join(root, 'package-source')
   await mkdir(join(directory, 'dist'), { recursive: true })
   await writeFile(join(directory, 'manifest.json'), JSON.stringify({
-    manifestVersion: 2,
+    manifestVersion: 3,
     id: 'example.installed',
     version: '1.0.0',
     displayName: 'Installed Example',

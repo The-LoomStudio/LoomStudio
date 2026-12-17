@@ -46,7 +46,7 @@ async function setup() {
 
 describe('downloaded Card adoption', () => {
   it('attaches a Card-scoped dependency to the selected Card without globally installing or authorizing it', async () => fixture(async f => {
-    const manifest = { manifestVersion: 2, id: 'test.private', version: '1.0.0', displayName: 'Private', engines: { studio: '*' }, modules: [] }
+    const manifest = { manifestVersion: 3, id: 'test.private', version: '1.0.0', displayName: 'Private', engines: { studio: '*' }, modules: [] }
     f.setPayload(zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)) }))
     f.downloads.registerAdapter({ id: 'test-source', matches: url => url.hostname === 'platform.example', resolve: async input => [{ name: 'Private', kind: 'extension',
       source: { adapterId: 'test-source', url: input.url, resourceId: manifest.id }, target: { kind: 'file', url: 'https://cdn.example/private.zip' }, dependencyTarget: 'card' }] })

@@ -26,7 +26,7 @@ const contribution = {
 function fixture(capabilities: Record<string, boolean>, id = contribution.id, accessState = false) {
   return createExtensionFixture(`state-${Object.keys(capabilities).join('-')}-${id}`, {
     manifest: {
-      manifestVersion: 2,
+      manifestVersion: 3,
       id: 'example.state',
       version: '1.2.3',
       displayName: 'State Extension',
@@ -58,7 +58,7 @@ describe('Extension State contribution contract', () => {
     const directory = createExtensionFixture('state-content-grants', {
       source,
       manifest: {
-        manifestVersion: 2, id: 'example.state', version: '1.0.0', displayName: 'Content',
+        manifestVersion: 3, id: 'example.state', version: '1.0.0', displayName: 'Content',
         engines: { studio: '^0.1.0' }, modules: [{
           id: 'server', runtime: 'server', entry: './dist/index.js',
           capabilities: { 'state.processContent': true, 'state.read': true, 'state.write': true },
@@ -76,7 +76,7 @@ describe('Extension State contribution contract', () => {
     await denied.extensionHost.discover(createExtensionFixture('state-content-denied', {
       source,
       manifest: {
-        manifestVersion: 2, id: 'example.state', version: '1.0.0', displayName: 'Content',
+        manifestVersion: 3, id: 'example.state', version: '1.0.0', displayName: 'Content',
         engines: { studio: '^0.1.0' }, modules: [{
           id: 'server', runtime: 'server', entry: './dist/index.js',
           capabilities: { 'state.processContent': true, 'state.read': true },

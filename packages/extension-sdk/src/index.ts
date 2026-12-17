@@ -1021,8 +1021,26 @@ export type ExtensionDependency = {
 
 export type { ExtensionTimelineLease, ExtensionTimelineTarget, ExtensionTimelineExecution } from './timeline.js'
 
+export type PackageKind = 'card' | 'preset' | 'extension'
+
+export type PackageCharacterRoot = {
+  source: string
+  avatar?: string
+  background?: string
+  preview?: string
+}
+
+export type BundledDependencyDeclaration = {
+  id: string
+  version: string
+  path: string
+  sha256?: string
+  target?: 'global' | 'card'
+}
+
 export type ExtensionManifest = {
-  manifestVersion: 2
+  manifestVersion: 3
+  kind?: PackageKind
   id: string
   version: string
   participation?: 'timeline'
@@ -1035,6 +1053,8 @@ export type ExtensionManifest = {
   distribution?: import('./resource-sources.js').ResourceDistribution
   update?: { manifestUrl: string }
   dependencies?: ExtensionDependency[]
+  bundledDependencies?: BundledDependencyDeclaration[]
+  character?: PackageCharacterRoot
   tags?: string[]
   engines: {
     studio: string

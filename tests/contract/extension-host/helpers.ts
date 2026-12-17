@@ -124,7 +124,7 @@ export function createExtensionFixture(name: string, input: { manifest: unknown;
 
 export function manifest(id: string, rpc: Array<{ name: string }>, documentTypes: string[] = []) {
   return {
-    manifestVersion: 2,
+    manifestVersion: 3,
     id,
     version: '0.0.0',
     displayName: id,

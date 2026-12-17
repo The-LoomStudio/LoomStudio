@@ -8,7 +8,7 @@ describe('Extension AI Gateway capabilities', () => {
     const { extensionHost } = createExtensionHostHarness({ aiCapabilities })
     const directory = createExtensionFixture('ai-capability-provider', {
       manifest: {
-        manifestVersion: 2,
+        manifestVersion: 3,
         id: 'example.ai',
         version: '0.0.0',
         displayName: 'AI Capability Provider',
@@ -58,7 +58,7 @@ describe('Extension AI Gateway capabilities', () => {
     const { extensionHost } = createExtensionHostHarness({ aiCapabilities })
     const directory = createExtensionFixture('ai-capability-lifecycle', {
       manifest: {
-        manifestVersion: 2,
+        manifestVersion: 3,
         id: 'example.ai-lifecycle',
         version: '0.0.0',
         displayName: 'AI Capability Lifecycle',
@@ -121,7 +121,7 @@ describe('Extension AI Gateway capabilities', () => {
     const { extensionHost, kernel } = createExtensionHostHarness({ aiCapabilities, aiGateway })
     const providerDirectory = createExtensionFixture('ai-profiled-provider', {
       manifest: {
-        manifestVersion: 2,
+        manifestVersion: 3,
         id: 'example.ai-profiled',
         version: '0.0.0',
         displayName: 'Profiled Provider',
@@ -159,7 +159,7 @@ describe('Extension AI Gateway capabilities', () => {
     })
     const consumerDirectory = createExtensionFixture('ai-profiled-consumer', {
       manifest: {
-        manifestVersion: 2,
+        manifestVersion: 3,
         id: 'example.ai-consumer',
         version: '0.0.0',
         displayName: 'AI Consumer',

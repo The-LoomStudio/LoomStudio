@@ -14,7 +14,7 @@ it('requires Timeline scope and capability, then rechecks revoked leases after a
   for (const capability of [false, true]) {
     const id = capability ? 'example.reader' : 'example.denied'
     await harness.extensionHost.discover(createExtensionFixture(id, {
-      manifest: { manifestVersion: 2, id, displayName: id, version: '1.0.0', participation: 'timeline', engines: { studio: '^0.1.0' },
+      manifest: { manifestVersion: 3, id, displayName: id, version: '1.0.0', participation: 'timeline', engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js', capabilities: { 'narrative.read': capability },
           contributes: { rpc: [{ name: `${id}.read` }] } }] },
       source: `export function activate(ctx) {

@@ -35,7 +35,7 @@ describe('extension prompt and model entrypoints', () => {
     })
     await extensionHost.discover(createExtensionFixture('timeline-processor-lifetime', {
       manifest: {
-        manifestVersion: 2, id: 'example.scoped-processor', version: '1.0.0', displayName: 'Scoped processor',
+        manifestVersion: 3, id: 'example.scoped-processor', version: '1.0.0', displayName: 'Scoped processor',
         participation: 'timeline', engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js',
           capabilities: { 'prompt.process': true, 'state.read': true },
@@ -111,7 +111,7 @@ describe('extension prompt and model entrypoints', () => {
     const { extensionHost } = createExtensionHostHarness({ registerPromptProcessor })
     const directory = createExtensionFixture(`processor-${granted}`, {
       manifest: {
-        manifestVersion: 2, id: 'example.processor', version: '0.0.0', displayName: 'Processor',
+        manifestVersion: 3, id: 'example.processor', version: '0.0.0', displayName: 'Processor',
         engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js',
           capabilities: { 'prompt.process': granted } }],
@@ -150,7 +150,7 @@ describe('extension prompt and model entrypoints', () => {
     const { extensionHost, kernel } = createExtensionHostHarness({ buildPrompt, invokeModel })
     const directory = createExtensionFixture('prompt-model', {
       manifest: {
-        manifestVersion: 2, id: 'example.prompt-model', version: '0.0.0', displayName: 'Prompt model',
+        manifestVersion: 3, id: 'example.prompt-model', version: '0.0.0', displayName: 'Prompt model',
         engines: { studio: '^0.1.0' },
         modules: [{
           id: 'server', runtime: 'server', entry: './dist/index.js',
@@ -190,7 +190,7 @@ describe('extension prompt and model entrypoints', () => {
     const { extensionHost, kernel } = createExtensionHostHarness({ invokeModel })
     const directory = createExtensionFixture('prompt-model-denied', {
       manifest: {
-        manifestVersion: 2, id: 'example.prompt-denied', version: '0.0.0', displayName: 'Denied',
+        manifestVersion: 3, id: 'example.prompt-denied', version: '0.0.0', displayName: 'Denied',
         engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js',
           contributes: { rpc: [{ name: 'example.prompt-denied.run' }] } }],
@@ -217,7 +217,7 @@ describe('extension prompt and model entrypoints', () => {
     const { extensionHost, kernel } = createExtensionHostHarness({ invokeModel })
     const directory = createExtensionFixture('prompt-model-abort', {
       manifest: {
-        manifestVersion: 2, id: 'example.prompt-abort', version: '0.0.0', displayName: 'Abort',
+        manifestVersion: 3, id: 'example.prompt-abort', version: '0.0.0', displayName: 'Abort',
         engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js',
           capabilities: { 'ai.invoke': true },

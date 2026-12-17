@@ -134,7 +134,7 @@ describe('atomic document ownership (SQLite)', () => {
       target: { kind: 'global' },
       directory: '/unused/document-ownership',
       packageManifest: {
-        manifestVersion: 2, id: packageId, version: '1.0.0', displayName: packageId,
+        manifestVersion: 3, id: packageId, version: '1.0.0', displayName: packageId,
         engines: { studio: '^0.1.0' }, modules: [moduleManifest],
       },
       moduleManifest, state: 'active',
