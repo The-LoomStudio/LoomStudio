@@ -48,7 +48,7 @@ Architecture
 | [`application/`](application/) | Studio 第一方 AIRP 领域层，包括 PromptBuild、Agent、Runtime 和默认体验 |
 | [`ui/`](ui/) | Studio Shell、通用界面容器和全局 UI 原语 |
 
-各领域的演进统一从 [`Workbench Plans`](../workbench/plans/README.md) 进入，不维护平行的领域讨论目录。
+各领域的演进统一从 `Workbench Plans` 进入，不维护平行的领域讨论目录。
 
 ## 权威入口
 

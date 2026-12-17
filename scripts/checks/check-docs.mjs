@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 
-const checks = ['check:docs:links', 'check:docs:lifecycle']
+const checks = ['check:docs:links']
 let failed = false
 
 for (const check of checks) {

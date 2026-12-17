@@ -188,7 +188,7 @@ Loom Studio 也需要规格驱动，因为平台边界一旦实现就会成为�
 - [`architecture-rules.md`](architecture-rules.md)
 - [`testing.md`](testing.md)
 - ../archive/discussion/application/README.md（`docs/archive/discussion/application/README.md`）
-- [`../reference/sillytavern-architecture-reference.md`](../workbench/reference/sillytavern-architecture-reference.md)
+- `../reference/sillytavern-architecture-reference.md`
 
 ---
 

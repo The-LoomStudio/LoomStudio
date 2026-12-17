@@ -1,6 +1,6 @@
 # State 与变量架构
 
-> **状态**：State v1 核心运行链已实现并晋升。独立 State Artifact 资源管理与运行态软引用检查由 [State 资源与引用检查后续](../../workbench/issues/state-resource-and-reference-follow-ups.md) 跟踪，不阻塞当前合同。
+> **状态**：State v1 核心运行链已实现并晋升。独立 State Artifact 资源管理与运行态软引用检查由 State 资源与引用检查后续 跟踪，不阻塞当前合同。
 
 Loom Studio 当前的 State 只区分两个持久化 Scope：Workspace Global State 与 Narrative Timeline State。这不是整个系统所有数据的 Scope 列表。两者共享 `@loom-studio/application-runtime/data`（[`packages/application-runtime/src/data/state/`](../../../packages/application-runtime/src/data/state/)）中 State Store 的 Scope / immutable Revision / Snapshot 合同；Timeline 的当前 Head 由 Narrative Branch 持有，Global Head 由 State Scope 持有。
 

@@ -18,7 +18,6 @@
     "dev:packages": "tsc -b tsconfig.packages.json --watch --preserveWatchOutput",
     "check:docs": "node scripts/checks/check-docs.mjs",
     "check:docs:links": "node scripts/checks/check-doc-links.mjs",
-    "check:docs:lifecycle": "node scripts/checks/check-doc-lifecycle.mjs",
     "check:workspace": "node scripts/checks/check-workspace.mjs",
     "check:hygiene": "node scripts/checks/check-repo-hygiene.mjs",
     "check:styles": "node scripts/checks/check-styles.mjs",

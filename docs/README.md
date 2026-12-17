@@ -1,10 +1,10 @@
 # Loom Studio 文档体系
 
-为了保证文档不仅对于人类开发者清晰易读，也对 AI 辅助开发极其友好，Loom Studio 采用 **"Stable & Workbench (正式发布与草稿台)" 双轨制** 文档架构。
+Loom Studio 仓库内只保留与当前主干代码严格对齐的**正式文档**（个人规划、草稿、议题与历史归档保留在仓库外部工作区，不随代码库同步）。
 
-我们废弃了早期的数字编号分类法，现在整个文档库按以下五类内容组织。
+整个文档库按以下三类内容组织。
 
-**接手具体任务时，从[需求词与源码路由](guide/workspace-development.md)开始，不必顺序通读以下五类文档。** 已知 API 名称可直接查 [RPC 导航](reference/rpc-methods.md)；想确认某个概念属于谁，查[类型入口](reference/core-types.md)。
+**接手具体任务时，从[需求词与源码路由](guide/workspace-development.md)开始，不必顺序通读以下三类文档。** 已知 API 名称可直接查 [RPC 导航](reference/rpc-methods.md)；想确认某个概念属于谁，查[类型入口](reference/core-types.md)。
 
 ## 1. 📘 Guide: 开发者行为规范
 
@@ -25,9 +25,9 @@
 
 **入口: [`reference/README.md`](reference/README.md)**
 
-不需要通读，直接按需搜索的速查手册。开发中最常被查阅的参考内容，与当前主干注册表和代码对齐；外部竞品调研与审计准备材料保留在 [`workbench/reference/`](workbench/reference/README.md)。
+不需要通读，直接按需搜索的速查手册。开发中最常被查阅的参考内容，与当前主干注册表和代码对齐。
 
-移动、重命名或新增文档后运行 `pnpm check:docs`，验证内部路径大小写、页内锚点，以及 Workbench / Archive 的索引和生命周期契约。
+移动、重命名或新增文档后运行 `pnpm check:docs`，验证内部路径大小写与页内锚点。
 
 - [`reference/rpc-methods.md`](reference/rpc-methods.md) — RPC 方法族、Handler 与参数合同导航，不复制完整 Schema
 - [`reference/document-types.md`](reference/document-types.md) — Document 类型注册与领域 Store 边界
@@ -51,26 +51,7 @@
 - [`architecture/application/`](architecture/application/) — 第一方 AIRP Application；
 - [`architecture/ui/`](architecture/ui/) — Studio Shell 与领域无关 UI 原语。
 
-六个分类 README 是正式 Architecture 领域专题的权威索引；已晋升专题不得因为根文档漏列而被误判为 Workbench 草案。
-
-## 4. 🔧 Workbench: 演进工作台
-
-**入口: [`workbench/README.md`](workbench/README.md)**
-
-这里是项目的"白板"。它允许混乱、允许未定稿。
-当前 Plan、ADR 记录、已知问题列表和参考材料存放在此。讨论直接在对话中进行，或写入 Plan 的开放问题；不另设 Discussion 阶段。历史白皮书和讨论稿统一归档。
-**在这些文档定稿之前，请不要将它们作为当前代码开发的绝对真理。**
-
-## 5. 🗄️ Archive: 历史归档库
-
-**入口: [`archive/README.md`](archive/README.md)**
-
-保存已经完成、被取代或原基线已冻结的历史材料。Archive 不承担当前待办入口：
-
-- [`archive/issues/`](archive/issues/) — 历史专项审计与缺陷发现快照；
-- [`archive/plans/`](archive/plans/) — 已完成、被取代或已拆分 successor 的实施计划；
-- [`archive/discussion/`](archive/discussion/) — MVP / M0 历史规格及退出独立 Discussion 流程后冻结的讨论旧稿；
-- [`archive/mvp-stage-notes/`](archive/mvp-stage-notes/)、[`archive/ui/`](archive/ui/) 与 [`archive/loom-project/`](archive/loom-project/) — 里程碑和外部设计历史。
+六个分类 README 是正式 Architecture 领域专题的权威索引。
 
 ---
 

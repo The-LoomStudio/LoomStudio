@@ -48,8 +48,8 @@
 | `settings.*` | [services.ts](../../apps/studio-server/src/rpc/trpc/services.ts)，不是 Lore Prompt Resource |
 | `official.*` | [official-content.ts](../../apps/studio-server/src/official/official-content.ts)；[官方内容](../../official/README.md) |
 | `directories.*` | [card-directory-catalog.ts](../../apps/studio-server/src/resource-directories/card-directory-catalog.ts) |
-| `resourceDownloads.*`：`resolve`、`stageUpload`、`start`、`list`/`get`、`cancel`/`retry`、`prepareDependencies`、`listUpdates`/`checkUpdates`、`updatePolicy`/`ignore`/`acknowledge`、`preview*Update`/`apply*Update`、`previewUse`/`commitUse` | [resource-downloads.ts](../../apps/studio-server/src/rpc/trpc/resource-downloads.ts)；[资源下载服务](../../apps/studio-server/src/resource-downloads/README.md)与[资源更新计划](../workbench/plans/resource-download-and-update-plan.md) |
-| `dashboard.*`：`usage`、`usageRequests`、`play`、`resources`、`storage`、`database` | [dashboard.ts](../../apps/studio-server/src/rpc/trpc/dashboard.ts)；[统计 Store](../../packages/application-runtime/src/data/statistics/README.md)与[Dashboard 方案](../workbench/plans/dashboard-statistics-and-resource-inventory-plan.md) |
+| `resourceDownloads.*`：`resolve`、`stageUpload`、`start`、`list`/`get`、`cancel`/`retry`、`prepareDependencies`、`listUpdates`/`checkUpdates`、`updatePolicy`/`ignore`/`acknowledge`、`preview*Update`/`apply*Update`、`previewUse`/`commitUse` | [resource-downloads.ts](../../apps/studio-server/src/rpc/trpc/resource-downloads.ts)；[资源下载服务](../../apps/studio-server/src/resource-downloads/README.md)与资源更新计划 |
+| `dashboard.*`：`usage`、`usageRequests`、`play`、`resources`、`storage`、`database` | [dashboard.ts](../../apps/studio-server/src/rpc/trpc/dashboard.ts)；[统计 Store](../../packages/application-runtime/src/data/statistics/README.md)与Dashboard 方案 |
 | HTTP 认证、Asset、Card 文件、Extension 文件与 SSE | [Server README](../../apps/studio-server/README.md#当前-http-面)、[http/](../../apps/studio-server/src/http/)；不把文件接口当成 RPC |
 
 ## 旧名称与合同陷阱

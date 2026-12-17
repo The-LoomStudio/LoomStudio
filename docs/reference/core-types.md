@@ -35,4 +35,4 @@
 
 Core、Loom Runner 与 TraceAudit 已删除，`runPasses`、`loom.run`、`trace.list`、`audit.list` 不再是当前公共入口。Agent PromptBuild 直接使用 Application 编译器及异步正文处理器；其构建 trace、Observation 和模型日志仍然保留。
 
-Fragment / Pass / Registry 与原型 Trace 的历史设计见[退役 Core 归档](../archive/loom-project/retired-core-2026-10-25/README.md)，不据此新增生产依赖。
+Fragment / Pass / Registry 与原型 Trace 的历史设计见退役 Core 归档，不据此新增生产依赖。

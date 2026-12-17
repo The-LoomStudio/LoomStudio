@@ -9,7 +9,7 @@
 ## 接手任务的最短路径
 
 1. 用下方需求词或任务表选中一个领域，读取对应源码入口和局部 README；不先通读整个文档库或递归列目录。
-2. 涉及跨模块行为时，读取该领域 Architecture；需要确认当前施工范围时再查 [Plan 索引](../workbench/plans/README.md)或 [Issue 索引](../workbench/issues/README.md)。
+2. 涉及跨模块行为时，读取该领域 Architecture；需要确认当前施工范围时再查 Plan 索引或 Issue 索引。
 3. 确认一个当前实现入口、相关调用者和一项覆盖风险的验证。文档与源码冲突时，以源码与可执行证据确认事实，不能拿候选设计覆盖实际行为。
 
 已经知道包名时直接进入下方 Workspace README；已知方法名时进入 [RPC 导航](../reference/rpc-methods.md)或[类型导航](../reference/core-types.md)。只有需要全仓视野时才读[仓库目录地图](project-structure.md)。
