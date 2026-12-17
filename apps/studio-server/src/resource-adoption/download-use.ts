@@ -8,6 +8,12 @@ import type { ResourceDownloadService } from '../resource-downloads/service.js'
 import type { ServerExtensionManager } from '@loom-studio/kernel/extension-manager'
 import type { createCardTransferService } from '../codecs/card-transfer-service.js'
 import { decodePromptResourceZip } from '../codecs/prompt-resource-zip.js'
+import {
+  decodeUnifiedCardPackageV3,
+  decodeUnifiedPresetPackageV3,
+  inspectUnifiedPackageV3,
+  tryDecodePromptResourceJson,
+} from '../codecs/unified-package-v3.js'
 
 export function createResourceDownloadUse(options: {
   downloads: ResourceDownloadService
@@ -23,6 +29,11 @@ export function createResourceDownloadUse(options: {
     const entry = options.downloads.readArtifact(id)
     if (entry.kind !== 'card') throw new Error('Select a Card download')
     const bytes = await readFile(entry.path)
+    const unified = await inspectUnifiedPackageV3(bytes)
+    if (unified) {
+      if (unified.kind !== 'card') throw new Error('Downloaded package is not a Card package')
+      return { bundle: decodeUnifiedCardPackageV3(unified.files, unified.manifest), digest: createHash('sha256').update(bytes).digest('hex') }
+    }
     const archive = isPng(bytes) ? readCardPngArchive(bytes) ?? readPolyglotArchive(bytes) : bytes
     if (!archive) throw new Error('Only native Loom Card bundles support original-card updates; import this file as a separate card')
     return { bundle: await decodeCardBundleZip(archive), digest: createHash('sha256').update(bytes).digest('hex') }
@@ -31,7 +42,15 @@ export function createResourceDownloadUse(options: {
   async function promptArtifact(id: string) {
     const entry = options.downloads.readArtifact(id)
     if (entry.kind !== 'preset') throw new Error('Select a Preset download')
-    return await decodePromptResourceZip(await readFile(entry.path))
+    const bytes = await readFile(entry.path)
+    const decodedJson = tryDecodePromptResourceJson(bytes)
+    if (decodedJson) return decodedJson.artifact
+    const unified = await inspectUnifiedPackageV3(bytes)
+    if (unified) {
+      if (unified.kind !== 'preset') throw new Error('Downloaded package is not a Preset package')
+      return decodeUnifiedPresetPackageV3(unified.files, unified.manifest)
+    }
+    return await decodePromptResourceZip(bytes)
   }
   async function trackAdopted(taskId: string, targetId?: string): Promise<string | undefined> {
     try {
@@ -105,7 +124,15 @@ export function createResourceDownloadUse(options: {
       const token = randomUUID()
       for (const [key, value] of prepared) if (value.expires < Date.now()) prepared.delete(key)
       prepared.set(token, { taskId, expires: Date.now() + 10 * 60_000, digest: createHash('sha256').update(bytes).digest('hex'), extensionToken: extension?.token, cardTarget })
-      return { token, kind: artifact.kind, name: task.name, version: task.version, packages: extension?.packages ?? [], action: cardTarget ? '将扩展归档附加到当前角色；安装、资源采用与模块授权继续在该角色的扩展面板处理，不安装为全局扩展' : artifact.kind === 'extension' ? '安装扩展文件；已有贡献资源需另行审阅更新' : '导入为新的个人资源；不会覆盖已有内容' }
+      return {
+        token,
+        kind: artifact.kind,
+        name: task.name,
+        version: task.version,
+        packages: extension?.packages ?? [],
+        ...(extension?.bundledDependencies ? { bundledDependencies: extension.bundledDependencies } : {}),
+        action: cardTarget ? '将扩展归档附加到当前角色；安装、资源采用与模块授权继续在该角色的扩展面板处理，不安装为全局扩展' : artifact.kind === 'extension' ? '安装扩展文件；已有贡献资源需另行审阅更新' : '导入为新的个人资源；不会覆盖已有内容',
+      }
     },
     async commit(taskId: string, token: string, clientId: string) {
       const result = completed.get(token)
@@ -138,7 +165,7 @@ export function createResourceDownloadUse(options: {
           result = { kind: artifact.kind, message: '扩展文件安装完成；授权和资源采用请在扩展工作台处理' }
         } else {
           if (artifact.kind === 'preset') {
-            const imported = await options.runtime.importPromptResource({ artifact: await decodePromptResourceZip(bytes) }, { clientId })
+            const imported = await options.runtime.importPromptResource({ artifact: await promptArtifact(taskId) }, { clientId })
             result = { kind: artifact.kind, id: imported.resource.id, message: '预设已导入' }
           } else {
             if (!options.cards.cardPng) throw new Error('Card transfer unavailable')

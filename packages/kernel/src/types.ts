@@ -166,7 +166,19 @@ export type ExtensionPackageResourceRemovalResult = {
 export type RemovedExtensionPackage = { packageId: string; version: string; removed: true; resourcesRetained?: true }
 export type ImportedExtensionPackageResources = ExtensionPackageResourceImportResult
 export type RemovedExtensionPackageResources = ExtensionPackageResourceRemovalResult
-export type RemoteInstallPreview = { token: string; packages: Array<{ packageId: string; version: string; displayName: string; description?: string; installedBytes?: number; source?: import('@loom-studio/extension-sdk').ExtensionDownloadSource; commit?: string; replacing: boolean; modules?: Array<{ id: string; runtime: import('@loom-studio/extension-sdk').ExtensionModuleRuntime; capabilities: import('@loom-studio/extension-sdk').ExtensionModuleManifest['capabilities'] }> }> }
+export type BundledDependencyPreview = {
+  packageId: string
+  bundledVersion: string
+  requiredVersion: string
+  installedVersion?: string
+  action: 'install' | 'skip' | 'conflict'
+  reason: string
+}
+export type RemoteInstallPreview = {
+  token: string
+  packages: Array<{ packageId: string; version: string; displayName: string; description?: string; installedBytes?: number; source?: import('@loom-studio/extension-sdk').ExtensionDownloadSource; commit?: string; replacing: boolean; modules?: Array<{ id: string; runtime: import('@loom-studio/extension-sdk').ExtensionModuleRuntime; capabilities: import('@loom-studio/extension-sdk').ExtensionModuleManifest['capabilities'] }> }>
+  bundledDependencies?: BundledDependencyPreview[]
+}
 export type RemoteInstallResult = { installed: Array<{ packageId: string; version: string }>; failed?: { packageId: string; message: string; stage?: string; codeCommitted?: boolean; recovery?: { recordPath: string; backupDirectory: string; historyDirectory: string } } }
 export type ExtensionPackageResourcesPreview = {
   packageId: string; installationId: string; packageVersion: string; expectedInstallationVersion: number; fingerprint: string

@@ -27,6 +27,7 @@ import {
 } from '../extension-host/index.js'
 import { writeJsonAtomically } from '../platform/atomic-json.js'
 import type {
+  BundledDependencyPreview,
   ExtensionManagementService,
   ExtensionModuleBatchResult,
   ExtensionModuleCapabilityGrants,
@@ -38,6 +39,7 @@ import type {
   RemoteInstallResult,
   RemovedExtensionPackageResources,
 } from '../types.js'
+import { planBundledDependencies } from './bundled-dependencies.js'
 import {
   acquireExtension,
   checkGitUpdate,
@@ -235,6 +237,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
     const expected = catalogFingerprint()
     const root = workspace ?? await createDownloadWorkspace()
     const candidates = new Map<string, ExtensionCandidate>()
+    const bundledPreviews: BundledDependencyPreview[] = []
     const visiting = new Set<string>()
     try {
       async function visit(source: unknown, dependency?: { id: string; version: string }, depth = 0): Promise<void> {
@@ -259,6 +262,32 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
           replacement = manifest.id
         }
         visiting.add(manifest.id)
+        if (manifest.bundledDependencies?.length) {
+          const installedVersions = new Map<string, { version: string }>([
+            ...[...catalog.entries()].map(([id, record]) => [id, { version: record.manifest.version }] as const),
+            ...[...candidates.entries()].map(([id, item]) => [id, { version: item.manifest.version }] as const),
+          ])
+          const planned = await planBundledDependencies({
+            packageDirectory: candidate.directory,
+            manifest,
+            installedPackages: installedVersions,
+            stagingRoot: root,
+            loadPromptResourceFiles: options.loadPromptResourceFiles,
+          })
+          for (const item of planned) {
+            bundledPreviews.push({
+              packageId: item.packageId,
+              bundledVersion: item.bundledVersion,
+              requiredVersion: item.requiredVersion,
+              ...(item.installedVersion ? { installedVersion: item.installedVersion } : {}),
+              action: item.action,
+              reason: item.reason,
+            })
+            if (item.action === 'install' && item.candidate && !candidates.has(item.packageId)) {
+              candidates.set(item.packageId, item.candidate)
+            }
+          }
+        }
         for (const item of manifest.dependencies ?? []) {
           if (item.target === 'card') throw new Error('Global extension cannot depend on a Card installation')
           if (visiting.has(item.id)) throw new Error(`Extension dependency cycle: ${item.id}`)
@@ -306,12 +335,16 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
       }, 10 * 60_000)
       timer.unref()
       prepared.set(token, { root, candidates: [...candidates.values()], replacement, expected, timer })
-      return { token, packages: await Promise.all([...candidates.values()].map(async item => ({
-        packageId: item.manifest.id, version: item.manifest.version, displayName: item.manifest.displayName, description: item.manifest.description, installedBytes: await packageBytes(item.directory),
-        ...(item.source ? { source: { ...item.source } } : {}), ...(item.commit ? { commit: item.commit } : {}),
-        replacing: item.manifest.id === replacement,
-        modules: (item.manifest.modules ?? []).map(module => ({ id: module.id, runtime: module.runtime, capabilities: module.capabilities ?? {} })),
-      }))) }
+      return {
+        token,
+        packages: await Promise.all([...candidates.values()].map(async item => ({
+          packageId: item.manifest.id, version: item.manifest.version, displayName: item.manifest.displayName, description: item.manifest.description, installedBytes: await packageBytes(item.directory),
+          ...(item.source ? { source: { ...item.source } } : {}), ...(item.commit ? { commit: item.commit } : {}),
+          replacing: item.manifest.id === replacement,
+          modules: (item.manifest.modules ?? []).map(module => ({ id: module.id, runtime: module.runtime, capabilities: module.capabilities ?? {} })),
+        }))),
+        ...(bundledPreviews.length ? { bundledDependencies: bundledPreviews } : {}),
+      }
     } catch (error) {
       await rm(root, { recursive: true, force: true })
       throw error

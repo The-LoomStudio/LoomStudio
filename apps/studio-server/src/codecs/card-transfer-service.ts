@@ -13,6 +13,7 @@ import {
   readPolyglotArchive,
 } from './card-png.js'
 import { decodeCardBundleZip, encodeCardBundleZip, type CardBundleMedia } from './card-bundle-zip.js'
+import { decodeUnifiedCardPackageV3, inspectUnifiedPackageV3 } from './unified-package-v3.js'
 
 type Dependencies = {
   applicationRuntime: ReturnType<typeof createApplicationRuntime>
@@ -65,6 +66,11 @@ export function createCardTransferService({ applicationRuntime, assets, importCo
   const importPng = async (source: Uint8Array, clientId: string) => {
     if (!assets) throw new Error('Assets unavailable')
 
+    const unified = await inspectUnifiedPackageV3(source)
+    if (unified) {
+      if (unified.kind !== 'card') throw new Error('PNG package is not a Card package')
+      return await importArchiveAndSave(decodeUnifiedCardPackageV3(unified.files, unified.manifest), clientId)
+    }
     const archive = readCardPngArchive(source) ?? readPolyglotArchive(source)
     if (archive) return await importArchiveAndSave(await decodeCardBundleZip(archive), clientId)
     const converted = await importConversions.cardPng(source, { clientId: clientId })
@@ -83,6 +89,14 @@ export function createCardTransferService({ applicationRuntime, assets, importCo
     }
     return applicationRuntime.importCardBundle({ artifact }, { clientId: clientId })
   }
+  const importBundleBytes = async (source: Uint8Array, clientId: string) => {
+    const unified = await inspectUnifiedPackageV3(source)
+    if (unified) {
+      if (unified.kind !== 'card') throw new Error('ZIP package is not a Card package')
+      return await importArchiveAndSave(decodeUnifiedCardPackageV3(unified.files, unified.manifest), clientId)
+    }
+    return await importArchiveAndSave(await decodeCardBundleZip(source), clientId)
+  }
   const http: Pick<Parameters<typeof createStudioHttpServer>[0], 'cardMedia' | 'cardPng'> = {
     cardMedia: {
       read: async (cardId, kind) => {
@@ -99,7 +113,7 @@ export function createCardTransferService({ applicationRuntime, assets, importCo
       },
       import: (source, session) => importPng(source, session.clientId),
       exportBundle: async cardId => encodeCardBundleZip(await readCardExport(cardId)),
-      importBundle: async (source, session) => await importArchiveAndSave(await decodeCardBundleZip(source), session.clientId),
+      importBundle: async (source, session) => await importBundleBytes(source, session.clientId),
       exportPolyglot: async cardId => {
         const bundle = await readCardExport(cardId)
         const image = bundle.avatar.mediaType === 'image/png' && isPng(bundle.avatar.bytes) ? bundle.avatar.bytes : defaultCardPng
@@ -107,5 +121,5 @@ export function createCardTransferService({ applicationRuntime, assets, importCo
       },
     } : undefined,
   }
-  return { prepareUpdateMedia, readCardExport, importCardArchive, importArchiveAndSave, importDownloaded: async (source: Uint8Array, clientId: string) => isPng(source) ? importPng(source, clientId) : importArchiveAndSave(await decodeCardBundleZip(source), clientId), ...http }
+  return { prepareUpdateMedia, readCardExport, importCardArchive, importArchiveAndSave, importDownloaded: async (source: Uint8Array, clientId: string) => isPng(source) ? importPng(source, clientId) : importBundleBytes(source, clientId), ...http }
 }
