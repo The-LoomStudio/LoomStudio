@@ -1,5 +1,3 @@
-import { decodeCardBundleZip } from '../codecs/card-bundle-zip.js'
-import { isPng, readCardPngArchive, readPolyglotArchive } from '../codecs/card-png.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { ApplicationRuntime } from '@loom-studio/application-runtime'
@@ -33,9 +31,7 @@ export function createResourceDownloadUse(options: {
       if (unified.kind !== 'card') throw new Error('Downloaded package is not a Card package')
       return { bundle: decodeUnifiedCardPackageV3(unified.files, unified.manifest), digest: createHash('sha256').update(bytes).digest('hex') }
     }
-    const archive = isPng(bytes) ? readCardPngArchive(bytes) ?? readPolyglotArchive(bytes) : bytes
-    if (!archive) throw new Error('Only native Loom Card bundles support original-card updates; import this file as a separate card')
-    return { bundle: await decodeCardBundleZip(archive), digest: createHash('sha256').update(bytes).digest('hex') }
+    throw new Error('Only unified manifestVersion 3 Loom Card packages support original-card updates; import this file as a separate card')
   }
   const cardFingerprint = (runtimeFingerprint: string, digest: string) => createHash('sha256').update(`${runtimeFingerprint}:${digest}`).digest('hex')
   async function promptArtifact(id: string) {

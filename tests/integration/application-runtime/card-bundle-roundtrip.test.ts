@@ -6,7 +6,7 @@ import { createVariableRenderContext, exportCardArtifact, importCardBundle, read
 import { compilePromptDataModel } from '../../../packages/application-runtime/src/prompt/prompt-build-pipeline.js'
 import { fromStoredResource } from '../../../packages/application-runtime/src/prompt/prompt-resource-mapper.js'
 import { assertCardBundleArtifact, normalizeCardBundleArtifact } from '../../../packages/application-runtime/src/cards/card-bundle-codec.js'
-import { decodeCardBundleZip, encodeCardBundleZip } from '../../../apps/studio-server/src/codecs/card-bundle-zip.js'
+import { decodeUnifiedCardPackageBytes, encodeUnifiedCardPackageZip } from '../../../apps/studio-server/src/codecs/unified-package-v3.js'
 
 function fixture() {
   let sequence = 0
@@ -72,7 +72,7 @@ describe('Card bundle resource round trips', () => {
         } }] })
       const exported = await exportCardArtifact({ cardId: imported.card.id, ...stores })
       expect(exported.contextAssetSettings?.preset).toEqual(settings)
-      const decoded = await decodeCardBundleZip(encodeCardBundleZip({ artifact: exported,
+      const decoded = await decodeUnifiedCardPackageBytes(encodeUnifiedCardPackageZip({ artifact: exported,
         avatar: { bytes: Buffer.from('test avatar'), mediaType: 'image/png' } }))
       expect(decoded.artifact.contextAssetSettings).toEqual(exported.contextAssetSettings)
       const reimported = await importCardBundle({ artifact: decoded.artifact, ...stores })

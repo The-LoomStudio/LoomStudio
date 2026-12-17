@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { ApplicationRuntime } from '@loom-studio/application-runtime'
 import type { ExtensionManifest } from '@loom-studio/extension-sdk'
 import type { ExtensionCharacterCatalogService } from '@loom-studio/kernel'
-import { decodeCardBundleZip } from '../codecs/card-bundle-zip.js'
+import { decodeUnifiedCardPackageBytes } from '../codecs/unified-package-v3.js'
 import type { createCardTransferService } from '../codecs/card-transfer-service.js'
 
 type Options = {
@@ -32,7 +32,7 @@ export function createExtensionCharacterCatalog(options: Options): ExtensionChar
     if (!character) throw new Error(`Character is not provided by this extension: ${characterId}`)
     const bytes = await pkg.read(character.source)
     const digest = createHash('sha256').update(JSON.stringify({ version: pkg.manifest.version, character })).update(bytes).digest('hex')
-    const bundle = await decodeCardBundleZip(bytes)
+    const bundle = await decodeUnifiedCardPackageBytes(bytes)
     // The host supplies provenance; a bundled archive cannot impersonate another catalog.
     bundle.artifact.card.catalogSource = { packageId, characterId, version: pkg.manifest.version, digest }
     return { character, bundle, digest, version: pkg.manifest.version }

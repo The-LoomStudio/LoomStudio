@@ -15,11 +15,23 @@ import {
   type PackageCarrierKind,
 } from '@loom-studio/kernel/platform'
 import { resourceReleaseSchema } from '@loom-studio/shared'
-import { defaultCardPng } from './card-png.js'
-import { readCardMediaType, type CardBundleFilesInput, type CardBundleMedia } from './card-bundle-zip.js'
+import { defaultCardPng, maxBundleBytes } from './card-png.js'
+
+export { maxBundleBytes }
 
 const maxUnifiedPackageBytes = 256 * 1024 * 1024
 const maxUnifiedPackageEntries = 10_000
+
+export type CardBundleMedia = {
+  bytes: Uint8Array
+  mediaType: string
+}
+
+export type CardBundleFilesInput = {
+  artifact: CardBundleArtifact
+  avatar: CardBundleMedia
+  background?: CardBundleMedia
+}
 
 export type InspectedUnifiedPackageV3 = {
   manifest: ExtensionManifest
@@ -69,7 +81,7 @@ export function tryDecodePromptResourceJson(bytes: Uint8Array): DecodedPromptRes
 
 /**
  * Attempts to unwrap and inspect a unified v3 package from ZIP or PNG bytes.
- * Returns `undefined` if bytes are not a Loom v3 package (e.g. SillyTavern PNG, bare JSON, or legacy v2 container).
+ * Returns `undefined` if bytes are not a Loom v3 package (e.g. SillyTavern PNG or bare JSON).
  */
 export async function inspectUnifiedPackageV3(bytes: Uint8Array): Promise<InspectedUnifiedPackageV3 | undefined> {
   if (!isZip(bytes)) {
@@ -146,6 +158,20 @@ export function decodeUnifiedCardPackageV3(
   return { artifact, avatar, ...(background ? { background } : {}) }
 }
 
+export async function decodeUnifiedCardPackageBytes(bytes: Uint8Array): Promise<CardBundleFilesInput> {
+  if (bytes.byteLength > maxBundleBytes) {
+    throw new Error(`Loom Card package exceeds ${maxBundleBytes} bytes`)
+  }
+  const unified = await inspectUnifiedPackageV3(bytes)
+  if (!unified) {
+    throw new Error('Unsupported Card package format; expected a unified manifestVersion 3 Card package')
+  }
+  if (unified.kind !== 'card') {
+    throw new Error(`Expected a Card package (kind: 'card'), got '${unified.kind}'`)
+  }
+  return decodeUnifiedCardPackageV3(unified.files, unified.manifest)
+}
+
 export function encodeUnifiedCardPackageFiles(
   input: CardBundleFilesInput,
   options?: { id?: string; version?: string; displayName?: string },
@@ -194,6 +220,29 @@ export function encodeUnifiedCardPackageZip(
   options?: { id?: string; version?: string; displayName?: string },
 ): Uint8Array {
   return wrapPackageZip(encodeUnifiedCardPackageFiles(input, options))
+}
+
+export function readCardMediaType(path: string, declared?: unknown): string {
+  if (declared !== undefined) {
+    if (typeof declared !== 'string' || !/^[a-z0-9!#$%&'*+.^_`|~-]+\/[a-z0-9!#$%&'*+.^_`|~-]+$/i.test(declared)) {
+      throw new Error(`Invalid Card media type: ${path}`)
+    }
+    return declared
+  }
+  const extension = path.slice(path.lastIndexOf('.')).toLowerCase()
+  switch (extension) {
+    case '.apng': return 'image/apng'
+    case '.svg': return 'image/svg+xml'
+    case '.avif': return 'image/avif'
+    case '.mp4': return 'video/mp4'
+    case '.webm': return 'video/webm'
+    case '.jpg':
+    case '.jpeg': return 'image/jpeg'
+    case '.webp': return 'image/webp'
+    case '.gif': return 'image/gif'
+    case '.png': return 'image/png'
+    default: throw new Error(`Unsupported Card media type: ${path}`)
+  }
 }
 
 function sanitizePackageId(raw: string): string {

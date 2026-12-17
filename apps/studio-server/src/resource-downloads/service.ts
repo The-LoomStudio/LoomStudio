@@ -14,8 +14,7 @@ import {
   type ExtensionCandidate,
 } from '@loom-studio/kernel/extension-manager'
 import { writeJsonAtomically } from '@loom-studio/kernel/platform'
-import { decodeCardBundleZip } from '../codecs/card-bundle-zip.js'
-import { isPng, readCardPngArchive, readPolyglotArchive } from '../codecs/card-png.js'
+import { isPng } from '../codecs/card-png.js'
 import {
   decodeUnifiedCardPackageV3,
   decodeUnifiedPresetPackageV3,
@@ -174,13 +173,10 @@ export function createResourceDownloadService(options: {
       throw new Error('Preset downloads must be either single-file loom.promptResource v2 JSON or a unified manifestVersion 3 preset package')
     }
     if (isPng(bytes)) {
-      const archive = readCardPngArchive(bytes) ?? readPolyglotArchive(bytes)
-      if (archive) { await decodeCardBundleZip(archive); return { release: await releaseMetadata(archive) } }
       // Non-Loom PNGs remain staged for the existing explicit ST conversion importer.
       return {}
     }
-    await decodeCardBundleZip(bytes)
-    return { release: await releaseMetadata(bytes) }
+    throw new Error('Card downloads must be a unified manifestVersion 3 card package or SillyTavern PNG')
   }
   async function run(id: string, candidate: PreparedResourceCandidate, controller: AbortController) {
     const entry = task(id)
@@ -317,7 +313,7 @@ export function createResourceDownloadService(options: {
     if (!entry.artifact) throw new Error('Staged artifact is unavailable')
     if (entry.task.kind === 'preset' && !entry.artifact.directory) return { dependencies: [] as ResourceDependency[], candidates: [] as ResourceCandidate[], unsupported: 'Single-file preset JSON does not declare external extension download dependencies' }
     let dependencies: ResourceDependency[]
-    if (entry.artifact.directory) {
+    if (entry.artifact.directory && entry.task.kind !== 'card') {
       const manifest = JSON.parse(await readFile(join(entry.artifact.directory, 'manifest.json'), 'utf8')) as ExtensionManifest
       dependencies = [
         ...(manifest.dependencies ?? []),
@@ -325,9 +321,9 @@ export function createResourceDownloadService(options: {
       ]
     } else {
       const bytes = await readFile(entry.artifact.path)
-      const archive = isPng(bytes) ? readCardPngArchive(bytes) ?? readPolyglotArchive(bytes) : bytes
-      if (!archive) return { dependencies: [] as ResourceDependency[], candidates: [] as ResourceCandidate[], unsupported: 'This card format has no native extension dependency declaration' }
-      const { artifact } = await decodeCardBundleZip(archive)
+      const unified = await inspectUnifiedPackageV3(bytes)
+      if (!unified || unified.kind !== 'card') return { dependencies: [] as ResourceDependency[], candidates: [] as ResourceCandidate[], unsupported: 'This card format has no native extension dependency declaration' }
+      const { artifact } = decodeUnifiedCardPackageV3(unified.files, unified.manifest)
       dependencies = []
       const inspection = await mkdtemp(join(options.directory, id, 'dependency-inspection-'))
       try {

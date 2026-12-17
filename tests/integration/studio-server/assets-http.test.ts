@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { unzipSync, zipSync } from 'fflate'
 import type { CardBundleArtifact } from '@loom-studio/application-runtime'
 import { defaultCardPng, encodeCardBundlePng, readCardPngArchive, readPolyglotArchive } from '../../../apps/studio-server/src/codecs/card-png.js'
-import { decodeCardBundleZip } from '../../../apps/studio-server/src/codecs/card-bundle-zip.js'
+import { decodeUnifiedCardPackageBytes } from '../../../apps/studio-server/src/codecs/unified-package-v3.js'
 import { authenticatedFetch, callRpc, withStudioServer } from './helpers.js'
 
 describe('studio server media asset data plane', () => {
@@ -22,7 +22,7 @@ describe('studio server media asset data plane', () => {
         const exported = await authenticatedFetch(port, `/cards/${created.card.id}/export.${format}`)
         expect(exported.status).toBe(200)
         const source = new Uint8Array(await exported.arrayBuffer())
-        const decoded = await decodeCardBundleZip(format === 'png' ? readCardPngArchive(source)! : source)
+        const decoded = await decodeUnifiedCardPackageBytes(format === 'png' ? readCardPngArchive(source)! : source)
         expect(decoded.avatar.mediaType).toBe('image/svg+xml')
         expect(Buffer.from(decoded.avatar.bytes)).toEqual(bytes)
         const imported = await authenticatedFetch(port, `/cards/import/${format}`, { method: 'POST', body: source })
@@ -30,7 +30,7 @@ describe('studio server media asset data plane', () => {
         const result = await imported.json() as { card: { id: string } }
         const reexported = await authenticatedFetch(port, `/cards/${result.card.id}/export.loomcard`)
         expect(reexported.status).toBe(200)
-        const roundtrip = await decodeCardBundleZip(new Uint8Array(await reexported.arrayBuffer()))
+        const roundtrip = await decodeUnifiedCardPackageBytes(new Uint8Array(await reexported.arrayBuffer()))
         expect(roundtrip.background?.mediaType).toBe('image/svg+xml')
         expect(Buffer.from(roundtrip.background!.bytes)).toEqual(bytes)
       }
@@ -234,7 +234,7 @@ describe('studio server media asset data plane', () => {
       expect(exported.status).toBe(200)
       const png = new Uint8Array(await exported.arrayBuffer())
       expect(readPolyglotArchive(png)).toBeUndefined()
-      const exportedBundle = await decodeCardBundleZip(readCardPngArchive(png)!)
+      const exportedBundle = await decodeUnifiedCardPackageBytes(readCardPngArchive(png)!)
       const files = unzipSync(readCardPngArchive(png)!)
       const root = join(dir, 'author-files')
       for (const [path, bytes] of Object.entries(files)) {
@@ -265,7 +265,7 @@ describe('studio server media asset data plane', () => {
         const reexport = await authenticatedFetch(otherPort, `/cards/${imported.card.id}/export.png`)
         expect(reexport.status).toBe(200)
         const reexportArchive = readCardPngArchive(new Uint8Array(await reexport.arrayBuffer()))!
-        const restoredBundle = await decodeCardBundleZip(reexportArchive)
+        const restoredBundle = await decodeUnifiedCardPackageBytes(reexportArchive)
         expect(Buffer.from(restoredBundle.avatar.bytes)).toEqual(defaultCardPng)
         expect(Buffer.from(restoredBundle.background!.bytes)).toEqual(defaultCardPng)
         const pngImport = await authenticatedFetch(port, '/cards/import/png', {

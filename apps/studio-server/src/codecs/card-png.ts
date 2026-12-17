@@ -8,8 +8,8 @@ import {
   stripPackagePngPayload,
   stripPngTextMetadata,
 } from '@loom-studio/kernel/platform'
-import { maxBundleBytes } from './card-bundle-zip.js'
 
+export const maxBundleBytes = 128 * 1024 * 1024
 const maxBundleTextBytes = Math.ceil(maxBundleBytes / 3) * 4
 export const maxCardPngBytes = maxBundleTextBytes + 64 * 1024 * 1024
 

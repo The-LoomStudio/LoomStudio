@@ -5,7 +5,7 @@ import { zipSync, strToU8 } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { createBuiltinSourceAdapters } from '../../../apps/studio-server/src/resource-downloads/sources.js'
 import { createResourceDownloadService } from '../../../apps/studio-server/src/resource-downloads/service.js'
-import { encodeCardBundleZip } from '../../../apps/studio-server/src/codecs/card-bundle-zip.js'
+import { encodeUnifiedCardPackageZip } from '../../../apps/studio-server/src/codecs/unified-package-v3.js'
 import { defaultCardPng } from '../../../apps/studio-server/src/codecs/card-png.js'
 import type { ResourceDownloadService } from '../../../apps/studio-server/src/resource-downloads/service.js'
 
@@ -335,7 +335,7 @@ describe('resource download tasks', () => {
   it.each(['global', 'card'] as const)('extracts Card dependencies for %s without installing and rejects identity mismatch', async target => fixture(async directory => {
     let declaredVersion = '1.0.0'
     const dependency = { id: 'author.external', version: '^2.0.0', target, source: { kind: 'zip' as const, url: 'https://cdn.example/dependency.zip?signature=secret' } }
-    const service = createResourceDownloadService({ directory, transport: async () => encodeCardBundleZip({
+    const service = createResourceDownloadService({ directory, transport: async () => encodeUnifiedCardPackageZip({
       artifact: { schemaVersion: 4, artifactId: 'fog', displayName: 'Fog', card: { name: 'Fog', extensionAdoptions: [{ packageId: 'test.download', target: 'card' }, { packageId: 'author.missing', target: 'global' }] }, contextAssets: [], extensionPackages: [{ packageId: 'test.download', version: declaredVersion, archiveBase64: Buffer.from(archive('1.0.0', [dependency])).toString('base64') }] }, avatar: { bytes: defaultCardPng, mediaType: 'image/png' },
     }) })
     await service.initialize()

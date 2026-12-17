@@ -203,3 +203,44 @@
   font-size: 13px;
   color: var(--loom-color-text-secondary, #94a3b8);
 }
+
+.bundledSection {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--loom-color-border-subtle, rgba(255, 255, 255, 0.1));
+  font-size: 13px;
+}
+
+.bundledList {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.bundledItem,
+.bundledConflict {
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: var(--loom-radius-control, 6px);
+  border: 1px solid var(--loom-color-border-subtle, rgba(255, 255, 255, 0.1));
+  background: var(--loom-color-surface-subtle, rgba(255, 255, 255, 0.03));
+  font-size: 12px;
+}
+
+.bundledConflict {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.bundledAction {
+  font-weight: 500;
+  color: var(--loom-color-text-secondary, #94a3b8);
+}
+
+.bundledConflict .bundledAction {
+  color: #fbbf24;
+}
