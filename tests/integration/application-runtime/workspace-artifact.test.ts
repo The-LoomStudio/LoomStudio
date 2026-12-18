@@ -274,7 +274,7 @@ describe('application runtime card bundle integration', () => {
   })
 
   it('creates, edits, binds, exports, unbinds, and deletes Portable Extension Payloads', async () => {
-    const { runtime, documents } = createTestRuntime()
+    const { runtime } = createTestRuntime()
     const created = await runtime.createPortableExtensionPayload({
       artifactPayloadId: 'image-style-v1',
       payload: {
@@ -286,9 +286,6 @@ describe('application runtime card bundle integration', () => {
       },
     }, { actor: { kind: 'extension', id: 'example.image-generator' } })
     expect(created.mutation.changesetId).toBeTruthy()
-    await expect(documents.getChangeset(created.mutation.changesetId)).resolves.toMatchObject({
-      createdBy: { kind: 'extension', id: 'example.image-generator' },
-    })
     await expect(runtime.getPortableExtensionPayload({ payloadId: created.payload.id }))
       .resolves.toEqual({ payload: created.payload })
     await expect(runtime.listPortableExtensionPayloads({ packageId: 'example.image-generator' }))

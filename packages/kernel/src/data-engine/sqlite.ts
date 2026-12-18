@@ -11,7 +11,7 @@ import type {
   DataCommitSubscription,
 } from './commit.js'
 
-const currentCoreSchemaVersion = 1
+const currentCoreSchemaVersion = 2
 
 export class DataEngineError extends Error {
   constructor(
@@ -203,7 +203,6 @@ export function createSqliteDataEngine(options: SqliteDataEngineOptions): Sqlite
           parentCallId: input.parentCallId,
           operations,
         }
-        insertCommit(database, commit)
         database.exec('COMMIT')
         // Observers start independent work; they must not inherit the writer's authority.
         transactionGuards.run([], () => commitNotifier.notify(commit))
@@ -254,37 +253,16 @@ function initializeCoreSchema(database: DatabaseSync): void {
         namespace TEXT PRIMARY KEY,
         version INTEGER NOT NULL
       );
-
-      CREATE TABLE IF NOT EXISTS changesets (
-        id TEXT PRIMARY KEY,
-        created_at TEXT NOT NULL,
-        committed_at TEXT,
-        created_by_json TEXT NOT NULL,
-        reason TEXT,
-        correlation_id TEXT,
-        call_id TEXT,
-        parent_call_id TEXT,
-        operations_json TEXT NOT NULL
-      );
     `)
-    const changesetColumns = readTableColumns(database, 'changesets')
-    ensureRequiredColumns('changesets', changesetColumns, [
-      'id',
-      'created_at',
-      'committed_at',
-      'created_by_json',
-      'reason',
-      'correlation_id',
-      'call_id',
-      'parent_call_id',
-      'operations_json',
-    ])
     const coreVersion = readMigrationVersion(database, 'platform.data-engine')
     if (coreVersion > currentCoreSchemaVersion) {
       throw new DataEngineError(
         'data.sqlite_schema_newer',
         `SQLite schema platform.data-engine@${coreVersion} is newer than supported version ${currentCoreSchemaVersion}`,
       )
+    }
+    if (coreVersion === 1) {
+      database.exec('DROP TABLE IF EXISTS changesets;')
     }
     writeMigrationVersion(database, 'platform.data-engine', currentCoreSchemaVersion)
     database.exec('COMMIT')
@@ -349,22 +327,6 @@ function initializeNamespace(
   }
 }
 
-function insertCommit(database: DatabaseSync, commit: DataCommitFact): void {
-  database
-    .prepare('INSERT INTO changesets (id, created_at, committed_at, created_by_json, reason, correlation_id, call_id, parent_call_id, operations_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(
-      commit.changesetId,
-      commit.createdAt,
-      commit.committedAt,
-      JSON.stringify(commit.actor),
-      commit.reason ?? null,
-      commit.correlationId ?? null,
-      commit.callId ?? null,
-      commit.parentCallId ?? null,
-      JSON.stringify(commit.operations),
-    )
-}
-
 function readMigrationVersion(database: DatabaseSync, namespace: string): number {
   const row = database
     .prepare('SELECT version FROM schema_migrations WHERE namespace = ?')
@@ -376,16 +338,4 @@ function writeMigrationVersion(database: DatabaseSync, namespace: string, versio
   database
     .prepare('INSERT INTO schema_migrations (namespace, version) VALUES (?, ?) ON CONFLICT(namespace) DO UPDATE SET version = excluded.version')
     .run(namespace, version)
-}
-
-function readTableColumns(database: DatabaseSync, table: string): Set<string> {
-  const rows = database.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name?: string }>
-  return new Set(rows.map(row => row.name).filter((name): name is string => typeof name === 'string'))
-}
-
-function ensureRequiredColumns(table: string, available: Set<string>, required: string[]): void {
-  const missing = required.filter(column => !available.has(column))
-  if (missing.length > 0) {
-    throw new DataEngineError('data.sqlite_schema_invalid', `SQLite table ${table} is missing required columns: ${missing.join(', ')}`)
-  }
 }

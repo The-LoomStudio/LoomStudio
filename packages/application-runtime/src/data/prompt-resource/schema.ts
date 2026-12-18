@@ -4,34 +4,6 @@ export const schemaNamespace = 'application.prompt-resource'
 
 export function initializePromptResourceSchema(database: DatabaseSync): void {
   database.exec(`
-CREATE TABLE prompt_resource_node_revisions (
-      resource_id TEXT NOT NULL,
-      resource_version INTEGER NOT NULL,
-      node_id TEXT NOT NULL,
-      operation TEXT NOT NULL CHECK (operation IN ('create', 'update', 'move', 'delete')),
-      before_json TEXT,
-      after_json TEXT,
-      changeset_id TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      created_by_json TEXT NOT NULL,
-      PRIMARY KEY(resource_id, resource_version, node_id)
-    );
-
-CREATE TABLE prompt_resource_header_revisions (
-      resource_id TEXT NOT NULL,
-      resource_version INTEGER NOT NULL,
-      before_json TEXT,
-      after_json TEXT,
-      changeset_id TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      created_by_json TEXT NOT NULL,
-      PRIMARY KEY(resource_id, resource_version)
-    );
-
-CREATE INDEX idx_prompt_resource_revisions_changeset ON prompt_resource_node_revisions(changeset_id);
-
-CREATE INDEX idx_prompt_resource_header_revisions_changeset ON prompt_resource_header_revisions(changeset_id);
-
 CREATE TABLE preset_tool_mounts (
       id TEXT PRIMARY KEY,
       preset_resource_id TEXT NOT NULL REFERENCES prompt_resources(id),
@@ -149,6 +121,17 @@ CREATE TRIGGER prompt_resource_search_header_update
         WHERE n.resource_id = new.id AND new.resource_kind IN ('lore', 'preset');
     END;
   `)
+}
+
+export function migratePromptResourceSchema(database: DatabaseSync, fromVersion: number): void {
+  if (fromVersion === 9) {
+    database.exec(`
+DROP TABLE IF EXISTS prompt_resource_node_revisions;
+DROP TABLE IF EXISTS prompt_resource_header_revisions;
+    `)
+    return
+  }
+  throw new Error(`Unsupported application.prompt-resource migration from version ${fromVersion} to 10`)
 }
 
 export function ensurePromptResourceIndexes(database: DatabaseSync): void {

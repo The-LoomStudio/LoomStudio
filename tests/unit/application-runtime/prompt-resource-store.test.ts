@@ -47,10 +47,6 @@ describe('PromptResourceStore', () => {
         mutations: [{ kind: 'tree.replace', rootNode: { ...rootNode, kind: 'entry' } }],
       })).rejects.toMatchObject({ code: 'prompt_resource.root_invalid' })
       expect(await store.getResource(original.resource.id)).toEqual(updated.resource)
-      const reverted = await store.revertChangeset({ actor, changesetId: updated.commit.changesetId, expectedVersion: 2 })
-      expect(reverted.resource.rootNode).toEqual(original.resource.rootNode)
-      expect(reverted.resource.rootNodeId).toBe(original.resource.rootNodeId)
-      expect(reverted.resource.metadata).toEqual(original.resource.metadata)
     } finally {
       await engine.close()
     }
@@ -111,13 +107,11 @@ describe('PromptResourceStore', () => {
     const setting = await store.createResource({ actor, id: 'setting-500', resourceKind: 'lore', rootNode: settingFixture })
     const preset = await store.createResource({ actor, id: 'preset-100', resourceKind: 'preset', rootNode: presetFixture })
 
-    expect(engine.database.prepare('SELECT version FROM schema_migrations WHERE namespace = ?').get('application.prompt-resource')).toEqual({ version: 9 })
+    expect(engine.database.prepare('SELECT version FROM schema_migrations WHERE namespace = ?').get('application.prompt-resource')).toEqual({ version: 10 })
     expect(engine.database.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE 'prompt_resource%' OR name IN ('global_lore_mounts', 'preset_tool_mounts'))`).all()).toEqual(expect.arrayContaining([
       { name: 'prompt_resources' },
       { name: 'prompt_resource_nodes' },
       { name: 'global_lore_mounts' },
-      { name: 'prompt_resource_node_revisions' },
-      { name: 'prompt_resource_header_revisions' },
       { name: 'preset_tool_mounts' },
     ]))
 
@@ -133,7 +127,7 @@ describe('PromptResourceStore', () => {
       mutations: [{ kind: 'node.update', nodeId: 'lore-entry-250', patch: { body: 'Updated V1 entry.' } }],
     })
     expect(updated.resource.rootNode.children?.[249]?.body).toBe('Updated V1 entry.')
-    expect(engine.database.prepare('SELECT COUNT(*) AS count FROM prompt_resource_node_revisions WHERE resource_id = ? AND resource_version = 2').get(setting.resource.id)).toEqual({ count: 1 })
+    expect(updated.resource.version).toBe(2)
 
     await store.addLoreMount({ actor, loreResourceId: setting.resource.id, source: { kind: 'manual' }, orderIndex: 0 })
     await store.addLoreMount({ actor, loreResourceId: setting.resource.id, source: { kind: 'preset', id: preset.resource.id }, orderIndex: 1 })
@@ -250,8 +244,6 @@ describe('PromptResourceStore', () => {
     const unchanged = await store.getResource(resource.resource.id)
     expect(findNode(unchanged?.rootNode, 'entry-a')).toMatchObject({ id: 'entry-a', body: 'A' })
     expect(unchanged?.version).toBe(1)
-    expect(engine.database.prepare('SELECT COUNT(*) AS count FROM prompt_resource_node_revisions WHERE resource_id = ?').get(resource.resource.id)).toEqual({ count: 4 })
-    expect(engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get()).toEqual({ count: 1 })
     expect(commits).toEqual([])
     engine.close()
   })
@@ -328,80 +320,24 @@ describe('PromptResourceStore', () => {
       ],
     })
     expect(updated.resource.version).toBe(2)
-    expect(engine.database.prepare('SELECT COUNT(*) AS count FROM prompt_resource_node_revisions WHERE resource_id = ? AND resource_version = 2').get(resource.resource.id)).toEqual({ count: 2 })
-    await store.revertChangeset({ actor, changesetId: updated.commit.changesetId })
-    const revertedUpdate = await store.getResource(resource.resource.id)
-    expect(findNode(revertedUpdate?.rootNode, 'entry-a')).toMatchObject({ id: 'entry-a', body: 'A' })
-    expect(findNode(revertedUpdate?.rootNode, 'entry-b')).toMatchObject({ id: 'entry-b', label: 'B' })
-    expect(revertedUpdate?.version).toBe(3)
+    expect(findNode(updated.resource.rootNode, 'entry-a')).toMatchObject({ id: 'entry-a', body: 'A2' })
+    expect(findNode(updated.resource.rootNode, 'entry-b')).toMatchObject({ id: 'entry-b', label: 'B2' })
 
-    const moved = await store.mutateResource({ actor, resourceId: resource.resource.id, expectedVersion: 3, mutations: [{ kind: 'node.move', nodeId: 'entry-a', parentId: 'root', orderIndex: 0 }] })
-    await store.revertChangeset({ actor, changesetId: moved.commit.changesetId })
-    const revertedMove = await store.getResource(resource.resource.id)
-    expect(revertedMove?.rootNode.children?.[0]?.id).toBe('folder-a')
-    expect(findNode(revertedMove?.rootNode, 'entry-a')).toMatchObject({ id: 'entry-a' })
+    const moved = await store.mutateResource({ actor, resourceId: resource.resource.id, expectedVersion: 2, mutations: [{ kind: 'node.move', nodeId: 'entry-a', parentId: 'root', orderIndex: 0 }] })
+    expect(moved.resource.rootNode.children?.[0]?.id).toBe('entry-a')
 
     const created = await store.mutateResource({
       actor,
       resourceId: resource.resource.id,
-      expectedVersion: 5,
+      expectedVersion: moved.resource.version,
       mutations: [
         { kind: 'node.create', parentId: 'root', node: { id: 'new-folder', kind: 'folder', label: 'New Folder' } },
         { kind: 'node.create', parentId: 'new-folder', node: { id: 'new-entry', kind: 'entry', label: 'New Entry', body: 'new' } },
       ],
     })
     const deleted = await store.mutateResource({ actor, resourceId: resource.resource.id, expectedVersion: created.resource.version, mutations: [{ kind: 'node.delete', nodeId: 'new-folder' }] })
-    await store.revertChangeset({ actor, changesetId: deleted.commit.changesetId })
-    const revertedDelete = await store.getResource(resource.resource.id)
-    expect(findNode(revertedDelete?.rootNode, 'new-folder')).toMatchObject({ id: 'new-folder' })
-    expect(findNode(revertedDelete?.rootNode, 'new-entry')).toMatchObject({ id: 'new-entry', body: 'new' })
-    engine.close()
-  })
-
-  it('reverts and redoes header-only and header-plus-node changes completely', async () => {
-    const { engine, store } = createStore()
-    const resource = await store.createResource({ actor, resourceKind: 'lore', rootNode: createSmallTree(), metadata: { mode: 'one' } })
-
-    const headerOnly = await store.mutateResource({ actor, resourceId: resource.resource.id, expectedVersion: 1, mutations: [{ kind: 'resource.update', patch: { label: 'Header One', metadata: { mode: 'two' } } }] })
-    const undoneHeader = await store.revertChangeset({ actor, changesetId: headerOnly.commit.changesetId })
-    expect(undoneHeader.resource).toMatchObject({ version: 3, label: 'Root', metadata: { mode: 'one' } })
-    const redoneHeader = await store.revertChangeset({ actor, changesetId: undoneHeader.commit.changesetId })
-    expect(redoneHeader.resource).toMatchObject({ version: 4, label: 'Header One', metadata: { mode: 'two' } })
-
-    const mixed = await store.mutateResource({
-      actor,
-      resourceId: resource.resource.id,
-      expectedVersion: 4,
-      mutations: [
-        { kind: 'resource.update', patch: { label: 'Mixed Header', metadata: { mode: 'three' } } },
-        { kind: 'node.update', nodeId: 'entry-a', patch: { body: 'A2' } },
-      ],
-    })
-    const undoneMixed = await store.revertChangeset({ actor, changesetId: mixed.commit.changesetId })
-    expect(undoneMixed.resource).toMatchObject({ version: 6, label: 'Header One', metadata: { mode: 'two' } })
-    expect(findNode(undoneMixed.resource.rootNode, 'entry-a')).toMatchObject({ body: 'A' })
-    const redoneMixed = await store.revertChangeset({ actor, changesetId: undoneMixed.commit.changesetId })
-    expect(redoneMixed.resource).toMatchObject({ version: 7, label: 'Mixed Header', metadata: { mode: 'three' } })
-    expect(findNode(redoneMixed.resource.rootNode, 'entry-a')).toMatchObject({ body: 'A2' })
-    engine.close()
-  })
-
-  it('rejects mount-only and mixed-resource changesets instead of partially reverting them', async () => {
-    const { engine, store } = createStore()
-    const setting = await store.createResource({ actor, id: 'mixed-setting', resourceKind: 'lore', rootNode: createSmallTree('mixed-lore-root', 'mixed-setting') })
-    const preset = await store.createResource({ actor, id: 'mixed-preset', resourceKind: 'preset', rootNode: createSmallTree('mixed-preset-root', 'mixed-preset') })
-    const mount = await store.addLoreMount({ actor, loreResourceId: setting.resource.id, source: { kind: 'manual' }, orderIndex: 0 })
-    await expect(store.revertChangeset({ actor, changesetId: mount.commit.changesetId })).rejects.toMatchObject({ code: 'prompt_resource.mixed_changeset' })
-
-    const mixed = await engine.transact({ actor }, async tx => {
-      const transaction = store.transaction(tx)
-      const resource = transaction.mutateResource({ resourceId: preset.resource.id, expectedVersion: 1, mutations: [{ kind: 'node.update', nodeId: 'mixed-preset-entry-a', patch: { body: 'changed' } }] })
-      transaction.addLoreMount({ loreResourceId: setting.resource.id, source: { kind: 'preset', id: preset.resource.id }, orderIndex: 1 })
-      return resource
-    })
-    await expect(store.revertChangeset({ actor, changesetId: mixed.commit.changesetId })).rejects.toMatchObject({ code: 'prompt_resource.mixed_changeset' })
-    await expect(store.getResource(preset.resource.id)).resolves.toMatchObject({ version: 2 })
-    expect((await store.listLoreMounts({ source: { kind: 'preset', id: preset.resource.id } })).map(item => item.loreResourceId)).toEqual([setting.resource.id])
+    expect(findNode(deleted.resource.rootNode, 'new-folder')).toBeUndefined()
+    expect(findNode(deleted.resource.rootNode, 'new-entry')).toBeUndefined()
     engine.close()
   })
 
@@ -421,7 +357,6 @@ describe('PromptResourceStore', () => {
     expect((await store.listLoreMounts({ source: { kind: 'manual' } })).map(mount => mount.loreResourceId)).toEqual(['setting-2'])
 
     const firstMount = await store.addLoreMount({ actor, loreResourceId: first.resource.id, source: { kind: 'manual' }, orderIndex: 4 })
-    await expect(store.revertChangeset({ actor, changesetId: firstMount.commit.changesetId })).rejects.toMatchObject({ code: 'prompt_resource.mixed_changeset' })
 
     const deleted = await store.deleteResource({ actor, resourceId: first.resource.id, expectedVersion: 1, reason: 'Contract test' })
     await expect(store.getResource(first.resource.id)).resolves.toBeNull()

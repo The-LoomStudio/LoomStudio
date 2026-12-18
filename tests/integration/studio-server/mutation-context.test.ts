@@ -54,14 +54,10 @@ describe('Application mutation request context', () => {
         if (failure) expect(payload.error?.message).toContain('injected document failure')
         else expect(payload.error).toBeUndefined()
         expect(metadata).toMatchObject({ correlationId, clientId: expect.any(String), callId: expect.any(String) })
-        const rows = database!.prepare('SELECT * FROM changesets WHERE correlation_id = ? ORDER BY rowid').all(correlationId)
-        expect(rows.map(row => row.reason)).toEqual(reasons)
-        for (const row of rows) {
-          expect(JSON.parse(String(row.created_by_json))).toEqual({ kind: 'client', id: metadata.clientId })
-          expect(row.call_id).toBe(metadata.callId)
-          expect(row.parent_call_id).toBe(parentCallId)
-          const event = captured.events.find(item => item.name === 'data.changed' && item.payload && (item.payload as { changesetId: string }).changesetId === row.id)
-          expect(event?.meta).toMatchObject({
+        const matchedEvents = captured.events.filter(item => item.name === 'data.changed' && item.meta?.correlationId === correlationId)
+        expect(matchedEvents).toHaveLength(reasons.length)
+        for (const event of matchedEvents) {
+          expect(event.meta).toMatchObject({
             clientId: metadata.clientId, correlationId, callId: metadata.callId, parentCallId,
           })
         }

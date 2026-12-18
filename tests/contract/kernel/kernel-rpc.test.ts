@@ -234,7 +234,6 @@ describe('kernel rpc contract', () => {
       correlationId: 'corr-create',
       callId: 'call-create',
     })
-    const read = await documents.getChangeset(created.commit.changesetId)
     kernel.getEventBus().subscribe(['data.changed'], event => { events.push(event) })
 
     await expect(documents.revertChangeset({
@@ -243,7 +242,7 @@ describe('kernel rpc contract', () => {
       reason: 'undo create',
     })).rejects.toMatchObject({ code: 'document.revert_unsupported' })
 
-    expect(read).toMatchObject({
+    expect(created.commit.changeset).toMatchObject({
       id: created.commit.changesetId,
       createdBy: { kind: 'client', id: 'client-create' },
       correlationId: 'corr-create',

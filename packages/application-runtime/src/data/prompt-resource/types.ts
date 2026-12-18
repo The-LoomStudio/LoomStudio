@@ -229,7 +229,6 @@ export type PromptResourceTransaction = {
 export type PromptResourceStore = {
   hasResource(id: string): Promise<boolean>
   getResource(id: string, options?: { includeTombstone?: boolean }): Promise<PromptResource | null>
-  getResourceMetadataAtVersion(id: string, version: number): Promise<JsonObject | null>
   listResources(input?: ListPromptResourcesInput): Promise<PromptResourcePage>
   listResourceHeaders(input?: ListPromptResourcesInput): Promise<{ resources: PromptResourceHeader[]; nextCursor?: string }>
   listSearchResources(): Promise<Array<PromptResourceSearchHeader | { id: string; label: string; error: string }>>
@@ -245,7 +244,6 @@ export type PromptResourceStore = {
   replaceLoreMounts(input: ReplaceLoreMountsInput): Promise<LoreMountMutationResult>
   addPresetToolMount(input: AddPresetToolMountInput): Promise<PresetToolMountMutationResult>
   replacePresetToolMounts(input: ReplacePresetToolMountsInput): Promise<PresetToolMountMutationResult>
-  revertChangeset(input: RevertPromptResourceChangesetInput): Promise<PromptResourceMutationResult>
   transaction(tx: SqliteDataTransaction): PromptResourceTransaction
 }
 

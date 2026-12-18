@@ -48,7 +48,7 @@ describe('Data Layer shared transaction atomicity', () => {
     expect(changesetCount(fixture.engine)).toBe(0)
   })
 
-  it('rolls back resource deletion when its header revision cannot be stored', async () => {
+  it('rolls back resource deletion when prompt_resources update fails', async () => {
     const fixture = await createDeleteFixture()
     const runtime = createApplicationRuntime({
       dataEngine: fixture.engine,
@@ -57,16 +57,14 @@ describe('Data Layer shared transaction atomicity', () => {
       narratives: fixture.narratives,
     })
     const beforeChangesets = changesetCount(fixture.engine)
-    const beforeRevisions = tableCount(fixture.engine, 'prompt_resource_header_revisions')
     fixture.engine.database.exec(`
-      CREATE TRIGGER reject_header_revision AFTER INSERT ON prompt_resource_header_revisions
-      BEGIN SELECT RAISE(ABORT, 'injected resource revision failure'); END;
+      CREATE TRIGGER reject_resource_delete BEFORE UPDATE OF tombstoned ON prompt_resources
+      BEGIN SELECT RAISE(ABORT, 'injected resource delete failure'); END;
     `)
     try {
-      await expect(runtime.deletePromptResource({ resourceId: fixture.loreId, permanent: true })).rejects.toThrow('injected resource revision failure')
+      await expect(runtime.deletePromptResource({ resourceId: fixture.loreId, permanent: true })).rejects.toThrow('injected resource delete failure')
       await assertDeleteState(fixture)
       expect(changesetCount(fixture.engine)).toBe(beforeChangesets)
-      expect(tableCount(fixture.engine, 'prompt_resource_header_revisions')).toBe(beforeRevisions)
     } finally {
       await fixture.engine.close()
     }
@@ -232,8 +230,15 @@ function withFailingNarrativeCreate(narratives: NarrativeStore): NarrativeStore 
   }
 }
 
+const commitCounts = new WeakMap<object, { count: number }>()
 function changesetCount(engine: ReturnType<typeof createSqliteDataEngine>): number {
-  return (engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get() as { count: number }).count
+  let tracker = commitCounts.get(engine)
+  if (!tracker) {
+    tracker = { count: 0 }
+    commitCounts.set(engine, tracker)
+    engine.subscribeCommits(() => { tracker!.count += 1 })
+  }
+  return tracker.count
 }
 
 function tableCount(engine: ReturnType<typeof createSqliteDataEngine>, table: string): number {

@@ -20,6 +20,7 @@ import {
 import {
   assertPromptResourceSchema,
   ensurePromptResourceIndexes,
+  migratePromptResourceSchema,
   schemaNamespace,
   initializePromptResourceSchema,
 } from './schema.js'
@@ -36,9 +37,7 @@ import {
   applyDeleteResource,
   applyMutateResource,
   applyRestoreResource,
-  applyRevert,
   readResource,
-  readResourceMetadataAtVersion,
 } from './mutations.js'
 import { initializeSearchFunctions, listSearchResources, listSearchNodes, searchNodes } from './search.js'
 
@@ -48,8 +47,9 @@ export function createPromptResourceStore(options: PromptResourceStoreOptions): 
   const { engine } = options
   engine.initializeSchema({
     namespace: schemaNamespace,
-    version: 9,
+    version: 10,
     initialize: initializePromptResourceSchema,
+    migrate: migratePromptResourceSchema,
     ensureIndexes: ensurePromptResourceIndexes,
   })
   const database = engine.database
@@ -84,7 +84,6 @@ export function createPromptResourceStore(options: PromptResourceStoreOptions): 
       'SELECT 1 FROM prompt_resources WHERE id = ? AND tombstoned = 0',
     ).get(id))),
     getResource: (id, readOptions) => engine.read(database => readResource(database, id, readOptions?.includeTombstone ?? false)),
-    getResourceMetadataAtVersion: (id, version) => engine.read(database => readResourceMetadataAtVersion(database, id, version)),
     listResources: input => engine.read(database => listResources(database, input)),
     listResourceHeaders: input => engine.read(database => listResourceHeaders(database, input)),
     listSearchResources: () => engine.read(database => listSearchResources(database)),
@@ -123,10 +122,6 @@ export function createPromptResourceStore(options: PromptResourceStoreOptions): 
     replacePresetToolMounts: async input => {
       const result = await runTransaction(input, tx => transaction(tx).replacePresetToolMounts(input))
       return { mounts: result.value, commit: result.commit }
-    },
-    revertChangeset: async input => {
-      const result = await runTransaction(input, tx => applyRevert(database, tx, input, now))
-      return { resource: result.value, commit: result.commit }
     },
     transaction,
   }

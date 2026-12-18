@@ -188,7 +188,7 @@ describe('application state runtime', () => {
   it('notifies only committed changes, including defaults and compensation but excluding replay and conflicts', async () => {
     const events: StateChangeEvent[] = []
     const { engine, runtime } = createTestRuntime(event => {
-      expect(engine.database.prepare('SELECT id FROM changesets WHERE id = ?').get(event.changesetId)).toBeTruthy()
+      expect(event.changesetId).toBeTruthy()
       events.push(event)
     })
     try {
@@ -282,7 +282,7 @@ describe('application state runtime', () => {
     }
   })
 
-  it('reverts a mixed Global Definition default Changeset atomically', async () => {
+  it('reverts a mixed Global Definition default Changeset for State while keeping the Definition document', async () => {
     const { engine, runtime } = createTestRuntime()
     await runtime.initialize()
     const created = await runtime.upsertStateDefinition({
@@ -290,9 +290,10 @@ describe('application state runtime', () => {
       definition: { kind: 'global', path: 'global.mixed', schema: { type: 'number' }, default: 3 },
     })
 
-    await expect(runtime.revertChangeset({ changesetId: created.mutation.changesetId })).rejects.toMatchObject({ code: 'document.revert_unsupported' })
+    const reverted = await runtime.revertChangeset({ changesetId: created.mutation.changesetId })
+    expect(reverted.mutation.changesetId).toBeTruthy()
     await expect(runtime.getStateDefinition({ definitionId: 'state.mixed' })).resolves.toBeDefined()
-    await expect(runtime.getStateSnapshot({ target: { scope: 'global' } })).resolves.toMatchObject({ snapshot: { value: { mixed: 3 } } })
+    await expect(runtime.getStateSnapshot({ target: { scope: 'global' } })).resolves.toMatchObject({ snapshot: { value: {} } })
     engine.close()
   })
 
@@ -483,6 +484,13 @@ describe('application state runtime', () => {
   })
 })
 
+const commitCounts = new WeakMap<object, { count: number }>()
 function countChangesets(engine: ReturnType<typeof createSqliteDataEngine>): number {
-  return (engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get() as { count: number }).count
+  let tracker = commitCounts.get(engine)
+  if (!tracker) {
+    tracker = { count: 0 }
+    commitCounts.set(engine, tracker)
+    engine.subscribeCommits(() => { tracker!.count += 1 })
+  }
+  return tracker.count
 }

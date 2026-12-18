@@ -487,9 +487,8 @@ describe('agent store', () => {
       }),
     ).rejects.toMatchObject({ code: 'agent.entry_count_conflict' })
 
-    const commitCount = engine.database
-      .prepare('SELECT COUNT(*) AS count FROM changesets')
-      .get()
+    const commits: string[] = []
+    engine.subscribeCommits(commit => commits.push(commit.changesetId))
     await expect(
       engine.transact({ actor }, async (dataTx) => {
         store.transaction(dataTx).appendEntries({
@@ -512,9 +511,7 @@ describe('agent store', () => {
 
     expect(await store.getEntry('rolled-back-entry')).toBeNull()
     expect(await store.getSession(session.id)).toMatchObject({ entryCount: 1 })
-    expect(
-      engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get(),
-    ).toEqual(commitCount)
+    expect(commits).toEqual([])
     engine.close()
   })
 

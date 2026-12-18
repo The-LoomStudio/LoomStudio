@@ -10,7 +10,7 @@ type EventStores = {
   documents: DocumentStore
   narratives?: Pick<NarrativeStore, 'getTimeline' | 'getBranch' | 'getNode'>
   states?: Pick<StateStore, 'getScopeById' | 'getScopeForRevision'>
-  promptResources?: Pick<PromptResourceStore, 'getResourceMetadataAtVersion'>
+  promptResources?: Pick<PromptResourceStore, 'getResource'>
 }
 
 export async function projectExtensionEvent(
@@ -57,8 +57,8 @@ export async function projectExtensionEvent(
         : scope && scope.store === 'prompt-resources' && scope.entityType === 'prompt-resource'
           ? { id: scope.entityId, version: scope.version } : undefined
       if (source && typeof source.id === 'string' && source.id !== '*' && typeof source.version === 'number') {
-        const metadata = await stores.promptResources?.getResourceMetadataAtVersion(source.id, source.version)
-        const origin = metadata?.origin
+        const resource = await stores.promptResources?.getResource(source.id, { includeTombstone: true })
+        const origin = resource?.metadata?.origin
         if (isRecord(origin) && origin.kind === 'extension-package' && origin.packageId === subscriber.packageId
           && origin.installationId === installationId) operations.push(item as JsonObject)
       }

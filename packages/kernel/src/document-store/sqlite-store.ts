@@ -20,7 +20,6 @@ import {
   type PendingChangeset,
 } from './changeset.js'
 import type {
-  ActorRef,
   Changeset,
   ChangesetOperation,
   DeleteDocumentInput,
@@ -303,13 +302,6 @@ export function createSqliteDocumentStore(options: SqliteDocumentStoreOptions): 
     transact: (input, fn) => runTransaction(input, async (_pending, tx) => fn(tx)),
     participateTransaction,
 
-    getChangeset: id => engine.read(() => {
-      const row = database
-        .prepare('SELECT id, created_at, created_by_json, reason, correlation_id, call_id, parent_call_id, operations_json FROM changesets WHERE id = ?')
-        .get(id)
-      return row ? rowToChangeset(row) : null
-    }),
-
     revertChangeset: async () => {
       throw new StoreError(
         'document.revert_unsupported',
@@ -435,43 +427,6 @@ function rowToDocument(row: unknown): DocumentRecord {
     version: value.version,
     content: JSON.parse(value.content_json) as JsonValue,
     meta: JSON.parse(value.meta_json) as DocumentMeta,
-  }
-}
-
-function rowToChangeset(
-  row: unknown,
-  storedOperations = readStoredChangesetOperations(row),
-): Changeset {
-  const value = row as {
-    id: string
-    created_at: string
-    created_by_json: string
-    reason: string | null
-    correlation_id: string | null
-    call_id: string | null
-    parent_call_id: string | null
-    operations_json: string
-  }
-
-  return {
-    id: value.id,
-    createdAt: value.created_at,
-    createdBy: JSON.parse(value.created_by_json) as ActorRef,
-    reason: value.reason ?? undefined,
-    correlationId: value.correlation_id ?? undefined,
-    callId: value.call_id ?? undefined,
-    parentCallId: value.parent_call_id ?? undefined,
-    operations: storedOperations
-      .filter(operation => !('store' in operation) || operation.store === 'documents')
-      .map(operation => 'store' in operation
-        ? {
-            kind: operation.kind,
-            documentId: operation.entityId,
-            type: operation.entityType,
-            fromVersion: operation.fromVersion,
-            toVersion: requireDocumentVersion(operation),
-          }
-        : operation),
   }
 }
 
@@ -634,9 +589,4 @@ function requireDocumentVersion(operation: DataCommitOperation): number {
     throw new StoreError('document.commit_invalid', `Document commit is missing toVersion: ${operation.entityId}`)
   }
   return operation.toVersion
-}
-
-function readStoredChangesetOperations(row: unknown): Array<ChangesetOperation | DataCommitOperation> {
-  const value = row as { operations_json: string }
-  return JSON.parse(value.operations_json) as Array<ChangesetOperation | DataCommitOperation>
 }

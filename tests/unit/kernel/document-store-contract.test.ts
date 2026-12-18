@@ -107,7 +107,6 @@ describe('SQLite in-memory document store contract', () => {
         expect(persisted?.version).toBe(2)
         expect(await store.get('kept', { version: 2 })).toEqual(persisted)
       }
-      expect(await store.getChangeset(result.commit.changeset.id)).toEqual(result.commit.changeset)
       expect(commits).toEqual([result.commit.changeset.id])
     })
   })
@@ -208,7 +207,6 @@ describe('SQLite in-memory document store contract', () => {
         })
         return 'done'
       })
-      const persisted = await store.getChangeset(result.changeset.id)
 
       expect(result.value).toBe('done')
       expect(result.changeset).toMatchObject({
@@ -268,7 +266,6 @@ describe('SQLite in-memory document store contract', () => {
       expect(result.commit.documents[0]).not.toHaveProperty('content')
       expect(result.commit.operations[0]).not.toHaveProperty('content')
       expect(commits).toEqual([result.commit])
-      expect(persisted).toEqual(result.changeset)
       expect(await store.get('doc-a')).toMatchObject({ version: 2, content: { text: 'a2' } })
       expect(await store.get('doc-a', { version: 1 })).toBeNull()
     })
@@ -293,7 +290,6 @@ describe('SQLite in-memory document store contract', () => {
 
       expect(await store.get('rolled-back')).toBeNull()
       expect(await store.get('rolled-back', { version: 1 })).toBeNull()
-      expect(await store.getChangeset(changesetId)).toBeNull()
       expect(commits).toEqual([])
     })
   })

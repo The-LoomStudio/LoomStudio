@@ -376,7 +376,8 @@ describe('narrative store', () => {
     expect(older.nodes.map(node => node.body.raw)).toEqual(['one'])
     expect(older.nextCursor).toBeUndefined()
 
-    const commitsBeforeConflict = engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get() as { count: number }
+    const commits: string[] = []
+    engine.subscribeCommits(commit => commits.push(commit.changesetId))
     await expect(store.appendNode({
       actor,
       timelineId: created.timeline.id,
@@ -385,8 +386,7 @@ describe('narrative store', () => {
       stateRevisionId: 'state-stale',
       body: { format: 'loom-markdown.v1', raw: 'stale write' },
     })).rejects.toMatchObject({ code: 'narrative.head_conflict' })
-    const commitsAfterConflict = engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get() as { count: number }
-    expect(commitsAfterConflict.count).toBe(commitsBeforeConflict.count)
+    expect(commits).toEqual([])
     expect(await store.getNode(third.node.id)).toMatchObject({ body: { raw: 'three' } })
     expect(engine.database.prepare("SELECT id FROM narrative_nodes WHERE body_raw = 'stale write'").get()).toBeUndefined()
     engine.close()
@@ -449,7 +449,8 @@ describe('narrative store', () => {
       openingNode: { body: { format: 'loom-markdown.v1', raw: 'stable head' } },
     })
     const originalHead = created.branch.headNodeId
-    const commitCountBefore = engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get() as { count: number }
+    const commits: string[] = []
+    engine.subscribeCommits(commit => commits.push(commit.changesetId))
 
     await expect(engine.transact({ actor }, async dataTx => {
       store.transaction(dataTx).appendNode({
@@ -465,7 +466,7 @@ describe('narrative store', () => {
 
     expect(await store.getNode('rolled-back-node')).toBeNull()
     expect(await store.getBranch(created.branch.id)).toMatchObject({ headNodeId: originalHead })
-    expect(engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get()).toEqual(commitCountBefore)
+    expect(commits).toEqual([])
     engine.close()
   })
 
@@ -584,7 +585,7 @@ describe('narrative store', () => {
       'narrative',
       'test-state',
     ])
-    expect(engine.database.prepare('SELECT id FROM changesets').all()).toHaveLength(1)
+    expect(result.commit.changesetId).toBeTruthy()
 
     const deleted = await store.deleteTimeline({
       actor,
@@ -627,10 +628,8 @@ describe('narrative store', () => {
       const migration = database
         .prepare('SELECT version FROM schema_migrations WHERE namespace = ?')
         .get('application.narrative')
-      const changesets = database.prepare('SELECT COUNT(*) AS count FROM changesets').get()
       database.close()
       expect(migration).toEqual({ version: 11 })
-      expect(changesets).toEqual({ count: 1 })
     } finally {
       await rm(directory, { recursive: true, force: true })
     }

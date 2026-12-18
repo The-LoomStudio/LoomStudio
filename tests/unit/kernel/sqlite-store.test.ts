@@ -19,15 +19,13 @@ describe('sqlite document store', () => {
       const migrations = database.prepare('SELECT namespace, version FROM schema_migrations ORDER BY namespace').all()
       const journal = database.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       const objects = database.prepare("SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all()
-      const changesetColumns = database.prepare('PRAGMA table_info(changesets)').all() as Array<{ name: string }>
       database.close()
 
       expect(migrations).toEqual([
-        { namespace: 'platform.data-engine', version: 1 },
+        { namespace: 'platform.data-engine', version: 2 },
         { namespace: 'platform.documents', version: 3 },
       ])
       expect(journal.journal_mode).toBe('wal')
-      expect(changesetColumns.map(column => column.name)).toContain('committed_at')
       expect(objects).toEqual([
         { type: 'index', name: 'idx_cards_active_updated' },
         { type: 'index', name: 'idx_cards_artifact_id' },
@@ -41,7 +39,6 @@ describe('sqlite document store', () => {
         { type: 'index', name: 'idx_loom_scripts_owner' },
         { type: 'index', name: 'idx_provider_profiles_ext' },
         { type: 'table', name: 'cards' },
-        { type: 'table', name: 'changesets' },
         { type: 'table', name: 'documents' },
         { type: 'table', name: 'extension_installation_records' },
         { type: 'table', name: 'loom_scripts' },
@@ -91,9 +88,8 @@ describe('sqlite document store', () => {
       const indexes = inspected.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%' ORDER BY name").all()
       inspected.close()
 
-      expect(migrations).toEqual([{ namespace: 'platform.data-engine', version: 1 }])
+      expect(migrations).toEqual([{ namespace: 'platform.data-engine', version: 2 }])
       expect(tables).toEqual([
-        { name: 'changesets' },
         { name: 'documents' },
         { name: 'schema_migrations' },
       ])
@@ -129,20 +125,14 @@ describe('sqlite document store', () => {
       incomplete.close()
 
       expect(() => createSqliteDocumentStore({ filename }))
-        .toThrow('SQLite table changesets is missing required columns: committed_at')
+        .toThrow('table documents already exists')
 
       const inspected = new DatabaseSync(filename)
-      const schemaTable = inspected.prepare("SELECT name FROM sqlite_master WHERE name = 'schema_migrations'").get()
-      const tables = inspected.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all()
+      const migrations = inspected.prepare('SELECT namespace, version FROM schema_migrations ORDER BY namespace').all()
       const indexes = inspected.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%' ORDER BY name").all()
       inspected.close()
 
-      expect(schemaTable).toBeUndefined()
-      expect(tables).toEqual([
-        { name: 'changesets' },
-        { name: 'document_revisions' },
-        { name: 'documents' },
-      ])
+      expect(migrations).toEqual([{ namespace: 'platform.data-engine', version: 2 }])
       expect(indexes).toEqual([])
     } finally {
       await rm(dir, { recursive: true, force: true })
@@ -202,7 +192,6 @@ describe('sqlite document store', () => {
       const current = await second.get('doc-1')
       const oldRevision = await second.get('doc-1', { version: 1 })
       const currentRevision = await second.get('doc-1', { version: 2 })
-      const changeset = await second.getChangeset(updated.changesetId)
       const listed = await second.list({ type: 'example.note' })
       await second.close()
 
@@ -211,7 +200,7 @@ describe('sqlite document store', () => {
       expect(current).toMatchObject({ id: 'doc-1', version: 2, content: { text: 'v2' } })
       expect(oldRevision).toBeNull()
       expect(currentRevision).toEqual(current)
-      expect(changeset).toMatchObject({ id: updated.changesetId, operations: updated.operations })
+      expect(updated.commit.changeset).toMatchObject({ id: updated.changesetId, operations: updated.operations })
       expect(listed.items).toHaveLength(1)
     } finally {
       await rm(dir, { recursive: true, force: true })

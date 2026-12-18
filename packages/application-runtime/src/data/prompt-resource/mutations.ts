@@ -1,5 +1,5 @@
 import type { DataCommitOperation, DataCommitOperationScope, SqliteDataTransaction } from '@loom-studio/kernel/data-engine'
-import { isRecord, stripPromptAuthorDepth, nowIso, type JsonObject } from '@loom-studio/shared'
+import { isRecord, stripPromptAuthorDepth, type JsonObject } from '@loom-studio/shared'
 import type { DatabaseSync } from 'node:sqlite'
 import {
   PromptResourceStoreError,
@@ -9,7 +9,6 @@ import {
   type PromptResource,
   type PromptResourceWriteContext,
   type RestorePromptResourceInput,
-  type RevertPromptResourceChangesetInput,
 } from './types.js'
 import {
   applyNodePatch,
@@ -18,13 +17,11 @@ import {
   collectSubtree,
   flattenTree,
   isDescendant,
-  isPromptResourceOperation,
   nextSiblingOrder,
   nodeDepth,
   nodeFromDraft,
   nodeFromRow,
   parseJson,
-  parseNode,
   parseObject,
   readResourceKind,
   requireNode,
@@ -40,11 +37,8 @@ import {
   validateOrderIndex,
   validateResourceKind,
   validateTree,
-  type HeaderRevisionRow,
-  type HeaderState,
   type NodeRow,
   type ResourceRow,
-  type RevisionRow,
   type StoredNode,
 } from './tree.js'
 
@@ -85,8 +79,6 @@ export function applyCreateResource(
     ) VALUES (?, ?, ?, ?, 1, ?, ?, ?, 0, NULL, NULL, NULL)
   `).run(resource.id, resource.resourceKind, resource.rootNodeId, resource.label, stringifyJson(resource.metadata, 'metadata'), timestamp, timestamp)
   for (const node of flat.values()) insertNode(database, node)
-  insertHeaderRevision(database, tx, resource.id, resource.version, undefined, headerStateFromValues(resource.label, resource.metadata, root.id))
-  for (const node of flat.values()) insertRevision(database, tx, resource, node.id, 'create', undefined, node)
   tx.recordOperations([operation('create', resource.id, 'prompt-resource', undefined, resource.version, resourceAttributionScope(resource.id, resource.version, resource.metadata))])
   return resource
 }
@@ -194,12 +186,6 @@ export function applyMutateResource(
   }
   const resource = readResource(database, row.id, true)
   if (!resource) throw new PromptResourceStoreError('prompt_resource.not_found', `Prompt resource not found: ${row.id}`)
-  insertHeaderRevision(database, tx, row.id, version, headerStateFromRow(row), headerStateFromValues(header.label, header.metadata, header.rootNodeId))
-  for (const id of changedIds) {
-    const previous = before.get(id)
-    const current = after.get(id)
-    insertRevision(database, tx, resource, id, revisionOperation(previous, current), previous, current)
-  }
   tx.recordOperations([operation('update', row.id, 'prompt-resource', row.version, version, resourceAttributionScope(row.id, version, resource.metadata))])
   return resource
 }
@@ -228,14 +214,6 @@ export function applyDeleteResource(
   const resource = readResource(database, input.resourceId, true)
   if (!resource) throw new PromptResourceStoreError('prompt_resource.not_found', `Prompt resource not found: ${input.resourceId}`)
   const resourceMetadata = parseObject(row.metadata_json, 'metadata')
-  insertHeaderRevision(database, tx, input.resourceId, version, headerStateFromRow(row), {
-    label: row.label,
-    metadata: resourceMetadata,
-    tombstoned: true,
-    deletedAt: timestamp,
-    deletedBy: tx.actor,
-    ...(tx.reason ? { deleteReason: tx.reason } : {}),
-  })
   tx.recordOperations([operation('delete', input.resourceId, 'prompt-resource', row.version, version, resourceAttributionScope(input.resourceId, version, resourceMetadata))])
   return resource
 }
@@ -258,85 +236,8 @@ export function applyRestoreResource(
   const resource = readResource(database, input.resourceId, false)
   if (!resource) throw new PromptResourceStoreError('prompt_resource.not_found', `Prompt resource not found: ${input.resourceId}`)
   const resourceMetadata = parseObject(row.metadata_json, 'metadata')
-  insertHeaderRevision(database, tx, input.resourceId, version, headerStateFromRow(row), {
-    label: row.label,
-    metadata: resourceMetadata,
-    tombstoned: false,
-  })
   tx.recordOperations([operation('restore', input.resourceId, 'prompt-resource', row.version, version, resourceAttributionScope(input.resourceId, version, resourceMetadata))])
   return resource
-}
-
-export function applyRevert(
-  database: DatabaseSync,
-  tx: SqliteDataTransaction,
-  input: RevertPromptResourceChangesetInput,
-  now: () => string,
-): PromptResource {
-  const row = database.prepare('SELECT operations_json FROM changesets WHERE id = ?').get(input.changesetId) as { operations_json?: string } | undefined
-  if (!row) throw new PromptResourceStoreError('prompt_resource.changeset_not_found', `Changeset not found: ${input.changesetId}`)
-  const operations = parseJson(row.operations_json, 'changeset operations')
-  if (!Array.isArray(operations) || operations.length === 0 || operations.length !== 1 || operations.some(operation => !isPromptResourceOperation(operation))) {
-    throw new PromptResourceStoreError('prompt_resource.mixed_changeset', 'Prompt Resource revert only accepts Prompt Resource changesets')
-  }
-  const resourceOperation = operations[0] as Record<string, unknown>
-  if (resourceOperation.kind === 'delete') throw new PromptResourceStoreError('prompt_resource.revert_unsupported', 'Resource deletion revert is unsupported because it may include mount cleanup')
-  const resourceId = String((operations[0] as Record<string, unknown>).entityId)
-  if (operations.some(operation => String((operation as Record<string, unknown>).entityId) !== resourceId)) {
-    throw new PromptResourceStoreError('prompt_resource.mixed_resource_changeset', 'Prompt Resource revert requires one resource per changeset')
-  }
-  const resource = requireResourceRow(database, resourceId)
-  const targetVersion = Number((operations[0] as Record<string, unknown>).toVersion)
-  if (!Number.isInteger(targetVersion) || resource.version !== targetVersion || (input.expectedVersion !== undefined && input.expectedVersion !== resource.version)) {
-    throw new PromptResourceStoreError('prompt_resource.conflict', `Prompt resource version conflict: ${resourceId}`)
-  }
-  const headerRevision = database.prepare(`
-    SELECT resource_id, resource_version, before_json, after_json,
-           changeset_id, created_at, created_by_json
-    FROM prompt_resource_header_revisions
-    WHERE changeset_id = ? AND resource_id = ?
-  `).get(input.changesetId, resourceId) as HeaderRevisionRow | undefined
-  if (!headerRevision || !headerRevision.before_json) throw new PromptResourceStoreError('prompt_resource.revert_unsupported', 'Changeset has no complete header revision to revert')
-  const targetHeader = parseHeaderState(headerRevision.before_json)
-  const revisions = database.prepare(`
-    SELECT resource_id, resource_version, node_id, operation, before_json, after_json,
-           changeset_id, created_at, created_by_json
-    FROM prompt_resource_node_revisions
-    WHERE changeset_id = ? AND resource_id = ?
-  `).all(input.changesetId, resourceId) as unknown as RevisionRow[]
-  const before = readNodeMap(database, resourceId)
-  const after = cloneNodeMap(before)
-  for (const revision of revisions) {
-    const original = revision.before_json ? parseNode(revision.before_json) : undefined
-    if (original) after.set(original.id, original)
-    else after.delete(revision.node_id)
-  }
-  normalizeAuthorNodeDepths(resource.resource_kind, after)
-  validateTree(resourceId, after, targetHeader.rootNodeId ?? resource.root_node_id)
-  const version = resource.version + 1
-  const timestamp = now()
-  const changedIds = new Set<string>()
-  for (const id of new Set([...before.keys(), ...after.keys()])) {
-    if (!sameJson(before.get(id), after.get(id))) changedIds.add(id)
-  }
-  for (const id of [...changedIds].filter(id => before.has(id) && !after.has(id)).sort((left, right) => nodeDepth(before, right) - nodeDepth(before, left))) deleteNode(database, id)
-  for (const id of [...changedIds].filter(id => after.has(id)).sort((left, right) => nodeDepth(after, left) - nodeDepth(after, right))) {
-    const current = after.get(id)
-    if (!current) continue
-    if (before.has(id)) updateNode(database, { ...current, updatedAt: timestamp })
-    else insertNode(database, { ...current, updatedAt: timestamp })
-  }
-  updateResourceHeader(database, resourceId, version, timestamp, targetHeader)
-  const updated = readResource(database, resourceId, true)
-  if (!updated) throw new PromptResourceStoreError('prompt_resource.not_found', `Prompt resource not found: ${resourceId}`)
-  insertHeaderRevision(database, tx, resourceId, version, headerStateFromRow(resource), targetHeader)
-  for (const id of changedIds) {
-    const previous = before.get(id)
-    const current = after.get(id)
-    insertRevision(database, tx, updated, id, revisionOperation(previous, current), previous, current)
-  }
-  tx.recordOperations([operation('update', resourceId, 'prompt-resource', resource.version, version, resourceAttributionScope(resourceId, version, updated.metadata))])
-  return updated
 }
 
 export function readResource(database: DatabaseSync, id: string, includeTombstone: boolean): PromptResource | null {
@@ -367,61 +268,6 @@ export function readResource(database: DatabaseSync, id: string, includeTombston
 
 function readResourceRow(database: DatabaseSync, id: string): ResourceRow | undefined {
   return database.prepare('SELECT * FROM prompt_resources WHERE id = ?').get(id) as ResourceRow | undefined
-}
-
-function headerStateFromRow(row: ResourceRow): HeaderState {
-  return {
-    rootNodeId: row.root_node_id,
-    label: row.label,
-    metadata: parseObject(row.metadata_json, 'metadata'),
-    tombstoned: row.tombstoned === 1,
-    deletedAt: row.deleted_at ?? undefined,
-    deletedBy: row.deleted_by_json ? parseObject(row.deleted_by_json, 'deletedBy') : undefined,
-    deleteReason: row.delete_reason ?? undefined,
-  }
-}
-
-function headerStateFromValues(label: string, metadata: JsonObject, rootNodeId: string): HeaderState {
-  return { rootNodeId, label, metadata: structuredClone(metadata), tombstoned: false }
-}
-
-function parseHeaderState(value: string): HeaderState {
-  const parsed = parseObject(value, 'header revision')
-  return {
-    rootNodeId: typeof parsed.rootNodeId === 'string' ? parsed.rootNodeId : undefined,
-    label: typeof parsed.label === 'string' ? parsed.label : '',
-    metadata: parseObject(stringifyJson(parsed.metadata, 'metadata'), 'metadata'),
-    tombstoned: Boolean(parsed.tombstoned),
-    deletedAt: typeof parsed.deletedAt === 'string' ? parsed.deletedAt : undefined,
-    deletedBy: parsed.deletedBy,
-    deleteReason: typeof parsed.deleteReason === 'string' ? parsed.deleteReason : undefined,
-  }
-}
-
-export function readResourceMetadataAtVersion(database: DatabaseSync, id: string, version: number): JsonObject | null {
-  const row = database.prepare('SELECT after_json FROM prompt_resource_header_revisions WHERE resource_id = ? AND resource_version = ?')
-    .get(id, version) as { after_json: string } | undefined
-  return row ? parseHeaderState(row.after_json).metadata : null
-}
-
-function updateResourceHeader(database: DatabaseSync, resourceId: string, version: number, timestamp: string, header: HeaderState): void {
-  database.prepare(`
-    UPDATE prompt_resources
-    SET root_node_id = COALESCE(?, root_node_id), label = ?, metadata_json = ?, version = ?, updated_at = ?,
-        tombstoned = ?, deleted_at = ?, deleted_by_json = ?, delete_reason = ?
-    WHERE id = ?
-  `).run(
-    header.rootNodeId ?? null,
-    header.label,
-    stringifyJson(header.metadata, 'metadata'),
-    version,
-    timestamp,
-    header.tombstoned ? 1 : 0,
-    header.deletedAt ?? null,
-    header.deletedBy ? stringifyJson(header.deletedBy, 'deletedBy') : null,
-    header.deleteReason ?? null,
-    resourceId,
-  )
 }
 
 export function requireResourceRow(database: DatabaseSync, id: string): ResourceRow {
@@ -472,35 +318,6 @@ function updateNode(database: DatabaseSync, node: StoredNode): void {
 
 function deleteNode(database: DatabaseSync, id: string): void {
   database.prepare('DELETE FROM prompt_resource_nodes WHERE id = ?').run(id)
-}
-
-function insertRevision(database: DatabaseSync, tx: SqliteDataTransaction, resource: PromptResource, nodeId: string, operationKind: 'create' | 'update' | 'move' | 'delete', before: StoredNode | undefined, after: StoredNode | undefined): void {
-  database.prepare(`
-    INSERT INTO prompt_resource_node_revisions (
-      resource_id, resource_version, node_id, operation, before_json, after_json, changeset_id, created_at, created_by_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    resource.id, resource.version, nodeId, operationKind, before ? stringifyJson(before, 'before node') : null,
-    after ? stringifyJson(after, 'after node') : null, tx.changesetId, resource.updatedAt, stringifyJson(tx.actor, 'actor'),
-  )
-}
-
-function insertHeaderRevision(
-  database: DatabaseSync,
-  tx: SqliteDataTransaction,
-  resourceId: string,
-  resourceVersion: number,
-  before: HeaderState | undefined,
-  after: HeaderState,
-): void {
-  database.prepare(`
-    INSERT INTO prompt_resource_header_revisions (
-      resource_id, resource_version, before_json, after_json, changeset_id, created_at, created_by_json
-    ) VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    resourceId, resourceVersion, before ? stringifyJson(before, 'before header') : null,
-    stringifyJson(after, 'after header'), tx.changesetId, nowIso(), stringifyJson(tx.actor, 'actor'),
-  )
 }
 
 export function operation(
@@ -573,11 +390,4 @@ function originInstallationId(metadata: JsonObject): string | undefined {
     }
   }
   return origin.installationId
-}
-
-function revisionOperation(before: StoredNode | undefined, after: StoredNode | undefined): 'create' | 'update' | 'move' | 'delete' {
-  if (!before && after) return 'create'
-  if (before && !after) return 'delete'
-  if (!before || !after) throw new PromptResourceStoreError('prompt_resource.revision_invalid', 'Revision must have a before or after node')
-  return before.parentId !== after.parentId || before.orderIndex !== after.orderIndex ? 'move' : 'update'
 }

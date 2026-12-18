@@ -166,7 +166,6 @@ export type DocumentStore = Omit<DocumentTransaction, 'write' | 'delete'> & {
   write(input: WriteDocumentInput): Promise<DocumentCommitResult>
   delete(input: DeleteDocumentInput): Promise<DocumentCommitResult>
   transact<T>(input: DocumentTransactionInput, fn: (tx: DocumentTransaction) => Promise<T>): Promise<DocumentTransactionResult<T>>
-  getChangeset(id: string): Promise<Changeset | null>
   revertChangeset(input: RevertChangesetInput): Promise<DocumentCommitResult>
   subscribeCommits(observer: DocumentCommitObserver): DocumentCommitSubscription
 }

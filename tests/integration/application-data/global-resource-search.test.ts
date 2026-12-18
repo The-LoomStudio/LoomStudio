@@ -196,7 +196,10 @@ describe('global definition resource search', () => {
       })
       expect((await store.searchNodes({ query: '王都' })).hits).toEqual([])
       expect((await store.searchNodes({ query: '海都新历史' })).hits.map(hit => hit.nodeId)).toEqual(['entry'])
-      const reverted = await store.revertChangeset({ actor, changesetId: changed.commit.changesetId })
+      const reverted = await store.mutateResource({
+        actor, resourceId: created.resource.id, expectedVersion: changed.resource.version,
+        mutations: [{ kind: 'node.update', nodeId: 'entry', patch: { body: '王都旧历史' } }],
+      })
       expect((await store.searchNodes({ query: '王都旧历史' })).hits.map(hit => hit.nodeId)).toEqual(['entry'])
       expect((await store.searchNodes({ query: '海都' })).hits).toEqual([])
       const replaced = await store.mutateResource({
@@ -205,7 +208,10 @@ describe('global definition resource search', () => {
       })
       expect((await store.searchNodes({ query: '王都' })).hits).toEqual([])
       expect((await store.searchNodes({ query: '荒野传说' })).hits.map(hit => hit.nodeId)).toEqual(['replacement-entry'])
-      const restoredTree = await store.revertChangeset({ actor, changesetId: replaced.commit.changesetId })
+      const restoredTree = await store.mutateResource({
+        actor, resourceId: created.resource.id, expectedVersion: replaced.resource.version,
+        mutations: [{ kind: 'tree.replace', rootNode: reverted.resource.rootNode }],
+      })
       expect((await store.searchNodes({ query: '王都' })).hits.map(hit => hit.nodeId)).toEqual(['entry'])
       expect((await store.searchNodes({ query: '荒野' })).hits).toEqual([])
       const deleted = await store.deleteResource({ actor, resourceId: created.resource.id, expectedVersion: restoredTree.resource.version })

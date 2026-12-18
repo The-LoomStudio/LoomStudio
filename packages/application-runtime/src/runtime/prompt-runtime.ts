@@ -16,7 +16,7 @@ import { applyDefaultPromptProjection, normalizePromptResourceArtifact } from '.
 import defaultPresetTemplate from '../prompt/default-preset.json' with { type: 'json' }
 import type { PromptResourceNode } from '../prompt/prompt-resource-types.js'
 import type { TextTransformRuleDraft } from '../transforms/history-text.js'
-import { revertApplicationStateChangeset, revertApplicationStateDefinitionChangeset } from '../state/state.js'
+import { revertApplicationStateChangeset } from '../state/state.js'
 import type {
   GetPromptResourceBindingsResult,
   CreatePromptResourceAssetInput,
@@ -41,7 +41,6 @@ import type {
   PromptResourceContent,
   ReplaceLoreMountsInput,
   ReplaceLoreMountsResult,
-  RevertPromptResourceChangesetInput,
   RevertPromptResourceChangesetResult,
   RuntimeRequestContext,
   UpdatePromptResourceAssetInput,
@@ -267,14 +266,11 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
       }
     },
 
-    revertPromptResourceChangeset: async (input: RevertPromptResourceChangesetInput, requestContext?: RuntimeRequestContext): Promise<RevertPromptResourceChangesetResult> => {
-      const result = await ctx.promptResources.revertChangeset({
-        changesetId: input.changesetId,
-        expectedVersion: input.expectedVersion,
-        ...promptResourceWriteContext(requestContext),
-        reason: 'application.revertPromptResourceChangeset',
-      })
-      return { mutation: { changesetId: result.commit.changesetId } }
+    revertPromptResourceChangeset: async (): Promise<RevertPromptResourceChangesetResult> => {
+      throw Object.assign(
+        new Error('Prompt Resource backend revision history has been removed; use editor undo or Agent Run Checkpoints instead.'),
+        { code: 'prompt_resource.revert_unsupported' },
+      )
     },
 
     importPromptResource: async (input: ImportPromptResourceInput, requestContext?: RuntimeRequestContext): Promise<CreatePromptResourceResult> => {
@@ -442,20 +438,9 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
 
     revertChangeset: async (input: { changesetId: string }, requestContext?: RuntimeRequestContext): Promise<{ mutation: MutationReceipt }> => {
       const stateRevision = await ctx.states?.getRevisionByChangesetId(input.changesetId)
-      const documentChangeset = await ctx.documents.getChangeset(input.changesetId)
       if (stateRevision) {
-        const result = await revertApplicationStateChangeset(
-          ctx,
-          input.changesetId,
-          requestContext,
-          documentChangeset?.operations.length
-            ? { participant: requireDocumentParticipant(ctx), changeset: documentChangeset }
-            : undefined,
-        )
+        const result = await revertApplicationStateChangeset(ctx, input.changesetId, requestContext)
         return { mutation: result }
-      }
-      if (documentChangeset?.operations.some(operation => operation.type === applicationDocumentTypes.stateDefinition)) {
-        return { mutation: await revertApplicationStateDefinitionChangeset(ctx, documentChangeset, requestContext) }
       }
       const result = await ctx.documents.revertChangeset({
         changesetId: input.changesetId,

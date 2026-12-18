@@ -1,5 +1,5 @@
 import type { JsonObject, JsonValue } from '@loom-studio/shared'
-import type { Changeset, DocumentTransaction, SqliteDocumentStore } from '@loom-studio/kernel/document-store'
+import type { DocumentTransaction } from '@loom-studio/kernel/document-store'
 import type { StateRevision } from '../data/index.js'
 import type { SqliteDataTransaction } from '@loom-studio/kernel/data-engine'
 import type { ApplicationRuntimeContext } from '../foundation/application-context.js'
@@ -7,7 +7,7 @@ import { applicationDocumentTypes } from '../foundation/document-types.js'
 import { listDocuments } from '../foundation/document-store.js'
 import { validateStateValue } from './state-definition.js'
 import { readTimelineRuntimeContext } from '../narrative/timeline-runtime-context.js'
-import { narrativeWriteContext, requireDocumentParticipant } from '../runtime/context.js'
+import { requireDocumentParticipant } from '../runtime/context.js'
 import type {
   ApplyStateMutationInput,
   ApplyStateMutationResult,
@@ -205,7 +205,6 @@ export async function revertApplicationStateChangeset(
   ctx: ApplicationStateContext,
   changesetId: string,
   requestContext?: RuntimeRequestContext,
-  documents?: { participant: SqliteDocumentStore; changeset: Changeset },
 ): Promise<{ changesetId: string }> {
   const revision = await ctx.states.getRevisionByChangesetId(changesetId)
   if (!revision) throw new ApplicationStateError('state.revert_not_found', `State Changeset not found: ${changesetId}`)
@@ -238,9 +237,6 @@ export async function revertApplicationStateChangeset(
     callId: requestContext?.callId,
     parentCallId: requestContext?.parentCallId,
   }, async dataTx => {
-    if (documents && documents.changeset.operations.length > 0) {
-      await revertDocumentsInTransaction(documents.participant, dataTx, documents.changeset)
-    }
     if (scope.kind === 'global') {
       await requireDocumentParticipant(ctx).participateTransaction(dataTx, transaction =>
         validateGlobalSnapshotAgainstDefinitions(transaction, revision.snapshot, parent.snapshot), { allowEmpty: true })
@@ -273,25 +269,6 @@ export async function revertApplicationStateChangeset(
   return { changesetId: result.commit.changesetId }
 }
 
-export async function revertApplicationStateDefinitionChangeset(
-  ctx: ApplicationStateContext,
-  changeset: Changeset,
-  requestContext?: RuntimeRequestContext,
-): Promise<{ changesetId: string }> {
-  const participant = requireDocumentParticipant(ctx)
-  const result = await ctx.dataEngine.transact(
-    narrativeWriteContext(requestContext, 'application.revertStateDefinitionChangeset'),
-    async dataTx => {
-      await revertDocumentsInTransaction(participant, dataTx, changeset)
-      const snapshot = ctx.states.transaction(dataTx).getGlobalSnapshot(globalOwnerId)
-      if (!snapshot) throw new ApplicationStateError('state.global_not_initialized', 'Global state is not initialized')
-      await participant.participateTransaction(dataTx, documents =>
-        validateGlobalSnapshotAgainstDefinitions(documents, snapshot.revision.snapshot, snapshot.revision.snapshot), { allowEmpty: true })
-    },
-  )
-  return { changesetId: result.commit.changesetId }
-}
-
 export function notifyStateChange(ctx: Pick<ApplicationStateContext, 'onStateChanged' | 'logger'>, event: StateChangeEvent): void {
   try {
     ctx.onStateChanged?.(structuredClone(event))
@@ -302,17 +279,6 @@ export function notifyStateChange(ctx: Pick<ApplicationStateContext, 'onStateCha
       data: { message: error instanceof Error ? error.message : String(error), changesetId: event.changesetId },
     })
   }
-}
-
-async function revertDocumentsInTransaction(
-  _documents: SqliteDocumentStore,
-  _dataTx: SqliteDataTransaction,
-  _changeset: Changeset,
-): Promise<void> {
-  throw new ApplicationStateError(
-    'document.revert_unsupported',
-    'Document revision history has been removed; use Trash or Agent Run Checkpoints instead.',
-  )
 }
 
 export function applyStateOperations(

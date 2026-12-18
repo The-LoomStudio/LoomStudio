@@ -622,26 +622,26 @@ export function createNarrativeStore(options: CreateNarrativeStoreOptions): Narr
           const node = readNode(database, input.nodeId)
           if (node) {
             const savedAttachments = nodeAttachments(agents.transaction(dataTx), node)
-            const receipt = database.prepare('SELECT id, reason, operations_json FROM changesets WHERE id = ?')
-              .get(node.source?.changesetId ?? null)
-            const operations = receipt ? JSON.parse(String(receipt.operations_json)) as DataCommitOperation[] : []
             if (node.kind !== 'user-input' || node.timelineId !== input.timelineId
               || (node.parentNodeId ?? null) !== input.expectedHeadNodeId
               || node.body.format !== input.body.format
               || node.body.raw !== input.body.raw
               || JSON.stringify(savedAttachments ?? []) !== JSON.stringify(input.attachments ?? [])
-              || !receipt
-              || (receipt.reason ?? undefined) !== input.reason
-              || !operations.some(item => item.store === 'narrative' && item.kind === 'create'
-                && item.entityType === 'narrative.node' && item.entityId === node.id)
-              || !operations.some(item => item.store === 'narrative' && item.kind === 'update'
-                && item.entityType === 'narrative.branch' && item.entityId === input.branchId)) {
+              || !node.source?.changesetId) {
               throw new NarrativeStoreError('narrative.input_conflict', `Narrative input node conflict: ${input.nodeId}`)
             }
             const timeline = requireTimeline(database, input.timelineId)
             const branch = requireBranch(database, input.branchId)
             assertBranchTimeline(branch, timeline.id)
-            replay = { timeline, branch, node, commit: { changesetId: String(receipt.id) } }
+            const inheritedFromParent = Boolean(
+              branch.parentBranchId
+              && branch.forkedFromNodeId
+              && isNodeInBranchPath(database, { ...branch, headNodeId: branch.forkedFromNodeId }, node.id),
+            )
+            if (inheritedFromParent || !isNodeInBranchPath(database, branch, node.id)) {
+              throw new NarrativeStoreError('narrative.input_conflict', `Narrative input node conflict: ${input.nodeId}`)
+            }
+            replay = { timeline, branch, node, commit: { changesetId: node.source.changesetId } }
             // The Engine rejects empty commits; roll back this read-only attempt
             // and return the original receipt without emitting a new Changeset.
             throw alreadyCommitted

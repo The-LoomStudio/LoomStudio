@@ -89,8 +89,6 @@ describe('document and diagnostics integration', () => {
       expectedVersion: 'new',
       actor,
     })
-    const changeset = await documents.getChangeset(created.changesetId)
-
     await expect(documents.revertChangeset({
       changesetId: created.changesetId,
       reason: 'integration undo',
@@ -98,7 +96,7 @@ describe('document and diagnostics integration', () => {
     })).rejects.toMatchObject({ code: 'document.revert_unsupported' })
     const afterUndo = await documents.get('doc-scenario:undo')
 
-    expect(changeset).toMatchObject({
+    expect(created.commit.changeset).toMatchObject({
       id: created.changesetId,
       operations: [{ kind: 'create', documentId: 'doc-scenario:undo' }],
     })
