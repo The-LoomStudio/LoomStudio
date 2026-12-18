@@ -105,9 +105,6 @@ describe('studio server card bundle rpc integration', () => {
         assetId: 'preset-style-directive',
         body: 'RPC resource edit.',
       })
-      await expect(callRpc<{ mutation: { changesetId: string } }>(port, 'application.revertPromptResourceChangeset', {
-        changesetId: updated.mutation.changesetId,
-      })).rejects.toThrow('Prompt Resource backend revision history has been removed')
       const exported = await callRpc<{ artifact: CardBundleArtifact }>(port, 'application.exportCardBundle', {
         cardId: imported.card.id,
       })

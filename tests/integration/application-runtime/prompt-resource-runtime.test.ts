@@ -142,8 +142,6 @@ describe('Prompt Resource Store application runtime', () => {
       expect(await children('left')).toEqual(['a', 'c'])
       expect(await children('right')).toEqual(['b', 'd'])
       expect(moved.resource.version).toBe(4)
-      await expect(runtime.revertPromptResourceChangeset({ changesetId: moved.mutation.changesetId, expectedVersion: moved.resource.version }))
-        .rejects.toMatchObject({ code: 'prompt_resource.revert_unsupported' })
       await runtime.movePromptResourceAsset({ resourceId: created.resource.id, assetId: 'b', targetAssetId: 'a', position: 'after' })
       expect(await children('left')).toEqual(['a', 'b', 'c'])
       expect(await children('right')).toEqual(['d'])

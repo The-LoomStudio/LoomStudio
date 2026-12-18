@@ -41,7 +41,6 @@ import type {
   PromptResourceContent,
   ReplaceLoreMountsInput,
   ReplaceLoreMountsResult,
-  RevertPromptResourceChangesetResult,
   RuntimeRequestContext,
   UpdatePromptResourceAssetInput,
   UpdatePromptResourceAssetsInput,
@@ -264,13 +263,6 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
         },
         mutation: { changesetId: transaction.commit.changesetId },
       }
-    },
-
-    revertPromptResourceChangeset: async (): Promise<RevertPromptResourceChangesetResult> => {
-      throw Object.assign(
-        new Error('Prompt Resource backend revision history has been removed; use editor undo or Agent Run Checkpoints instead.'),
-        { code: 'prompt_resource.revert_unsupported' },
-      )
     },
 
     importPromptResource: async (input: ImportPromptResourceInput, requestContext?: RuntimeRequestContext): Promise<CreatePromptResourceResult> => {

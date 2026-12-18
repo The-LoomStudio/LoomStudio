@@ -19,6 +19,6 @@
     "@ai-sdk/openai-compatible": "3.0.35",
     "@loom-studio/shared": "workspace:*",
     "ai": "7.0.77",
-    "zod": "4.6.7"
+    "zod": "catalog:"
   }
 }

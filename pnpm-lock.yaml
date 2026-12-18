@@ -4,6 +4,36 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    '@tanstack/react-query':
+      specifier: 5.108.8
+      version: 5.108.8
+    '@trpc/client':
+      specifier: 11.37.1
+      version: 11.37.1
+    '@trpc/server':
+      specifier: 11.37.1
+      version: 11.37.1
+    react:
+      specifier: 19.3.1
+      version: 19.3.1
+    react-dom:
+      specifier: 19.3.1
+      version: 19.3.1
+    react-router-dom:
+      specifier: 7.18.8
+      version: 7.18.8
+    typescript:
+      specifier: 7.1.2
+      version: 7.1.2
+    vite:
+      specifier: 8.4.4
+      version: 8.4.4
+    zod:
+      specifier: 4.6.7
+      version: 4.6.7
+
 patchedDependencies:
   '@codemirror/merge@6.12.2':
     hash: cedszthhwij7ersmeags6pwehy
@@ -29,7 +59,7 @@ importers:
         specifier: 13.1.1
         version: 13.1.1(size-limit@13.1.1)
       '@tanstack/react-query':
-        specifier: 5.108.8
+        specifier: 'catalog:'
         version: 5.108.8(@types/react@19.3.0)(react@19.3.1)
       '@types/node':
         specifier: 24.19.2
@@ -62,13 +92,13 @@ importers:
         specifier: 1.98.0
         version: 1.98.0
       react:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1
       react-dom:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
       react-router-dom:
-        specifier: 7.18.8
+        specifier: 'catalog:'
         version: 7.18.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       rollup-plugin-visualizer:
         specifier: 7.1.1
@@ -83,10 +113,10 @@ importers:
         specifier: 4.23.16
         version: 4.23.16
       typescript:
-        specifier: 7.1.2
+        specifier: 'catalog:'
         version: 7.1.2
       vite:
-        specifier: 8.4.4
+        specifier: 'catalog:'
         version: 8.4.4(@types/node@24.19.2)(esbuild@0.28.0)(jiti@2.7.0)(sass@1.101.0)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: 5.1.2
@@ -146,16 +176,16 @@ importers:
         specifier: workspace:*
         version: link:../../packages/loom-ui
       '@tanstack/react-query':
-        specifier: 5.108.8
+        specifier: 'catalog:'
         version: 5.108.8(@types/react@19.3.0)(react@19.3.1)
       '@tanstack/react-virtual':
         specifier: ^3.14.12
         version: 3.14.12(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@trpc/client':
-        specifier: 11.37.1
+        specifier: 'catalog:'
         version: 11.37.1(@trpc/server@11.37.1(@types/ws@8.18.2)(typescript@7.1.2))(typescript@7.1.2)
       '@trpc/server':
-        specifier: 11.37.1
+        specifier: 'catalog:'
         version: 11.37.1(@types/ws@8.18.2)(typescript@7.1.2)
       lucide-react:
         specifier: ^1.17.0
@@ -164,16 +194,16 @@ importers:
         specifier: 7.3.0
         version: 7.3.0
       react:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1
       react-dom:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
       react-markdown:
         specifier: 10.1.0
         version: 10.1.0(@types/react@19.3.0)(react@19.3.1)
       react-router-dom:
-        specifier: ^7.18.8
+        specifier: 'catalog:'
         version: 7.18.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       rehype-raw:
         specifier: 7.0.0
@@ -219,10 +249,10 @@ importers:
         specifier: ^1.101.0
         version: 1.101.0
       typescript:
-        specifier: 7.1.2
+        specifier: 'catalog:'
         version: 7.1.2
       vite:
-        specifier: 8.4.4
+        specifier: 'catalog:'
         version: 8.4.4(@types/node@24.19.2)(esbuild@0.28.0)(jiti@2.7.0)(sass@1.101.0)(tsx@4.23.16)(yaml@2.9.0)
 
   apps/studio-server:
@@ -246,7 +276,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared
       '@trpc/server':
-        specifier: 11.37.1
+        specifier: 'catalog:'
         version: 11.37.1(@types/ws@8.18.2)(typescript@7.1.2)
       fflate:
         specifier: 0.8.3
@@ -261,7 +291,7 @@ importers:
         specifier: ^2.9.0
         version: 2.9.0
       zod:
-        specifier: 4.6.7
+        specifier: 'catalog:'
         version: 4.6.7
 
   extensions/st-data-compat:
@@ -337,10 +367,10 @@ importers:
         specifier: ^1.17.0
         version: 1.17.0(react@19.3.1)
       react:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1
       react-dom:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
     devDependencies:
       '@loom-studio/extension-sdk':
@@ -368,7 +398,7 @@ importers:
         specifier: 7.0.77
         version: 7.0.77(zod@4.6.7)
       zod:
-        specifier: 4.6.7
+        specifier: 'catalog:'
         version: 4.6.7
 
   packages/application-runtime:
@@ -465,7 +495,7 @@ importers:
         specifier: ^1.17.0
         version: 1.17.0(react@19.3.1)
       react:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1
 
   packages/shared:
@@ -477,7 +507,7 @@ importers:
         specifier: 2.9.0
         version: 2.9.0
       zod:
-        specifier: 4.6.7
+        specifier: 'catalog:'
         version: 4.6.7
 
   tests/fixtures/extensions/echo:
@@ -1900,9 +1930,6 @@ packages:
         optional: true
       vite:
         optional: true
-
-  '@rolldown/pluginutils@1.0.1':
-    resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
@@ -4614,8 +4641,6 @@ snapshots:
       '@babel/runtime': 7.29.7
       vite: 8.4.4(@types/node@24.19.2)(esbuild@0.28.0)(jiti@2.7.0)(sass@1.101.0)(tsx@4.23.16)(yaml@2.9.1)
 
-  '@rolldown/pluginutils@1.0.1': {}
-
   '@rolldown/pluginutils@1.1.2': {}
 
   '@size-limit/file@13.1.1(size-limit@13.1.1)':
@@ -5933,7 +5958,7 @@ snapshots:
   rolldown@1.5.1:
     dependencies:
       '@oxc-project/types': 0.163.0
-      '@rolldown/pluginutils': 1.0.1
+      '@rolldown/pluginutils': 1.1.2
     optionalDependencies:
       '@rolldown/binding-android-arm-eabi': 1.5.1
       '@rolldown/binding-android-arm64': 1.5.1

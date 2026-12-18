@@ -64,12 +64,6 @@ export const workspacesProcedures = {
       permanent: readOptionalBoolean(params, 'permanent'),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.deletePromptResource(input, ctx.request)),
-  'revertPromptResourceChangeset': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['revertPromptResourceChangeset']>[0] => {
-    return {
-      changesetId: readString(params, 'changesetId'),
-      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
-    }
-  })).mutation(({ ctx, input }) => ctx.runtime.revertPromptResourceChangeset(input, ctx.request)),
   'revertChangeset': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['revertChangeset']>[0] => {
     return {
       changesetId: readString(params, 'changesetId'),

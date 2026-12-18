@@ -223,7 +223,6 @@ const knownApplicationOperationReasons = new Set([
   'application.replacePresetToolMounts',
   'application.replaceLoreMounts',
   'application.revertChangeset',
-  'application.revertPromptResourceChangeset',
   'application.revertStateChangeset',
   'application.switchNarrativeBranch',
   'application.tool.appendNarrative',

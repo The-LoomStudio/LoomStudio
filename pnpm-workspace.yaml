@@ -5,3 +5,14 @@ packages:
   - extensions/st-data-compat
   - extensions/the-world
   - tests/fixtures/extensions/*
+
+catalog:
+  "@tanstack/react-query": 5.108.8
+  "@trpc/client": 11.37.1
+  "@trpc/server": 11.37.1
+  react: 19.3.1
+  react-dom: 19.3.1
+  react-router-dom: 7.18.8
+  typescript: 7.1.2
+  vite: 8.4.4
+  zod: 4.6.7
