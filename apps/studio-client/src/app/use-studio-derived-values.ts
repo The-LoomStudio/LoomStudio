@@ -70,6 +70,7 @@ export function useStudioDerivedValues(input: {
     projection?: PromptProjection
     promptBuildTrace?: unknown
     macroInspection?: MacroInspection
+    inputOverride?: string
   }): PromptBuildStep[] => {
     const activeInspection = build?.macroInspection ?? input.macroInspection
     return buildPromptBuildSteps({
@@ -78,7 +79,7 @@ export function useStudioDerivedValues(input: {
       timeline: input.timeline,
       branch: input.branch,
       nodes: input.nodes,
-      input: input.narrativeInput,
+      input: build?.inputOverride ?? input.narrativeInput,
       messages: build?.messages ?? input.promptMessages,
       projection: build?.projection ?? input.promptProjection,
       activationFacts: input.activationFacts,

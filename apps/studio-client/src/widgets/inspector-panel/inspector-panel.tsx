@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useComposerDraftStore } from '../../features/narrative-runtime/model/composer-draft-store.js'
 import { buildInspectorJsonPreview } from './inspector-json-preview.js'
 import type { StudioApi } from '../../shared/api/studio-api.js'
 import { formatNumber, type Translator } from '../../shared/i18n/index.js'
@@ -22,7 +23,7 @@ type InspectorPanelProps = {
   runDetails: unknown
   buildId?: string
   loadBuild?(buildId: string): Promise<ObservationEntry | null>
-  resolvePromptBuildSteps?(build: NonNullable<ObservationEntry['build']>): PromptBuildStep[]
+  resolvePromptBuildSteps?(build?: Partial<NonNullable<ObservationEntry['build']>> & { inputOverride?: string }): PromptBuildStep[]
   toolPromptBuildTrace?: unknown
   macroInspection?: unknown
   t: Translator
@@ -80,8 +81,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
       : buildState.status === 'error' ? props.t('observation.buildError')
         : buildState.status === 'loaded' && buildState.entry === null ? props.t('observation.buildUnavailable') : undefined
     : undefined
-  const promptBuildSteps = activeBuild && props.resolvePromptBuildSteps
-    ? props.resolvePromptBuildSteps(activeBuild) : props.promptBuildSteps
+  const liveNarrativeInput = useDeferredValue(useComposerDraftStore(s => s.narrativeInput))
+  const promptBuildSteps = props.resolvePromptBuildSteps
+    ? props.resolvePromptBuildSteps(activeBuild ? { ...activeBuild, inputOverride: liveNarrativeInput } : { inputOverride: liveNarrativeInput })
+    : props.promptBuildSteps
   const promptBuildTrace = props.promptBuildTrace ?? activeBuild?.promptBuildTrace ?? null
   const promptMessages = props.promptMessages ?? activeBuild?.messages ?? null
   const toolPromptBuildTrace = props.toolPromptBuildTrace ?? activeBuild?.toolPromptBuildTrace ?? null

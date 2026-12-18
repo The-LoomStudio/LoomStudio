@@ -250,8 +250,10 @@ function createStudioApiImpl(trpc: StudioTrpcClient = createStudioTrpcClient()) 
     },
     trash: {
       list: (input?: StudioRpcInputs['application']['trash.list']) => trpc.application['trash.list'].query(input),
-      restore: (id: string) => trpc.application['trash.restore'].mutate({ id }),
-      delete: (id: string) => trpc.application['trash.delete'].mutate({ id }),
+      restore: (target: string | { entityKind: 'card' | 'preset' | 'lore' | 'timeline'; entityId: string }) =>
+        trpc.application['trash.restore'].mutate(typeof target === 'string' ? { id: target } : target),
+      delete: (target: string | { entityKind: 'card' | 'preset' | 'lore' | 'timeline'; entityId: string }) =>
+        trpc.application['trash.delete'].mutate(typeof target === 'string' ? { id: target } : target),
       empty: () => trpc.application['trash.empty'].mutate(),
     },
     agentCheckpoints: {
@@ -265,12 +267,6 @@ function createStudioApiImpl(trpc: StudioTrpcClient = createStudioTrpcClient()) 
     },
     diagnostics: {
       list: (input?: Record<string, ClientJsonValue>) => trpc.diagnostics.list.query((input ?? {})),
-    },
-    history: {
-      revert: async (changesetId: string) => {
-        const result = await trpc.application['revertChangeset'].mutate({ changesetId })
-        return result.mutation
-      },
     },
     states: {
       inspectSources: (input: InspectStateSourcesInput) => trpc.application['inspectStateSources'].query(input),

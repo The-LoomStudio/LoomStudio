@@ -17,7 +17,7 @@ export type AgentCheckpointDialogProps = {
 function entityKindLabel(kind: string): string {
   if (kind === 'lore') return '世界书'
   if (kind === 'preset') return '预设'
-  if (kind === 'card') return '角色卡'
+  if (kind === 'state') return '状态 (State)'
   return kind
 }
 
@@ -91,7 +91,7 @@ export function AgentCheckpointDialog(props: AgentCheckpointDialogProps) {
       closeLabel="关闭"
       open={props.open}
       title="查看本轮改动与还原"
-      description="对比并一键还原此轮 Agent 运行对世界书、预设等资产所做的修改。"
+      description="对比并一键还原此轮 Agent 运行对世界书、预设、状态（State）等资产所做的修改。"
       closeOnBackdrop
       dismissible={!restoring}
       onClose={() => { if (!restoring) props.onClose() }}

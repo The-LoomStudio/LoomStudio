@@ -626,12 +626,27 @@ function readEntryPage(
   if (rows.length === 0) requireEntry(database, startEntryId)
   const reverseEntries = rows.map(entryFromRow)
   const lastEntry = reverseEntries.at(-1)
+  const nextCursor = reverseEntries.length === limit && lastEntry?.parentEntryId
+    ? lastEntry.parentEntryId
+    : undefined
+  const entries = reverseEntries.reverse()
+  let latestRunState: AgentTranscriptEntry | undefined
+  if (!input.cursor && nextCursor && !entries.some(item => item.entry.kind === 'run-state')) {
+    const runStateRow = database
+      .prepare(
+        `WITH RECURSIVE older_entries(id, agent_session_id, parent_entry_id, sequence, run_id, entry_json, created_at, round_id, candidate_id, depth) AS (
+        SELECT id, agent_session_id, parent_entry_id, sequence, run_id, entry_json, created_at, round_id, candidate_id, 1 FROM agent_transcript_entries WHERE id = ? AND agent_session_id = ?
+        UNION ALL SELECT e.id, e.agent_session_id, e.parent_entry_id, e.sequence, e.run_id, e.entry_json, e.created_at, e.round_id, e.candidate_id, oe.depth + 1 FROM agent_transcript_entries e JOIN older_entries oe ON e.id = oe.parent_entry_id WHERE oe.parent_entry_id IS NOT NULL AND oe.depth < 10000
+      ) SELECT id, agent_session_id, parent_entry_id, sequence, run_id, entry_json, created_at, round_id, candidate_id FROM older_entries WHERE json_extract(entry_json, '$.kind') = 'run-state' LIMIT 1`,
+      )
+      .get(nextCursor, session.id)
+    if (runStateRow) latestRunState = entryFromRow(runStateRow)
+  }
   return {
     session,
-    entries: reverseEntries.reverse(),
-    ...(reverseEntries.length === limit && lastEntry?.parentEntryId
-      ? { nextCursor: lastEntry.parentEntryId }
-      : {}),
+    entries,
+    ...(nextCursor ? { nextCursor } : {}),
+    ...(latestRunState ? { latestRunState } : {}),
   }
 }
 

@@ -514,7 +514,7 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     ...promptResourceCommands,
     // derived
     ...derivedValues,
-    canSend: Boolean(narrativeRuntime.timeline && narrativeRuntime.branch) && (Boolean(narrativeRuntime.input.trim()) || narrativeRuntime.narrativeAttachments.values.length > 0) && narrativeRuntime.narrativeAttachments.ready && !narrativeRuntime.openingChanged && Boolean(narrativeRuntime.primarySession?.agentPresetId),
+    canSend: Boolean(narrativeRuntime.timeline && narrativeRuntime.branch) && (hasNarrativeInput || narrativeRuntime.narrativeAttachments.values.length > 0) && narrativeRuntime.narrativeAttachments.ready && !narrativeRuntime.openingChanged && Boolean(narrativeRuntime.primarySession?.agentPresetId),
     canSendAgent: derivedValues.canSendAgent && Boolean(narrativeRuntime.agentSession || (promptResourceState.resourcesReady && selectedAgentPreset)),
     refreshStates,
     // actions

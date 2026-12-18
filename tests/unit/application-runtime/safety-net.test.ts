@@ -107,11 +107,58 @@ describe('Safety Net: 30-day Trash for high-value creative entities', () => {
       await h.runtime.deletePromptResource({ resourceId: expiringLore.resource.id })
       expect((await h.runtime.listTrash()).items).toHaveLength(1)
 
-      // Advance 31 days -> purgeExpiredTrash removes it
+      // Advance 31 days -> purgeExpiredTrash removes it permanently from DB
       h.advanceMs(31 * 24 * 60 * 60 * 1000)
       const purged = await h.runtime.purgeExpiredTrash()
       expect(purged.deletedCount).toBe(1)
       expect((await h.runtime.listTrash()).items).toHaveLength(0)
+
+      const remainingRows = await h.engine.read(db => ({
+        permanent: db.prepare('SELECT COUNT(*) AS n FROM prompt_resources WHERE id = ?').get(permanentLore.resource.id) as { n: number },
+        expired: db.prepare('SELECT COUNT(*) AS n FROM prompt_resources WHERE id = ?').get(expiringLore.resource.id) as { n: number },
+      }))
+      expect(remainingRows.permanent.n).toBe(0)
+      expect(remainingRows.expired.n).toBe(0)
+    } finally {
+      await h.engine.close()
+    }
+  })
+
+  it('restores cascade-deleted timelines and prompt resources with their card using structured trash target', async () => {
+    const h = createHarness('2026-12-18T10:00:00.000Z')
+    try {
+      await h.runtime.initialize()
+      const lore = await h.runtime.createPromptResource({ resourceKind: 'lore', name: 'Card Bound Lore' })
+      const createdCard = await h.runtime.createCard({
+        name: 'Seraph',
+        opening: 'Greetings.',
+      })
+      await h.runtime.updateCardPromptResources({
+        cardId: createdCard.card.id,
+        promptResourceIds: [lore.resource.id],
+      })
+      const timeline = await h.runtime.createNarrativeTimeline({
+        cardId: createdCard.card.id,
+        title: 'Seraph Story',
+      })
+
+      await h.runtime.deleteCards({
+        cardIds: [createdCard.card.id],
+        includePlayData: true,
+        includePromptResources: true,
+      })
+
+      expect((await h.runtime.listTrash()).items).toHaveLength(3)
+
+      const restored = await h.runtime.restoreTrashItem({
+        entityKind: 'card',
+        entityId: createdCard.card.id,
+      })
+      expect(restored.restored).toBe(true)
+      expect((await h.runtime.listTrash()).items).toHaveLength(0)
+      expect((await h.runtime.getCard({ cardId: createdCard.card.id })).card.name).toBe('Seraph')
+      expect((await h.runtime.getNarrativeTimeline({ timelineId: timeline.timeline.id })).timeline.title).toBe('Seraph Story')
+      expect((await h.runtime.getPromptResource({ resourceId: lore.resource.id })).resource.rootNode.label).toBe('Card Bound Lore')
     } finally {
       await h.engine.close()
     }
@@ -119,6 +166,67 @@ describe('Safety Net: 30-day Trash for high-value creative entities', () => {
 })
 
 describe('Safety Net: Agent Write-Before Checkpoints', () => {
+  it('captures and restores State checkpoints with revision-based conflict detection', async () => {
+    const h = createHarness('2026-12-18T12:00:00.000Z')
+    try {
+      await h.runtime.initialize()
+      const { snapshot: initialState } = await h.runtime.getStateSnapshot({ target: { scope: 'global' } })
+      const checkpoints = createAgentCheckpointStore({ engine: h.engine, now: h.now })
+
+      await checkpoints.recordBeforeMutation({
+        runId: 'run-state-1',
+        sessionId: 'sess-state-1',
+        entityKind: 'state',
+        entityId: 'global',
+        entityName: '全局 State',
+        operation: 'update',
+        beforeSnapshotJson: JSON.stringify({
+          target: { scope: 'global' },
+          revisionId: initialState.revisionId,
+          value: initialState.value,
+        }),
+        beforeUpdatedAt: initialState.revisionId,
+      })
+
+      const agentMut = await h.runtime.applyStateMutation({
+        target: { scope: 'global' },
+        expectedRevisionId: initialState.revisionId,
+        operations: [{ op: 'set', path: '/mood', value: 'curious' }],
+      })
+      await checkpoints.markAfterMutation({
+        runId: 'run-state-1',
+        entityKind: 'state',
+        entityId: 'global',
+        afterUpdatedAt: agentMut.snapshot.revisionId,
+      })
+
+      const preview = await h.runtime.previewAgentRunCheckpointRestore({ runId: 'run-state-1' })
+      expect(preview.hasUserEditsSince).toBe(false)
+      expect(preview.items[0]?.entityKind).toBe('state')
+
+      // Manual user edit after Agent run triggers conflict confirmation
+      await h.runtime.applyStateMutation({
+        target: { scope: 'global' },
+        expectedRevisionId: agentMut.snapshot.revisionId,
+        operations: [{ op: 'set', path: '/mood', value: 'focused' }],
+      })
+
+      const blocked = await h.runtime.restoreAgentRunCheckpoint({ runId: 'run-state-1' })
+      expect(blocked.restored).toBe(false)
+      expect(blocked.requiresConfirmation).toBe(true)
+
+      const forced = await h.runtime.restoreAgentRunCheckpoint({
+        runId: 'run-state-1',
+        forceOverwriteUserEdits: true,
+      })
+      expect(forced.restored).toBe(true)
+      const { snapshot: restoredState } = await h.runtime.getStateSnapshot({ target: { scope: 'global' } })
+      expect(restoredState.value).toEqual(initialState.value)
+    } finally {
+      await h.engine.close()
+    }
+  })
+
   it('captures original before-image once per run, detects post-run user edits, and restores cleanly', async () => {
     const h = createHarness('2026-12-17T10:00:00.000Z')
     try {

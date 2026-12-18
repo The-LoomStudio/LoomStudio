@@ -53,3 +53,18 @@ export function completeRedo(state: EditHistoryState, entry: HistoryEntry): Edit
     redoStack: state.redoStack.filter(item => item.id !== entry.id),
   }
 }
+
+export function invalidateEditHistoryForDocuments(
+  state: EditHistoryState,
+  documentIds: ReadonlySet<string>,
+): EditHistoryState {
+  if (documentIds.size === 0 || (state.undoStack.length === 0 && state.redoStack.length === 0)) {
+    return state
+  }
+  const undoStack = state.undoStack.filter(item => !item.anchor?.documentId || !documentIds.has(item.anchor.documentId))
+  const redoStack = state.redoStack.filter(item => !item.anchor?.documentId || !documentIds.has(item.anchor.documentId))
+  if (undoStack.length === state.undoStack.length && redoStack.length === state.redoStack.length) {
+    return state
+  }
+  return { undoStack, redoStack }
+}

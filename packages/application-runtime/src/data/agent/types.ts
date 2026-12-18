@@ -229,6 +229,7 @@ export type AgentTranscriptPage = {
   session: AgentSession
   entries: AgentTranscriptEntry[]
   nextCursor?: string
+  latestRunState?: AgentTranscriptEntry
 }
 
 export type ListAgentSessionsInput = {

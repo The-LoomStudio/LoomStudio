@@ -169,7 +169,7 @@ export function useCards(input: UseCardsInput) {
           await queryClient.invalidateQueries({ queryKey: cardsListKey })
         },
         redo: async () => {
-          await input.api.trash.restore(createdId)
+          await input.api.trash.restore({ entityKind: 'card', entityId: createdId })
           await queryClient.invalidateQueries({ queryKey: cardsListKey })
         },
       })
@@ -428,8 +428,11 @@ export function useCards(input: UseCardsInput) {
           label: input.t('history.card.delete'),
           anchor: { documentId: softDeletedIds[0]! },
           undo: async () => {
-            for (const id of softDeletedIds) await input.api.trash.restore(id)
+            for (const id of softDeletedIds) await input.api.trash.restore({ entityKind: 'card', entityId: id })
             await queryClient.invalidateQueries({ queryKey: cardsListKey })
+            if (options?.includePromptResources) {
+              await input.onCardsDeleted?.()
+            }
           },
           redo: async () => {
             await input.api.cards.deleteMany(softDeletedIds, options)

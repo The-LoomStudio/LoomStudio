@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import type { JsonObject } from '@loom-studio/shared'
 import type { ApplicationRuntimeContext } from '../foundation/application-context.js'
 import {
   PromptResourceStoreError,
@@ -7,16 +8,30 @@ import {
   type CheckpointEntityKind,
   type CheckpointOperation,
   type PromptResource,
+  type PromptResourceTransaction,
 } from '../data/index.js'
-import type { PromptResourceContent, PromptResourceNode, RuntimeRequestContext } from '../types.js'
+import type { PromptResourceContent, PromptResourceNode, RuntimeRequestContext, StateChangeEvent, StateTarget } from '../types.js'
 import { fromStoredResource, toStoredResourceInput } from '../prompt/prompt-resource-mapper.js'
+import { getApplicationStateSnapshot, notifyStateChange } from '../state/state.js'
 import { promptResourceWriteContext } from './context.js'
 
 type AgentCheckpointsRuntimeContext = Pick<ApplicationRuntimeContext,
   | 'agentCheckpoints'
+  | 'dataEngine'
+  | 'documents'
+  | 'logger'
+  | 'narratives'
+  | 'onStateChanged'
   | 'promptResources'
+  | 'states'
   | 'now'
 >
+
+type StoredStateCheckpoint = {
+  target: StateTarget
+  revisionId: string
+  value: JsonObject
+}
 
 export type ListAgentRunCheckpointsInput = {
   sessionId: string
@@ -111,7 +126,7 @@ function summarizePromptResourceDiff(
       prev.label !== node.label
       || prev.body !== node.body
       || prev.enabled !== node.enabled
-      || prev.meta !== node.meta
+      || !isDeepStrictEqual(prev.meta, node.meta)
       || !isDeepStrictEqual(prev.capabilities, node.capabilities)
     ) {
       modified += 1
@@ -128,17 +143,34 @@ function summarizePromptResourceDiff(
   return parts.join('，')
 }
 
-async function restorePromptResourceSnapshot(
-  ctx: AgentCheckpointsRuntimeContext,
+function summarizeStateDiff(before: JsonObject, current: JsonObject | null): string {
+  if (!current) return '目标状态域当前不可用'
+  const keys = new Set([...Object.keys(before), ...Object.keys(current)])
+  let added = 0
+  let removed = 0
+  let modified = 0
+  for (const key of keys) {
+    const hasBefore = Object.prototype.hasOwnProperty.call(before, key)
+    const hasCurrent = Object.prototype.hasOwnProperty.call(current, key)
+    if (!hasBefore && hasCurrent) added += 1
+    else if (hasBefore && !hasCurrent) removed += 1
+    else if (!isDeepStrictEqual(before[key], current[key])) modified += 1
+  }
+  const parts: string[] = []
+  if (modified > 0) parts.push(`修改 ${modified} 项顶级状态`)
+  if (added > 0) parts.push(`新增 ${added} 项顶级状态`)
+  if (removed > 0) parts.push(`移除 ${removed} 项顶级状态`)
+  return parts.length > 0 ? parts.join('，') : '状态与执行前一致'
+}
+
+function restorePromptResourceSnapshotInTx(
+  resourceTx: PromptResourceTransaction,
   resourceId: string,
   before: PromptResourceContent,
-  requestContext?: RuntimeRequestContext,
-): Promise<void> {
+): void {
   const desired = toStoredResourceInput({ content: before })
   try {
-    await ctx.promptResources.mutateResource({
-      ...promptResourceWriteContext(requestContext),
-      reason: 'application.agentCheckpoint.restore',
+    resourceTx.mutateResource({
       resourceId,
       mutations: [
         { kind: 'tree.replace', rootNode: desired.rootNode },
@@ -179,6 +211,31 @@ async function buildPreview(
         currentUpdatedAt: current && !current.tombstoned ? current.updatedAt : null,
         afterUpdatedAt: record.afterUpdatedAt,
         summary: summarizePromptResourceDiff(before, current && !current.tombstoned ? current : null, record.operation),
+      })
+    } else if (record.entityKind === 'state' && record.beforeSnapshotJson) {
+      const before = JSON.parse(record.beforeSnapshotJson) as StoredStateCheckpoint
+      let currentSnapshot: Awaited<ReturnType<typeof getApplicationStateSnapshot>> | null = null
+      try {
+        currentSnapshot = await getApplicationStateSnapshot(ctx, before.target)
+      } catch {
+        currentSnapshot = null
+      }
+      const userModifiedSince = Boolean(
+        currentSnapshot
+        && record.afterUpdatedAt
+        && currentSnapshot.revisionId !== record.afterUpdatedAt,
+      )
+      items.push({
+        id: record.id,
+        entityKind: record.entityKind,
+        entityId: record.entityId,
+        entityName: record.entityName,
+        operation: record.operation,
+        existsNow: Boolean(currentSnapshot),
+        userModifiedSince,
+        currentUpdatedAt: currentSnapshot?.revisionId ?? null,
+        afterUpdatedAt: record.afterUpdatedAt,
+        summary: summarizeStateDiff(before.value, currentSnapshot?.value ?? null),
       })
     }
   }
@@ -229,71 +286,148 @@ export function createAgentCheckpointsRuntimeMethods(ctx: AgentCheckpointsRuntim
         }
       }
 
+      const currentResources = new Map<string, PromptResource | null>()
+      const currentStates = new Map<string, Awaited<ReturnType<typeof getApplicationStateSnapshot>> | null>()
+      for (const record of records) {
+        if (record.entityKind === 'preset' || record.entityKind === 'lore') {
+          currentResources.set(record.id, await ctx.promptResources.getResource(record.entityId, { includeTombstone: true }))
+        } else if (record.entityKind === 'state' && record.beforeSnapshotJson) {
+          const before = JSON.parse(record.beforeSnapshotJson) as StoredStateCheckpoint
+          try {
+            currentStates.set(record.id, await getApplicationStateSnapshot(ctx, before.target))
+          } catch {
+            currentStates.set(record.id, null)
+          }
+        }
+      }
+
       const restoredEntities: Array<{
         entityKind: CheckpointEntityKind
         entityId: string
         entityName: string
         action: 'restored' | 'recreated' | 'deleted'
       }> = []
+      const stateEvents: StateChangeEvent[] = []
 
-      for (const record of records) {
-        if (record.entityKind !== 'preset' && record.entityKind !== 'lore') continue
+      await ctx.dataEngine.transact(
+        { ...promptResourceWriteContext(requestContext), reason: 'application.agentCheckpoint.restore' },
+        async dataTx => {
+          const resourceTx = ctx.promptResources.transaction(dataTx)
+          const stateTx = ctx.states.transaction(dataTx)
+          const narrativeTx = ctx.narratives?.transaction(dataTx)
 
-        const current = await ctx.promptResources.getResource(record.entityId, { includeTombstone: true })
-        if (record.operation === 'create') {
-          if (current && !current.tombstoned) {
-            await ctx.promptResources.deleteResource({
-              ...promptResourceWriteContext(requestContext),
-              reason: 'application.agentCheckpoint.restoreDelete',
-              resourceId: current.id,
-            })
-            restoredEntities.push({
-              entityKind: record.entityKind,
-              entityId: record.entityId,
-              entityName: record.entityName,
-              action: 'deleted',
-            })
+          for (const record of records) {
+            if (record.entityKind === 'preset' || record.entityKind === 'lore') {
+              const current = currentResources.get(record.id) ?? null
+              if (record.operation === 'create') {
+                if (current && !current.tombstoned) {
+                  resourceTx.deleteResource({ resourceId: current.id })
+                  restoredEntities.push({
+                    entityKind: record.entityKind,
+                    entityId: record.entityId,
+                    entityName: record.entityName,
+                    action: 'deleted',
+                  })
+                }
+                continue
+              }
+
+              if (!record.beforeSnapshotJson) continue
+              const before = JSON.parse(record.beforeSnapshotJson) as PromptResourceContent
+              if (current && !current.tombstoned) {
+                restorePromptResourceSnapshotInTx(resourceTx, current.id, before)
+                restoredEntities.push({
+                  entityKind: record.entityKind,
+                  entityId: record.entityId,
+                  entityName: record.entityName,
+                  action: 'restored',
+                })
+              } else if (current && current.tombstoned) {
+                const restored = resourceTx.restoreResource({ resourceId: current.id })
+                restorePromptResourceSnapshotInTx(resourceTx, restored.id, before)
+                restoredEntities.push({
+                  entityKind: record.entityKind,
+                  entityId: record.entityId,
+                  entityName: record.entityName,
+                  action: 'restored',
+                })
+              } else {
+                const created = resourceTx.createResource({
+                  id: record.entityId,
+                  ...toStoredResourceInput({ content: { ...before, updatedAt: ctx.now() } }),
+                })
+                restoredEntities.push({
+                  entityKind: record.entityKind,
+                  entityId: created.id,
+                  entityName: record.entityName,
+                  action: 'recreated',
+                })
+              }
+              continue
+            }
+
+            if (record.entityKind === 'state' && record.beforeSnapshotJson) {
+              const before = JSON.parse(record.beforeSnapshotJson) as StoredStateCheckpoint
+              const current = currentStates.get(record.id)
+              if (!current) continue
+              if (isDeepStrictEqual(current.value, before.value)) {
+                restoredEntities.push({
+                  entityKind: 'state',
+                  entityId: record.entityId,
+                  entityName: record.entityName,
+                  action: 'restored',
+                })
+                continue
+              }
+              const created = stateTx.createRevision({
+                scopeId: current.scopeId,
+                parentRevisionId: current.revisionId,
+                snapshot: before.value,
+                operations: [{ op: 'restore-checkpoint', runId: input.runId }],
+              }).revision
+              if (before.target.scope === 'global') {
+                stateTx.setGlobalHead({
+                  scopeId: current.scopeId,
+                  expectedRevisionId: current.revisionId,
+                  revisionId: created.id,
+                })
+              } else {
+                if (!narrativeTx) throw new Error('Narrative Store is not configured')
+                narrativeTx.setBranchStateHead({
+                  timelineId: before.target.timelineId,
+                  branchId: before.target.branchId,
+                  expectedStateHeadRevisionId: current.revisionId,
+                  stateRevisionId: created.id,
+                })
+              }
+              stateEvents.push({
+                target: before.target,
+                revisionId: created.id,
+                changesetId: dataTx.changesetId,
+                paths: [''],
+              })
+              restoredEntities.push({
+                entityKind: 'state',
+                entityId: record.entityId,
+                entityName: record.entityName,
+                action: 'restored',
+              })
+            }
           }
-          continue
-        }
 
-        if (!record.beforeSnapshotJson) continue
-        const before = JSON.parse(record.beforeSnapshotJson) as PromptResourceContent
-        if (current && !current.tombstoned) {
-          await restorePromptResourceSnapshot(ctx, current.id, before, requestContext)
-          restoredEntities.push({
-            entityKind: record.entityKind,
-            entityId: record.entityId,
-            entityName: record.entityName,
-            action: 'restored',
-          })
-        } else if (current && current.tombstoned) {
-          const restored = await ctx.promptResources.restoreResource({
-            ...promptResourceWriteContext(requestContext),
-            reason: 'application.agentCheckpoint.restoreFromTrash',
-            resourceId: current.id,
-          })
-          await restorePromptResourceSnapshot(ctx, restored.resource.id, before, requestContext)
-          restoredEntities.push({
-            entityKind: record.entityKind,
-            entityId: record.entityId,
-            entityName: record.entityName,
-            action: 'restored',
-          })
-        } else {
-          const created = await ctx.promptResources.createResource({
-            ...promptResourceWriteContext(requestContext),
-            reason: 'application.agentCheckpoint.recreate',
-            id: record.entityId,
-            ...toStoredResourceInput({ content: { ...before, updatedAt: ctx.now() } }),
-          })
-          restoredEntities.push({
-            entityKind: record.entityKind,
-            entityId: created.resource.id,
-            entityName: record.entityName,
-            action: 'recreated',
-          })
-        }
+          if (restoredEntities.length > 0) {
+            dataTx.recordOperations([{
+              store: 'agent-checkpoints',
+              kind: 'restore',
+              entityId: input.runId,
+              entityType: 'agent.checkpoint',
+            }])
+          }
+        },
+      )
+
+      for (const event of stateEvents) {
+        notifyStateChange(ctx, event)
       }
 
       return {

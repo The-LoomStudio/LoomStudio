@@ -113,6 +113,31 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       },
     }
   }
+  const stateTargetKey = (target: Parameters<typeof getApplicationStateSnapshot>[1]) =>
+    target.scope === 'global' ? 'global' : `timeline:${target.timelineId}:${target.branchId}`
+  const stateTargetLabel = (target: Parameters<typeof getApplicationStateSnapshot>[1]) =>
+    target.scope === 'global' ? '全局 State' : '剧情 State'
+  const recordBeforeStateMutation = async (target: Parameters<typeof getApplicationStateSnapshot>[1]) => {
+    const before = await getApplicationStateSnapshot(ctx, target)
+    await ctx.agentCheckpoints.recordBeforeMutation({
+      sessionId,
+      runId,
+      entityKind: 'state',
+      entityId: stateTargetKey(target),
+      entityName: stateTargetLabel(target),
+      operation: 'update',
+      beforeSnapshotJson: JSON.stringify({ target, revisionId: before.revisionId, value: before.value }),
+      beforeUpdatedAt: before.revisionId,
+    })
+  }
+  const markAfterStateMutation = async (target: Parameters<typeof getApplicationStateSnapshot>[1], revisionId: string) => {
+    await ctx.agentCheckpoints.markAfterMutation({
+      runId,
+      entityKind: 'state',
+      entityId: stateTargetKey(target),
+      afterUpdatedAt: revisionId,
+    })
+  }
   scope.state = {
     defaultTarget: allowedTimelineTarget ?? { scope: 'global' as const },
     canAccess: target => target.scope === 'global'
@@ -126,24 +151,28 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       return { revisionId: snapshot.revisionId, value: snapshot.value }
     },
     update: async stateInput => {
+      await recordBeforeStateMutation(stateInput.target)
       const result = await writeSource(() => applyApplicationStateMutation(ctx, {
         target: stateInput.target,
         expectedRevisionId: stateInput.expectedRevisionId,
         operations: stateInput.operations as unknown as StateMutationOperation[],
         idempotencyKey: stateInput.idempotencyKey,
       }, requestContext))
+      await markAfterStateMutation(stateInput.target, result.snapshot.revisionId)
       scope.observeToolEvent?.({ kind: 'state-commit', revisionId: result.snapshot.revisionId, changesetId: result.mutation.changesetId })
       return { revisionId: result.snapshot.revisionId }
     },
     write: async stateInput => {
       if (!stateInput.pointer)
         throw Object.assign(new Error('Write a State property under /state/data, not the complete State snapshot.'), { code: 'vfs.write_unsupported' })
+      await recordBeforeStateMutation(stateInput.target)
       const result = await writeSource(() => applyApplicationStateMutation(ctx, {
         target: stateInput.target,
         expectedRevisionId: stateInput.expectedRevisionId,
         operations: [{ op: 'set', path: stateInput.pointer, value: stateInput.value }],
         idempotencyKey: stateInput.idempotencyKey,
       }, requestContext))
+      await markAfterStateMutation(stateInput.target, result.snapshot.revisionId)
       scope.observeToolEvent?.({ kind: 'state-commit', revisionId: result.snapshot.revisionId, changesetId: result.mutation.changesetId })
       return {
         revisionId: result.snapshot.revisionId,

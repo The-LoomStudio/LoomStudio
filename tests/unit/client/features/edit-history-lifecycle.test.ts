@@ -2,7 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEditHistory } from '../../../../apps/studio-client/src/features/edit-history/model/use-edit-history.js'
 import type { EditHistoryState, HistoryEntry } from '../../../../apps/studio-client/src/features/edit-history/model/history-model.js'
 
-const hooks = vi.hoisted(() => ({ state: undefined as EditHistoryState | undefined }))
+const hooks = vi.hoisted(() => ({
+  state: undefined as EditHistoryState | undefined,
+  onCommit: undefined as ((operations: Array<{ entityType: string; entityId: string; scope?: { store: string; entityType: string; entityId: string; cardId?: string } }>, meta?: { changesetId?: string }) => void) | undefined,
+}))
+vi.mock('../../../../apps/studio-client/src/shared/api/data-commit-events.js', () => ({
+  subscribeDataCommits: (
+    onCommit: NonNullable<typeof hooks.onCommit>,
+    _onConnected: () => void,
+  ) => {
+    hooks.onCommit = onCommit
+    return () => { hooks.onCommit = undefined }
+  },
+}))
 vi.mock('react', async importOriginal => ({
   ...await importOriginal<typeof import('react')>(),
   useState: (initial: () => EditHistoryState) => {
@@ -11,8 +23,9 @@ vi.mock('react', async importOriginal => ({
   },
   useRef: (current: unknown) => ({ current }),
   useCallback: (callback: unknown) => callback,
+  useEffect: (effect: () => void | (() => void)) => { effect() },
 }))
-beforeEach(() => { hooks.state = undefined })
+beforeEach(() => { hooks.state = undefined; hooks.onCommit = undefined })
 
 function makeEntry(
   id: string,
@@ -104,5 +117,21 @@ describe('edit history completion identity', () => {
     await history.undo()
     expect(undoA).toHaveBeenCalledTimes(2)
     expect(hooks.state?.redoStack).toEqual([a])
+  })
+
+  it('invalidates only entries for externally mutated documents while ignoring self-recorded commits', () => {
+    const a = makeEntry('chg-self-a', 'A', 'doc-a')
+    const b = makeEntry('chg-self-b', 'B', 'doc-b')
+    const history = useEditHistory()
+    history.record(a)
+    history.record(b)
+
+    // Self-recorded commit must not invalidate
+    hooks.onCommit?.([{ entityType: 'prompt-resource', entityId: 'doc-a' }], { changesetId: 'chg-self-a' })
+    expect(hooks.state?.undoStack).toEqual([a, b])
+
+    // External (e.g. Agent) mutation on doc-a invalidates doc-a only
+    hooks.onCommit?.([{ entityType: 'prompt-resource', entityId: 'doc-a' }], { changesetId: 'chg-agent-1' })
+    expect(hooks.state?.undoStack).toEqual([b])
   })
 })

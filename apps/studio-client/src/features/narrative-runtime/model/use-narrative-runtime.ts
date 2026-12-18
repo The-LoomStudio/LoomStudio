@@ -1345,7 +1345,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     if (selected) {
       const transcript = await loadTranscriptPage(input.api, selected.id, { selectedCandidates: true })
       if (!isCurrent()) return
-      const restoredRun = await resolveSessionRun(input.api, selected.id, transcript.entries)
+      const restoredRun = await resolveSessionRun(input.api, selected.id, transcript.entries, transcript.latestRunState)
       if (!isCurrent()) return
       publishAgentSession(transcript.session)
       agentOlderWindowRef.current = false
@@ -1387,7 +1387,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
           ? await input.api.narratives.getPage({ timelineId, branchId: details?.timeline.activeBranchId, limit: 100 })
           : undefined
         const sessions = await listAgentSessions(timelineId)
-        const restoredRun = await resolveSessionRun(input.api, sessionId, transcript.entries)
+        const restoredRun = await resolveSessionRun(input.api, sessionId, transcript.entries, transcript.latestRunState)
         if (selection !== agentSelectionRef.current || input.api !== cardSourceRef.current.api) return
         if (canActivate && !canActivate()) return
         if (!sameNarrative) {

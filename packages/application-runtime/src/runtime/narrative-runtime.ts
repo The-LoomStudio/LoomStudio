@@ -22,6 +22,7 @@ import type { ExtensionStateInitializationContext } from '@loom-studio/extension
 import { extensionInstallationId } from '@loom-studio/extension-sdk'
 import { timelineExtensionParticipationId } from '../extensions/timeline-participation.js'
 import { readTimelineRuntimeContext, timelineRuntimeContextId } from '../narrative/timeline-runtime-context.js'
+import { hardDeleteNarrativeTimelineRows } from './trash-runtime.js'
 import { deleteTimelinePresetConfigs, listTimelinePresetConfigs, timelinePresetConfigId } from '../prompt/timeline-preset-config.js'
 import { isRecord, normalizeMacroSelections } from '@loom-studio/shared'
 import { createAgentStore, type AgentTranscriptEntryData, type NarrativeSwipeGroup } from '../data/index.js'
@@ -597,7 +598,7 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
         narrativeWriteContext(requestContext, 'application.deleteNarrativeTimeline'),
         async dataTx => documentParticipant.participateTransaction(dataTx, async documents => {
           const timeline = narratives.transaction(dataTx).deleteTimeline(input)
-          dataTx.database.prepare('UPDATE narrative_timelines SET deleted_at = NULL WHERE id = ?').run(input.timelineId)
+          hardDeleteNarrativeTimelineRows(dataTx.database, input.timelineId)
           await tombstoneExtensionStorageScope(documents, { kind: 'agent-session', agentSessionId: input.timelineId })
           if (ctx.agents) {
             const agents = ctx.agents.transaction(dataTx)

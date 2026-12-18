@@ -246,7 +246,6 @@ describe('studio client typed api', () => {
       'application.pingProviderModel': { text: 'pong' },
     }))
 
-    const reverted = await api.history.revert('change-1')
     await api.cards.list()
     await api.cards.update({ cardId: 'card-1', name: 'Renamed' })
     await api.cards.updatePromptResources({ expectedVersion: 1, cardId: 'card-1', promptResourceIds: ['resource-1'] })
@@ -258,10 +257,8 @@ describe('studio client typed api', () => {
     const text = await api.providerModels.ping('provider-1', 'model-1')
 
     expect(models).toEqual(['model-1', 'model-2'])
-    expect(text).toBe('pong')
-    expect(reverted).toEqual({ changesetId: 'change-undo' })
+    expect(text).toEqual('pong')
     expect(calls).toEqual([
-      { method: 'application.revertChangeset', params: { changesetId: 'change-1' } },
       { method: 'application.listCards', params: {} },
       { method: 'application.updateCard', params: { cardId: 'card-1', name: 'Renamed' } },
       { method: 'application.updateCardPromptResources', params: { expectedVersion: 1, cardId: 'card-1', promptResourceIds: ['resource-1'] } },

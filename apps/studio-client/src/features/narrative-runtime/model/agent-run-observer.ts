@@ -62,8 +62,16 @@ export function inspectSessionRunStatus(entries: AgentTranscriptEntry[]): { runI
   return { status: 'idle' }
 }
 
-export async function resolveSessionRun(api: StudioApi, sessionId: string, entries: AgentTranscriptEntry[]): Promise<ActiveAgentRun | undefined> {
-  const inspected = inspectSessionRunStatus(entries)
+export async function resolveSessionRun(
+  api: StudioApi,
+  sessionId: string,
+  entries: AgentTranscriptEntry[],
+  latestRunState?: AgentTranscriptEntry,
+): Promise<ActiveAgentRun | undefined> {
+  const effectiveEntries = latestRunState && !entries.some(e => e.entry.kind === 'run-state')
+    ? [latestRunState, ...entries]
+    : entries
+  const inspected = inspectSessionRunStatus(effectiveEntries)
   if (!inspected.runId || inspected.status === 'idle') return undefined
   // Transcript records may describe an interrupted process or a still-running live task.
   const state = await api.agentSessions.runState(inspected.runId, sessionId)
@@ -83,7 +91,12 @@ export async function loadTranscriptPage(
     ...(options.selectedCandidates ? { selectedCandidates: true } : {}),
   })
   if (!page.session) throw new Error(`Agent session not found: ${agentSessionId}`)
-  return { entries: page.entries, session: page.session, olderCursor: page.nextCursor }
+  return {
+    entries: page.entries,
+    session: page.session,
+    olderCursor: page.nextCursor,
+    latestRunState: page.latestRunState,
+  }
 }
 
 export async function loadTranscript(api: StudioApi, agentSessionId: string, selectedCandidates = false) {
@@ -102,7 +115,10 @@ export async function loadTranscript(api: StudioApi, agentSessionId: string, sel
 
 export async function releasePrimaryRun(api: StudioApi, sessionId: string): Promise<void> {
   const transcript = await loadTranscriptPage(api, sessionId)
-  const inspected = inspectSessionRunStatus(transcript.entries)
+  const effectiveEntries = transcript.latestRunState && !transcript.entries.some(e => e.entry.kind === 'run-state')
+    ? [transcript.latestRunState, ...transcript.entries]
+    : transcript.entries
+  const inspected = inspectSessionRunStatus(effectiveEntries)
   if (!inspected.runId) return
   const run = await api.agentSessions.runState(inspected.runId)
   if (run.state === 'running') throw new Error(translate('narrative.observer.cannotSwitchWhileGenerating'))

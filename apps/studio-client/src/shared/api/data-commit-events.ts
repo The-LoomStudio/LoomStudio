@@ -34,8 +34,12 @@ function parseOperationScope(scope: unknown): { scope: DataOperationScope } | un
   }
 }
 
+export type DataCommitMeta = {
+  changesetId?: string
+}
+
 export function subscribeDataCommits(
-  onCommit: (operations: DataOperation[]) => void,
+  onCommit: (operations: DataOperation[], meta?: DataCommitMeta) => void,
   onConnected: () => void,
 ): () => void {
   return subscribeExtensionEvents({
@@ -64,7 +68,8 @@ export function subscribeDataCommits(
           onConnected()
           return
         }
-        onCommit(operations)
+        const changesetId = 'changesetId' in data && typeof data.changesetId === 'string' ? data.changesetId : undefined
+        onCommit(operations, changesetId ? { changesetId } : undefined)
       },
     },
   })

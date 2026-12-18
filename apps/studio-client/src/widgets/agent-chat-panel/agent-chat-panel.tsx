@@ -10,7 +10,7 @@ import { UserIdentity, type UserIdentityView } from '../../shared/ui/user-identi
 import { ContentErrorBoundary } from '../../shared/ui/content-error-boundary.js'
 import { SelectionToolbar, appendQuote } from '../../shared/ui/selection-toolbar/selection-toolbar.js'
 import { BookOpen, Check, History, MoreHorizontal, Pencil, ChevronDown, Copy, Plus, Trash2 } from 'lucide-react'
-import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { StudioApi } from '../../shared/api/studio-api.js'
 import type { AgentTranscriptEntry as AgentTranscriptEntryEntity, AgentPreset, AgentSession, CardSummary, NarrativeTimeline, ProviderAccount } from '../../entities/index.js'
 import type { Translator } from '../../shared/i18n/index.js'
@@ -184,17 +184,50 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
     restoration: props.scrollRestorationScope ? { view: 'session', scope: props.scrollRestorationScope } : undefined,
     active: props.active,
     scopeId: props.session?.id,
+    anchorReadingPosition: true,
   })
   const [loadingOlder, setLoadingOlder] = useState(false)
-  const triggerLoadOlder = () => {
+  const pendingPrependAnchorRef = useRef<{ prevCount: number; prevScrollHeight: number; prevScrollTop: number } | undefined>(undefined)
+  const lastOlderTriggerCountRef = useRef<number>(-1)
+  useLayoutEffect(() => {
+    const anchor = pendingPrependAnchorRef.current
+    const element = conversationRef.current
+    if (!anchor || !element || renderItems.length <= anchor.prevCount) return
+    pendingPrependAnchorRef.current = undefined
+    const delta = element.scrollHeight - anchor.prevScrollHeight
+    if (delta > 0) {
+      element.scrollTop = anchor.prevScrollTop + delta
+    }
+  }, [renderItems.length, conversationRef])
+  useEffect(() => {
+    pendingPrependAnchorRef.current = undefined
+    lastOlderTriggerCountRef.current = -1
+  }, [props.session?.id])
+  const triggerLoadOlder = (fromScroll = false) => {
     if (!props.hasOlderMessages || !props.onLoadOlderMessages || loadingOlder) return
+    if (fromScroll && lastOlderTriggerCountRef.current === renderItems.length) return
+    const element = conversationRef.current
+    if (element) {
+      pendingPrependAnchorRef.current = {
+        prevCount: renderItems.length,
+        prevScrollHeight: element.scrollHeight,
+        prevScrollTop: element.scrollTop,
+      }
+    }
+    lastOlderTriggerCountRef.current = renderItems.length
     setLoadingOlder(true)
     void Promise.resolve(props.onLoadOlderMessages()).finally(() => setLoadingOlder(false))
   }
   const handleConversationScroll = () => {
     onScroll()
-    if (conversationRef.current && conversationRef.current.scrollTop <= 80) {
-      triggerLoadOlder()
+    const element = conversationRef.current
+    if (!element) return
+    if (element.scrollTop > 120) {
+      lastOlderTriggerCountRef.current = -1
+      return
+    }
+    if (element.scrollTop <= 80 && !smooth.followingRef.current) {
+      triggerLoadOlder(true)
     }
   }
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({})
@@ -300,7 +333,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
         <DisplayProjectionStatus projection={props.displayProjection} retryLabel={props.t('textTransform.refresh')} />
           {props.hasOlderMessages && props.onLoadOlderMessages ? (
             <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0' }}>
-              <Button type="button" size="small" variant="ghost" disabled={loadingOlder} onClick={triggerLoadOlder}>
+              <Button type="button" size="small" variant="ghost" disabled={loadingOlder} onClick={() => triggerLoadOlder(false)}>
                 {loadingOlder ? '…' : '↑'}
               </Button>
             </div>

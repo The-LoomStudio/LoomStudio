@@ -684,7 +684,7 @@ export function App(props: {
       agentPanel={<ContentErrorBoundary resetKey={state.agentChatSession?.id} fallback={error => <p role="alert">{error.message}</p>}><AgentChatPanel scrollRestorationScope={JSON.stringify([state.endpoint, state.agentChatSession?.id])}
         checkpointsApi={state.api.agentCheckpoints}
         onCheckpointRestored={async () => {
-          await Promise.all([state.refreshResourceConsumers(), state.refreshCards()])
+          await Promise.all([state.refreshResourceConsumers(), state.refreshCards(), state.refreshStates()])
         }}
         userIdentity={state.agentUserIdentity}
         onboardingHint={assistantGuide ? <aside className={onboardingStyles.guide} role="status"><p>{onboardingCopy[state.locale].guide}</p><Button onClick={() => setAssistantGuide(false)}>{onboardingCopy[state.locale].dismiss}</Button></aside> : null}

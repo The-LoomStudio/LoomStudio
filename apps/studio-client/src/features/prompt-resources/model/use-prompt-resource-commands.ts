@@ -84,7 +84,8 @@ export function usePromptResourceCommands(input: UsePromptResourceCommandsInput)
           await invalidatePromptResourceState({ resources: true, presetToolMounts: resourceKind === 'preset' })
         },
         redo: async () => {
-          await api.trash.restore(createdId)
+          const trashKind = resourceKind === 'preset' ? 'preset' : 'lore'
+          await api.trash.restore({ entityKind: trashKind, entityId: createdId })
           await invalidatePromptResourceState({ resources: true, presetToolMounts: resourceKind === 'preset' })
         },
       })
@@ -116,7 +117,8 @@ export function usePromptResourceCommands(input: UsePromptResourceCommandsInput)
           await invalidatePromptResourceState({ resources: true, loreMounts: isPreset, presetToolMounts: isPreset })
         },
         redo: async () => {
-          await api.trash.restore(createdId)
+          const trashKind = isPreset ? 'preset' : 'lore'
+          await api.trash.restore({ entityKind: trashKind, entityId: createdId })
           await invalidatePromptResourceState({ resources: true, loreMounts: isPreset, presetToolMounts: isPreset })
         },
       })
@@ -202,7 +204,8 @@ export function usePromptResourceCommands(input: UsePromptResourceCommandsInput)
           await invalidatePromptResourceState({ resources: true, loreMounts: true })
         },
         redo: async () => {
-          await api.trash.restore(createdId)
+          const trashKind = result.resource.resourceKind === 'preset' ? 'preset' : 'lore'
+          await api.trash.restore({ entityKind: trashKind, entityId: createdId })
           await invalidatePromptResourceState({ resources: true, loreMounts: true })
         },
       })

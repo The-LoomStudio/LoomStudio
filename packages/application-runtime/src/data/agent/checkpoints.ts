@@ -1,7 +1,7 @@
 import type { SqliteDataEngine } from '@loom-studio/kernel/data-engine'
 import { createId, nowIso } from '@loom-studio/shared'
 
-export type CheckpointEntityKind = 'card' | 'preset' | 'lore'
+export type CheckpointEntityKind = 'state' | 'preset' | 'lore'
 export type CheckpointOperation = 'update' | 'delete' | 'create'
 
 export type AgentRunCheckpointRecord = {

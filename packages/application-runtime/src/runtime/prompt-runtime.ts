@@ -16,6 +16,7 @@ import { applyDefaultPromptProjection, normalizePromptResourceArtifact } from '.
 import defaultPresetTemplate from '../prompt/default-preset.json' with { type: 'json' }
 import type { PromptResourceNode } from '../prompt/prompt-resource-types.js'
 import type { TextTransformRuleDraft } from '../transforms/history-text.js'
+import { hardDeletePromptResourceRows } from './trash-runtime.js'
 import { revertApplicationStateChangeset } from '../state/state.js'
 import type {
   GetPromptResourceBindingsResult,
@@ -224,7 +225,7 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
           ctx.promptResources.transaction(dataTx).deleteResource({
             resourceId: resource.id,
           })
-          dataTx.database.prepare('UPDATE prompt_resources SET deleted_at = NULL WHERE id = ?').run(resource.id)
+          hardDeletePromptResourceRows(dataTx.database, resource.id)
         })
         return {
           deleted: true as const,
@@ -250,7 +251,7 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
           for (const mount of adoptedScripts) await documents.delete({ id: mount.id })
           for (const script of ownedScripts) await documents.delete({ id: script.id })
           const deleted = resourceTx.deleteResource({ resourceId: input.resourceId })
-          dataTx.database.prepare('UPDATE prompt_resources SET deleted_at = NULL WHERE id = ?').run(input.resourceId)
+          hardDeletePromptResourceRows(dataTx.database, input.resourceId)
           return { deleted }
         }, { allowEmpty: true })
       })

@@ -3,6 +3,11 @@ import { procedure } from '../context.js'
 
 const trashEntityKindSchema = z.enum(['card', 'preset', 'lore', 'timeline'])
 
+const trashTargetSchema = z.union([
+  z.object({ id: z.string().min(1).max(256) }),
+  z.object({ entityKind: trashEntityKindSchema, entityId: z.string().min(1).max(256) }),
+])
+
 export const safetyNetProcedures = {
   'trash.list': procedure
     .input(z.object({
@@ -12,15 +17,15 @@ export const safetyNetProcedures = {
     .query(({ ctx, input }) => ctx.runtime.listTrash(input)),
 
   'trash.restore': procedure
-    .input(z.object({ id: z.string().min(1).max(256) }))
+    .input(trashTargetSchema)
     .mutation(({ ctx, input }) => ctx.runtime.restoreTrashItem(input, ctx.request)),
 
   'trash.delete': procedure
-    .input(z.object({ id: z.string().min(1).max(256) }))
-    .mutation(({ ctx, input }) => ctx.runtime.deleteTrashItem(input)),
+    .input(trashTargetSchema)
+    .mutation(({ ctx, input }) => ctx.runtime.deleteTrashItem(input, ctx.request)),
 
   'trash.empty': procedure
-    .mutation(({ ctx }) => ctx.runtime.emptyTrash()),
+    .mutation(({ ctx }) => ctx.runtime.emptyTrash(ctx.request)),
 
   'agentCheckpoints.list': procedure
     .input(z.object({

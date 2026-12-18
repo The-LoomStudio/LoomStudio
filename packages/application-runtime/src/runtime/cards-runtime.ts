@@ -35,6 +35,7 @@ import {
 } from '../state/state-definition.js'
 import { createCardStateContribution, materializeStateContribution } from '../state/state-contribution.js'
 import { readTimelineRuntimeContext, timelineRuntimeContextId } from '../narrative/timeline-runtime-context.js'
+import { hardDeleteNarrativeTimelineRows, hardDeletePromptResourceRows } from './trash-runtime.js'
 import { deleteTimelinePresetConfigs } from '../prompt/timeline-preset-config.js'
 import type {
   AttachCardExtensionPackageInput,
@@ -256,7 +257,7 @@ async function deleteCards(
             for (const timelines of timelinesByCard.values()) {
               for (const timeline of timelines) {
                 narrativeTx!.deleteTimeline({ timelineId: timeline.id })
-                dataTx.database.prepare('UPDATE narrative_timelines SET deleted_at = NULL WHERE id = ?').run(timeline.id)
+                hardDeleteNarrativeTimelineRows(dataTx.database, timeline.id)
                 deletedSessionIds.add(timeline.id)
                 await tombstoneExtensionStorageScope(documents, { kind: 'agent-session', agentSessionId: timeline.id })
                 if (ctx.agents) {
@@ -290,7 +291,7 @@ async function deleteCards(
             for (const resource of targetResources.values()) {
               if (!retainedResources.has(resource.id)) {
                 resourceTx.deleteResource({ resourceId: resource.id })
-                dataTx.database.prepare('UPDATE prompt_resources SET deleted_at = NULL WHERE id = ?').run(resource.id)
+                hardDeletePromptResourceRows(dataTx.database, resource.id)
               }
             }
             for (const card of cards) {

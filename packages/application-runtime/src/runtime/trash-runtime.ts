@@ -53,9 +53,9 @@ export type ListTrashResult = {
   items: TrashItemSummary[]
 }
 
-export type RestoreTrashItemInput = {
-  id: string
-}
+export type RestoreTrashItemInput =
+  | { id: string }
+  | { entityKind: TrashEntityKind; entityId: string }
 
 export type RestoreTrashItemResult = {
   restored: true
@@ -66,9 +66,9 @@ export type RestoreTrashItemResult = {
   displayName: string
 }
 
-export type DeleteTrashItemInput = {
-  id: string
-}
+export type DeleteTrashItemInput =
+  | { id: string }
+  | { entityKind: TrashEntityKind; entityId: string }
 
 export type DeleteTrashItemResult = {
   deleted: boolean
@@ -90,6 +90,55 @@ function parseTrashId(id: string): { entityKind: TrashEntityKind; entityId: stri
   if (!entityId) return null
   if (kind !== 'card' && kind !== 'preset' && kind !== 'lore' && kind !== 'timeline') return null
   return { entityKind: kind, entityId }
+}
+
+function resolveTrashTarget(
+  input: { id: string } | { entityKind: TrashEntityKind; entityId: string },
+): { trashId: string; entityKind: TrashEntityKind; entityId: string } | null {
+  if ('entityKind' in input) {
+    if (!input.entityId) return null
+    return {
+      trashId: makeTrashId(input.entityKind, input.entityId),
+      entityKind: input.entityKind,
+      entityId: input.entityId,
+    }
+  }
+  const parsed = parseTrashId(input.id)
+  if (!parsed) return null
+  return { trashId: input.id, ...parsed }
+}
+
+export function hardDeletePromptResourceRows(
+  db: import('node:sqlite').DatabaseSync,
+  resourceId: string,
+): void {
+  db.prepare('DELETE FROM preset_tool_mounts WHERE preset_resource_id = ?').run(resourceId)
+  db.prepare('DELETE FROM global_lore_mounts WHERE (source_kind = ? AND source_id = ?) OR lore_resource_id = ?')
+    .run('preset', resourceId, resourceId)
+  while (true) {
+    const deleted = db.prepare(`
+      DELETE FROM prompt_resource_nodes
+      WHERE resource_id = ?
+        AND id NOT IN (
+          SELECT parent_id FROM prompt_resource_nodes
+          WHERE resource_id = ? AND parent_id IS NOT NULL
+        )
+    `).run(resourceId, resourceId)
+    if (Number(deleted.changes) === 0) break
+  }
+  db.prepare('DELETE FROM prompt_resources WHERE id = ?').run(resourceId)
+}
+
+export function hardDeleteNarrativeTimelineRows(
+  db: import('node:sqlite').DatabaseSync,
+  timelineId: string,
+): void {
+  db.prepare('UPDATE narrative_timelines SET active_branch_id = NULL WHERE id = ?').run(timelineId)
+  db.prepare('UPDATE narrative_branches SET head_node_id = NULL, parent_branch_id = NULL, forked_from_node_id = NULL WHERE timeline_id = ?').run(timelineId)
+  db.prepare('UPDATE narrative_nodes SET parent_node_id = NULL WHERE timeline_id = ?').run(timelineId)
+  db.prepare('DELETE FROM narrative_nodes WHERE timeline_id = ?').run(timelineId)
+  db.prepare('DELETE FROM narrative_branches WHERE timeline_id = ?').run(timelineId)
+  db.prepare('DELETE FROM narrative_timelines WHERE id = ?').run(timelineId)
 }
 
 function computeExpiresAt(deletedAt: string): string {
@@ -250,11 +299,7 @@ async function purgeSingleEntity(
       async dataTx => documentParticipant.participateTransaction(dataTx, async documents => {
         for (const mount of adoptedScripts) await documents.delete({ id: mount.id})
         for (const script of ownedScripts) await documents.delete({ id: script.id})
-        if (entityKind === 'preset') {
-          dataTx.database.prepare('DELETE FROM global_lore_mounts WHERE source_kind = ? AND source_id = ?').run('preset', entityId)
-          dataTx.database.prepare('DELETE FROM preset_tool_mounts WHERE preset_resource_id = ?').run(entityId)
-        }
-        dataTx.database.prepare('UPDATE prompt_resources SET deleted_at = NULL WHERE id = ?').run(entityId)
+        hardDeletePromptResourceRows(dataTx.database, entityId)
         dataTx.recordOperations([{ store: 'prompt-resources', kind: 'delete', entityId, entityType: 'prompt-resource' }])
       }, { allowEmpty: true }),
     )
@@ -293,7 +338,7 @@ async function purgeSingleEntity(
         }
         await deleteTimelinePresetConfigs(documents, entityId)
         await tombstoneExtensionStorageScope(documents, { kind: 'timeline', timelineId: entityId })
-        dataTx.database.prepare('UPDATE narrative_timelines SET deleted_at = NULL WHERE id = ?').run(entityId)
+        hardDeleteNarrativeTimelineRows(dataTx.database, entityId)
         dataTx.recordOperations([{ store: 'narrative', kind: 'delete', entityId, entityType: 'narrative.timeline' }])
       }, { allowEmpty: true }),
     )
@@ -317,26 +362,67 @@ export function createTrashRuntimeMethods(ctx: TrashRuntimeContext) {
       input: RestoreTrashItemInput,
       requestContext?: RuntimeRequestContext,
     ): Promise<RestoreTrashItemResult> => {
-      const parsed = parseTrashId(input.id)
-      if (!parsed) throw new Error(`Trash item not found: ${input.id}`)
-      const { entityKind, entityId } = parsed
+      const target = resolveTrashTarget(input)
+      if (!target) throw new Error(`Trash item not found: ${'id' in input ? input.id : `${input.entityKind}:${input.entityId}`}`)
+      const { trashId, entityKind, entityId } = target
       const timestamp = ctx.now()
 
       if (entityKind === 'card') {
         const row = await ctx.dataEngine.read(db =>
-          db.prepare('SELECT id, name, version FROM cards WHERE id = ? AND deleted_at IS NOT NULL')
-            .get(entityId) as { id: string; name: string; version: number } | undefined)
-        if (!row) throw new Error(`Trash item not found: ${input.id}`)
+          db.prepare('SELECT id, name, version, deleted_at, content_json FROM cards WHERE id = ? AND deleted_at IS NOT NULL')
+            .get(entityId) as { id: string; name: string; version: number; deleted_at: string; content_json: string } | undefined)
+        if (!row) throw new Error(`Trash item not found: ${trashId}`)
+
+        let linkedPromptResourceIds: string[] = []
+        try {
+          const parsedContent = JSON.parse(row.content_json) as { promptResourceIds?: unknown }
+          if (Array.isArray(parsedContent.promptResourceIds)) {
+            linkedPromptResourceIds = parsedContent.promptResourceIds.filter((value): value is string => typeof value === 'string')
+          }
+        } catch {
+          // Ignore malformed content_json when inspecting linked resources.
+        }
 
         await ctx.dataEngine.transact({ actor: requestContext?.actor ?? TRASH_ACTOR, reason: 'application.trash.restoreCard' }, async tx => {
+          const ops: Array<{ store: string; kind: 'restore'; entityId: string; entityType: string; fromVersion?: number; toVersion?: number }> = []
           tx.database.prepare('UPDATE cards SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL')
             .run(timestamp, entityId)
-          tx.recordOperations([{ store: 'documents', kind: 'restore', entityId, entityType: applicationDocumentTypes.cardSource, fromVersion: row.version, toVersion: row.version }])
+          ops.push({ store: 'documents', kind: 'restore', entityId, entityType: applicationDocumentTypes.cardSource, fromVersion: row.version, toVersion: row.version })
+
+          if (hasTable(tx.database, 'narrative_timelines')) {
+            const cascadeTimelines = tx.database.prepare(`
+              SELECT id FROM narrative_timelines
+              WHERE created_from_card_id = ? AND tombstoned = 1 AND deleted_at = ?
+            `).all(entityId, row.deleted_at) as Array<{ id: string }>
+            for (const timeline of cascadeTimelines) {
+              tx.database.prepare(`
+                UPDATE narrative_timelines
+                SET tombstoned = 0, deleted_at = NULL, deleted_by_json = NULL, delete_reason = NULL, updated_at = ?
+                WHERE id = ? AND tombstoned = 1
+              `).run(timestamp, timeline.id)
+              ops.push({ store: 'narrative', kind: 'restore', entityId: timeline.id, entityType: 'narrative.timeline' })
+            }
+          }
+
+          if (linkedPromptResourceIds.length > 0 && hasTable(tx.database, 'prompt_resources')) {
+            for (const resourceId of linkedPromptResourceIds) {
+              const res = tx.database.prepare(`
+                UPDATE prompt_resources
+                SET version = version + 1, tombstoned = 0, deleted_at = NULL, deleted_by_json = NULL, delete_reason = NULL, updated_at = ?
+                WHERE id = ? AND tombstoned = 1 AND deleted_at = ?
+              `).run(timestamp, resourceId, row.deleted_at)
+              if (Number(res.changes) > 0) {
+                ops.push({ store: 'prompt-resources', kind: 'restore', entityId: resourceId, entityType: 'prompt-resource' })
+              }
+            }
+          }
+
+          tx.recordOperations(ops)
         })
 
         return {
           restored: true,
-          trashId: input.id,
+          trashId,
           entityKind,
           originalEntityId: entityId,
           restoredEntityId: entityId,
@@ -348,7 +434,7 @@ export function createTrashRuntimeMethods(ctx: TrashRuntimeContext) {
         const row = await ctx.dataEngine.read(db =>
           db.prepare('SELECT id, resource_kind, label FROM prompt_resources WHERE id = ? AND tombstoned = 1 AND deleted_at IS NOT NULL')
             .get(entityId) as { id: string; resource_kind: string; label: string } | undefined)
-        if (!row || row.resource_kind !== entityKind) throw new Error(`Trash item not found: ${input.id}`)
+        if (!row || row.resource_kind !== entityKind) throw new Error(`Trash item not found: ${trashId}`)
 
         await ctx.promptResources.restoreResource({
           ...promptResourceWriteContext(requestContext),
@@ -358,7 +444,7 @@ export function createTrashRuntimeMethods(ctx: TrashRuntimeContext) {
 
         return {
           restored: true,
-          trashId: input.id,
+          trashId,
           entityKind,
           originalEntityId: entityId,
           restoredEntityId: entityId,
@@ -370,7 +456,7 @@ export function createTrashRuntimeMethods(ctx: TrashRuntimeContext) {
         const row = await ctx.dataEngine.read(db =>
           db.prepare('SELECT id, title FROM narrative_timelines WHERE id = ? AND tombstoned = 1 AND deleted_at IS NOT NULL')
             .get(entityId) as { id: string; title: string | null } | undefined)
-        if (!row) throw new Error(`Trash item not found: ${input.id}`)
+        if (!row) throw new Error(`Trash item not found: ${trashId}`)
 
         await ctx.dataEngine.transact({ actor: requestContext?.actor ?? TRASH_ACTOR, reason: 'application.trash.restoreTimeline' }, async tx => {
           tx.database.prepare(`
@@ -383,7 +469,7 @@ export function createTrashRuntimeMethods(ctx: TrashRuntimeContext) {
 
         return {
           restored: true,
-          trashId: input.id,
+          trashId,
           entityKind,
           originalEntityId: entityId,
           restoredEntityId: entityId,
@@ -395,30 +481,42 @@ export function createTrashRuntimeMethods(ctx: TrashRuntimeContext) {
     },
 
     deleteTrashItem: async (input: DeleteTrashItemInput, requestContext?: RuntimeRequestContext): Promise<DeleteTrashItemResult> => {
-      const parsed = parseTrashId(input.id)
-      if (!parsed) return { deleted: false }
-      const deleted = await purgeSingleEntity(ctx, parsed.entityKind, parsed.entityId, requestContext)
+      const target = resolveTrashTarget(input)
+      if (!target) return { deleted: false }
+      const deleted = await purgeSingleEntity(ctx, target.entityKind, target.entityId, requestContext)
       return { deleted }
     },
 
     emptyTrash: async (requestContext?: RuntimeRequestContext): Promise<EmptyTrashResult> => {
-      const items = await queryNativeTrashItems(ctx, { includeExpired: true, limit: 200 })
       let deletedCount = 0
-      for (const item of items) {
-        if (await purgeSingleEntity(ctx, item.entityKind, item.entityId, requestContext)) {
-          deletedCount += 1
+      while (true) {
+        const items = await queryNativeTrashItems(ctx, { includeExpired: true, limit: 200 })
+        if (items.length === 0) break
+        let deletedThisRound = 0
+        for (const item of items) {
+          if (await purgeSingleEntity(ctx, item.entityKind, item.entityId, requestContext)) {
+            deletedCount += 1
+            deletedThisRound += 1
+          }
         }
+        if (deletedThisRound === 0) break
       }
       return { deletedCount }
     },
 
     purgeExpiredTrash: async (requestContext?: RuntimeRequestContext): Promise<EmptyTrashResult> => {
-      const items = await queryNativeTrashItems(ctx, { expiredOnly: true, limit: 200 })
       let deletedCount = 0
-      for (const item of items) {
-        if (await purgeSingleEntity(ctx, item.entityKind, item.entityId, requestContext)) {
-          deletedCount += 1
+      while (true) {
+        const items = await queryNativeTrashItems(ctx, { expiredOnly: true, limit: 200 })
+        if (items.length === 0) break
+        let deletedThisRound = 0
+        for (const item of items) {
+          if (await purgeSingleEntity(ctx, item.entityKind, item.entityId, requestContext)) {
+            deletedCount += 1
+            deletedThisRound += 1
+          }
         }
+        if (deletedThisRound === 0) break
       }
       return { deletedCount }
     },
