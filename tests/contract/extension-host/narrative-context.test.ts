@@ -6,7 +6,7 @@ import { createExtensionFixture, createExtensionHostHarness } from './helpers.js
 function fixture(name: string, capability: boolean, providerId = `${name}.memory`, fail = false) {
   return createExtensionFixture(name, {
     manifest: {
-      manifestVersion: 2, id: name, version: '0.0.0', displayName: name,
+      manifestVersion: 3, id: name, version: '0.0.0', displayName: name,
       engines: { studio: '^0.1.0' },
       modules: [{
         id: 'server', runtime: 'server', entry: './dist/index.js',

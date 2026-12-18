@@ -10,6 +10,24 @@ export type UsageIdentity = {
 const fields = ['inputTokens', 'outputTokens', 'totalTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens'] as const
 export type UsageTotals = { requests: number; reported: number; unreported: number; unknown: number; input: number; output: number; total: number; inputReported: number; outputReported: number; totalReported: number; cacheRead: number; cacheWrite: number; reasoning: number }
 const actor = { kind: 'kernel' as const, id: 'application.statistics' }
+function emptyTotals(): UsageTotals {
+  return { requests: 0, reported: 0, unreported: 0, unknown: 0, input: 0, output: 0, total: 0, inputReported: 0, outputReported: 0, totalReported: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 }
+}
+function addTotals(target: UsageTotals, delta: UsageTotals): void {
+  target.requests += delta.requests
+  target.reported += delta.reported
+  target.unreported += delta.unreported
+  target.unknown += delta.unknown
+  target.input += delta.input
+  target.output += delta.output
+  target.total += delta.total
+  target.inputReported += delta.inputReported
+  target.outputReported += delta.outputReported
+  target.totalReported += delta.totalReported
+  target.cacheRead += delta.cacheRead
+  target.cacheWrite += delta.cacheWrite
+  target.reasoning += delta.reasoning
+}
 const totalsSql = `COUNT(*) AS requests, COUNT(usage_json) AS reported, COALESCE(SUM(usage_json IS NULL), 0) AS unreported,
   COALESCE(SUM(status = 'unknown'), 0) AS unknown,
   COALESCE(SUM(json_extract(usage_json, '$.inputTokens')), 0) AS input,
@@ -139,27 +157,55 @@ export function createStatisticsStore(engine: SqliteDataEngine, now: () => strin
         const conditions = 'started_at >= ? AND started_at < ? AND (? = 1 OR simulated = 0)'
         const values = [from, input.to, Number(input.includeSimulated ?? false)]
         const bucket = Date.parse(input.to) - Date.parse(from) > 366 * 86400000 ? "substr(statistics_date(started_at, ?), 1, 7)" : 'statistics_date(started_at, ?)'
+        const rows = db.prepare(`SELECT ${bucket} AS date, provider_profile_id AS id, provider_name AS name, provider_id AS providerId, model_id AS modelId, capability_id AS capabilityId, ${totalsSql} FROM usage_requests WHERE ${conditions} GROUP BY date, provider_profile_id, model_id, capability_id ORDER BY date`).all(input.timeZone, ...values) as unknown as Array<UsageTotals & { date: string; id: string; name: string; providerId: string; modelId: string | null; capabilityId: string | null }>
+        const totals = emptyTotals()
+        const providerMap = new Map<string, UsageTotals & { id: string; name: string; providerId: string; modelId: string | null; capabilityId: string | null }>()
+        const dayMap = new Map<string, UsageTotals & { date: string }>()
+        const breakdownMap = new Map<string, UsageTotals & { date: string; providerId: string; providerName: string; modelId: string | null }>()
+        for (const row of rows) {
+          addTotals(totals, row)
+          const providerKey = JSON.stringify([row.id, row.modelId, row.capabilityId])
+          let provider = providerMap.get(providerKey)
+          if (!provider) {
+            provider = { id: row.id, name: row.name, providerId: row.providerId, modelId: row.modelId, capabilityId: row.capabilityId, ...emptyTotals() }
+            providerMap.set(providerKey, provider)
+          }
+          addTotals(provider, row)
+          let day = dayMap.get(row.date)
+          if (!day) {
+            day = { date: row.date, ...emptyTotals() }
+            dayMap.set(row.date, day)
+          }
+          addTotals(day, row)
+          const breakdownKey = JSON.stringify([row.date, row.id, row.modelId])
+          let entry = breakdownMap.get(breakdownKey)
+          if (!entry) {
+            entry = { date: row.date, providerId: row.id, providerName: row.name, modelId: row.modelId, ...emptyTotals() }
+            breakdownMap.set(breakdownKey, entry)
+          }
+          addTotals(entry, row)
+        }
         return {
           collectionStartedAt: startedAt, collectionErrors, asOf: now(),
-          totals: db.prepare(`SELECT ${totalsSql} FROM usage_requests WHERE ${conditions}`).get(...values) as unknown as UsageTotals,
-          providers: db.prepare(`SELECT provider_profile_id AS id, provider_name AS name, provider_id AS providerId, model_id AS modelId, capability_id AS capabilityId, ${totalsSql} FROM usage_requests WHERE ${conditions} GROUP BY provider_profile_id, model_id, capability_id ORDER BY total DESC`).all(...values) as unknown as Array<UsageTotals & { id: string; name: string; providerId: string; modelId: string | null; capabilityId: string | null }>,
-          days: db.prepare(`SELECT ${bucket} AS date, ${totalsSql} FROM usage_requests WHERE ${conditions} GROUP BY date ORDER BY date`).all(input.timeZone, ...values) as unknown as Array<UsageTotals & { date: string }>,
-          breakdown: db.prepare(`SELECT ${bucket} AS date, provider_profile_id AS providerId, provider_name AS providerName, model_id AS modelId, ${totalsSql} FROM usage_requests WHERE ${conditions} GROUP BY date, provider_profile_id, model_id ORDER BY date`).all(input.timeZone, ...values) as unknown as Array<UsageTotals & { date: string; providerId: string; providerName: string; modelId: string | null }>,
+          totals,
+          providers: [...providerMap.values()].sort((a, b) => b.total - a.total),
+          days: [...dayMap.values()],
+          breakdown: [...breakdownMap.values()],
         }
       })
     },
     async resources() {
       return engine.read(db => {
         const count = (sql: string) => Number(db.prepare(sql).get()!.n)
-        const documents = db.prepare('SELECT type, COUNT(*) AS n FROM documents WHERE tombstoned = 0 GROUP BY type').all() as Array<{ type: string; n: number }>
+        const documents = db.prepare('SELECT type, COUNT(*) AS n FROM documents GROUP BY type').all() as Array<{ type: string; n: number }>
         const byType = new Map(documents.map(row => [row.type, row.n]))
         const resource = (kind: string) => Number(db.prepare('SELECT COUNT(*) AS n FROM prompt_resources WHERE tombstoned = 0 AND resource_kind = ?').get(kind)!.n)
         return { asOf: now(), items: [
-          { id: 'character', label: '角色', count: byType.get('airp.cardSource') ?? 0, unit: '个' },
+          { id: 'character', label: '角色', count: count('SELECT COUNT(*) AS n FROM cards WHERE deleted_at IS NULL'), unit: '个' },
           { id: 'resource', label: 'Lore', count: resource('lore'), unit: '本', detail: `${count("SELECT COUNT(*) AS n FROM prompt_resource_nodes n JOIN prompt_resources r ON r.id = n.resource_id WHERE r.tombstoned = 0 AND r.resource_kind = 'lore' AND n.kind = 'entry'")} 条目` },
           { id: 'preset', label: '预设', count: resource('preset'), unit: '个' },
-          { id: 'extensions', label: '扩展 Package', count: count("SELECT COUNT(DISTINCT json_extract(content_json, '$.packageId')) AS n FROM documents WHERE tombstoned = 0 AND type = 'airp.extensionInstallation'"), unit: '个', detail: `${byType.get('airp.extensionInstallation') ?? 0} 个安装目标` },
-          { id: 'scripts', label: 'Loom Script', count: byType.get('airp.loomScript') ?? 0, unit: '份' },
+          { id: 'extensions', label: '扩展 Package', count: count('SELECT COUNT(DISTINCT package_id) AS n FROM extension_installation_records'), unit: '个', detail: `${count('SELECT COUNT(*) AS n FROM extension_installation_records')} 个安装目标` },
+          { id: 'scripts', label: 'Loom Script', count: count('SELECT COUNT(*) AS n FROM loom_scripts'), unit: '份' },
           { id: 'text-transform', label: '正则规则', count: byType.get('airp.textTransformRule') ?? 0, unit: '条' },
           { id: 'extractors', label: '提取器', count: byType.get('airp.textExtractor') ?? 0, unit: '个' },
           { id: 'media', label: '媒体素材', count: count('SELECT COUNT(*) AS n FROM media_assets'), unit: '份' },
@@ -172,8 +218,8 @@ export function createStatisticsStore(engine: SqliteDataEngine, now: () => strin
       return engine.read(db => {
         const startedAt = String(db.prepare('SELECT started_at FROM statistics_metadata WHERE id = 1').get()!.started_at)
         const rows = db.prepare(`SELECT p.card_id AS id, COUNT(*) AS sends, COUNT(DISTINCT statistics_date(p.created_at, ?)) AS days,
-          MAX(p.created_at) AS lastSent, COALESCE(json_extract(d.content_json, '$.name'), '已删除角色 / 未关联角色') AS name, d.id IS NOT NULL AS available
-          FROM play_interactions p LEFT JOIN documents d ON d.id = p.card_id AND d.tombstoned = 0
+          MAX(p.created_at) AS lastSent, COALESCE(c.name, '已删除角色 / 未关联角色') AS name, c.id IS NOT NULL AS available
+          FROM play_interactions p LEFT JOIN cards c ON c.id = p.card_id AND c.deleted_at IS NULL
           WHERE p.created_at >= ? AND p.created_at < ? GROUP BY p.card_id ORDER BY sends DESC`).all(input.timeZone, input.from ?? startedAt, input.to) as unknown as Array<{ id: string | null; sends: number; days: number; lastSent: string; name: string; available: number }>
         const stories = db.prepare(`SELECT t.id, t.title AS name, t.created_from_card_id AS cardId, t.updated_at AS updated,
           COUNT(p.id) AS sends FROM narrative_timelines t LEFT JOIN play_interactions p ON p.timeline_id = t.id AND p.created_at >= ? AND p.created_at < ?

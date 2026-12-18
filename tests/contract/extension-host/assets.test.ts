@@ -11,7 +11,7 @@ type StoredAsset = ExtensionMediaAsset & { bytes: Uint8Array }
 
 function assetManifest(id: string) {
   return {
-    manifestVersion: 2,
+    manifestVersion: 3,
     id,
     version: '0.0.0',
     displayName: id,

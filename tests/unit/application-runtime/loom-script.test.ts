@@ -158,11 +158,11 @@ describe('Loom Script codec and store', () => {
         enabled: true, orderIndex: 0, grantedCapabilities: ['state.read'] })
       expect(adopted).toMatchObject({ adoptedDocumentVersion: script.version, adoptedSettings: {}, runtimeRevision: 1 })
       await runtime.updateLoomScript({ scriptDocumentId: script.id, expectedVersion: script.version, fileName: 'snapshot.loom.js', source: hostSource('client') })
-      expect((await runtime.resolveLoomScriptRendererMounts()).mounts[0]?.script.runtime).toBe('client-sandbox')
+      expect((await runtime.resolveLoomScriptRendererMounts()).mounts[0]?.script.runtime).toBe('client')
       const { mount: pinned } = await runtime.createLoomScriptMount({ target: { kind: 'card', cardId: 'pinned-role' },
         scriptDocumentId: script.id, orderIndex: 0, pinnedDocumentVersion: script.version })
       const enabledPin = (await runtime.updateLoomScriptMount({ mountId: pinned.id, expectedVersion: pinned.version,
-        enabled: true, orderIndex: 0, grantedCapabilities: ['state.read'] })).mount
+        enabled: true, orderIndex: 0, grantedCapabilities: ['state.read', 'runtime.client'] })).mount
       expect(enabledPin.adoptedDocumentVersion).toBe(script.version)
       const refreshedPin = (await runtime.refreshLoomScriptMount({ mountId: enabledPin.id, expectedVersion: enabledPin.version })).mount
       expect(refreshedPin.adoptedDocumentVersion).toBe(script.version)
@@ -215,7 +215,7 @@ describe('Loom Script codec and store', () => {
       })
       expect((await runtime.listLoomScriptMounts()).mounts).toEqual([enabled.mount])
       expect((await runtime.resolveLoomScriptRendererMounts()).mounts).toEqual([expect.objectContaining({
-        source: hostSource('server'), script: expect.objectContaining({ runtime: 'server', version: imported.script.version }),
+        source: hostSource('client', 2), script: expect.objectContaining({ runtime: 'client', version: saved.script.version }),
       })])
       await expect(runtime.refreshLoomScriptMount({ mountId: mount.id, expectedVersion: enabled.mount.version }))
         .rejects.toThrow('Explicit trust is required')
@@ -243,11 +243,19 @@ describe('Loom Script codec and store', () => {
       const enabled = await runtime.updateLoomScriptMount({
         mountId: mount.id, expectedVersion: mount.version, enabled: true, orderIndex: 0, grantedCapabilities: ['state.read'],
       })
-      const deleted = await fixture.documents.delete({ id: script.id, expectedVersion: script.version })
+      const snapshot = (await fixture.documents.get(script.id))!
+      await fixture.documents.delete({ id: script.id, expectedVersion: script.version })
       expect((await runtime.resolveLoomScriptRendererMounts()).unavailableMounts).toEqual([
         expect.objectContaining({ mountId: mount.id, reason: 'script-missing', severity: 'warning' }),
       ])
-      await fixture.documents.revertChangeset({ changesetId: deleted.changesetId, actor: { kind: 'system', id: 'test' } })
+      await fixture.documents.write({
+        id: snapshot.id,
+        type: snapshot.type,
+        content: snapshot.content,
+        meta: snapshot.meta,
+        expectedVersion: 'new',
+        actor: { kind: 'system', id: 'test' },
+      })
       const restored = await runtime.resolveLoomScriptRendererMounts()
       expect(restored.unavailableMounts).toEqual([])
       expect(restored.mounts).toEqual([expect.objectContaining({
@@ -290,7 +298,7 @@ describe('Loom Script codec and store', () => {
           expectedInstallationVersion: (await fixture.documents.get(installation.installationId))!.version,
         })
       } else {
-        await runtime.deleteCard({ cardId: card.id, includePlayData: mode === 'delete-play-data', includePromptResources: true })
+        await runtime.deleteCard({ cardId: card.id, includePlayData: mode === 'delete-play-data', includePromptResources: true, permanent: true })
       }
       for (const context of [undefined, { timelineId: timeline.id }]) {
         const result = await runtime.resolveLoomScriptRendererMounts(context)
@@ -461,8 +469,8 @@ describe('Loom Script codec and store', () => {
 
     const { mounts } = await runtime.resolveLoomScriptRendererMounts({ timelineId: timeline.id })
     expect(mounts).toHaveLength(1)
-    expect(mounts[0]).toMatchObject({ enabled: true, grantedCapabilities: ['state.read'], script: { version: imported.script.version } })
-    expect(mounts[0]?.source).toContain('export const value = 1')
+    expect(mounts[0]).toMatchObject({ enabled: true, grantedCapabilities: ['state.read'], script: { version: updated.script.version } })
+    expect(mounts[0]?.source).toContain('export const value = 2')
     const refreshed = await runtime.refreshLoomScriptMount({ mountId: enabled.mount.id, expectedVersion: enabled.mount.version })
     const afterRefresh = await runtime.resolveLoomScriptRendererMounts({ timelineId: timeline.id })
     expect(afterRefresh.mounts[0]?.script.version).toBe(updated.script.version)

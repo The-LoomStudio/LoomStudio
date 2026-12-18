@@ -45,7 +45,7 @@ function createHarness(
     target: access?.target ?? { kind: 'global' },
     directory: '/unused/state-subscription',
     packageManifest: {
-      manifestVersion: 2,
+      manifestVersion: 3,
       id: 'example.state',
       version: '1.0.0',
       displayName: 'State Subscription',

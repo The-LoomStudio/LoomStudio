@@ -90,4 +90,4 @@ Extension Renderer 的 iframe 已通过版本化 `ClientThemeSnapshot` 接收公
 - reduced-motion 偏好与插件自身动效行为的协调；已有动画 Token 传播不等于完整减少动效验收；
 - 插件不可访问时 Host 提供的退出路径。
 
-历史候选保留在 I18N 与无障碍旧稿（`docs/archive/discussion/ui/i18n-and-accessibility-v0.md`），需要继续推进的范围由 Plan 确认。
+历史候选已迁至上层 LoomProject 工作区归档目录，需要继续推进的范围由上层工作区 Plan 确认。

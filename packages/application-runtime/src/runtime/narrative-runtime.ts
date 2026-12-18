@@ -22,6 +22,7 @@ import type { ExtensionStateInitializationContext } from '@loom-studio/extension
 import { extensionInstallationId } from '@loom-studio/extension-sdk'
 import { timelineExtensionParticipationId } from '../extensions/timeline-participation.js'
 import { readTimelineRuntimeContext, timelineRuntimeContextId } from '../narrative/timeline-runtime-context.js'
+import { hardDeleteNarrativeTimelineRows } from './trash-runtime.js'
 import { deleteTimelinePresetConfigs, listTimelinePresetConfigs, timelinePresetConfigId } from '../prompt/timeline-preset-config.js'
 import { isRecord, normalizeMacroSelections } from '@loom-studio/shared'
 import { createAgentStore, type AgentTranscriptEntryData, type NarrativeSwipeGroup } from '../data/index.js'
@@ -72,7 +73,7 @@ type NarrativeRuntimeContext = Pick<ApplicationRuntimeContext,
 
 export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
   const agents = ctx.agents ?? createAgentStore({ engine: ctx.dataEngine, createId: ctx.createId, now: ctx.now })
-  return {
+  const methods = {
     createNarrativeTimeline: (input: CreateNarrativeTimelineInput, requestContext?: RuntimeRequestContext): Promise<CreateNarrativeTimelineResult> =>
       createTimelineFromCard(ctx, input, requestContext, 'application.createNarrativeTimeline'),
 
@@ -164,7 +165,6 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
         timeline,
         branches,
         nodes,
-        recoveryPoints: await narratives.listRecoveryPoints(timeline.id),
         state: { scope, revisions },
         workspace: { revisions: workspaceRevisions, blobs: workspaceBlobs },
         participants,
@@ -249,7 +249,7 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
           if (retainedBlocks.length) await documents.write({
             id: pendingId, type: applicationDocumentTypes.timelineArchivePending,
             content: { timelineId, blocks: retainedBlocks, idMap, failures: [], createdAt: receivedAt, updatedAt: receivedAt } satisfies TimelineArchivePendingContent,
-            expectedVersion: 'new',
+            ifNotExists: true,
           })
           const stateTx = ctx.states.transaction(dataTx)
           const narrativeTx = narratives.transaction(dataTx)
@@ -278,7 +278,7 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
           if (archive.runtimeContext) {
             await writeDocument<TimelineRuntimeContextContent>(documents, {
               id: timelineRuntimeContextId(timelineId), type: applicationDocumentTypes.timelineRuntimeContext,
-              content: { ...structuredClone(archive.runtimeContext), timelineId }, expectedVersion: 'new',
+              content: { ...structuredClone(archive.runtimeContext), timelineId }, ifNotExists: true,
             })
           }
           const agentTx = agents.transaction(dataTx)
@@ -293,10 +293,10 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
           }
           narrativeTx.restoreArchivePaths({
             timelineId,
-            recoveryPoints: archive.recoveryPoints?.map(point => ({ headEntryId: point.headEntryId ? entryIds[point.headEntryId] : undefined, branchId: idMap.branchIds[point.branchId]!, nodeId: idMap.nodeIds[point.nodeId]!, stateRevisionId: idMap.stateRevisionIds[point.stateRevisionId]!, workspaceRevisionId: workspaceIds[point.workspaceRevisionId]! })),
             nodes: nodes.map(node => ({
               id: idMap.nodeIds[node.id]!, timelineId,
               entryId: node.entryId ? entryIds[node.entryId] : undefined,
+              attachments: node.attachments,
               source: node.source ? { ...remap(node.source), changesetId: dataTx.changesetId } : undefined,
               parentNodeId: node.parentNodeId ? idMap.nodeIds[node.parentNodeId] : undefined,
               kind: node.kind, floor: node.floor, workspaceRevisionId: workspaceIds[node.workspaceRevisionId]!, body: node.body, stateRevisionId: idMap.stateRevisionIds[node.stateRevisionId]!,
@@ -323,7 +323,7 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
               id: timelinePresetConfigId(timelineId, config.presetId),
               type: applicationDocumentTypes.timelinePresetConfig,
               content: { timelineId, presetId: config.presetId, macroSelections: normalizeMacroSelections(config.macroSelections) },
-              expectedVersion: 'new',
+              ifNotExists: true,
             })
           }
         }, { allowEmpty: true }),
@@ -340,12 +340,11 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
             const existing = await readDocument<TimelineArchivePendingContent>(documents, pendingId, applicationDocumentTypes.timelineArchivePending)
             const blocks = retainedBlocks.filter(block => pendingNamespaces.has(block.namespace))
             if (!blocks.length) {
-              await documents.delete({ id: pendingId, expectedVersion: existing.version })
+              await documents.delete({ id: pendingId})
             } else {
               await documents.write({
                 id: pendingId, type: applicationDocumentTypes.timelineArchivePending,
                 content: { ...existing.content, blocks, failures: participantResult.failures, updatedAt: ctx.now() } satisfies TimelineArchivePendingContent,
-                expectedVersion: existing.version,
               })
             }
           })
@@ -413,15 +412,36 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
       return { timeline: result.timeline, branch: result.branch, node: result.node, mutation: { changesetId: result.commit.changesetId } }
     },
 
-    editNarrativeNode: async (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string; expectedRaw: string; raw: string }, requestContext?: RuntimeRequestContext) => {
+    inspectNarrativeNodeBranches: async (input: { timelineId: string; nodeId: string }) => {
+      const branches = await requireNarratives(ctx).listBranchesSharingNode(input.timelineId, input.nodeId)
+      return {
+        timelineId: input.timelineId,
+        nodeId: input.nodeId,
+        sharedBranchCount: branches.length,
+        branches: branches.map(branch => ({
+          id: branch.id,
+          ...(branch.title ? { title: branch.title } : {}),
+        })),
+      }
+    },
+
+    editNarrativeNode: async (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string; expectedRaw: string; raw: string; editScope?: 'branch-only' | 'all-branches' }, requestContext?: RuntimeRequestContext) => {
       const result = await requireNarratives(ctx).editBranchNode({
         ...narrativeWriteContext(requestContext, 'application.editNarrativeNode'),
         timelineId: input.timelineId, branchId: input.branchId, nodeId: input.nodeId,
         expectedHeadNodeId: input.expectedHeadNodeId,
         expectedBody: { format: 'loom-markdown.v1', raw: input.expectedRaw },
         body: { format: 'loom-markdown.v1', raw: input.raw },
+        ...(input.editScope ? { editScope: input.editScope } : {}),
       })
-      return { timeline: result.timeline, branch: result.branch, replacements: result.replacements, mutation: { changesetId: result.commit.changesetId } }
+      return {
+        timeline: result.timeline,
+        branch: result.branch,
+        replacements: result.replacements,
+        mode: result.mode,
+        sharedBranchCount: result.sharedBranchCount,
+        mutation: { changesetId: result.commit.changesetId },
+      }
     },
 
     deleteNarrativeNode: async (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string }, requestContext?: RuntimeRequestContext) => {
@@ -478,6 +498,17 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
             agentsTx.setTimelineHead({ agentSessionId: input.timelineId, headEntryId: appended.entries[0]!.id })
           }
           ctx.swipes.transaction(dataTx).closeLatest(input.branchId)
+          const label = branch.title ? `${branch.title} (${branch.id})` : branch.id
+          notifySecondarySessionsOfTimelineChange(agentsTx, {
+            kind: 'timeline-notice',
+            timelineId: input.timelineId,
+            event: 'node-deleted',
+            branchId: input.branchId,
+            ...(branch.title ? { branchTitle: branch.title } : {}),
+            floor: parentNode?.floor ?? 0,
+            nodeId: parentNode?.id ?? null,
+            message: `Main timeline deleted floor ${node.floor} on branch ${label} (now at floor ${parentNode?.floor ?? 0}). Previous secondary session history is preserved.`,
+          })
           return { branch: narratives.transaction(dataTx).getBranch(input.branchId)!, timeline: narratives.transaction(dataTx).getTimeline(input.timelineId)! }
         }
       )
@@ -510,23 +541,64 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
           }
           cursor = entry.parentEntryId
         }
-      }, () => requireNarratives(ctx).switchBranch({
-        ...narrativeWriteContext(requestContext, 'application.switchNarrativeBranch'),
-        ...input,
-      }))
-      return { timeline: result.timeline, mutation: { changesetId: result.commit.changesetId } }
+      }, () => ctx.dataEngine.transact(
+        narrativeWriteContext(requestContext, 'application.switchNarrativeBranch'),
+        async dataTx => {
+          const narrativeTx = requireNarratives(ctx).transaction(dataTx)
+          const timeline = narrativeTx.switchBranch(input)
+          const branch = narrativeTx.getBranch(input.branchId)
+          const headNode = branch?.headNodeId ? narrativeTx.getNode(branch.headNodeId) : null
+          const label = branch?.title ? `${branch.title} (${branch.id})` : input.branchId
+          const floorText = headNode ? ` at floor ${headNode.floor}` : ''
+          notifySecondarySessionsOfTimelineChange(agents.transaction(dataTx), {
+            kind: 'timeline-notice',
+            timelineId: input.timelineId,
+            event: 'branch-switched',
+            branchId: input.branchId,
+            ...(branch?.title ? { branchTitle: branch.title } : {}),
+            ...(headNode ? { floor: headNode.floor } : {}),
+            nodeId: headNode?.id ?? null,
+            message: `Main timeline switched to branch ${label}${floorText}. Previous secondary session history is preserved.`,
+          })
+          return timeline
+        },
+      ))
+      return { timeline: result.value, mutation: { changesetId: result.commit.changesetId } }
     },
 
     deleteNarrativeTimeline: async (input: DeleteNarrativeTimelineInput, requestContext?: RuntimeRequestContext): Promise<DeleteNarrativeTimelineResult> => {
-      const deletedSessionIds = new Set<string>()
+      const deletedSessionIds = new Set<string>([input.timelineId])
       const narratives = requireNarratives(ctx)
+      if (!input.permanent) {
+        const existing = await narratives.getTimeline(input.timelineId)
+        if (!existing) throw new Error(`Narrative timeline not found: ${input.timelineId}`)
+        const deletedAt = ctx.now()
+        const result = await ctx.dataEngine.transact(
+          narrativeWriteContext(requestContext, 'application.deleteNarrativeTimeline'),
+          async dataTx => {
+            dataTx.database.prepare(`
+              UPDATE narrative_timelines
+              SET tombstoned = 1, deleted_at = ?, deleted_by_json = ?, delete_reason = ?, updated_at = ?
+              WHERE id = ? AND tombstoned = 0
+            `).run(deletedAt, JSON.stringify(dataTx.actor), dataTx.reason ?? null, deletedAt, input.timelineId)
+            dataTx.recordOperations([{
+              store: 'narrative',
+              kind: 'delete',
+              entityId: input.timelineId,
+              entityType: 'narrative.timeline',
+            }])
+          },
+        )
+        forgetDeletedSessionSummaries(ctx.agents, deletedSessionIds)
+        return { deleted: true as const, mutation: { changesetId: result.commit.changesetId } }
+      }
       const scope = await ctx.states.getScope({ kind: 'timeline', ownerId: input.timelineId })
       const documentParticipant = requireDocumentParticipant(ctx)
       const result = await ctx.dataEngine.transact(
         narrativeWriteContext(requestContext, 'application.deleteNarrativeTimeline'),
         async dataTx => documentParticipant.participateTransaction(dataTx, async documents => {
           const timeline = narratives.transaction(dataTx).deleteTimeline(input)
-          deletedSessionIds.add(input.timelineId)
+          hardDeleteNarrativeTimelineRows(dataTx.database, input.timelineId)
           await tombstoneExtensionStorageScope(documents, { kind: 'agent-session', agentSessionId: input.timelineId })
           if (ctx.agents) {
             const agents = ctx.agents.transaction(dataTx)
@@ -547,7 +619,7 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
           if (scope) ctx.states.transaction(dataTx).tombstoneScope({ scopeId: scope.id })
           const runtimeContext = await documents.get(timelineRuntimeContextId(input.timelineId))
           if (runtimeContext && !runtimeContext.meta.tombstone) {
-            await documents.delete({ id: runtimeContext.id, expectedVersion: runtimeContext.version })
+            await documents.delete({ id: runtimeContext.id})
           }
           await deleteTimelinePresetConfigs(documents, input.timelineId)
           await tombstoneExtensionStorageScope(documents, {
@@ -569,6 +641,26 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
       return { timeline: result.timeline, mutation: { changesetId: result.commit.changesetId } }
     },
   }
+  return methods
+}
+
+function notifySecondarySessionsOfTimelineChange(
+  agentsTx: ReturnType<ReturnType<typeof requireAgents>['transaction']>,
+  notice: Extract<AgentTranscriptEntryData, { kind: 'timeline-notice' }>,
+): void {
+  let cursor: string | undefined
+  do {
+    const page = agentsTx.listSessions({ timelineId: notice.timelineId, limit: 100, ...(cursor ? { cursor } : {}) })
+    for (const session of page.sessions) {
+      if (session.kind !== 'agent') continue
+      agentsTx.appendEntries({
+        agentSessionId: session.id,
+        expectedEntryCount: session.entryCount,
+        entries: [{ entry: notice }],
+      })
+    }
+    cursor = page.nextCursor
+  } while (cursor)
 }
 
 function orderArchiveItems<T extends { id: string }>(items: T[], parentId: (item: T) => string | undefined): T[] {
@@ -751,7 +843,7 @@ async function createTimelineFromCard(
         id: timelineRuntimeContextId(timelineId),
         type: applicationDocumentTypes.timelineRuntimeContext,
         content: runtimeContext,
-        expectedVersion: 'new',
+        ifNotExists: true,
       })
       await writeDocument<TimelineExtensionParticipationContent>(documents, {
         id: timelineExtensionParticipationId(timelineId),
@@ -768,7 +860,7 @@ async function createTimelineFromCard(
             generation: ctx.createId('extension-participation'),
           })),
         },
-        expectedVersion: 'new',
+        ifNotExists: true,
       })
       stateTx.createScope({ id: stateScopeId, kind: 'timeline', ownerId: timelineId })
       stateTx.createRevision({

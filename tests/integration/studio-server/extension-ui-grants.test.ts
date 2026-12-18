@@ -24,7 +24,7 @@ it('requires declared client notifications, persists explicit grants and support
     const sourceDirectory = join(root, 'source')
     await mkdir(sourceDirectory)
     await writeFile(join(sourceDirectory, 'manifest.json'), JSON.stringify({
-      manifestVersion: 2, id: 'example.notify', version: '1.0.0', displayName: 'Notify',
+      manifestVersion: 3, id: 'example.notify', version: '1.0.0', displayName: 'Notify',
       engines: { studio: '^0.1.0' },
       modules: [
         { id: 'client', runtime: 'client', entry: './client.js', capabilities: { 'ui.notify': true } },

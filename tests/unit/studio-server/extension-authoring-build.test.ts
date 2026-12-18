@@ -12,7 +12,7 @@ async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'loom-author-build-')); roots.push(root)
   const source = join(root, 'source'); await mkdir(source)
   await mkdir(join(source, 'assets')); await writeFile(join(source, 'assets/icon.png'), 'image')
-  await writeFile(join(source, 'manifest.json'), JSON.stringify({ manifestVersion: 2, id: 'test.author', version: '1.0.0', displayName: 'Author', engines: { studio: '^0.1.0' }, contributes: {
+  await writeFile(join(source, 'manifest.json'), JSON.stringify({ manifestVersion: 3, id: 'test.author', version: '1.0.0', displayName: 'Author', engines: { studio: '^0.1.0' }, contributes: {
     promptResources: [{ id: 'assistant', resourceKind: 'preset', source: './resources/assistant.json', textUses: [{ kind: 'rule', reference: { kind: 'external', resourceId: 'existing-rule' }, enabled: false }] }, { id: 'knowledge', resourceKind: 'lore', source: './resources/knowledge.json' }],
   } }))
   await writeResourceAuthoring(join(source, 'authoring/assistant'), {

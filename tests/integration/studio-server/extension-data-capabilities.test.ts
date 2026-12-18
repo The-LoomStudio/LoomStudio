@@ -242,7 +242,7 @@ describe('Studio Server Extension data capabilities', () => {
         }),
       ])
 
-      await callRpc(port, 'application.deleteNarrativeTimeline', { timelineId: timeline.timeline.id })
+      await callRpc(port, 'application.deleteNarrativeTimeline', { timelineId: timeline.timeline.id, permanent: true })
       await expect(invoke('listConfigs')).resolves.toEqual([])
       await expect(invoke('listRecords')).resolves.toEqual([])
       expect((await authenticatedFetch(port, `/assets/${media.assetId}`)).status).toBe(200)
@@ -254,7 +254,7 @@ async function writeExtensionPackage(root: string): Promise<string> {
   const directory = join(root, 'extension-data-capabilities')
   await mkdir(join(directory, 'dist'), { recursive: true })
   await writeFile(join(directory, 'manifest.json'), JSON.stringify({
-    manifestVersion: 2,
+    manifestVersion: 3,
     id: 'example.data-capabilities',
     version: '1.0.0',
     displayName: 'Extension Data Capabilities',

@@ -17,7 +17,7 @@ function setup() {
       ...target, version: 3, macroSelections: { tone: { sourceId: 'preset:p' } },
     } })),
     updateConfig: vi.fn(async input => ({
-      config: { timelineId: input.timelineId, presetId: input.presetId, version: input.expectedVersion + 1, macroSelections: input.macroSelections },
+      config: { timelineId: input.timelineId, presetId: input.presetId, version: (input.expectedVersion ?? 3) + 1, macroSelections: input.macroSelections },
       mutation: { changesetId: 'saved' },
     })),
   }
@@ -44,12 +44,12 @@ describe('persistent macro selection', () => {
     expect(f.render().readSelections(key)).toEqual({ tone: { sourceId: 'preset:p' } })
     await f.render().selectSource(key, 'Tone', { sourceId: 'preset:p', optionId: 'gentle' })
     expect(f.api.updateConfig).toHaveBeenCalledWith({
-      timelineId: 'story', presetId: 'p', expectedVersion: 3,
+      timelineId: 'story', presetId: 'p',
       macroSelections: { tone: { sourceId: 'preset:p', optionId: 'gentle' } },
     })
     expect(f.render().getSelections('story', 'branch-a')).toBeUndefined()
     await f.render().selectSource(key, 'tone', undefined)
-    expect(f.api.updateConfig).toHaveBeenLastCalledWith(expect.objectContaining({ expectedVersion: 4, macroSelections: {} }))
+    expect(f.api.updateConfig).toHaveBeenLastCalledWith(expect.objectContaining({ macroSelections: {} }))
   })
 
   it('keeps committed choices on save failure, does not retry and requires a successful read before saving', async () => {

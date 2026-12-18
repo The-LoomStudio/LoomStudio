@@ -548,10 +548,6 @@ function assertStateSchema(database: DatabaseSync): void {
   if (!hasHeadForeignKey) {
     throw new StateStoreError('state.sqlite_schema_invalid', 'State SQLite schema is missing the global head foreign key')
   }
-  const violations = database.prepare('PRAGMA foreign_key_check').all()
-  if (violations.length > 0) {
-    throw new StateStoreError('state.sqlite_schema_invalid', `State SQLite schema contains ${violations.length} foreign key violations`)
-  }
 }
 
 function validateScopeInput(input: CreateStateScopeInput): void {

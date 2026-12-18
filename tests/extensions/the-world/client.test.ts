@@ -48,8 +48,9 @@ function harness() {
   let stateChanged!: (snapshot: unknown) => void
   let stateError!: (error: Error) => void
   let configChanged!: (entries: unknown[]) => void
-  let renderer!: { mount(root: unknown, context: { close(): void }): unknown }
+  const renderers = new Map<string, { mount(root: unknown, context: { close(): void }): { dispose?: () => void } }>()
   const subscriptionDispose = vi.fn()
+  const backgroundRoot = { replaceChildren: vi.fn(), append: vi.fn() }
   const context = {
     signal: controller.signal, timeline: { target },
     files: { url: (path: string) => `/package/${path}` },
@@ -66,16 +67,21 @@ function harness() {
       return { dispose: subscriptionDispose }
     }) },
     renderers: {
-      register: (_: unknown, value: typeof renderer) => { renderer = value; return { dispose() {} } },
+      register: (descriptor: { id: string }, value: { mount(root: unknown, context: { close(): void }): { dispose?: () => void } }) => {
+        renderers.set(descriptor.id, value)
+        return { dispose() {} }
+      },
       open: vi.fn(),
     },
     commands: { register: () => ({ dispose() {} }) },
   }
   const handle = activate(context)
-  renderer.mount({}, { close() {} })
+  renderers.get('official.the-world.background')!.mount(backgroundRoot, { close() {} })
+  renderers.get('official.the-world.debugger')!.mount({}, { close() {} })
+  const skyBackdrop = (backgroundRoot.append.mock.calls[0]?.[1] as { style: Record<string, string> } | undefined)
   const panel = effects.mountPanel.mock.calls.at(-1)![2]
   return {
-    context, controller, handle, root, properties, nodes, fetchResource, panel, subscriptionDispose,
+    context, controller, handle, root, properties, nodes, fetchResource, panel, subscriptionDispose, skyBackdrop,
     state(root: unknown, revisionId = 'r1') { stateChanged({ value: root === undefined ? {} : { theWorld: root }, revisionId }) },
     error(error: Error) { stateError(error) },
     config(enabled: boolean) { configChanged([{ key: 'weather-effects-enabled', value: enabled }]) },
@@ -94,35 +100,31 @@ describe('The World current Timeline client', () => {
     expect(describeWorldWeather(root).sky).toBeUndefined()
   })
 
-  it('projects the subscribed State, clears missing data, and retains the user wallpaper on abort', async () => {
+  it('projects the subscribed State, clears missing data, and cleans up background on abort', async () => {
     const h = harness()
     try {
       await Promise.resolve()
-      expect(h.properties.get('--loom-preview-wallpaper')).toBe('original-wallpaper')
       expect(effects.weather.update).not.toHaveBeenCalled()
       h.state(createWorldRoot())
       expect(effects.weather.update).not.toHaveBeenCalled()
       h.state(example())
       expect(h.panel.getSnapshot().result.revisionId).toBe('r1')
       expect(effects.weather.update).toHaveBeenCalledWith(expect.objectContaining({ weatherString: '晴', periodString: '夜晚' }))
-      expect(h.properties.get('--loom-preview-wallpaper')).not.toBe('original-wallpaper')
+      expect(h.skyBackdrop?.style.background).not.toBe('transparent')
       h.config(false)
-      expect(h.properties.get('--loom-preview-wallpaper')).toBe('original-wallpaper')
+      expect(h.skyBackdrop?.style.background).toBe('transparent')
       h.config(true)
       h.state(undefined)
       expect(h.panel.getSnapshot()).toMatchObject({ result: undefined, status: '当前分支尚未初始化 The World' })
-      expect(h.properties.get('--loom-preview-wallpaper')).toBe('original-wallpaper')
+      expect(h.skyBackdrop?.style.background).toBe('transparent')
       h.state(example(), 'r2')
       h.error(new Error('read failed'))
       expect(h.panel.getSnapshot().result).toBeUndefined()
-      expect(h.properties.get('--loom-preview-wallpaper')).toBe('original-wallpaper')
+      expect(h.skyBackdrop?.style.background).toBe('transparent')
       h.state(example(), 'r3')
-      h.properties.set('--loom-preview-wallpaper', 'new-user-wallpaper')
       h.controller.abort()
-      expect(h.properties.get('--loom-preview-wallpaper')).toBe('new-user-wallpaper')
       expect(h.subscriptionDispose).toHaveBeenCalledOnce()
       expect(effects.clouds.dispose).toHaveBeenCalledOnce()
-      expect(h.nodes.every(node => node.remove.mock.calls.length === 1)).toBe(true)
       const updates = effects.weather.update.mock.calls.length
       h.state(example(), 'late')
       h.config(true)
@@ -136,6 +138,7 @@ describe('The World current Timeline client', () => {
     const h = harness()
     try {
       h.state(example())
+      const backdropBeforeAbort = h.skyBackdrop?.style.background
       const response = Promise.withResolvers<unknown>()
       h.fetchResource.mockReturnValueOnce(response.promise)
       const changed = h.panel.setTheme('legacy')
@@ -143,9 +146,8 @@ describe('The World current Timeline client', () => {
       response.resolve({ ok: true, json: async () => ({ gradients: [{ hour: 0, colors: ['#123456', '#abcdef'] }] }) })
       await changed
       expect(h.panel.getSnapshot().themeId).toBe('default')
-      expect(h.properties.get('--loom-preview-wallpaper')).toBe('original-wallpaper')
       await new Promise(resolve => setImmediate(resolve))
-      expect(h.nodes.at(-1)!.textContent).toBe('')
+      expect(h.skyBackdrop?.style.background).toBe(backdropBeforeAbort)
     } finally { h.handle.dispose() }
   })
 })

@@ -17,8 +17,7 @@ export async function listPresetScriptAttachments(
   const files: VfsTextAttachment[] = []
   for (const mount of mounts) {
     if (!isExtensionResourceAvailable(mount.content.origin, availableInstallations)) continue
-    const document = await ctx.documents.get(mount.content.scriptDocumentId,
-      mount.content.pinnedDocumentVersion === undefined ? undefined : { version: mount.content.pinnedDocumentVersion })
+    const document = await ctx.documents.get(mount.content.scriptDocumentId)
     if (!document || document.type !== applicationDocumentTypes.loomScript) continue
     const content = document.content as LoomScriptContent
     // Match the existing preset export boundary; a mount cannot grant access to another owner's script.

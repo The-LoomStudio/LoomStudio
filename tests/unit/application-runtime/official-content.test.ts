@@ -76,8 +76,8 @@ describe('official content installation', () => {
       resourceId: preset.resource.id, assetId: 'official.loom-assistant.instructions', body: 'Local edit survives restoration.',
     })
 
-    await fixture.runtime.deletePromptResource({ resourceId: setting.resource.id })
-    await fixture.runtime.deletePromptResource({ resourceId: preset.resource.id })
+    await fixture.runtime.deletePromptResource({ resourceId: setting.resource.id, permanent: true })
+    await fixture.runtime.deletePromptResource({ resourceId: preset.resource.id, permanent: true })
     await fixture.runtime.initialize()
     await expect(fixture.promptResources.getResource(setting.resource.id, { includeTombstone: true })).resolves.toMatchObject({ tombstoned: true })
     if (source === 'updated') {

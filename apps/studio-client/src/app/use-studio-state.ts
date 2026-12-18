@@ -20,6 +20,7 @@ import { useMacroPreview } from '../features/prompt-build/model/use-macro-previe
 import { useMacroSelection } from '../features/prompt-build/model/use-macro-selection.js'
 import { useProviderSettings } from '../features/provider-settings/model/use-provider-settings.js'
 import { useNarrativeRuntime } from '../features/narrative-runtime/model/use-narrative-runtime.js'
+import { useComposerDraftStore } from '../features/narrative-runtime/model/composer-draft-store.js'
 import { useExtensionResourceCommands } from '../features/extension-renderers/model/use-extension-resource-commands.js'
 import { usePromptResourceCommands } from '../features/prompt-resources/model/use-prompt-resource-commands.js'
 import type { ContextAssetNode } from '../entities/index.js'
@@ -75,7 +76,7 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     extensionInstallations: api.extensionInstallations,
     textTransforms: api.textTransforms,
   }), [api])
-  const editHistory = useEditHistory({ revertChangeset: api.history.revert })
+  const editHistory = useEditHistory()
   const { state: promptResourceState, contextAssetState, presetSelection } = usePromptResourceWorkspace({
     api, endpoint, recordEdit: editHistory.record,
     runAction: action => operations.run('mutation', action).then(() => undefined), t,
@@ -100,6 +101,12 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     },
     onCardsDeleted: async () => {
       await refreshPromptResourceLibrary()
+    },
+    onCardsRestored: async options => {
+      const tasks: Array<Promise<unknown>> = []
+      if (options?.includePromptResources) tasks.push(refreshPromptResourceLibrary())
+      if (options?.includePlayData) tasks.push(narrativeRuntime.refreshAllTimelines())
+      if (tasks.length > 0) await Promise.all(tasks)
     },
     recordEdit: editHistory.record,
     runAction: action => operations.run('cards', action).then(() => undefined),
@@ -247,6 +254,8 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
   const promptProjection = narrativeRuntime.promptPreview?.projection
   const promptBuildTrace = narrativeRuntime.promptPreview?.promptBuildTrace
   const providerPayloadPreview = narrativeRuntime.promptPreview?.providerPayloadPreview
+  const hasNarrativeInput = useComposerDraftStore(s => s.narrativeInput.trim().length > 0)
+  const hasAgentInput = useComposerDraftStore(s => s.agentInput.trim().length > 0)
   const derivedValues = useStudioDerivedValues({
     t,
     timeline: narrativeRuntime.timeline,
@@ -256,6 +265,7 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     openingChoice: narrativeRuntime.openingChoice,
     nodes: narrativeRuntime.nodes,
     narrativeInput: narrativeRuntime.input,
+    hasNarrativeInput,
     promptMessages,
     promptProjection,
     promptBuildTrace,
@@ -263,6 +273,7 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     sessionBusy,
     agentSessionReady: narrativeRuntime.agentSessionReady,
     agentInput: narrativeRuntime.agentInput,
+    hasAgentInput,
     selectedAgentPreset,
     primarySession: narrativeRuntime.primarySession,
     agentSession: narrativeRuntime.agentSession,
@@ -368,7 +379,7 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     macroTargetKey: macroKey,
     selectMacroSource: (name: string, sourceId: import('@loom-studio/shared').MacroSelection | undefined) => { void macroSelection.selectSource(macroKey, name, sourceId) },
     refreshMacros: () => { void macroSelection.refresh().then(macroPreviewState.refresh) },
-    replaceCardPromptResources: async (cardId: string, resourceIds: string[], expectedVersion: number) => {
+    replaceCardPromptResources: async (cardId: string, resourceIds: string[], expectedVersion?: number) => {
       await cardsState.replaceCardPromptResources(cardId, resourceIds, expectedVersion)
       await promptResourceState.invalidate({ bindings: true })
     },
@@ -377,7 +388,6 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     importCards: cardsState.importCards,
     exportCard: cardsState.exportCard,
     forkCard: cardsState.forkCard,
-    directoryApi: cardsState.directoryApi,
     // narrative
     narrativeTimeline: narrativeRuntime.timeline,
     branch: narrativeRuntime.branch,
@@ -391,6 +401,7 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     narrativeSwipeBusy: narrativeRuntime.swipeBusy,
     selectNarrativeSwipe: narrativeRuntime.selectSwipe,
     generateNarrativeSwipe: narrativeRuntime.generateSwipe,
+    inspectNarrativeNodeBranches: narrativeRuntime.inspectNarrativeNodeBranches,
     editNarrativeNode: narrativeRuntime.editNarrativeNode,
     deleteNarrativeNode: narrativeRuntime.deleteNarrativeNode,
     hasOlderNarrativeNodes: Boolean(narrativeRuntime.olderCursor),
@@ -440,6 +451,8 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     refreshAgentSessions: narrativeRuntime.refreshAgentSessions,
     refreshAllAgentSessions: narrativeRuntime.refreshAllAgentSessions,
     agentChatMessages: narrativeRuntime.agentMessages,
+    hasOlderAgentMessages: narrativeRuntime.hasOlderAgentMessages,
+    loadOlderAgentMessages: narrativeRuntime.loadOlderAgentMessages,
     agentChatInput: narrativeRuntime.agentInput,
     agentAttachments: narrativeRuntime.agentAttachments,
     narrativeAttachments: narrativeRuntime.narrativeAttachments,
@@ -507,7 +520,7 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     ...promptResourceCommands,
     // derived
     ...derivedValues,
-    canSend: Boolean(narrativeRuntime.timeline && narrativeRuntime.branch) && (Boolean(narrativeRuntime.input.trim()) || narrativeRuntime.narrativeAttachments.values.length > 0) && narrativeRuntime.narrativeAttachments.ready && !narrativeRuntime.openingChanged && Boolean(narrativeRuntime.primarySession?.agentPresetId),
+    canSend: Boolean(narrativeRuntime.timeline && narrativeRuntime.branch) && (hasNarrativeInput || narrativeRuntime.narrativeAttachments.values.length > 0) && narrativeRuntime.narrativeAttachments.ready && !narrativeRuntime.openingChanged && Boolean(narrativeRuntime.primarySession?.agentPresetId),
     canSendAgent: derivedValues.canSendAgent && Boolean(narrativeRuntime.agentSession || (promptResourceState.resourcesReady && selectedAgentPreset)),
     refreshStates,
     // actions

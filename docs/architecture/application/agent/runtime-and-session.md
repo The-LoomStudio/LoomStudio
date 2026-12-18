@@ -81,7 +81,7 @@ Agent 主动读取与 ToolResult 的生命周期由 Runtime 管理，不等于 P
 
 `completeAgentSessionHandoff` 保存已生成的工作摘要，不负责生成摘要。计数 CAS 和 Store 内的安全边界校验保证不会在运行 / 暂停的 Run 或未完成工具组中提交交接。提交后旧段退出投影，摘要进入 `@memory.session`，原始记录仍可查询；后续 resume 不复活交接前的失败任务。剧情采用通知与失败收据见 [默认剧情上下文来源](../extension/narrative-context.md)。
 
-`session-summary.ts` 沿当前 Session 的固定上下文执行自我交接，仅任务期间开放提交工具；支持全文替换/patch、5000 Token 默认上限、可配置缓冲及同步/异步。来源与历史压缩边界由宿主确定，结果和共享 MEMORY 在安全边界通过同一事务采用；失败不清理历史。正常游玩在下一条正式正文输入持久化后触发；无楼层 Session 在下一输入前检查上轮 Token 压力。已采用版本持久化，未采用任务重启后丢弃。默认共享文件通过 `@memory.workspace` 注入，摘要通过 `@memory.session` 注入；自定义 Preset 需显式挂载锚点。具体接口、调度默认值和验证边界见 实施记录（`docs/archive/plans/session-summary-implementation-plan.md`）。
+`session-summary.ts` 沿当前 Session 的固定上下文执行自我交接，仅任务期间开放提交工具；支持全文替换/patch、5000 Token 默认上限、可配置缓冲及同步/异步。来源与历史压缩边界由宿主确定，结果和共享 MEMORY 在安全边界通过同一事务采用；失败不清理历史。正常游玩在下一条正式正文输入持久化后触发；无楼层 Session 在下一输入前检查上轮 Token 压力。已采用版本持久化，未采用任务重启后丢弃。默认共享文件通过 `@memory.workspace` 注入，摘要通过 `@memory.session` 注入；自定义 Preset 需显式挂载锚点。具体接口、调度默认值和验证边界已收拢为当前实现（历史实施记录已迁至上层 LoomProject 工作区归档目录）。
 
 
 ## 5. 持久化与恢复边界
@@ -95,10 +95,6 @@ Server 的 Run 事件重放由 `ApplicationRuntime.runs`（`createAgentRunServic
 Run 状态记录中的版本化 `recovery` 保存原请求、实际 Branch、Provider/Model 身份、用户 Entry、完整消息、工具合同和下一 Provider Step。首个运行状态与 user 同事务写入；工具组开始前记录不安全边界，完整工具组的最后结果与下一检查点同事务写入；最终 Assistant 与 completed 同事务提交。失败时已取得的 partial 文本和对应检查点也同事务保存。它不是 Provider 端 HTTP 请求或流的断点续传。
 
 `application.agent.run.resume` 在缺少内存实例时，通过 Runtime 分页读取完整工作记录，校验检查点后重建，不再用最近 100 条和一段提示词猜测原请求。原 user、已接受消息和已完成工具结果保留，不重新执行已完成的工具组。续跑使用该 Session 绑定的 Preset 当前模型配置，不冻结为 checkpoint 中的旧模型；当前绑定缺失或不可用时明确失败，不自动选择替代模型。Runtime 重新编译并校验工具合同，合同变化时拒绝恢复。下一 Step 编号沿用检查点，不从第一步重跑。
-
-检查点还保存 `promptExtensionLeases`：Prompt 准备及工具间接读取的故事扩展来源凭据。
-恢复前复核原始安装版本和采用代次；暂停再启用不能让旧 Prompt 重新获得资格。
-运行中每个 Step、工具写入和最终输出也受相同约束，详见 [Timeline 扩展采用](../extension/timeline-participation.md)。
 
 接管前确认原执行者不再运行：当前进程使用实际执行登记，其他 PID 仅在探测明确返回不存在时允许恢复；进程仍存活或权限不足以判断时拒绝。没有分布式租约或跨机器接管。旧 Run 终结和新 Run 开始在同一事务完成，并校验读取检查点时的 entryCount；Store 的 Session busy 保护不移除。只有用户显式继续才会调用 Provider，初始化不自动续跑。
 
@@ -115,11 +111,11 @@ Run 状态记录中的版本化 `recovery` 保存原请求、实际 Branch、Pro
 
 ## 6. Narrative 边界
 
-特殊 Timeline Session 持有唯一内容历史。Narrative Header、分支、楼号、材料版本和 `entryId` 正文索引保留；索引不再保存第二份正文。副 Session 仍独立持有自己的过程，通过正文只读 API 采样不会获得主会话工具记录。
+特殊 Timeline Session 持有主会话工作与运行历史；Narrative Header、分支、楼号、材料版本与正文节点（`narrative_nodes` 直接持有 `body_format`/`body_raw` 正文权威）由 Narrative Store 管理，不再关联 canonical Transcript Entry 读取正文。副 Session 仍独立持有自己的过程，通过正文只读 API 采样不会获得主会话工具记录。
 
-`application.appendNarrativeInput` 原子提交 canonical user message 与正文索引，并开启轮次；随后以 `narrativeTarget.inputNodeId` 启动 Run。Loop 复用已保存 user Entry，投递失败保留输入且不重复追加。讨论直接向同 Session 发消息，归当前轮次；首轮前属于准备阶段。
+`application.appendNarrativeInput` 原子提交 canonical user message 与正文节点，并开启轮次；随后以 `narrativeTarget.inputNodeId` 启动 Run。Loop 复用已保存 user Entry，投递失败保留输入且不重复追加。讨论直接向同 Session 发消息，归当前轮次；首轮前属于准备阶段。
 
-声明式模式提供 `declare_narrative`，只声明下一条完整普通 Assistant 内容为正文，采用后允许继续调用工具，未声明的普通回复结束 Run。自动模式只在扮演执行中采用普通 Assistant 文本；讨论回复、工具 JSON 与 reasoning 不进入正文。partial / length 续段保存逻辑身份，完整消息与正文索引同事务采用，checkpoint 保存声明的消费状态。编辑仍使用已有正文编辑能力，不改写历史工具事实。`application.deleteNarrativeNode` 仅允许删除当前分支的最新末尾节点（校验 `branch.headNodeId === nodeId === expectedHeadNodeId`），通过事务内 `restoreBranch` 将分支 `headNodeId` 回退到父节点并同步恢复父节点的 State / Workspace 版本引用，不物理抹除底层不可变历史节点或 Transcript 记录。
+声明式模式提供 `declare_narrative`，只声明下一条完整普通 Assistant 内容为正文，采用后允许继续调用工具，未声明的普通回复结束 Run。自动模式只在扮演执行中采用普通 Assistant 文本；讨论回复、工具 JSON 与 reasoning 不进入正文。partial / length 续段保存逻辑身份，完整消息与正文节点同事务采用，checkpoint 保存声明的消费状态。编辑仍使用已有正文编辑能力，不改写历史工具事实。`application.deleteNarrativeNode` 仅允许删除当前分支的最新末尾节点（校验 `branch.headNodeId === nodeId === expectedHeadNodeId`），通过事务内 `restoreBranch` 将分支 `headNodeId` 回退到父节点并同步恢复父节点的 State / Workspace 版本引用，不物理抹除底层不可变历史节点或 Transcript 记录。
 
 一轮包含扮演输入及下一次扮演前的所有 Run、指导和修订；Swipe 切换整段采用位置，同时恢复 State / Workspace。旧楼层 Fork 共享既有工作前缀。辅助执行携带固定来源与采用游标；候选或内容版本变化后拒绝过期写入。辅助会话的有效工作历史和工作摘要同样按来源过滤，原始事实保留。
 

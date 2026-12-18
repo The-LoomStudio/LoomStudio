@@ -206,7 +206,6 @@ export function useTextTransformController(props: TextTransformProps) {
       setBusy(true)
       await props.api.upsertRule({
         ruleId: rule.id,
-        expectedVersion: rule.version,
         rule: { ...toRuleDraft(rule), ...patch },
       })
       await invalidateAndRefresh()
@@ -233,7 +232,6 @@ export function useTextTransformController(props: TextTransformProps) {
       setBusy(true)
       await Promise.all(changed.map(rule => props.api.upsertRule({
         ruleId: rule.id,
-        expectedVersion: rule.version,
         rule: { ...toRuleDraft(rule), orderIndex: next.indexOf(rule) },
       })))
       await invalidateAndRefresh()
@@ -324,7 +322,7 @@ export function useTextTransformController(props: TextTransformProps) {
     try {
       const existing = rules.find(rule => rule.id === selectedRuleId)
       const draft = { ...(JSON.parse(ruleText) as TextTransformRuleDraft), owner: existing?.owner ?? editingOwner }
-      const result = await props.api.upsertRule({ ruleId: selectedRuleId, expectedVersion: baseline.version, rule: draft })
+      const result = await props.api.upsertRule({ ruleId: selectedRuleId, rule: draft })
       props.onRuntimeChanged?.()
       if (!isCurrentCatalog()) return
       if (ruleDraftRef.current === baseline) baseline.version = result.rule.version
@@ -354,11 +352,11 @@ export function useTextTransformController(props: TextTransformProps) {
         const extractor = extractors.find(item => `extractor:${item.id}` === nodeId)
         try {
           if (rule) {
-            if (operation === 'delete') await props.api.deleteRule({ ruleId: rule.id, expectedVersion: rule.version })
-            else await props.api.upsertRule({ ruleId: rule.id, expectedVersion: rule.version, rule: { ...toRuleDraft(rule), enabled: operation === 'enable' } })
+            if (operation === 'delete') await props.api.deleteRule({ ruleId: rule.id })
+            else await props.api.upsertRule({ ruleId: rule.id, rule: { ...toRuleDraft(rule), enabled: operation === 'enable' } })
           } else if (extractor) {
-            if (operation === 'delete') await props.api.deleteExtractor({ extractorId: extractor.id, expectedVersion: extractor.version })
-            else await props.api.upsertExtractor({ extractorId: extractor.id, expectedVersion: extractor.version, extractor: { ...toExtractorDraft(extractor), enabled: operation === 'enable' } })
+            if (operation === 'delete') await props.api.deleteExtractor({ extractorId: extractor.id })
+            else await props.api.upsertExtractor({ extractorId: extractor.id, extractor: { ...toExtractorDraft(extractor), enabled: operation === 'enable' } })
           }
         } catch (cause) { failedIds.push(nodeId); errors.push(`${rule?.name ?? extractor?.name}: ${readError(cause)}`) }
       }
@@ -372,8 +370,7 @@ export function useTextTransformController(props: TextTransformProps) {
 
   async function deleteRule() {
     try {
-      const existing = rules.find(rule => rule.id === selectedRuleId)
-      await props.api.deleteRule({ ruleId: selectedRuleId, expectedVersion: existing?.version })
+      await props.api.deleteRule({ ruleId: selectedRuleId })
       props.onRuntimeChanged?.()
       await invalidateAndRefresh()
       notify.success(props.t('notify.success.deleted'))
@@ -390,7 +387,7 @@ export function useTextTransformController(props: TextTransformProps) {
     try {
       const existing = extractors.find(item => item.id === selectedExtractorId)
       const draft = { ...(JSON.parse(extractorText) as TextExtractorDraft), owner: existing?.owner ?? editingOwner }
-      const result = await props.api.upsertExtractor({ extractorId: selectedExtractorId, expectedVersion: baseline.version, extractor: draft })
+      const result = await props.api.upsertExtractor({ extractorId: selectedExtractorId, extractor: draft })
       if (!isCurrentCatalog()) return
       if (extractorDraftRef.current === baseline) baseline.version = result.extractor.version
       setExtractors(current => [...current.filter(item => item.id !== result.extractor.id), result.extractor])

@@ -172,11 +172,9 @@ async function readOptionalLoomScriptInstallation(
 export async function readLoomScriptRevision(
   documents: DocumentTransaction,
   scriptDocumentId: string,
-  version?: number,
+  _version?: number,
 ): Promise<DocumentRecord<LoomScriptContent> | undefined> {
-  const current = await documents.get(scriptDocumentId)
-  if (!current) return undefined
-  const script = version === undefined || version === current.version ? current : await documents.get(scriptDocumentId, { version })
+  const script = await documents.get(scriptDocumentId)
   if (!script) return undefined
   if (script.type !== applicationDocumentTypes.loomScript) throw new Error(`Unexpected document type for ${scriptDocumentId}: ${script.type}`)
   return script as DocumentRecord<LoomScriptContent>

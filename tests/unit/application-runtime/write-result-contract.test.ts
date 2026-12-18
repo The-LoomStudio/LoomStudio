@@ -97,14 +97,6 @@ describe('Prompt Resource write result contract', () => {
       updated.resource.metadata['caller-only'] = true
       updated.resource.rootNode.label = 'Caller edit'
       expect(await store.getResource(snapshot.id)).toEqual(snapshot)
-      const reverted = await store.revertChangeset({
-        actor, changesetId: updated.commit.changesetId, expectedVersion: 2,
-      })
-      expect(reverted.resource.version).toBe(3)
-      expect(reverted.resource.rootNode).toEqual(created.resource.rootNode)
-      expect(reverted.resource.metadata).toEqual(created.resource.metadata)
-      expect(reverted.resource.label).toBe(created.resource.label)
-      expect(await store.getResource(snapshot.id)).toEqual(reverted.resource)
     } finally {
       await engine.close()
     }

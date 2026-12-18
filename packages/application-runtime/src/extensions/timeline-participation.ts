@@ -10,15 +10,48 @@ import type {
   RuntimeRequestContext,
   TimelineExtensionParticipation,
   TimelineExtensionParticipationContent,
-  TimelineExtensionLease,
   UpdateTimelineExtensionParticipationInput,
 } from '../types.js'
-import { recordPromptExtensionDependency } from './prompt-dependencies.js'
 import { captureNarrativeExecutionSource, assertNarrativeExecutionSource, guardNarrativeWrite } from '../runtime/swipe-runtime.js'
 
 type Context = Pick<ApplicationRuntimeContext, 'documents' | 'narratives' | 'createId' | 'dataEngine'>
 type TimelineReader = {
   narratives?: { getTimeline(id: string): NarrativeTimeline | null | Promise<NarrativeTimeline | null> }
+}
+
+const activeTimelineWorkByDocuments = new WeakMap<object, Map<string, Set<AbortController>>>()
+
+function activeWorkKey(timelineId: string, installationId: string): string {
+  return `${timelineId}\0${installationId}`
+}
+
+function activeWorkRegistry(documents: object): Map<string, Set<AbortController>> {
+  let registry = activeTimelineWorkByDocuments.get(documents)
+  if (!registry) {
+    registry = new Map()
+    activeTimelineWorkByDocuments.set(documents, registry)
+  }
+  return registry
+}
+
+function abortTimelineExtensionWork(documents: object, timelineId: string, installationId: string): void {
+  const registry = activeTimelineWorkByDocuments.get(documents)
+  const key = activeWorkKey(timelineId, installationId)
+  const controllers = registry?.get(key)
+  if (!controllers) return
+  for (const controller of [...controllers]) {
+    controller.abort(new Error('Extension is no longer active in this Timeline'))
+  }
+}
+
+export function hasActiveTimelineExtensionWork(documents?: object): boolean {
+  if (!documents) return false
+  const registry = activeTimelineWorkByDocuments.get(documents)
+  if (!registry) return false
+  for (const controllers of registry.values()) {
+    if (controllers.size > 0) return true
+  }
+  return false
 }
 
 export function timelineExtensionParticipationId(timelineId: string): string {
@@ -106,14 +139,13 @@ export function createTimelineExtensionParticipationMethods(ctx: Context) {
           const currentTimeline = narratives.getTimeline(input.timelineId)
           if (!currentTimeline || currentTimeline.deletedAt) throw new Error(`Narrative Timeline not found: ${input.timelineId}`)
           const current = await readTimelineExtensionParticipation(documents, input.timelineId)
-          if (current.version !== input.expectedVersion) throw new Error('Timeline extension participation version conflict')
           const entry = current.entries.find(candidate => candidate.installationId === input.installationId)
           if (!entry) throw new Error('Extension has not been adopted by this Timeline')
           if (input.enabled) {
             const installation = await requireTimelineExtensionInstallation({ narratives }, documents, input.timelineId, input.installationId)
-            if (installation.version !== entry.installationVersion || installation.content.packageVersion !== entry.packageVersion) {
-              throw new Error('Extension installation changed; explicit recovery is required')
-            }
+            entry.installationVersion = installation.version
+            entry.packageVersion = installation.content.packageVersion
+            if (installation.content.source) entry.source = structuredClone(installation.content.source)
           }
           if (entry.enabled === input.enabled) throw new Error('Extension participation is already in the requested state')
           entry.enabled = input.enabled
@@ -122,11 +154,13 @@ export function createTimelineExtensionParticipationMethods(ctx: Context) {
             id: timelineExtensionParticipationId(input.timelineId),
             type: applicationDocumentTypes.timelineExtensionParticipation,
             content: { timelineId: input.timelineId, entries: current.entries },
-            expectedVersion: current.version,
           })
           return { ...written.content, version: written.version }
         }),
       )
+      if (!input.enabled) {
+        abortTimelineExtensionWork(ctx.documents, input.timelineId, input.installationId)
+      }
       return { participation: result.value.value, mutation: { changesetId: result.commit.changesetId } }
     },
   }
@@ -145,98 +179,88 @@ export async function isTimelineExtensionActive(
   const installation = await ctx.documents.get(installationId)
   if (!installation || installation.type !== applicationDocumentTypes.extensionInstallation) return false
   const content = installation.content as ExtensionInstallationContent
-  return installation.version === entry.installationVersion && content.packageId === entry.packageId
-    && content.packageVersion === entry.packageVersion
+  return content.packageId === entry.packageId
     && extensionInstallationId(content.packageId, content.target) === installationId
     && (content.target.kind === 'global' || content.target.cardId === timeline.createdFrom?.cardId)
 }
 
-export async function captureTimelineExtensionLease(
-  ctx: Pick<Context, 'documents' | 'narratives'>,
-  timelineId: string,
-  installationId: string,
-  packageVersion?: string,
-): Promise<TimelineExtensionLease> {
-  const current = await readTimelineExtensionParticipation(ctx.documents, timelineId)
-  const entry = current.entries.find(candidate => candidate.installationId === installationId)
-  if (!entry?.enabled) throw new Error('Extension is not active in this Timeline')
-  if (packageVersion !== undefined && entry.packageVersion !== packageVersion) {
-    throw new Error('Running extension version does not match the adopted package version')
-  }
-  const lease = {
-    timelineId,
-    installationId,
-    generation: entry.generation,
-    installationVersion: entry.installationVersion,
-  }
-  await assertTimelineExtensionLease(ctx, ctx.documents, lease)
-  return lease
-}
-
-// Call again inside the write transaction: a successful start check is not a write grant.
-export async function assertTimelineExtensionLease(
+export async function assertTimelineExtensionActive(
   ctx: TimelineReader,
   documents: DocumentTransaction,
-  lease: TimelineExtensionLease,
+  timelineId: string,
+  installationId: string,
 ): Promise<void> {
-  const current = await readTimelineExtensionParticipation(documents, lease.timelineId)
-  const entry = current.entries.find(candidate => candidate.installationId === lease.installationId)
-  if (!entry?.enabled || entry.generation !== lease.generation || entry.installationVersion !== lease.installationVersion) {
-    throw new Error('Timeline extension execution is no longer active')
+  const current = await readTimelineExtensionParticipation(documents, timelineId)
+  const entry = current.entries.find(candidate => candidate.installationId === installationId)
+  if (!entry?.enabled) {
+    throw new Error('Extension is not active in this Timeline')
   }
-  const installation = await requireTimelineExtensionInstallation(ctx, documents, lease.timelineId, lease.installationId)
-  if (installation.version !== lease.installationVersion || installation.content.packageId !== entry.packageId
-    || installation.content.packageVersion !== entry.packageVersion) {
-    throw new Error('Extension installation changed; explicit recovery is required')
+  const installation = await requireTimelineExtensionInstallation(ctx, documents, timelineId, installationId)
+  if (installation.content.packageId !== entry.packageId) {
+    throw new Error('Extension installation identity does not match Timeline participation')
   }
 }
 
 export async function beginTimelineExtensionWork(
-  ctx: Pick<Context, 'documents' | 'narratives' | 'dataEngine'>,
-  input: { timelineId: string; installationId: string; packageVersion?: string; signal?: AbortSignal; lease?: TimelineExtensionLease },
+  ctx: Pick<Context, 'documents' | 'narratives'>,
+  input: { timelineId: string; installationId: string; signal?: AbortSignal },
 ) {
   input.signal?.throwIfAborted()
-  const lease = input.lease ?? await captureTimelineExtensionLease(ctx, input.timelineId, input.installationId, input.packageVersion)
-  recordPromptExtensionDependency(lease.installationId, lease)
+  await assertTimelineExtensionActive(ctx, ctx.documents, input.timelineId, input.installationId)
   const controller = new AbortController()
   const signal = input.signal ? AbortSignal.any([input.signal, controller.signal]) : controller.signal
-  const subscription = ctx.dataEngine.subscribeCommits(commit => {
-    if (!commit.operations.some(operation => operation.entityId === timelineExtensionParticipationId(lease.timelineId)
-      || operation.entityId === lease.installationId || operation.entityId === lease.timelineId)) return
-    void assertTimelineExtensionLease(ctx, ctx.documents, lease).catch(error => controller.abort(error))
-  })
+  const registry = activeWorkRegistry(ctx.documents)
+  const key = activeWorkKey(input.timelineId, input.installationId)
+  let controllers = registry.get(key)
+  if (!controllers) {
+    controllers = new Set()
+    registry.set(key, controllers)
+  }
+  controllers.add(controller)
   let disposed = false
   const dispose = () => {
     if (disposed) return
     disposed = true
+    controllers.delete(controller)
+    if (controllers.size === 0) registry.delete(key)
     signal.removeEventListener('abort', dispose)
-    subscription.dispose()
     controller.abort(new Error('Timeline extension work has finished'))
   }
   signal.addEventListener('abort', dispose, { once: true })
-  try {
-    // Close the gap between reading the lease and subscribing to changes.
-    await assertTimelineExtensionLease(ctx, ctx.documents, lease)
-    signal.throwIfAborted()
-    return {
-      lease: Object.freeze(lease), signal, dispose,
-      run: <T>(work: () => T): T => ctx.dataEngine.withTransactionGuard(async tx => {
-        signal.throwIfAborted()
-        await requireDocumentParticipant(ctx).participateTransaction(tx, documents =>
-          assertTimelineExtensionLease({ narratives: ctx.narratives?.transaction(tx) }, documents, lease),
-        { allowEmpty: true })
-      }, work),
-    }
-  } catch (error) {
-    dispose()
-    throw error
+  return {
+    timelineId: input.timelineId,
+    installationId: input.installationId,
+    signal,
+    dispose,
+    run: <T>(work: () => T): T => {
+      if (signal.aborted) return Promise.reject(signal.reason) as unknown as T
+      const value = work()
+      if (value && typeof (value as unknown as PromiseLike<unknown>).then === 'function') {
+        return new Promise((resolve, reject) => {
+          const onAbort = () => reject(signal.reason)
+          signal.addEventListener('abort', onAbort, { once: true })
+          Promise.resolve(value).then(
+            resolved => {
+              signal.removeEventListener('abort', onAbort)
+              if (signal.aborted) reject(signal.reason)
+              else resolve(resolved)
+            },
+            error => {
+              signal.removeEventListener('abort', onAbort)
+              reject(error)
+            },
+          )
+        }) as unknown as T
+      }
+      return value
+    },
   }
 }
 
 export async function runTimelineExtensionWork<T>(
   ctx: Pick<ApplicationRuntimeContext, 'documents' | 'narratives' | 'dataEngine' | 'swipes'>,
-  input: { timelineId: string; branchId?: string; installationId: string; packageVersion?: string; signal?: AbortSignal },
-  work: (execution: { lease: TimelineExtensionLease; signal: AbortSignal;
+  input: { timelineId: string; branchId?: string; installationId: string; signal?: AbortSignal },
+  work: (execution: { signal: AbortSignal;
     narrativeSource: NonNullable<import('@loom-studio/extension-sdk').ExtensionTimelineExecution['narrativeSource']>;
     assertNarrativeSource(): Promise<void>; withNarrativeWrite<TValue>(work: () => TValue): TValue }) => Promise<T>,
 ): Promise<T> {
@@ -249,13 +273,12 @@ export async function runTimelineExtensionWork<T>(
   })
   const scope = await beginTimelineExtensionWork(ctx, input)
   try {
-    const result = await scope.run(() => work({
-      lease: scope.lease, signal: scope.signal, narrativeSource,
+    const result = await work({
+      signal: scope.signal, narrativeSource,
       assertNarrativeSource: () => assertNarrativeExecutionSource(ctx, source),
       withNarrativeWrite: callback => guardNarrativeWrite(ctx, source, callback),
-    }))
+    })
     scope.signal.throwIfAborted()
-    await assertTimelineExtensionLease(ctx, ctx.documents, scope.lease)
     return result
   } finally {
     scope.dispose()

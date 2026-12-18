@@ -410,7 +410,7 @@ async function createRuntimePromptSources(input: {
       capabilities: {
         targetAnchorId: '@chat.session',
         localDepth: agentMessage.sequence,
-        roleHint: messages[0]?.role === 'user' ? 'user' : 'assistant',
+        roleHint: messages[0]?.role === 'system' ? 'system' : messages[0]?.role === 'user' ? 'user' : 'assistant',
       },
     })
   })

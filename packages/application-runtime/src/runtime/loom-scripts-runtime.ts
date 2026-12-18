@@ -67,7 +67,7 @@ export function createLoomScriptsRuntimeMethods(ctx: LoomScriptsRuntimeContext) 
             ...(input.owner.kind === 'extension' ? {
               meta: { ownerExtensionId: input.owner.packageId, ownerInstallationId: input.owner.installationId },
             } : {}),
-            expectedVersion: 'new',
+            ifNotExists: true,
           })
           if (input.mount) {
             const rule = metadata.contributions.find(item => item.kind === 'text-transform')
@@ -81,7 +81,7 @@ export function createLoomScriptsRuntimeMethods(ctx: LoomScriptsRuntimeContext) 
                 grantedCapabilities: [], settings: {}, runtimeRevision: 0, origin: {},
                 createdAt: timestamp, updatedAt: timestamp,
               },
-              expectedVersion: 'new',
+              ifNotExists: true,
             })
           }
           return toVersioned(document)
@@ -92,7 +92,8 @@ export function createLoomScriptsRuntimeMethods(ctx: LoomScriptsRuntimeContext) 
 
     updateLoomScript: async (input: {
       scriptDocumentId: string
-      expectedVersion: number
+      /** @deprecated */
+      expectedVersion?: number
       fileName: string
       source: string
     }, requestContext?: RuntimeRequestContext) => {
@@ -125,7 +126,6 @@ export function createLoomScriptsRuntimeMethods(ctx: LoomScriptsRuntimeContext) 
               createdAt: existing.content.createdAt,
               updatedAt: timestamp,
             },
-            expectedVersion: input.expectedVersion,
           })
           if (document.content.runtime === 'declarative') {
             const mounts = (await listDocuments<LoomScriptMountContent>(documents, applicationDocumentTypes.loomScriptMount))
@@ -162,7 +162,6 @@ export function createLoomScriptsRuntimeMethods(ctx: LoomScriptsRuntimeContext) 
                 id: mount.id,
                 type: applicationDocumentTypes.loomScriptMount,
                 content: nextContent,
-                expectedVersion: mount.version,
               })
             }
           }
@@ -172,12 +171,12 @@ export function createLoomScriptsRuntimeMethods(ctx: LoomScriptsRuntimeContext) 
       return { script: result.value, mutation: result.mutation }
     },
 
-    deleteLoomScript: async (input: { scriptDocumentId: string; expectedVersion: number }, requestContext?: RuntimeRequestContext) => {
+    deleteLoomScript: async (input: { scriptDocumentId: string; /** @deprecated */ expectedVersion?: number }, requestContext?: RuntimeRequestContext) => {
       const result = await executeDocumentMutation(ctx.documents, requestContext, 'application.deleteLoomScript', async documents => {
         const script = await readDocument<LoomScriptContent>(documents, input.scriptDocumentId, applicationDocumentTypes.loomScript)
-        await documents.delete({ id: script.id, expectedVersion: input.expectedVersion })
+        await documents.delete({ id: script.id })
         const mounts = await listDocuments<LoomScriptMountContent>(documents, applicationDocumentTypes.loomScriptMount)
-        for (const mount of mounts.filter(item => item.content.scriptDocumentId === script.id)) await documents.delete({ id: mount.id, expectedVersion: mount.version })
+        for (const mount of mounts.filter(item => item.content.scriptDocumentId === script.id)) await documents.delete({ id: mount.id })
         return true as const
       })
       return { deleted: result.value, mutation: result.mutation }
@@ -206,7 +205,7 @@ export function createLoomScriptsRuntimeMethods(ctx: LoomScriptsRuntimeContext) 
             const timestamp = ctx.now()
             await writeDocument<LoomScriptMountContent>(documents, {
               id: mount?.id ?? ctx.createId('loom-script-mount'), type: applicationDocumentTypes.loomScriptMount,
-              expectedVersion: mount?.version ?? 'new', content: {
+              ...(mount ? {} : { ifNotExists: true }), content: {
                 ...(mount?.content ?? { target, scriptDocumentId: id, enabled: false, grantedCapabilities: [], settings: {}, runtimeRevision: 0, createdAt: timestamp }),
                 orderIndex, updatedAt: timestamp,
                 origin: { ...mount?.content.origin, orderOverride: true, ...(group.groupOrder !== undefined ? { groupOrder: group.groupOrder } : {}) },
@@ -277,7 +276,7 @@ export function createLoomScriptsRuntimeMethods(ctx: LoomScriptsRuntimeContext) 
             createdAt: timestamp,
             updatedAt: timestamp,
           },
-          expectedVersion: 'new',
+          ifNotExists: true,
         })
         return toVersioned(mount)
       })
@@ -346,14 +345,13 @@ export function createLoomScriptsRuntimeMethods(ctx: LoomScriptsRuntimeContext) 
             runtimeRevision,
             updatedAt: ctx.now(),
           },
-          expectedVersion: input.expectedVersion,
         })
         return toVersioned(mount)
       })
       return { mount: result.value, mutation: result.mutation }
     },
 
-    refreshLoomScriptMount: async (input: { mountId: string; expectedVersion: number }, requestContext?: RuntimeRequestContext) => {
+    refreshLoomScriptMount: async (input: { mountId: string; /** @deprecated */ expectedVersion?: number }, requestContext?: RuntimeRequestContext) => {
       const result = await executeDocumentMutation(ctx.documents, requestContext, 'application.refreshLoomScriptMount', async documents => {
         const existing = await readDocument<LoomScriptMountContent>(documents, input.mountId, applicationDocumentTypes.loomScriptMount)
         if (!existing.content.enabled) throw new Error('Enable the script before refreshing its running instance')
@@ -387,17 +385,16 @@ export function createLoomScriptsRuntimeMethods(ctx: LoomScriptsRuntimeContext) 
           id: existing.id,
           type: applicationDocumentTypes.loomScriptMount,
           content: nextContent,
-          expectedVersion: input.expectedVersion,
         })
         return toVersioned(mount)
       })
       return { mount: result.value, mutation: result.mutation }
     },
 
-    deleteLoomScriptMount: async (input: { mountId: string; expectedVersion: number }, requestContext?: RuntimeRequestContext) => {
+    deleteLoomScriptMount: async (input: { mountId: string; /** @deprecated */ expectedVersion?: number }, requestContext?: RuntimeRequestContext) => {
       const result = await executeDocumentMutation(ctx.documents, requestContext, 'application.deleteLoomScriptMount', async documents => {
         const existing = await readDocument<LoomScriptMountContent>(documents, input.mountId, applicationDocumentTypes.loomScriptMount)
-        await documents.delete({ id: existing.id, expectedVersion: input.expectedVersion })
+        await documents.delete({ id: existing.id })
         return true as const
       })
       return { deleted: result.value, mutation: result.mutation }

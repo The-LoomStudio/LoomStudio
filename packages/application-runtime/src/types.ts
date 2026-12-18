@@ -182,7 +182,7 @@ export type {
   TimelineStateBinding,
 } from '@loom-studio/shared'
 
-export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-authoring-runtime.js').createResourceAuthoringRuntimeMethods> & ReturnType<typeof import('./runtime/observability-runtime.js').createObservabilityRuntimeMethods> & ReturnType<typeof import('./runtime/workspace-runtime.js').createWorkspaceRuntimeMethods> & {
+export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-authoring-runtime.js').createResourceAuthoringRuntimeMethods> & ReturnType<typeof import('./runtime/observability-runtime.js').createObservabilityRuntimeMethods> & ReturnType<typeof import('./runtime/workspace-runtime.js').createWorkspaceRuntimeMethods> & ReturnType<typeof import('./runtime/trash-runtime.js').createTrashRuntimeMethods> & ReturnType<typeof import('./runtime/agent-checkpoints-runtime.js').createAgentCheckpointsRuntimeMethods> & {
   validateCardFramework(input: { card: CardFrameworkFields }): Promise<{ presetId?: string }>
   checkExtensionDependencyConsumers(input: { packageId: string; target?: ExtensionInstallationTarget; nextVersion?: string }): Promise<void>
   getUserBackgrounds(): Promise<{ config: UserBackgroundsConfig }>
@@ -199,7 +199,7 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   searchResources(input: SearchResourcesInput): Promise<SearchResourcesResult>
   listGlobalSearchScopes(input: ListGlobalSearchScopesInput): Promise<ListGlobalSearchScopesResult>
   getTimelinePresetConfig(input: { timelineId: string; presetId: string }): Promise<{ config: import('./prompt/timeline-preset-config.js').TimelinePresetConfig }>
-  updateTimelinePresetConfig(input: { timelineId: string; presetId: string; expectedVersion: number; macroSelections: MacroSelectionMap }, context?: RuntimeRequestContext): Promise<{ config: import('./prompt/timeline-preset-config.js').TimelinePresetConfig; mutation: MutationReceipt }>
+  updateTimelinePresetConfig(input: { timelineId: string; presetId: string; expectedVersion?: number; macroSelections: MacroSelectionMap }, context?: RuntimeRequestContext): Promise<{ config: import('./prompt/timeline-preset-config.js').TimelinePresetConfig; mutation: MutationReceipt }>
   sampleNarrative(input: SampleNarrativeInput, signal?: AbortSignal): Promise<NarrativeSampleResult>
   getEffectiveNarrativePreview(input: { timelineId: string; branchId: string }): Promise<{
     timelineId: string
@@ -216,8 +216,6 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   applyPromptPackageUpdate(input: ApplyPromptPackageUpdateInput, context?: RuntimeRequestContext): Promise<ApplyPromptPackageUpdateResult>
   previewCardPackageUpdate(input: PreviewCardPackageUpdateInput): Promise<PreviewCardPackageUpdateResult>
   applyCardPackageUpdate(input: ApplyCardPackageUpdateInput, context?: RuntimeRequestContext): Promise<UpdateCardResult>
-  captureCardDirectoryState(input: { cardId: string }): Promise<{ artifact: CardBundleArtifact; snapshot: JsonObject }>
-  applyCardDirectoryState(input: { cardId: string; artifact: CardBundleArtifact; snapshot: JsonObject }, context?: RuntimeRequestContext): Promise<{ mutation: { changesetId: string } }>
   initialize(): Promise<void>
   installOfficialContent(input: InstallOfficialContentInput, context?: RuntimeRequestContext): Promise<InstallOfficialContentResult>
   getExtensionStateDefinitions: ReturnType<typeof import('./runtime/state-migration.js').createStateMigrationMethods>['getExtensionStateDefinitions']
@@ -249,13 +247,13 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   listRenderers(): Promise<{ renderers: RendererDefinition[] }>
   setLoomScriptExecutionStates(states: Array<{ mountId: string; revision: number; active: boolean }>): void
   previewLoomScript(input: { source: string; text: string; previewSource?: 'narrative' | 'agent-session'; role?: 'user' | 'assistant'; depth?: number; streaming?: boolean; phase?: TextTransformPhase; settings?: import('@loom-studio/shared/loom-scripts').LoomScriptSettings }): Promise<{ output: string; matches: Array<{ ruleId: string; match: string }>; diagnostics: Array<{ message: string }>; extractions: Array<{ extractorId: string; values: JsonValue[]; diagnostics: Array<{ message: string }> }> }>
-  deleteLoomScriptMount(input: { mountId: string; expectedVersion: number }, context?: RuntimeRequestContext): Promise<{ deleted: true; mutation: MutationReceipt }>
+  deleteLoomScriptMount(input: { mountId: string; expectedVersion?: number }, context?: RuntimeRequestContext): Promise<{ deleted: true; mutation: MutationReceipt }>
   listLoomScriptConfigs(input: import('./scripts/script-config.js').ScriptConfigQuery): Promise<import('@loom-studio/extension-sdk').ScriptConfigEntry[]>
   upsertLoomScriptConfig(input: import('./scripts/script-config.js').ScriptConfigWrite, context?: RuntimeRequestContext): Promise<import('@loom-studio/extension-sdk').ScriptConfigEntry>
   getLoomScriptSettings(input: { mountId: string }): Promise<{ ruleDefaults: Array<{ id: string; rule: import('@loom-studio/shared/loom-scripts').ScriptTextTransformRule }>; definitions: import('@loom-studio/shared/loom-scripts').LoomScriptSettingDefinition[]; inherited?: import('@loom-studio/shared/loom-scripts').LoomScriptSettings; effective?: import('@loom-studio/shared/loom-scripts').LoomScriptSettings; saved: import('@loom-studio/shared/loom-scripts').LoomScriptSettings; adopted: import('@loom-studio/shared/loom-scripts').LoomScriptSettings; documentVersion: number; adoptedDocumentVersion?: number; validationError?: string }>
   importLoomScript(input: { owner: LoomScriptOwner; fileName: string; source: string; mount?: { target: LoomScriptMountTarget; orderIndex?: number } }, context?: RuntimeRequestContext): Promise<{ script: LoomScriptEntry; mutation: MutationReceipt }>
-  updateLoomScript(input: { scriptDocumentId: string; expectedVersion: number; fileName: string; source: string }, context?: RuntimeRequestContext): Promise<{ script: LoomScriptEntry; mutation: MutationReceipt }>
-  deleteLoomScript(input: { scriptDocumentId: string; expectedVersion: number }, context?: RuntimeRequestContext): Promise<{ deleted: true; mutation: MutationReceipt }>
+  updateLoomScript(input: { scriptDocumentId: string; expectedVersion?: number; fileName: string; source: string }, context?: RuntimeRequestContext): Promise<{ script: LoomScriptEntry; mutation: MutationReceipt }>
+  deleteLoomScript(input: { scriptDocumentId: string; expectedVersion?: number }, context?: RuntimeRequestContext): Promise<{ deleted: true; mutation: MutationReceipt }>
   reorderLoomScripts(input: { groups: Array<{ owner: LoomScriptOwner; scriptIds: string[]; groupOrder?: number }>; target?: LoomScriptMountTarget }, context?: RuntimeRequestContext): Promise<{ reordered: true; mutation: MutationReceipt }>
   getLoomScriptSummary(input: { scriptDocumentId: string }): Promise<{ script: { id: string; contributionKinds: LoomScriptContributionDefinition['kind'][] } | null }>
   getLoomScript(input: { scriptDocumentId: string }): Promise<{ script: LoomScriptEntry }>
@@ -263,7 +261,7 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   exportLoomScript(input: { scriptDocumentId: string }): Promise<{ artifact: LoomScriptArtifact }>
   createLoomScriptMount(input: CreateLoomScriptMountInput, context?: RuntimeRequestContext): Promise<MutateLoomScriptMountResult>
   updateLoomScriptMount(input: UpdateLoomScriptMountInput, context?: RuntimeRequestContext): Promise<MutateLoomScriptMountResult>
-  refreshLoomScriptMount(input: { mountId: string; expectedVersion: number }, context?: RuntimeRequestContext): Promise<MutateLoomScriptMountResult>
+  refreshLoomScriptMount(input: { mountId: string; expectedVersion?: number }, context?: RuntimeRequestContext): Promise<MutateLoomScriptMountResult>
   listLoomScriptMounts(input?: ListLoomScriptMountsInput): Promise<ListLoomScriptMountsResult>
   resolveLoomScriptRendererMounts(input?: { workspaceId?: string; timelineId?: string; presetId?: string; cardId?: string }): Promise<{ mounts: ResolvedLoomScriptRendererMount[]; unavailableMounts: UnavailableLoomScriptMount[] }>
   listExtensionRecords(input: { packageId: string; target?: ExtensionInstallationTarget; scope?: ExtensionStorageScope; recordType?: string; binding?: ExtensionEntityRef }): Promise<{ records: ExtensionRecordEntry[] }>
@@ -272,33 +270,32 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   getExtensionConfig(input: { packageId: string; target?: ExtensionInstallationTarget; scope: ExtensionStorageScope; key: string }): Promise<{ config: ExtensionConfigEntry | null }>
   upsertExtensionConfig(input: { packageId: string; target?: ExtensionInstallationTarget; scope: ExtensionStorageScope; key: string; value: JsonValue; expectedVersion?: number }, context?: RuntimeRequestContext): Promise<{ config: ExtensionConfigEntry; mutation: MutationReceipt }>
   createCard(input: CreateCardInput, context?: RuntimeRequestContext): Promise<CreateCardResult>
-  forkCard(input: { cardId: string; expectedVersion: number }, context?: RuntimeRequestContext): Promise<ImportCardBundleResult>
+  forkCard(input: { cardId: string; expectedVersion?: number }, context?: RuntimeRequestContext): Promise<ImportCardBundleResult>
   getCard(input: GetCardInput): Promise<GetCardResult>
   listCards(input?: ListCardsInput): Promise<ListCardsResult>
   updateCard(input: UpdateCardInput, context?: RuntimeRequestContext): Promise<UpdateCardResult>
   attachCardExtensionPackage(input: AttachCardExtensionPackageInput, context?: RuntimeRequestContext): Promise<UpdateCardResult>
   getCardExtensionPackage(input: { cardId: string; packageId: string; source?: 'installed' }): Promise<{ archive: AttachCardExtensionPackageInput['archive']; cardVersion: number }>
-  detachCardExtensionPackage(input: { cardId: string; expectedVersion: number; packageId: string }, context?: RuntimeRequestContext): Promise<UpdateCardResult>
+  detachCardExtensionPackage(input: { cardId: string; expectedVersion?: number; packageId: string }, context?: RuntimeRequestContext): Promise<UpdateCardResult>
   previewCardDeletion(input: PreviewCardDeletionInput): Promise<PreviewCardDeletionResult>
   deleteCard(input: DeleteCardInput, context?: RuntimeRequestContext): Promise<DeleteCardResult>
   deleteCards(input: DeleteCardsInput, context?: RuntimeRequestContext): Promise<DeleteCardsResult>
   listExtensionInstallations(): Promise<ListExtensionInstallationsResult>
   inspectTimelineExtensionResources(input: { timelineId: string; installationId: string }): Promise<TimelineExtensionResourceInspection>
+  hasActiveWork(): boolean
   beginTimelineExtensionWork(
-    input: { timelineId: string; installationId: string; packageVersion?: string; signal?: AbortSignal },
-  ): Promise<{ lease: TimelineExtensionLease; signal: AbortSignal; dispose(): void; run<T>(work: () => T): T }>
+    input: { timelineId: string; installationId: string; signal?: AbortSignal },
+  ): Promise<{ timelineId: string; installationId: string; signal: AbortSignal; dispose(): void; run<T>(work: () => T): T }>
   runTimelineExtensionWork<T>(
-    input: { timelineId: string; branchId?: string; installationId: string; packageVersion?: string; signal?: AbortSignal },
-    work: (execution: { lease: TimelineExtensionLease; signal: AbortSignal;
+    input: { timelineId: string; branchId?: string; installationId: string; signal?: AbortSignal },
+    work: (execution: { signal: AbortSignal;
       narrativeSource: NonNullable<import('@loom-studio/extension-sdk').ExtensionTimelineExecution['narrativeSource']>;
       assertNarrativeSource(): Promise<void>; withNarrativeWrite<TValue>(work: () => TValue): TValue }) => Promise<T>,
   ): Promise<T>
-  assertTimelineExtensionWork(lease: TimelineExtensionLease): Promise<void>
   isTimelineExtensionActive(input: { timelineId: string; installationId: string }): Promise<boolean>
   listTimelineExtensionTargets(input: { installationId: string }): Promise<import('@loom-studio/extension-sdk').ExtensionTimelineTarget[]>
   subscribeTimelineExtensionTargets(input: { installationId: string }, listener: () => void): { dispose(): void }
   getTimelineExtensionParticipation(input: { timelineId: string }): Promise<TimelineExtensionParticipation>
-  previewTimelineExtensionRecovery(input: { timelineId: string; installationId: string }): Promise<TimelineExtensionRecoveryPreview>
   previewTimelineExtensionAdoption(input: PreviewTimelineExtensionAdoptionInput): Promise<TimelineExtensionAdoptionPreview>
   previewTimelineExtensionStateInitialization(input: PreviewTimelineExtensionAdoptionInput): Promise<TimelineExtensionAdoptionPreview>
   initializeTimelineExtensionState(input: AdoptTimelineExtensionInput, context?: RuntimeRequestContext): Promise<{
@@ -308,10 +305,6 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   adoptTimelineExtension(input: AdoptTimelineExtensionInput, context?: RuntimeRequestContext): Promise<{
     participation: TimelineExtensionParticipation
     revisionId: string
-    mutation: MutationReceipt
-  }>
-  recoverTimelineExtension(input: RecoverTimelineExtensionInput, context?: RuntimeRequestContext): Promise<{
-    participation: TimelineExtensionParticipation
     mutation: MutationReceipt
   }>
   updateTimelineExtensionParticipation(input: UpdateTimelineExtensionParticipationInput, context?: RuntimeRequestContext): Promise<{
@@ -386,7 +379,7 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   inspectAgentRunState(input: { agentSessionId: string; runId: string }): Promise<{ runId: string; state: 'running' | 'suspended' | 'completed' | 'failed' | 'cancelled'; entryCount: number; reason?: string }>
   prepareAgentRunRecovery(input: { agentSessionId: string; runId?: string }): Promise<import('./agents/run-recovery.js').AgentRunRecovery | undefined>
   previewAgentTurn(input: PreviewAgentTurnInput, context?: RuntimeRequestContext): Promise<PreviewAgentTurnResult>
-  buildExtensionPrompt(input: import('@loom-studio/extension-sdk').ExtensionPromptBuildInput, target: import('@loom-studio/extension-sdk').ExtensionInstallationTarget, packageId: string, lease?: TimelineExtensionLease, context?: RuntimeRequestContext): Promise<import('@loom-studio/extension-sdk').ExtensionPromptBuildResult>
+  buildExtensionPrompt(input: import('@loom-studio/extension-sdk').ExtensionPromptBuildInput, target: import('@loom-studio/extension-sdk').ExtensionInstallationTarget, packageId: string, timelineId?: string, context?: RuntimeRequestContext): Promise<import('@loom-studio/extension-sdk').ExtensionPromptBuildResult>
   inspectMacros(input: InspectMacrosInput): Promise<InspectMacrosResult>
   createNarrativeTimeline(input: CreateNarrativeTimelineInput, context?: RuntimeRequestContext): Promise<CreateNarrativeTimelineResult>
   importNarrativeHistory(input: ImportNarrativeHistoryInput, context?: RuntimeRequestContext): Promise<CreateNarrativeTimelineResult>
@@ -400,7 +393,8 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   selectNarrativeSwipe(input: { timelineId: string; branchId: string; groupId: string; candidateId: string; expectedRevision: number; expectedHeadNodeId: string | null }, context?: RuntimeRequestContext): Promise<{ page: NarrativePage; swipe: NarrativeSwipeView }>
   appendNarrativeSwipeCandidate(input: { timelineId: string; branchId: string; expectedHeadNodeId: string; content: string; select?: boolean }, context?: RuntimeRequestContext): Promise<{ candidateId: string; nodeId: string; selected: boolean }>
   appendNarrativeInput(input: AppendNarrativeInput, context?: RuntimeRequestContext): Promise<AppendNarrativeInputResult>
-  editNarrativeNode(input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string; expectedRaw: string; raw: string }, context?: RuntimeRequestContext): Promise<{ timeline: NarrativeTimeline; branch: NarrativeBranch; replacements: Array<{ previousNodeId: string; node: NarrativeNode }>; mutation: MutationReceipt }>
+  inspectNarrativeNodeBranches(input: { timelineId: string; nodeId: string }): Promise<{ timelineId: string; nodeId: string; sharedBranchCount: number; branches: Array<{ id: string; title?: string }> }>
+  editNarrativeNode(input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string; expectedRaw: string; raw: string; editScope?: 'branch-only' | 'all-branches' }, context?: RuntimeRequestContext): Promise<{ timeline: NarrativeTimeline; branch: NarrativeBranch; replacements: Array<{ previousNodeId: string; node: NarrativeNode }>; mode: 'in-place' | 'copy-on-write'; sharedBranchCount: number; mutation: MutationReceipt }>
   deleteNarrativeNode(input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string }, context?: RuntimeRequestContext): Promise<{ timeline: NarrativeTimeline; branch: NarrativeBranch; deletedNodeId: string; mutation: MutationReceipt }>
   forkNarrativeBranch(input: ForkNarrativeBranchInput, context?: RuntimeRequestContext): Promise<ForkNarrativeBranchResult>
   switchNarrativeBranch(input: SwitchNarrativeBranchInput, context?: RuntimeRequestContext): Promise<SwitchNarrativeBranchResult>
@@ -413,7 +407,6 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   createPromptResource(input: CreatePromptResourceInput, context?: RuntimeRequestContext): Promise<CreatePromptResourceResult>
   duplicatePromptResource(input: DuplicatePromptResourceInput, context?: RuntimeRequestContext): Promise<CreatePromptResourceResult>
   deletePromptResource(input: DeletePromptResourceInput, context?: RuntimeRequestContext): Promise<DeletePromptResourceResult>
-  revertPromptResourceChangeset(input: RevertPromptResourceChangesetInput, context?: RuntimeRequestContext): Promise<RevertPromptResourceChangesetResult>
   revertChangeset(input: { changesetId: string }, context?: RuntimeRequestContext): Promise<{ mutation: MutationReceipt }>
   importPromptResource(input: ImportPromptResourceInput, context?: RuntimeRequestContext): Promise<CreatePromptResourceResult>
   exportPromptResource(input: ExportPromptResourceInput): Promise<ExportPromptResourceResult>
@@ -432,7 +425,6 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
 export type RuntimeRequestContext = {
   /** Host-owned provenance; never accepted from extension or RPC payloads. */
   observationOrigin?: Omit<ObservationOrigin, 'actor' | 'sourceRunId'>
-  extensionLeases?: TimelineExtensionLease[]
   actor?: DataActorRef
   clientId?: string
   correlationId?: string
@@ -820,6 +812,7 @@ export type SwitchNarrativeBranchResult = {
 
 export type DeleteNarrativeTimelineInput = {
   timelineId: string
+  permanent?: boolean
 }
 
 export type DeleteNarrativeTimelineResult = {
@@ -1238,11 +1231,11 @@ export type PreviewPromptPackageUpdateResult = {
   resourceId: string; expectedVersion: number; fingerprint: string
   local: PromptResourceArtifact; incoming: PromptResourceArtifact; blockingChanges: string[]
 }
-export type ApplyPromptPackageUpdateInput = PreviewPromptPackageUpdateInput & { expectedVersion: number; fingerprint: string; keepLocal?: boolean }
+export type ApplyPromptPackageUpdateInput = PreviewPromptPackageUpdateInput & { expectedVersion?: number; fingerprint: string; keepLocal?: boolean }
 export type ApplyPromptPackageUpdateResult = { resource: GetPromptResourceResult['resource']; mutation?: MutationReceipt }
 
 export type CardPackageEditableField = 'name' | 'userName' | 'description' | 'preset' | 'opening' | 'lore' | 'macros' | 'macroOptions'
-export type PreviewCardPackageUpdateInput = { cardId: string; expectedVersion: number; artifact: CardBundleArtifact }
+export type PreviewCardPackageUpdateInput = { cardId: string; expectedVersion?: number; artifact: CardBundleArtifact }
 export type ApplyCardPackageUpdateInput = PreviewCardPackageUpdateInput & {
   expectedFingerprint: string
   keepPromptResourceIds?: string[]
@@ -1296,12 +1289,14 @@ export type DeleteCardInput = {
   cardId: string
   includePlayData?: boolean
   includePromptResources?: boolean
+  permanent?: boolean
 }
 
 export type DeleteCardsInput = {
   cardIds: string[]
   includePlayData?: boolean
   includePromptResources?: boolean
+  permanent?: boolean
 }
 
 export type PreviewCardDeletionInput = {
@@ -1368,7 +1363,7 @@ export type CreatePortableExtensionPayloadResult = {
 
 export type UpdatePortableExtensionPayloadInput = {
   payloadId: string
-  expectedVersion: number
+  expectedVersion?: number
   payload: PortableExtensionPayloadDraft
 }
 
@@ -1376,7 +1371,7 @@ export type UpdatePortableExtensionPayloadResult = CreatePortableExtensionPayloa
 
 export type DeletePortableExtensionPayloadInput = {
   payloadId: string
-  expectedVersion: number
+  expectedVersion?: number
 }
 
 export type DeletePortableExtensionPayloadResult = {
@@ -1386,7 +1381,7 @@ export type DeletePortableExtensionPayloadResult = {
 
 export type ReplaceCardPortableExtensionPayloadsInput = {
   cardId: string
-  expectedVersion: number
+  expectedVersion?: number
   payloadIds: string[]
 }
 
@@ -1447,7 +1442,7 @@ export type ListProviderProfilesResult = {
 export type UpdateProviderProfileInput = {
   credential?: Record<string, string>
   tokenMultipliers?: Record<string, number>
-  expectedVersion: number
+  expectedVersion?: number
   providerProfileId: string
   displayName?: string
   config?: JsonObject
@@ -1612,7 +1607,7 @@ export type AgentPresetResult = {
 }
 export type UpdateAgentPresetInput = {
   agentPresetId: string
-  expectedVersion: number
+  expectedVersion?: number
   name?: string
   model?: ProviderModelSelection | null
   delivery?: AgentDelivery
@@ -1686,6 +1681,7 @@ export type DuplicatePromptResourceInput = {
 
 export type DeletePromptResourceInput = {
   resourceId: string
+  permanent?: boolean
 }
 
 export type DeletePromptResourceResult = {
@@ -1720,7 +1716,7 @@ export type ExportPromptResourceResult = {
 }
 
 export type UpdateCardPromptResourcesInput = {
-  expectedVersion: number
+  expectedVersion?: number
   cardId: string
   promptResourceIds: string[]
   externalPromptResourceIds?: string[]
@@ -1733,7 +1729,7 @@ export type UpdateCardPromptResourcesResult = {
 
 export type UpdatePromptResourceMacrosInput = {
   resourceId: string
-  expectedVersion: number
+  expectedVersion?: number
   macros: Record<string, string>
   macroOptions?: import("@loom-studio/shared").MacroOptions
 }
@@ -1837,7 +1833,7 @@ export type AgentToolEntry = ToolDefinition & {
 
 export type UpdateAgentToolInput = {
   toolId: string
-  expectedVersion: number
+  expectedVersion?: number
   definition: ToolDefinition
 }
 
@@ -1898,18 +1894,6 @@ export type TimelineExtensionResourceInspection = {
   resources: Array<{ id: string; kind: string; label: string; contributionId: string; packageId: string; eligible: boolean }>
 }
 
-export type TimelineExtensionRecoveryPreview = {
-  timelineId: string
-  installationId: string
-  expectedVersion: number
-  expectedInstallationVersion: number
-  packageId: string
-  packageVersion: string
-  previousSource: ExtensionInstallationSource
-  source: ExtensionInstallationSource
-  sourceChanged: boolean
-}
-
 export type PreviewTimelineExtensionAdoptionInput = {
   timelineId: string
   branchId: string
@@ -1917,7 +1901,7 @@ export type PreviewTimelineExtensionAdoptionInput = {
 }
 
 export type AdoptTimelineExtensionInput = PreviewTimelineExtensionAdoptionInput & {
-  expectedVersion: number
+  expectedVersion?: number
   expectedInstallationVersion: number
   expectedStateRevisionId: string
   expectedRuntimeContextVersion: number
@@ -1931,22 +1915,12 @@ export type TimelineExtensionAdoptionPreview = AdoptTimelineExtensionInput & {
   paths: string[]
 }
 
-export type RecoverTimelineExtensionInput = {
-  timelineId: string
-  installationId: string
-  expectedVersion: number
-  expectedInstallationVersion: number
-  acceptSourceChange?: boolean
-}
-
 export type UpdateTimelineExtensionParticipationInput = {
   timelineId: string
   installationId: string
-  expectedVersion: number
+  expectedVersion?: number
   enabled: boolean
 }
-
-export type TimelineExtensionLease = import('@loom-studio/extension-sdk').ExtensionTimelineLease
 
 export type ListExtensionInstallationsResult = {
   installations: Array<ExtensionInstallationContent & { id: string; version: number }>
@@ -2086,7 +2060,7 @@ export type CardSourceContent = CardFrameworkFields & {
 
 export type AttachCardExtensionPackageInput = {
   cardId: string
-  expectedVersion: number
+  expectedVersion?: number
   archive: NonNullable<CardBundleArtifact['extensionPackages']>[number]
 }
 

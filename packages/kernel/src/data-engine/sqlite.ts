@@ -11,7 +11,7 @@ import type {
   DataCommitSubscription,
 } from './commit.js'
 
-const currentCoreSchemaVersion = 1
+const currentCoreSchemaVersion = 2
 
 export class DataEngineError extends Error {
   constructor(
@@ -27,12 +27,15 @@ export type SqliteDataEngineOptions = {
   filename: string
   createId(prefix: string): string
   now(): string
+  verifyForeignKeysOnInit?: boolean
 }
 
 export type SqliteSchema = {
   namespace: string
   version: number
   initialize(database: DatabaseSync): void
+  migrate?(database: DatabaseSync, fromVersion: number): void
+  ensureIndexes?(database: DatabaseSync): void
 }
 
 export type DataTransactionInput = {
@@ -57,6 +60,7 @@ export type SqliteDataTransaction = {
 
 export type SqliteDataEngine = {
   readonly database: DatabaseSync
+  readSchemaVersion(namespace: string): number
   initializeSchema(schema: SqliteSchema): void
   read<T>(operation: (database: DatabaseSync) => Promise<T> | T): Promise<T>
   /** Runs nested store reads on one SQLite snapshot; writes inside the callback are forbidden. */
@@ -84,6 +88,7 @@ export function createSqliteDataEngine(options: SqliteDataEngineOptions): Sqlite
     throw error
   }
 
+  const verifyForeignKeysOnInit = options.verifyForeignKeysOnInit ?? (options.filename === ':memory:')
   const commitNotifier = createDataCommitNotifier<DataCommitFact>()
   const activeSnapshotContext = new AsyncLocalStorage<{ active: boolean }>()
   const activeTransactionContext = new AsyncLocalStorage<SqliteDataTransaction>()
@@ -123,10 +128,14 @@ export function createSqliteDataEngine(options: SqliteDataEngineOptions): Sqlite
 
   return {
     database,
+    readSchemaVersion: namespace => {
+      assertOpen()
+      return readMigrationVersion(database, namespace)
+    },
     initializeSchema: schema => {
       assertOpen()
       assertNonReentrant()
-      initializeNamespace(database, schema)
+      initializeNamespace(database, schema, verifyForeignKeysOnInit)
     },
     read: async operation => {
       if (activeSnapshotContext.getStore()?.active) return operation(database)
@@ -194,7 +203,6 @@ export function createSqliteDataEngine(options: SqliteDataEngineOptions): Sqlite
           parentCallId: input.parentCallId,
           operations,
         }
-        insertCommit(database, commit)
         database.exec('COMMIT')
         // Observers start independent work; they must not inherit the writer's authority.
         transactionGuards.run([], () => commitNotifier.notify(commit))
@@ -217,6 +225,11 @@ export function createSqliteDataEngine(options: SqliteDataEngineOptions): Sqlite
       if (closePromise) return closePromise
       closePromise = operationQueue.then(() => {
         isClosed = true
+        try {
+          database.exec('PRAGMA optimize;')
+        } catch {
+          // Best-effort optimizer stats update before closing.
+        }
         database.close()
       })
       return closePromise
@@ -225,44 +238,31 @@ export function createSqliteDataEngine(options: SqliteDataEngineOptions): Sqlite
 }
 
 function initializeCoreSchema(database: DatabaseSync): void {
-  database.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; BEGIN IMMEDIATE;')
+  database.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    PRAGMA synchronous = NORMAL;
+    PRAGMA temp_store = MEMORY;
+    PRAGMA cache_size = -16000;
+    PRAGMA busy_timeout = 5000;
+  `)
+  database.exec('BEGIN IMMEDIATE;')
   try {
     database.exec(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         namespace TEXT PRIMARY KEY,
         version INTEGER NOT NULL
       );
-
-      CREATE TABLE IF NOT EXISTS changesets (
-        id TEXT PRIMARY KEY,
-        created_at TEXT NOT NULL,
-        committed_at TEXT,
-        created_by_json TEXT NOT NULL,
-        reason TEXT,
-        correlation_id TEXT,
-        call_id TEXT,
-        parent_call_id TEXT,
-        operations_json TEXT NOT NULL
-      );
     `)
-    const changesetColumns = readTableColumns(database, 'changesets')
-    ensureRequiredColumns('changesets', changesetColumns, [
-      'id',
-      'created_at',
-      'committed_at',
-      'created_by_json',
-      'reason',
-      'correlation_id',
-      'call_id',
-      'parent_call_id',
-      'operations_json',
-    ])
     const coreVersion = readMigrationVersion(database, 'platform.data-engine')
     if (coreVersion > currentCoreSchemaVersion) {
       throw new DataEngineError(
         'data.sqlite_schema_newer',
         `SQLite schema platform.data-engine@${coreVersion} is newer than supported version ${currentCoreSchemaVersion}`,
       )
+    }
+    if (coreVersion === 1) {
+      database.exec('DROP TABLE IF EXISTS changesets;')
     }
     writeMigrationVersion(database, 'platform.data-engine', currentCoreSchemaVersion)
     database.exec('COMMIT')
@@ -272,40 +272,59 @@ function initializeCoreSchema(database: DatabaseSync): void {
   }
 }
 
-function initializeNamespace(database: DatabaseSync, schema: SqliteSchema): void {
+function assertForeignKeyIntegrity(database: DatabaseSync, namespace: string): void {
+  const violations = database.prepare('PRAGMA foreign_key_check').all()
+  if (violations.length > 0) {
+    throw new DataEngineError(
+      'data.sqlite_schema_invalid',
+      `SQLite schema ${namespace} contains ${violations.length} foreign key violations`,
+    )
+  }
+}
+
+function initializeNamespace(
+  database: DatabaseSync,
+  schema: SqliteSchema,
+  verifyForeignKeysOnInit: boolean,
+): void {
   const currentVersion = readMigrationVersion(database, schema.namespace)
-  if (currentVersion === schema.version) return
-  if (currentVersion !== 0) {
+  if (currentVersion === schema.version) {
+    schema.ensureIndexes?.(database)
+    if (verifyForeignKeysOnInit) {
+      assertForeignKeyIntegrity(database, schema.namespace)
+    }
+    return
+  }
+  if (currentVersion > schema.version) {
+    throw new DataEngineError(
+      'data.sqlite_schema_newer',
+      `SQLite schema ${schema.namespace}@${currentVersion} is newer than supported version ${schema.version}`,
+    )
+  }
+  if (currentVersion !== 0 && !schema.migrate) {
     throw new DataEngineError(
       'data.sqlite_schema_unsupported',
       `SQLite schema ${schema.namespace}@${currentVersion} is not supported; expected ${schema.version}`,
     )
   }
+  const migrated = currentVersion !== 0
   database.exec('BEGIN IMMEDIATE')
   try {
-    schema.initialize(database)
+    if (currentVersion === 0) {
+      schema.initialize(database)
+    } else {
+      schema.migrate!(database, currentVersion)
+    }
+    schema.ensureIndexes?.(database)
     writeMigrationVersion(database, schema.namespace, schema.version)
     database.exec('COMMIT')
   } catch (error) {
     database.exec('ROLLBACK')
     throw error
   }
-}
-
-function insertCommit(database: DatabaseSync, commit: DataCommitFact): void {
-  database
-    .prepare('INSERT INTO changesets (id, created_at, committed_at, created_by_json, reason, correlation_id, call_id, parent_call_id, operations_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(
-      commit.changesetId,
-      commit.createdAt,
-      commit.committedAt,
-      JSON.stringify(commit.actor),
-      commit.reason ?? null,
-      commit.correlationId ?? null,
-      commit.callId ?? null,
-      commit.parentCallId ?? null,
-      JSON.stringify(commit.operations),
-    )
+  if (migrated || verifyForeignKeysOnInit) {
+    assertForeignKeyIntegrity(database, schema.namespace)
+  }
 }
 
 function readMigrationVersion(database: DatabaseSync, namespace: string): number {
@@ -319,16 +338,4 @@ function writeMigrationVersion(database: DatabaseSync, namespace: string, versio
   database
     .prepare('INSERT INTO schema_migrations (namespace, version) VALUES (?, ?) ON CONFLICT(namespace) DO UPDATE SET version = excluded.version')
     .run(namespace, version)
-}
-
-function readTableColumns(database: DatabaseSync, table: string): Set<string> {
-  const rows = database.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name?: string }>
-  return new Set(rows.map(row => row.name).filter((name): name is string => typeof name === 'string'))
-}
-
-function ensureRequiredColumns(table: string, available: Set<string>, required: string[]): void {
-  const missing = required.filter(column => !available.has(column))
-  if (missing.length > 0) {
-    throw new DataEngineError('data.sqlite_schema_invalid', `SQLite table ${table} is missing required columns: ${missing.join(', ')}`)
-  }
 }

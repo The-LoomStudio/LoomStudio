@@ -57,11 +57,16 @@ export function readManifest(directory: string): ExtensionManifest {
 }
 
 /**
- * Validates extension package manifest against schema version 2.
- * Invariant: Enforces strict identifier patterns, reserved namespace protection, relative icon boundaries, and bounded tag sets.
+ * Validates unified package manifest against schema version 3.
+ * Invariant: Enforces strict identifier patterns, reserved namespace protection, kind/character root contracts,
+ * relative icon/bundledDependency boundaries, and bounded tag sets.
  */
 function validateManifest(manifest: Partial<ExtensionManifest>): void {
-  if (manifest.manifestVersion !== 2) throw new Error('manifestVersion must be 2')
+  if (manifest.manifestVersion !== 3) throw new Error('manifestVersion must be 3')
+  const kind = manifest.kind ?? 'extension'
+  if (kind !== 'card' && kind !== 'preset' && kind !== 'extension') {
+    throw new Error(`Manifest kind must be card, preset, or extension: ${String(manifest.kind)}`)
+  }
   if (!manifest.id) throw new Error('Manifest id is required')
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(manifest.id)) throw new Error('Manifest id is invalid')
   if (studioReservedNamespaces.includes(manifest.id.split('.')[0] ?? '')) throw new Error(`Manifest id uses a reserved Studio namespace: ${manifest.id}`)
@@ -108,6 +113,54 @@ function validateManifest(manifest: Partial<ExtensionManifest>): void {
       }
     }
   }
+  if (manifest.bundledDependencies !== undefined) {
+    if (!Array.isArray(manifest.bundledDependencies) || manifest.bundledDependencies.length > 16) {
+      throw new Error('Manifest bundledDependencies must be an array with at most 16 entries')
+    }
+    const bundledIds = new Set<string>()
+    for (const bundled of manifest.bundledDependencies) {
+      if (!isRecord(bundled) || typeof bundled.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(bundled.id)
+        || bundled.id === manifest.id || bundledIds.has(bundled.id)) {
+        throw new Error('Manifest bundledDependency id is invalid or duplicated')
+      }
+      bundledIds.add(bundled.id)
+      if (typeof bundled.version !== 'string' || !bundled.version.trim()) {
+        throw new Error('Manifest bundledDependency version is required')
+      }
+      if (bundled.target !== undefined && bundled.target !== 'global' && bundled.target !== 'card') {
+        throw new Error('Manifest bundledDependency target must be global or card')
+      }
+      if (bundled.sha256 !== undefined && (typeof bundled.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(bundled.sha256))) {
+        throw new Error('Manifest bundledDependency sha256 must be a 64-character hex digest')
+      }
+      if (typeof bundled.path !== 'string' || !bundled.path.trim() || isAbsolute(bundled.path)
+        || bundled.path.includes('\\') || bundled.path.includes('\0') || bundled.path.split('/').includes('..')
+        || !bundled.path.replace(/^\.\//, '').startsWith('bundled-dependencies/')
+        || !/\.(zip|png)$/i.test(bundled.path)) {
+        throw new Error('Manifest bundledDependency path must be a safe relative .zip or .png file under bundled-dependencies/')
+      }
+    }
+  }
+  if (kind === 'card') {
+    if (!isRecord(manifest.character)) {
+      throw new Error('Manifest character root is required when kind is card')
+    }
+    assertPackageJsonSource(manifest.character.source, 'character.source')
+    for (const mediaField of ['avatar', 'background', 'preview'] as const) {
+      const value = manifest.character[mediaField]
+      if (value === undefined) continue
+      if (typeof value !== 'string' || !value.trim() || value !== value.trim() || isAbsolute(value)
+        || value.includes('\\') || value.includes('\0') || value.split('/').includes('..')
+        || !/\.(png|apng|jpe?g|webp|gif|svg|avif|mp4|webm)$/i.test(value)) {
+        throw new Error(`Manifest character.${mediaField} must be a safe relative media file`)
+      }
+    }
+    if (manifest.contributes?.characters?.length) {
+      throw new Error('Manifest kind card cannot declare contributes.characters; use character root')
+    }
+  } else if (manifest.character !== undefined) {
+    throw new Error('Manifest character root is only allowed when kind is card')
+  }
   if ('roles' in manifest) throw new Error('Manifest roles is obsolete; use tags')
   assertOptionalManifestText(manifest.description, 'description', 4_096)
   assertOptionalManifestText(manifest.author, 'author', 255)
@@ -144,7 +197,7 @@ function validateManifest(manifest: Partial<ExtensionManifest>): void {
       for (const path of [character.source, ...(character.preview === undefined ? [] : [character.preview])]) {
         if (typeof path !== 'string' || !path.trim() || isAbsolute(path) || path.includes('\\') || path.includes('\0') || path.split('/').includes('..')) throw new Error('Character files must use safe relative package paths')
       }
-      if (!character.source.endsWith('.zip')) throw new Error('Character source must be a Card Bundle ZIP')
+      if (!/\.(zip|png)$/i.test(character.source)) throw new Error('Character source must be a .zip or .png package')
     }
   }
   const promptResources = new Map<string, ExtensionPromptResourceContribution>()

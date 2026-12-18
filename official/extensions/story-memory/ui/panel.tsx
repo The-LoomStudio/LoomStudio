@@ -30,7 +30,7 @@ const toPolicyDraft = (policy: Policy): PolicyDraft => ({
   lv2Budget: String(policy.lv2Budget),
 })
 
-function PolicyForm({ snapshot, busy, save }: { snapshot: Snapshot; busy: boolean; save(value: Policy, version: number | null): void }) {
+function PolicyForm({ snapshot, busy, save }: { snapshot: Snapshot; busy: boolean; save(value: Policy): void }) {
   const [draft, setDraft] = useState<PolicyDraft>(() => toPolicyDraft(snapshot.policy))
   useEffect(() => { setDraft(toPolicyDraft(snapshot.policy)) }, [snapshot.policyVersion])
   const submit = (e: React.FormEvent) => {
@@ -43,7 +43,7 @@ function PolicyForm({ snapshot, busy, save }: { snapshot: Snapshot; busy: boolea
       lv2Count: Number(draft.lv2Count),
       lv2Tokens: Number(draft.lv2Tokens),
       lv2Budget: Number(draft.lv2Budget),
-    }, snapshot.policyVersion)
+    })
   }
   return <form className="settings" onSubmit={submit}>
     <header className="detailHeading"><div><h2>总结设置</h2><p>仅应用于当前故事</p></div></header>
@@ -127,7 +127,7 @@ export function StoryMemoryPanel({ call, timelineId }: { call: Call; timelineId?
 
     {error && <div className="notice" role="alert"><span>{error}</span><IconButton aria-label="关闭提示" onClick={() => setError('')}><X size={14} /></IconButton></div>}
 
-    {!data ? <div className="empty"><BookOpen size={28} /><p>{loadError ? '剧情记忆暂时无法读取' : '正在读取剧情记忆…'}</p>{loadError && <><p role="alert">{loadError}</p><Button onClick={() => void refresh()}>重试</Button></>}</div> : page === 'dashboard' ? <main className="dashboard"><section className="dashboardCard"><h2>剧情记忆</h2><p className="muted">原文分批整理为 LV1，积累后压缩为 LV2，确认后纳入剧情上下文。</p><div className="metrics"><div><strong>{data.headFloor}</strong><span>当前楼层</span></div><div><strong>{data.batches.filter(b => b.resident).length}</strong><span>常驻摘要</span></div><div><strong>{data.batches.filter(b => b.status === 'draft').length}</strong><span>待确认</span></div></div><div className="dashboardActions"><Button disabled={busy || running} onClick={() => void operate('prepare', { level: 1 })}>总结 LV1</Button><Button disabled={busy || running} onClick={() => void operate('prepare', { level: 2 })}>压缩 LV2</Button><Button onClick={() => setPage('list')}>查看数据</Button></div></section>{loadError && <div role="alert">{loadError}<Button onClick={() => void refresh()}>重试读取</Button></div>}</main> : page === 'settings' ? <PolicyForm snapshot={data} busy={busy} save={(value, expectedVersion) => void operate('configure', { value, expectedVersion })} /> : <div className="workbench">
+    {!data ? <div className="empty"><BookOpen size={28} /><p>{loadError ? '剧情记忆暂时无法读取' : '正在读取剧情记忆…'}</p>{loadError && <><p role="alert">{loadError}</p><Button onClick={() => void refresh()}>重试</Button></>}</div> : page === 'dashboard' ? <main className="dashboard"><section className="dashboardCard"><h2>剧情记忆</h2><p className="muted">原文分批整理为 LV1，积累后压缩为 LV2，确认后纳入剧情上下文。</p><div className="metrics"><div><strong>{data.headFloor}</strong><span>当前楼层</span></div><div><strong>{data.batches.filter(b => b.resident).length}</strong><span>常驻摘要</span></div><div><strong>{data.batches.filter(b => b.status === 'draft').length}</strong><span>待确认</span></div></div><div className="dashboardActions"><Button disabled={busy || running} onClick={() => void operate('prepare', { level: 1 })}>总结 LV1</Button><Button disabled={busy || running} onClick={() => void operate('prepare', { level: 2 })}>压缩 LV2</Button><Button onClick={() => setPage('list')}>查看数据</Button></div></section>{loadError && <div role="alert">{loadError}<Button onClick={() => void refresh()}>重试读取</Button></div>}</main> : page === 'settings' ? <PolicyForm snapshot={data} busy={busy} save={value => void operate('configure', { value })} /> : <div className="workbench">
       <aside className="sidebar" aria-label="摘要列表">{loadError && <div className="notice" role="alert"><span>{loadError}</span><Button onClick={() => void refresh()}>重试读取</Button></div>}<div className="filters"><SearchField aria-label="搜索摘要" placeholder="搜索楼层或正文" clearLabel="清空搜索" value={query} onChange={e => setQuery(e.target.value)} onClear={() => setQuery('')} /><Tabs ariaLabel="筛选摘要" size="compact" activeId={filter} onChange={setFilter} items={[{ id: 'all', label: '全部' }, { id: 'draft', label: '待处理' }, { id: 'resident', label: '常驻' }, { id: 'explore', label: '探索' }]} /></div>
         <nav className="list" aria-label="摘要批次">{filtered.map(b => <Button className="batch" key={b.id} aria-current={b.id === item?.id ? 'true' : undefined} onClick={() => { setSelected(b.id); setPage('detail') }}><span className="level">L{b.level}</span><span className="batchIdentity"><strong>第 {range(b)}</strong><small>{stateLabel(b)} · {b.tokenCount} Token</small></span><ChevronRight size={14} /></Button>)}{!filtered.length && <p className="listEmpty">{data.batches.length ? '没有匹配的摘要' : '还没有剧情摘要'}</p>}</nav>
         <div className="sidebarFoot">每 {data.policy.batchFloors} 楼一批 · 缓冲 {data.policy.bufferFloors} 楼<Button size="small" onClick={() => setPage('settings')}>调整</Button></div></aside>

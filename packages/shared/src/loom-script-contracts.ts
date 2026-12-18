@@ -45,7 +45,7 @@ export const createLoomScriptMountInputSchema = z.strictObject({
   pinnedDocumentVersion: z.number().optional(), origin: z.record(z.string(), z.json()).optional(),
 })
 export const updateLoomScriptMountInputSchema = z.strictObject({
-  mountId: z.string(), expectedVersion: z.number(), enabled: z.boolean(), orderIndex: z.number(),
+  mountId: z.string(), expectedVersion: z.number().optional(), enabled: z.boolean(), orderIndex: z.number(),
   pinnedDocumentVersion: z.number().optional(), grantedCapabilities: z.array(z.string()),
   ruleUsage: textRuleUsagesSchema.optional(),
   rendererUsage: rendererUsagesSchema.optional(),

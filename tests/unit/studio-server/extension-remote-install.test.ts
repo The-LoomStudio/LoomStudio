@@ -54,7 +54,7 @@ afterEach(async () => {
 function fixture(id: string, version = '1.0.0', dependencies?: ExtensionManifest['dependencies']) {
   const url = `https://example.com/${id}.git`
   fixtures.set(url, { manifest: {
-    manifestVersion: 2, id, version, displayName: id, engines: { studio: '*' },
+    manifestVersion: 3, id, version, displayName: id, engines: { studio: '*' },
     modules: [{ id: 'server', runtime: 'server', entry: './index.mjs', capabilities: {} }],
     ...(dependencies ? { dependencies } : {}),
   }, commit: version.startsWith('2') ? 'b'.repeat(40) : 'a'.repeat(40), text: `export function activate() {} // ${version}` })
@@ -238,7 +238,7 @@ describe('remote extension install lifecycle', () => {
     await install(runtime, base)
     const archive = zipSync({
       'manifest.json': new TextEncoder().encode(JSON.stringify({
-        manifestVersion: 2, id: 'test.limit-zip', version: '1.0.0', displayName: 'Limit', engines: { studio: '*' },
+        manifestVersion: 3, id: 'test.limit-zip', version: '1.0.0', displayName: 'Limit', engines: { studio: '*' },
         modules: [{ id: 'server', runtime: 'server', entry: './index.mjs' }],
         dependencies: [{ id: 'test.limit-base', version: '^1.0.0' }],
       })),
@@ -306,7 +306,7 @@ describe('remote extension install lifecycle', () => {
     const base = fixture('test.base')
     const archive = (version: string) => zipSync({
       'manifest.json': new TextEncoder().encode(JSON.stringify({
-        manifestVersion: 2, id: 'test.zip', version, displayName: 'ZIP', engines: { studio: '*' },
+        manifestVersion: 3, id: 'test.zip', version, displayName: 'ZIP', engines: { studio: '*' },
         modules: [{ id: 'server', runtime: 'server', entry: './index.mjs' }],
         dependencies: [{ id: 'test.base', version: '^1.0.0', source: base }],
       })),
@@ -403,7 +403,7 @@ it('isolates malformed bundled manifests and failed resource imports during init
       bundledDirectories.push(directory)
       await mkdir(directory, { recursive: true })
       await writeFile(join(directory, 'manifest.json'), id === 'bad-json' ? '{broken' : JSON.stringify({
-        manifestVersion: 2, id, version: '1.0.0', displayName: id, engines: { studio: '*' },
+        manifestVersion: 3, id, version: '1.0.0', displayName: id, engines: { studio: '*' },
         modules: [{ id: 'server', runtime: 'server', entry: './index.mjs', capabilities: {} }],
       }))
       await writeFile(join(directory, 'index.mjs'), 'export function activate() {}')
@@ -411,7 +411,7 @@ it('isolates malformed bundled manifests and failed resource imports during init
     const damagedSource = join(root, 'app/extensions/test.bad-source')
     await mkdir(damagedSource, { recursive: true })
     await writeFile(join(damagedSource, 'manifest.json'), JSON.stringify({
-      manifestVersion: 2, id: 'test.bad-source', version: '1.0.0', displayName: 'Bad source', engines: { studio: '*' },
+      manifestVersion: 3, id: 'test.bad-source', version: '1.0.0', displayName: 'Bad source', engines: { studio: '*' },
       modules: [{ id: 'server', runtime: 'server', entry: './index.mjs', capabilities: {} }],
     }))
     await writeFile(join(damagedSource, 'index.mjs'), 'export function activate() {}')
@@ -434,9 +434,9 @@ it('loads bundled packages in place, imports presets once and preserves explicit
     await mkdir(directory, { recursive: true })
     await cp('official/extensions/story-memory/resources', join(directory, 'resources'), { recursive: true })
     await writeFile(join(directory, 'manifest.json'), JSON.stringify({
-      manifestVersion: 2, id: packageId, version: '1.0.0', displayName: 'Story Memory', engines: { studio: '*' },
+      manifestVersion: 3, id: packageId, version: '1.0.0', displayName: 'Story Memory', engines: { studio: '*' },
       modules: [{ id: 'server', runtime: 'server', entry: './server.js' }, { id: 'client', runtime: 'client', entry: './client.js' }],
-      contributes: { promptResources: [{ id: 'official.story-memory.summary', resourceKind: 'preset', source: './resources/summary/index.json' }] },
+      contributes: { promptResources: [{ id: 'official.story-memory.summary', resourceKind: 'preset', source: './resources/summary.json' }] },
     }))
     await writeFile(join(directory, 'server.js'), 'export function activate() {}')
     await writeFile(join(directory, 'client.js'), 'export function activate() {}')
@@ -480,7 +480,7 @@ it('discovers official packages in place, refreshes file revisions on restart an
     const directory = join(repositoryDirectory, 'themes')
     await mkdir(directory, { recursive: true })
     await writeFile(join(directory, 'manifest.json'), JSON.stringify({
-      manifestVersion: 2, id: packageId, version: '1.0.0', displayName: 'Official themes', engines: { studio: '*' },
+      manifestVersion: 3, id: packageId, version: '1.0.0', displayName: 'Official themes', engines: { studio: '*' },
       modules: [], contributes: { themes: [{ id: 'paper', label: 'Paper', css: './paper.css' }] },
     }))
     await writeFile(join(directory, 'paper.css'), 'body { color: red }')

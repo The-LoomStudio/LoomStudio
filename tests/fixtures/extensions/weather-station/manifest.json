@@ -1,5 +1,5 @@
 {
-  "manifestVersion": 2,
+  "manifestVersion": 3,
   "id": "example.weatherStation",
   "version": "0.0.0",
   "displayName": "Weather Station Test Extension",

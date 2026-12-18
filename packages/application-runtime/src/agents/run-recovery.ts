@@ -1,6 +1,6 @@
 import { isRecord, type ChatMessage, type JsonObject } from '@loom-studio/shared'
 import type { AgentStore, AgentTranscriptEntry, AgentTranscriptEntryData } from '../data/index.js'
-import type { InvokeAgentTurnInput, ProviderModelSelection, ApplyStateMutationInput, GatewayChatResult, TimelineExtensionLease } from '../types.js'
+import type { InvokeAgentTurnInput, ProviderModelSelection, ApplyStateMutationInput, GatewayChatResult } from '../types.js'
 import type { ProcessedPromptSnapshot } from '../prompt/process-prompt.js'
 import type { NarrativeExecutionSource } from '../runtime/swipe-runtime.js'
 
@@ -19,12 +19,10 @@ export type AgentRunRecoveryCheckpoint = {
   nextProviderStep: number
   partialEntryId?: string
   processedPrompt?: ProcessedPromptSnapshot
-  promptExtensionLeases: TimelineExtensionLease[]
   narrativeOutput?: { declared: boolean; logicalId?: string; consumedEntryId?: string }
   pendingAssistantContent?: string
   acceptedContent?: {
     mutation: ApplyStateMutationInput
-    extensionLeases: TimelineExtensionLease[]
     entries: AgentTranscriptEntryData[]
     providerResult: GatewayChatResult
     diagnostics?: string[]
@@ -120,13 +118,7 @@ function parseCheckpoint(value: JsonObject): AgentRunRecoveryCheckpoint {
       throw recoveryError('checkpoint_invalid', 'Narrative execution source is invalid or does not match the original target')
     }
   }
-  if (!Array.isArray(value.promptExtensionLeases) || !value.promptExtensionLeases.every(lease =>
-    isRecord(lease) && isRecord(target) && lease.timelineId === target.timelineId
-    && typeof lease.installationId === 'string' && lease.installationId.length > 0
-    && typeof lease.generation === 'string' && lease.generation.length > 0
-    && Number.isSafeInteger(lease.installationVersion) && Number(lease.installationVersion) > 0)) {
-    throw recoveryError('checkpoint_invalid', 'Invalid Prompt extension dependencies')
-  }
+
   if (value.narrativeOutput !== undefined && (!isRecord(value.narrativeOutput)
     || typeof value.narrativeOutput.declared !== 'boolean'
     || value.narrativeOutput.logicalId !== undefined && typeof value.narrativeOutput.logicalId !== 'string'
@@ -142,11 +134,6 @@ function parseCheckpoint(value: JsonObject): AgentRunRecoveryCheckpoint {
       || accepted.mutation.target.branchId !== target.branchId
       || typeof accepted.mutation.expectedRevisionId !== 'string'
       || typeof accepted.mutation.idempotencyKey !== 'string'
-      || !Array.isArray(accepted.extensionLeases) || !accepted.extensionLeases.every(lease =>
-        isRecord(lease) && lease.timelineId === target.timelineId
-        && typeof lease.installationId === 'string' && lease.installationId.length > 0
-        && typeof lease.generation === 'string' && lease.generation.length > 0
-        && Number.isSafeInteger(lease.installationVersion) && Number(lease.installationVersion) > 0)
       || !Array.isArray(accepted.mutation.operations) || !accepted.mutation.operations.length
       || !accepted.mutation.operations.every(op => isRecord(op) && op.op === 'set'
         && typeof op.path === 'string' && op.path.startsWith('/') && op.path !== '/' && isRecord(op.value))

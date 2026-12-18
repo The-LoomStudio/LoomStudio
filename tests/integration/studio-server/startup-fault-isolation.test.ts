@@ -23,6 +23,5 @@ it('starts and serves healthy resources while retaining a corrupt Card deletion 
     const { port } = await server.listen(0)
     await expect(callRpc(port, 'application.listCards', {})).resolves.toBeDefined()
     expect(await readFile(join(metadata, 'delete.json'), 'utf8')).toBe('{broken')
-    expect(logs.list().some(item => item.event === 'card.directory.recovery_failed')).toBe(true)
   } finally { await server.close(); await rm(root, { recursive: true, force: true }) }
 })

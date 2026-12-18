@@ -33,6 +33,7 @@ export function StudioTimelineActions({ state, navigation, cardId, busy, onDelet
   const [error, setError] = useState<string>()
   const [includePlayData, setIncludePlayData] = useState(true)
   const [includePromptResources, setIncludePromptResources] = useState(true)
+  const [permanentDelete, setPermanentDelete] = useState(false)
   const timeline = state.narrativeTimeline
   const head = state.narrativeNodes.find(node => node.id === state.branch?.headNodeId)
   const disabled = busy || pending
@@ -63,6 +64,7 @@ export function StudioTimelineActions({ state, navigation, cardId, busy, onDelet
   function openDialog(kind: typeof dialog) {
     setError(undefined)
     setDialog(kind)
+    setPermanentDelete(false)
     if (kind === 'rename') setDraft(timeline?.title ?? '')
     if (kind === 'delete-character') { setIncludePlayData(true); setIncludePromptResources(true) }
   }
@@ -113,23 +115,29 @@ export function StudioTimelineActions({ state, navigation, cardId, busy, onDelet
         <Button disabled={disabled || (dialog === 'rename' && !draft.trim())} variant={dialog === 'delete-story' ? 'danger' : 'default'} onClick={() => void run(async () => {
           if (!timeline) return false
           if (dialog === 'rename') return Boolean(await state.renameTimeline(timeline.id, draft))
-          const deleted = await state.deleteTimeline(timeline.id)
+          const deleted = await state.deleteTimeline(timeline.id, { permanent: permanentDelete })
           if (deleted && navigation.isCurrent()) navigation.clearDeletedTimeline(timeline.id, cardId)
           return deleted
         })}>{dialog === 'rename' ? t('timelineQuick.save') : t('character.confirmDelete')}</Button></>}
     >
       {dialog === 'rename' ? <TextInput ref={renameInputRef} aria-label={t('sessions.rename')} value={draft} onChange={event => setDraft(event.target.value)} disabled={pending} /> : null}
+      {dialog === 'delete-story' ? (
+        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'var(--loom-font-size-xs)', color: 'var(--loom-color-text-secondary)', cursor: 'pointer', marginTop: '4px' }}>
+          <input checked={permanentDelete} disabled={pending} type="checkbox" onChange={event => setPermanentDelete(event.target.checked)} />
+          <span>直接永久删除（跳过回收站，无法恢复）</span>
+        </label>
+      ) : null}
       {error ? <p role="alert">{error}</p> : null}
     </Dialog>
     <CardDeleteConfirmation open={dialog === 'delete-character'} name={card.name} count={1} busy={disabled}
-      t={t} includePlayData={includePlayData} includePromptResources={includePromptResources}
-      onIncludePlayDataChange={setIncludePlayData} onIncludePromptResourcesChange={setIncludePromptResources}
+      t={t} includePlayData={includePlayData} includePromptResources={includePromptResources} permanent={permanentDelete}
+      onIncludePlayDataChange={setIncludePlayData} onIncludePromptResourcesChange={setIncludePromptResources} onPermanentChange={setPermanentDelete}
       timelineCount={preview.data?.timelines.length ?? 0} previewReady={preview.isSuccess && !preview.isFetching}
       previewError={preview.error?.message} operationError={error}
       onRetryPreview={() => { void preview.refetch() }} onCancel={() => setDialog(undefined)}
       onConfirm={() => void run(async () => {
         if (!preview.isSuccess || preview.isFetching) return false
-        await onDeleteCards([cardId], { includePlayData, includePromptResources })
+        await onDeleteCards([cardId], { includePlayData, includePromptResources, permanent: permanentDelete })
         useCharacterGalleryStore.getState().removeCards([cardId])
       })} />
   </>

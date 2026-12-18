@@ -18,9 +18,12 @@ const documentId = (sessionId: string) => `extension-agent-task:${sessionId}`
 export function createExtensionAgentTasks({ runtime, documents }: { runtime: ApplicationRuntime; documents: DocumentStore }) {
   const runs = runtime.runs
   const invoking = new Set<string>()
-  async function requireTask(owner: Owner, target: Target, sessionId: string, signal?: AbortSignal, includeTombstone = false) {
+  async function requireTask(owner: Owner, target: Target, sessionId: string, signal?: AbortSignal, includeTombstone?: false): Promise<DocumentRecord<Ownership>>
+  async function requireTask(owner: Owner, target: Target, sessionId: string, signal: AbortSignal | undefined, includeTombstone: true): Promise<DocumentRecord<Ownership> | null>
+  async function requireTask(owner: Owner, target: Target, sessionId: string, signal?: AbortSignal, includeTombstone = false): Promise<DocumentRecord<Ownership> | null> {
     signal?.throwIfAborted()
     const document = await documents.get(documentId(sessionId), { includeTombstone }) as DocumentRecord<Ownership> | null
+    if (!document && includeTombstone) return null
     const record = document?.content
     if (document?.type !== documentType || document.meta.ownerExtensionId !== undefined || document.meta.ownerInstallationId !== undefined || !record || record.sessionId !== sessionId
       || record.packageId !== owner.packageId || record.installationId !== owner.installationId
@@ -36,7 +39,7 @@ export function createExtensionAgentTasks({ runtime, documents }: { runtime: App
     return document
   }
   async function save(document: DocumentRecord<Ownership>, changes: Partial<Ownership>) {
-    await documents.write({ id: document.id, type: documentType, expectedVersion: document.version,
+    await documents.write({ id: document.id, type: documentType,
       content: { ...document.content, ...changes } as JsonValue })
   }
   async function releaseSession(sessionId: string) {
@@ -116,7 +119,7 @@ export function createExtensionAgentTasks({ runtime, documents }: { runtime: App
     await save(document, { acknowledged: true })
     await releaseSession(document.content.sessionId)
     const latest = await documents.get(document.id)
-    if (latest) await documents.delete({ id: latest.id, expectedVersion: latest.version })
+    if (latest) await documents.delete({ id: latest.id })
   }
   return {
     // Called before extension activation. Results survive recovery until explicitly acknowledged.
@@ -181,7 +184,7 @@ export function createExtensionAgentTasks({ runtime, documents }: { runtime: App
       const { session } = await runtime.createAgentSession({ agentPresetId: presetId, timelineId: target.timelineId,
         ...(input.title === undefined ? {} : { title: input.title }) }, { abortSignal: signal })
       await runtime.updateAgentSession({ agentSessionId: session.id, summaryPolicy: { ...defaultSessionSummaryPolicy, enabled: false } }, { abortSignal: signal })
-      await documents.write({ id: documentId(session.id), type: documentType, expectedVersion: 'new',
+      await documents.write({ id: documentId(session.id), type: documentType, ifNotExists: true,
         content: { ...owner, ...target, sessionId: session.id, presetId, lifecycle: input.lifecycle ?? 'persistent', ...(input.title === undefined ? {} : { title: input.title }) } })
       return read(owner, target, session.id, signal)
     },
@@ -204,7 +207,7 @@ export function createExtensionAgentTasks({ runtime, documents }: { runtime: App
         signal?.addEventListener('abort', abort, { once: true })
         if (signal?.aborted) abort()
         const { result: _previous, ...record } = document.content
-        await documents.write({ id: document.id, type: documentType, expectedVersion: document.version, content: { ...record, runId } as JsonValue })
+        await documents.write({ id: document.id, type: documentType, content: { ...record, runId } as JsonValue })
         while (!(await runs.subscribe(runId, 0, input.sessionId)).done) await delay(50)
         terminal = true
         const result = await finish(record, runId)
@@ -236,24 +239,26 @@ export function createExtensionAgentTasks({ runtime, documents }: { runtime: App
     },
     async acknowledge(owner: Owner, target: Target, sessionId: string, signal?: AbortSignal) {
       const document = await requireTask(owner, target, sessionId, signal, true)
-      if (document.meta.tombstone) return
+      if (!document || document.meta.tombstone) return
       if (!document.content.result) throw new Error('Agent task has no durable result to acknowledge')
       if (document.content.lifecycle === 'temporary') await deleteTask(document)
     },
     async dispose(owner: Owner, target: Target, sessionId: string, signal?: AbortSignal) {
       let document = await requireTask(owner, target, sessionId, signal, true)
-      if (document.meta.tombstone) return
+      if (!document || document.meta.tombstone) return
       while (invoking.has(sessionId) && !document.content.runId) {
         await delay(50)
-        document = await requireTask(owner, target, sessionId, signal, true)
+        const next = await requireTask(owner, target, sessionId, signal, true)
+        if (!next || next.meta.tombstone) return
+        document = next
       }
       if (document.content.runId && !document.content.sessionReleased) {
         const page = await runs.subscribe(document.content.runId, 0, sessionId)
         if (!page.done) runs.cancel(document.content.runId, 'extension-task-disposed')
         while (invoking.has(sessionId) || !(await runs.subscribe(document.content.runId, 0, sessionId)).done) await delay(50)
       }
-      const latest = await documents.get(document.id) as DocumentRecord<Ownership>
-      await deleteTask(latest)
+      const latest = await documents.get(document.id) as DocumentRecord<Ownership> | null
+      if (latest) await deleteTask(latest)
     },
     async cancel(owner: Owner, target: Target, sessionId: string, signal?: AbortSignal) {
       const document = await requireTask(owner, target, sessionId, signal)

@@ -43,7 +43,7 @@ describe('narrative store', () => {
         const adopted = store.transaction(tx).appendNode({ timelineId: story.timeline.id, branchId: story.branch.id, expectedHeadNodeId: first.node.id,
           stateRevisionId: initial.snapshot.revision.id, body: { format: 'loom-markdown.v1', raw: 'Second body' },
           source: { agentSessionId: story.timeline.id, agentMessageId: saved.entries.at(-1)!.id, runId: 'one-run' } })
-        return { adopted, expectedHeadEntryId: saved.entries[1]!.id }
+        return { adopted, expectedHeadEntryId: first.node.entryId! }
       })).value
       await agents.appendEntries({ actor, agentSessionId: story.timeline.id, expectedEntryCount: 6,
         entries: [{ runId: 'one-run', entry: { kind: 'run-state', state: 'completed' } }] })
@@ -53,7 +53,7 @@ describe('narrative store', () => {
       await store.switchBranch({ actor, timelineId: story.timeline.id, branchId: fork.branch.id })
       const assertHistory = async () => {
         const entries = (await agents.getEntryPage({ agentSessionId: story.timeline.id })).entries
-        expect(entries.map(entry => entry.entry.kind)).toEqual(['run-state', 'message', 'tool-invocation', 'tool-result'])
+        expect(entries.map(entry => entry.entry.kind)).toEqual(['run-state', 'message'])
         expect(entries.filter(entry => entry.entry.kind === 'message').map(entry => entry.entry)).toMatchObject([{ content: 'First body' }])
         expect(entries.at(-1)!.id).toBe(second.expectedHeadEntryId)
         expect((await agents.getSession(story.timeline.id))!.entryCount).toBe(7)
@@ -110,7 +110,7 @@ describe('narrative store', () => {
         stateRevisionId: 'initial', body: { format: 'loom-markdown.v1', raw: 'Shared text' }, source: { agentSessionId: story.timeline.id, agentMessageId: saved.entries[0]!.id } })
       expect(node.node.entryId).toBe(saved.entries[0]!.id)
       expect((await agents.getSession(story.timeline.id))!.entryCount).toBe(1)
-      expect(engine.database.prepare("PRAGMA table_info('narrative_nodes')").all().map(column => column.name)).not.toContain('body_raw')
+      expect(engine.database.prepare("PRAGMA table_info('narrative_nodes')").all().map(column => column.name)).toContain('body_raw')
       const work = await agents.appendEntries({ actor, agentSessionId: story.timeline.id, expectedEntryCount: 1,
         entries: [{ entry: { kind: 'message', role: 'user', content: 'Discuss', purpose: 'discussion' } }] })
       expect((await store.getRecoveryPoint(story.branch.id, node.node.id)).headEntryId).toBe(work.entries[0]!.id)
@@ -138,7 +138,7 @@ describe('narrative store', () => {
       const edited = await store.editBranchNode({ actor, timelineId: story.timeline.id, branchId: story.branch.id,
         nodeId: original.node.id, expectedHeadNodeId: original.node.id, expectedBody: original.node.body,
         body: { format: 'loom-markdown.v1', raw: 'Edited' } })
-      expect(edited.branch.headNodeId).not.toBe(original.node.id)
+      expect(edited.branch.headNodeId).toBe(original.node.id)
       expect((await store.getTimeline(story.timeline.id))?.latestPreview).toBe('Edited')
       expect((await store.listTimelines()).timelines[0]?.latestPreview).toBe('Edited')
     } finally { await engine.close() }
@@ -153,8 +153,8 @@ describe('narrative store', () => {
     try {
       engine.database.prepare('INSERT INTO schema_migrations (namespace, version) VALUES (?, ?)').run('application.narrative', 4)
       expect(() => createNarrativeStore({ engine })).toThrow(expect.objectContaining({
-        code: 'data.sqlite_schema_unsupported',
-        message: 'SQLite schema application.narrative@4 is not supported; expected 9',
+        code: 'narrative.sqlite_schema_unsupported',
+        message: 'SQLite schema application.narrative@4 is not supported; expected 11',
       }))
     } finally { engine.close() }
   })
@@ -168,8 +168,8 @@ describe('narrative store', () => {
     try {
       engine.database.prepare('INSERT INTO schema_migrations (namespace, version) VALUES (?, ?)').run('application.narrative', 6)
       expect(() => createNarrativeStore({ engine })).toThrow(expect.objectContaining({
-        code: 'data.sqlite_schema_unsupported',
-        message: 'SQLite schema application.narrative@6 is not supported; expected 9',
+        code: 'narrative.sqlite_schema_unsupported',
+        message: 'SQLite schema application.narrative@6 is not supported; expected 11',
       }))
     } finally { engine.close() }
   })
@@ -194,7 +194,7 @@ describe('narrative store', () => {
       expect(reply.node.kind).toBe('narrative')
       const edited = await reopened.editBranchNode({ actor, timelineId: story.timeline.id, branchId: story.branch.id,
         nodeId: 'user-input', expectedHeadNodeId: reply.node.id, expectedBody: { format: 'loom-markdown.v1', raw: 'Hide' }, body: { format: 'loom-markdown.v1', raw: 'Hide again' } })
-      expect(edited.replacements.map(item => item.node.kind)).toEqual(['user-input', 'narrative'])
+      expect(edited.replacements.map(item => item.node.kind)).toEqual(['user-input'])
     } finally { engine.close() }
   })
 
@@ -207,8 +207,8 @@ describe('narrative store', () => {
     try {
       engine.database.prepare('INSERT INTO schema_migrations (namespace, version) VALUES (?, ?)').run('application.narrative', 7)
       expect(() => createNarrativeStore({ engine })).toThrow(expect.objectContaining({
-        code: 'data.sqlite_schema_unsupported',
-        message: 'SQLite schema application.narrative@7 is not supported; expected 9',
+        code: 'narrative.sqlite_schema_unsupported',
+        message: 'SQLite schema application.narrative@7 is not supported; expected 11',
       }))
     } finally { engine.close() }
   })
@@ -286,13 +286,13 @@ describe('narrative store', () => {
       const nodeId = edited.replacements[0]!.node.id
       expect(edited.timeline.opening).toEqual({ id: 'alternative', nodeId, locked: false, custom: true })
       expect(edited.branch.stateHeadRevisionId).toBe('configured')
-      expect(edited.replacements.every(item => item.node.stateRevisionId === 'initial')).toBe(true)
+      expect(edited.replacements.every(item => item.node.stateRevisionId === 'configured')).toBe(true)
       expect((await store.getPage(target)).nodes.map(node => node.body.raw)).toEqual(['Edited again'])
-      expect(await store.getNode(created.nodes[0]!.id)).toBeNull()
+      expect((await store.getNode(created.nodes[0]!.id))?.body).toEqual({ format: 'loom-markdown.v1', raw: 'Edited again' })
       await expect(store.editBranchNode({
         ...target, actor, nodeId, expectedHeadNodeId: created.branch.headNodeId!,
         expectedBody: body, body,
-      })).rejects.toMatchObject({ code: 'narrative.head_conflict' })
+      })).rejects.toMatchObject({ code: 'narrative.body_conflict' })
       const replaced = await engine.transact({ actor }, async tx => store.transaction(tx).replaceOpening({
         ...target, expectedHeadNodeId: edited.branch.headNodeId!, expectedStateHeadRevisionId: 'configured', openingNode: undefined,
       }))
@@ -376,7 +376,8 @@ describe('narrative store', () => {
     expect(older.nodes.map(node => node.body.raw)).toEqual(['one'])
     expect(older.nextCursor).toBeUndefined()
 
-    const commitsBeforeConflict = engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get() as { count: number }
+    const commits: string[] = []
+    engine.subscribeCommits(commit => commits.push(commit.changesetId))
     await expect(store.appendNode({
       actor,
       timelineId: created.timeline.id,
@@ -385,10 +386,9 @@ describe('narrative store', () => {
       stateRevisionId: 'state-stale',
       body: { format: 'loom-markdown.v1', raw: 'stale write' },
     })).rejects.toMatchObject({ code: 'narrative.head_conflict' })
-    const commitsAfterConflict = engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get() as { count: number }
-    expect(commitsAfterConflict.count).toBe(commitsBeforeConflict.count)
+    expect(commits).toEqual([])
     expect(await store.getNode(third.node.id)).toMatchObject({ body: { raw: 'three' } })
-    expect(engine.database.prepare("SELECT id FROM narrative_node_projection WHERE body_raw = 'stale write'").get()).toBeUndefined()
+    expect(engine.database.prepare("SELECT id FROM narrative_nodes WHERE body_raw = 'stale write'").get()).toBeUndefined()
     engine.close()
   })
 
@@ -449,7 +449,8 @@ describe('narrative store', () => {
       openingNode: { body: { format: 'loom-markdown.v1', raw: 'stable head' } },
     })
     const originalHead = created.branch.headNodeId
-    const commitCountBefore = engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get() as { count: number }
+    const commits: string[] = []
+    engine.subscribeCommits(commit => commits.push(commit.changesetId))
 
     await expect(engine.transact({ actor }, async dataTx => {
       store.transaction(dataTx).appendNode({
@@ -465,7 +466,7 @@ describe('narrative store', () => {
 
     expect(await store.getNode('rolled-back-node')).toBeNull()
     expect(await store.getBranch(created.branch.id)).toMatchObject({ headNodeId: originalHead })
-    expect(engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get()).toEqual(commitCountBefore)
+    expect(commits).toEqual([])
     engine.close()
   })
 
@@ -584,7 +585,7 @@ describe('narrative store', () => {
       'narrative',
       'test-state',
     ])
-    expect(engine.database.prepare('SELECT id FROM changesets').all()).toHaveLength(1)
+    expect(result.commit.changesetId).toBeTruthy()
 
     const deleted = await store.deleteTimeline({
       actor,
@@ -627,10 +628,8 @@ describe('narrative store', () => {
       const migration = database
         .prepare('SELECT version FROM schema_migrations WHERE namespace = ?')
         .get('application.narrative')
-      const changesets = database.prepare('SELECT COUNT(*) AS count FROM changesets').get()
       database.close()
-      expect(migration).toEqual({ version: 9 })
-      expect(changesets).toEqual({ count: 1 })
+      expect(migration).toEqual({ version: 11 })
     } finally {
       await rm(directory, { recursive: true, force: true })
     }

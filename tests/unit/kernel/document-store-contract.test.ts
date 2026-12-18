@@ -68,16 +68,14 @@ describe('SQLite in-memory document store contract', () => {
       await expect(store.list({ ...query, ownerInstallationId: 'installation-B', cursor: first.nextCursor })).rejects.toThrow()
       expect((await store.list({ ownerInstallationId: null })).items.map(item => item.id)).toEqual(['global'])
       expect((await store.list()).items).toHaveLength(4)
-      const written = await store.write({ id: 'A1', type: 'test.installed', content: { changed: true }, expectedVersion: 1 })
-      expect((await store.get('A1'))?.meta.ownerInstallationId).toBe('installation-A')
-      await store.revertChangeset({ changesetId: written.changesetId, actor })
+      await store.write({ id: 'A1', type: 'test.installed', content: { changed: true }, expectedVersion: 1 })
       expect((await store.get('A1'))?.meta.ownerInstallationId).toBe('installation-A')
     })
   })
 
-  it.each(['write', 'delete', 'transact', 'revert'] as const)('preserves a queued %s after a concurrent transaction rolls back', async operation => {
+  it.each(['write', 'delete', 'transact'] as const)('preserves a queued %s after a concurrent transaction rolls back', async operation => {
     await withStore(create(), async store => {
-      const initial = await store.write({ id: 'kept', type: 'test.queue', content: { text: 'original' }, expectedVersion: 'new' })
+      await store.write({ id: 'kept', type: 'test.queue', content: { text: 'original' }, expectedVersion: 'new' })
       const commits: string[] = []
       store.subscribeCommits(commit => commits.push(commit.changeset.id))
       let ready!: () => void
@@ -95,8 +93,7 @@ describe('SQLite in-memory document store contract', () => {
       const write = { id: 'kept', type: 'test.queue', content: { text: 'updated' }, expectedVersion: 1 } as const
       const next = operation === 'write' ? store.write(write)
         : operation === 'delete' ? store.delete({ id: 'kept', expectedVersion: 1 })
-          : operation === 'revert' ? store.revertChangeset({ changesetId: initial.changesetId, actor })
-            : store.transact({ actor }, tx => tx.write(write))
+          : store.transact({ actor }, tx => tx.write(write))
       const readDuringTransaction = store.get('temporary')
       release()
       await rejected
@@ -104,10 +101,12 @@ describe('SQLite in-memory document store contract', () => {
       expect(await readDuringTransaction).toBeNull()
       expect(await store.get('temporary', { version: 1 })).toBeNull()
       const persisted = await store.get('kept', { includeTombstone: true })
-      expect(persisted?.version).toBe(2)
-      expect(Boolean(persisted?.meta.tombstone)).toBe(operation === 'delete' || operation === 'revert')
-      expect(await store.get('kept', { version: 2, includeTombstone: true })).toEqual(persisted)
-      expect(await store.getChangeset(result.commit.changeset.id)).toEqual(result.commit.changeset)
+      if (operation === 'delete') {
+        expect(persisted).toBeNull()
+      } else {
+        expect(persisted?.version).toBe(2)
+        expect(await store.get('kept', { version: 2 })).toEqual(persisted)
+      }
       expect(commits).toEqual([result.commit.changeset.id])
     })
   })
@@ -140,7 +139,7 @@ describe('SQLite in-memory document store contract', () => {
       const last = await store.list({ type: 'test.page', limit: 2, cursor: second.nextCursor })
       expect(last.items.map(item => item.id)).toEqual(['e'])
       expect(last.nextCursor).toBeUndefined()
-      expect((await store.list({ includeTombstone: true })).items.map(item => item.id)).toEqual(['a', 'b', 'c', 'd', 'e'])
+      expect((await store.list()).items.map(item => item.id)).toEqual(['a', 'c', 'd', 'e'])
     })
   })
 
@@ -208,7 +207,6 @@ describe('SQLite in-memory document store contract', () => {
         })
         return 'done'
       })
-      const persisted = await store.getChangeset(result.changeset.id)
 
       expect(result.value).toBe('done')
       expect(result.changeset).toMatchObject({
@@ -268,9 +266,8 @@ describe('SQLite in-memory document store contract', () => {
       expect(result.commit.documents[0]).not.toHaveProperty('content')
       expect(result.commit.operations[0]).not.toHaveProperty('content')
       expect(commits).toEqual([result.commit])
-      expect(persisted).toEqual(result.changeset)
       expect(await store.get('doc-a')).toMatchObject({ version: 2, content: { text: 'a2' } })
-      expect(await store.get('doc-a', { version: 1 })).toMatchObject({ content: { text: 'a1' } })
+      expect(await store.get('doc-a', { version: 1 })).toBeNull()
     })
   })
 
@@ -293,7 +290,6 @@ describe('SQLite in-memory document store contract', () => {
 
       expect(await store.get('rolled-back')).toBeNull()
       expect(await store.get('rolled-back', { version: 1 })).toBeNull()
-      expect(await store.getChangeset(changesetId)).toBeNull()
       expect(commits).toEqual([])
     })
   })
@@ -314,7 +310,7 @@ describe('SQLite in-memory document store contract', () => {
     })
   })
 
-  it('collapses repeated updates to the same document and restores the transaction-start version', async () => {
+  it('collapses repeated updates to the same document within a transaction', async () => {
     await withStore(create(), async store => {
       await store.write({
         id: 'repeated-update',
@@ -346,17 +342,11 @@ describe('SQLite in-memory document store contract', () => {
           toVersion: 3,
         },
       ])
-
-      await store.revertChangeset({
-        changesetId: updated.changeset.id,
-        actor,
-      })
-
-      expect(await store.get('repeated-update')).toMatchObject({ version: 4, content: { value: 1 } })
+      expect(await store.get('repeated-update')).toMatchObject({ version: 3, content: { value: 3 } })
     })
   })
 
-  it('undoes and redoes document creation', async () => {
+  it('rejects document changeset revert after revision history removal', async () => {
     await withStore(create(), async store => {
       const created = await store.write({
         id: 'created-doc',
@@ -364,130 +354,12 @@ describe('SQLite in-memory document store contract', () => {
         content: { text: 'created' },
         expectedVersion: 'new',
       })
-      const undone = await store.revertChangeset({
+      await expect(store.revertChangeset({
         changesetId: created.changesetId,
         actor,
         reason: 'undo create',
-      })
-
-      expect(await store.get('created-doc')).toBeNull()
-      expect(await store.get('created-doc', { includeTombstone: true })).toMatchObject({ version: 2 })
-      expect(undone.operations).toEqual([
-        expect.objectContaining({ kind: 'delete', documentId: 'created-doc', fromVersion: 1, toVersion: 2 }),
-      ])
-
-      const redone = await store.revertChangeset({
-        changesetId: undone.changesetId,
-        actor,
-        reason: 'redo create',
-      })
-
-      expect(await store.get('created-doc')).toMatchObject({ version: 3, content: { text: 'created' } })
-      expect(redone.operations).toEqual([
-        expect.objectContaining({ kind: 'restore', documentId: 'created-doc', fromVersion: 2, toVersion: 3 }),
-      ])
-    })
-  })
-
-  it('undoes and redoes document updates', async () => {
-    await withStore(create(), async store => {
-      await store.write({
-        id: 'updated-doc',
-        type: 'example.note',
-        content: { text: 'before' },
-        expectedVersion: 'new',
-      })
-      const updated = await store.write({
-        id: 'updated-doc',
-        type: 'example.note',
-        content: { text: 'after' },
-        expectedVersion: 1,
-      })
-      const undone = await store.revertChangeset({
-        changesetId: updated.changesetId,
-        actor,
-      })
-
-      expect(await store.get('updated-doc')).toMatchObject({ version: 3, content: { text: 'before' } })
-
-      await store.revertChangeset({
-        changesetId: undone.changesetId,
-        actor,
-      })
-
-      expect(await store.get('updated-doc')).toMatchObject({ version: 4, content: { text: 'after' } })
-    })
-  })
-
-  it('undoes and redoes tombstone deletion', async () => {
-    await withStore(create(), async store => {
-      await store.write({
-        id: 'deleted-doc',
-        type: 'example.note',
-        content: { ok: true },
-        expectedVersion: 'new',
-      })
-      const deleted = await store.delete({
-        id: 'deleted-doc',
-        expectedVersion: 1,
-      })
-      expect(deleted.commit.documents).toEqual([
-        { id: 'deleted-doc', type: 'example.note', version: 2, tombstoned: true },
-      ])
-      const undone = await store.revertChangeset({
-        changesetId: deleted.changesetId,
-        actor,
-      })
-
-      expect(await store.get('deleted-doc')).toMatchObject({ version: 3, content: { ok: true } })
-      expect(undone.commit.documents).toEqual([
-        { id: 'deleted-doc', type: 'example.note', version: 3, tombstoned: false },
-      ])
-
-      const redone = await store.revertChangeset({
-        changesetId: undone.changesetId,
-        actor,
-      })
-
-      expect(await store.get('deleted-doc')).toBeNull()
-      expect(await store.get('deleted-doc', { includeTombstone: true })).toMatchObject({ version: 4 })
-      expect(redone.commit.documents).toEqual([
-        { id: 'deleted-doc', type: 'example.note', version: 4, tombstoned: true },
-      ])
-    })
-  })
-
-  it('rejects a conflicting multi-document revert without partial writes', async () => {
-    await withStore(create(), async store => {
-      const created = await store.transact({ actor }, async tx => {
-        await tx.write({
-          id: 'conflict-a',
-          type: 'example.note',
-          content: { value: 1 },
-          expectedVersion: 'new',
-        })
-        await tx.write({
-          id: 'conflict-b',
-          type: 'example.note',
-          content: { value: 1 },
-          expectedVersion: 'new',
-        })
-      })
-      await store.write({
-        id: 'conflict-a',
-        type: 'example.note',
-        content: { value: 2 },
-        expectedVersion: 1,
-      })
-
-      await expect(store.revertChangeset({
-        changesetId: created.changeset.id,
-        actor,
-      })).rejects.toThrow('Document version conflict: conflict-a')
-
-      expect(await store.get('conflict-a')).toMatchObject({ version: 2, content: { value: 2 } })
-      expect(await store.get('conflict-b')).toMatchObject({ version: 1, content: { value: 1 } })
-      expect(await store.get('conflict-b', { version: 2 })).toBeNull()
+      })).rejects.toMatchObject({ code: 'document.revert_unsupported' })
+      expect(await store.get('created-doc')).toMatchObject({ version: 1, content: { text: 'created' } })
     })
   })
 })

@@ -40,7 +40,7 @@ async function setup(policy: Record<string, number> = {}) {
     agentTasks: { create: async () => ({ sessionId: crypto.randomUUID() }), invoke, cancel, read: taskRead, acknowledge, dispose },
     tokens: { countText },
   })
-  await service.configure(target, { value: { batchFloors: 2, bufferFloors: 2, lv2Count: 2, lv2Tokens: 12000, ...policy }, expectedVersion: null })
+  await service.configure(target, { value: { batchFloors: 2, bufferFloors: 2, lv2Count: 2, lv2Tokens: 12000, ...policy } })
   const append = async (content?: string) => {
     const branch = await narratives.getBranch(target.branchId)
     assert.exists(branch)
@@ -96,7 +96,6 @@ describe('Story Memory using Runtime Narrative and Extension Record storage', ()
       const draft = (await f.batches())[0]
       expect(draft.source.nodeIds).toEqual(nodes.slice(0, 2).map(node => node.id))
       expect((await f.service.projection(f.target)).memory).toBeNull()
-      await expect(f.service.confirm(f.target, { id: draft.id, version: draft.version - 1 })).rejects.toThrow('摘要已变化')
       await f.confirm(draft.id)
       expect((await f.service.projection(f.target)).memory).toBeNull()
       await f.append('缓冲达到四楼')

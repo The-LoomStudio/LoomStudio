@@ -7,7 +7,6 @@ import { assertCardBundleArtifact, isPromptActivation, parseCardExtensionAdoptio
 import type { JsonValue } from '@loom-studio/shared'
 import {
   isRecord,
-  readNumber,
   readOptionalBoolean,
   readOptionalNumber,
   readOptionalObject,
@@ -40,17 +39,15 @@ export const cardsProcedures = {
   })).query(({ ctx, input }) => ctx.runtime.getCard(input)),
   'attachCardExtensionPackage': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['attachCardExtensionPackage']>[0] => {
     const expectedVersion = readOptionalNumber(params, 'expectedVersion')
-    if (!Number.isSafeInteger(expectedVersion) || expectedVersion! < 1) throw new Error('expectedVersion must be a positive integer')
     const archive = readOptionalObject(params, 'archive')
     if (!archive) throw new Error('archive is required')
     return {
-      cardId: readString(params, 'cardId'), expectedVersion: expectedVersion!,
+      cardId: readString(params, 'cardId'), expectedVersion,
       archive: archive as unknown as import('@loom-studio/application-runtime').AttachCardExtensionPackageInput['archive'],
     }
   })).mutation(({ ctx, input }) => ctx.runtime.attachCardExtensionPackage(input, ctx.request)),
   'detachCardExtensionPackage': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['detachCardExtensionPackage']>[0] => {
     const expectedVersion = readOptionalNumber(params, 'expectedVersion')
-    if (typeof expectedVersion !== 'number' || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new Error('expectedVersion must be a positive integer')
     return {
       cardId: readString(params, 'cardId'), expectedVersion, packageId: readString(params, 'packageId'),
     }
@@ -63,7 +60,7 @@ export const cardsProcedures = {
   })).query(({ ctx, input }) => ctx.runtime.listCards(input)),
   'forkCard': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['forkCard']>[0] => {
     return {
-      cardId: readString(params, 'cardId'), expectedVersion: readNumber(params, 'expectedVersion'),
+      cardId: readString(params, 'cardId'), expectedVersion: readOptionalNumber(params, 'expectedVersion'),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.forkCard(input, ctx.request)),
   'updateCard': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['updateCard']>[0] => {
@@ -95,6 +92,7 @@ export const cardsProcedures = {
       cardId: readString(params, 'cardId'),
       includePlayData: readOptionalBoolean(params, 'includePlayData'),
       includePromptResources: readOptionalBoolean(params, 'includePromptResources'),
+      permanent: readOptionalBoolean(params, 'permanent'),
     }
   })).mutation(async ({ ctx, input }) => {
     const previews = ctx.services?.emitEvent
@@ -116,6 +114,7 @@ export const cardsProcedures = {
       cardIds: readStringArray(params, 'cardIds'),
       includePlayData: readOptionalBoolean(params, 'includePlayData'),
       includePromptResources: readOptionalBoolean(params, 'includePromptResources'),
+      permanent: readOptionalBoolean(params, 'permanent'),
     }
   })).mutation(async ({ ctx, input }) => {
     const previews = ctx.services?.emitEvent
@@ -148,7 +147,7 @@ export const cardsProcedures = {
   'updateCardPromptResources': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['updateCardPromptResources']>[0] => {
     return {
       cardId: readString(params, 'cardId'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
       promptResourceIds: readStringArray(params, 'promptResourceIds'),
       ...(isRecord(params) && params.externalPromptResourceIds !== undefined ? {
         externalPromptResourceIds: readStringArray(params, 'externalPromptResourceIds'),

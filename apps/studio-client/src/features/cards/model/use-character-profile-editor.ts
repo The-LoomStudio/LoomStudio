@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import type { CharacterCardSummary } from './character-card-summary.js'
 import { notify } from '../../../shared/notifications/index.js'
 
-type CardProfilePatch = { cardId: string; expectedVersion: number; name: string; userName: string; description: string; opening?: CharacterCardSummary['opening'] }
+type CardProfilePatch = { cardId: string; expectedVersion?: number; name: string; userName: string; description: string; opening?: CharacterCardSummary['opening'] }
 
 export function useCharacterProfileEditor({ selected, onUpdateCardProfile, refreshDetail, onRefreshCards }: {
   selected: CharacterCardSummary | undefined
@@ -44,7 +44,6 @@ export function useCharacterProfileEditor({ selected, onUpdateCardProfile, refre
     try {
       await onUpdateCardProfile({
         cardId: selected.id,
-        expectedVersion: selected.version,
         name: patch.name ?? selected.name,
         userName: patch.userName ?? (selected.userName ?? ''),
         description: patch.description ?? (selected.description ?? ''),

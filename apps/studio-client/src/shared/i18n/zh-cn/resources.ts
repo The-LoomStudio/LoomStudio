@@ -6,7 +6,7 @@ export const messages = {
   'context.anchors.unassignedHint': "这些条目没有注入目标，不会作为锚点贡献注入。",
   'context.anchors.disabled': "已停用（含上级停用）",
   'promptResource.temporaryHint': "临时查看，不会自动加入当前角色。",
-  'dashboard.open': '统计',
+  'dashboard.open': '统计与数据',
   'promptResource.processingWarning': '提示词处理出现警告，部分 Lore 可能已跳过。请查看构建诊断。',
   'promptResource.invalidResources': '以下资源暂时无法读取；其他资源仍可使用。',
   'promptResource.invalidResourcesHelp': '原始数据已保留。请根据资源 ID 检查来源文件或备份，修复后重新加载。',
@@ -291,6 +291,6 @@ export const messages = {
   'promptResource.cancel': '取消',
   'promptResource.confirmDelete': '解除引用并删除',
   'promptResource.deleteConfirmTitle': '删除提示词资源？',
-  'promptResource.deleteConfirmBody': '“{{name}}”会从引用它的角色卡、Agent 预设和叙事时间线中解除绑定，然后永久删除。此操作无法撤销。',
+  'promptResource.deleteConfirmBody': '“{{name}}”会从引用它的角色卡、Agent 预设和叙事时间线中解除绑定，并移入回收站（保留 30 天后自动清理）。',
   'promptResource.zoneDetail': 'Zone 详情',
 } as const

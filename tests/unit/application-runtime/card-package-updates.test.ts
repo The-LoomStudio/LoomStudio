@@ -163,14 +163,14 @@ describe('Card package attachments', () => {
       expect(review.attachmentChanges[0]).toMatchObject({ requiresAdoption: true, addedContributions: ['renderer:extra'] })
       applied = await f.runtime.applyCardPackageUpdate({ ...input, expectedFingerprint: review.fingerprint })
       const pending = await snapshotLoomScriptMounts({ documents: f.documents }, { kind: 'card', cardId: card.id })
-      expect(pending.snapshots[0]!.documentVersion).toBe(2)
+      expect(pending.snapshots[0]!.documentVersion).toBe(3)
       expect((await f.runtime.listLoomScriptMounts({ target: { kind: 'card', cardId: card.id } })).mounts[0]!.grantedCapabilities).toEqual(['runtime.client'])
       next.scriptAttachments![0]!.script.source = scriptSource('fog.panel', '1.3.0').replace('// ==/LoomScript==', '// @require https://example.test/weather.js\n// ==/LoomScript==')
       input = { ...input, expectedVersion: applied.card.version, artifact: next }
       review = await f.runtime.previewCardPackageUpdate(input)
       expect(review.attachmentChanges[0]).toMatchObject({ requiresAdoption: true, addedContributions: [], addedRequirements: ['https://example.test/weather.js'] })
       await f.runtime.applyCardPackageUpdate({ ...input, expectedFingerprint: review.fingerprint })
-      expect((await snapshotLoomScriptMounts({ documents: f.documents }, { kind: 'card', cardId: card.id })).snapshots[0]!.documentVersion).toBe(2)
+      expect((await snapshotLoomScriptMounts({ documents: f.documents }, { kind: 'card', cardId: card.id })).snapshots[0]!.documentVersion).toBe(4)
 
     } finally { await f.engine.close() }
   })

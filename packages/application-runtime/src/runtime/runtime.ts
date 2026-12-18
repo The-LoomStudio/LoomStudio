@@ -16,7 +16,6 @@ import type {
 } from '../types.js'
 import { applicationActor } from './context.js'
 import { createCardsRuntimeMethods } from './cards-runtime.js'
-import { createCardDirectoryRuntimeMethods } from './card-directory-sync.js'
 import { createNarrativeRuntimeMethods } from './narrative-runtime.js'
 import { createSwipeRuntimeMethods } from './swipe-runtime.js'
 import { createAgentsRuntimeMethods } from './agents-runtime.js'
@@ -41,15 +40,19 @@ import { createMacroConfigurationRuntimeMethods } from './macros-runtime.js'
 import { buildExtensionPrompt } from '../prompt/extension-prompt.js'
 import { readAvailableExtensionInstallations } from './extension-resource-access.js'
 import { extensionInstallationId } from '@loom-studio/extension-sdk'
-import { assertTimelineExtensionLease, beginTimelineExtensionWork, createTimelineExtensionParticipationMethods, runTimelineExtensionWork } from '../extensions/timeline-participation.js'
+import { assertTimelineExtensionActive, beginTimelineExtensionWork, createTimelineExtensionParticipationMethods, hasActiveTimelineExtensionWork, runTimelineExtensionWork } from '../extensions/timeline-participation.js'
 import { inspectTimelineExtensionResources } from '../extensions/resource-inspection.js'
-import { createTimelineExtensionRecoveryMethods } from '../extensions/timeline-recovery.js'
-import { createTimelineExtensionAdoptionMethods } from '../extensions/timeline-adoption.js'
+import { createTimelineExtensionAdoptionMethods } from '../extensions/timeline-extension-init.js'
 import { createTimelineExtensionStateInitializationMethods } from '../extensions/timeline-state-initialization.js'
+import { createTrashRuntimeMethods } from './trash-runtime.js'
+import { createAgentCheckpointsRuntimeMethods } from './agent-checkpoints-runtime.js'
 
 export function createApplicationRuntime(options: ApplicationRuntimeOptions): ApplicationRuntime {
   const ctx: ApplicationRuntimeContext = createApplicationRuntimeContext(options)
   const agentsRuntime = createAgentsRuntimeMethods(ctx)
+  const narrativeRuntime = createNarrativeRuntimeMethods(ctx)
+  const promptRuntime = createPromptRuntimeMethods(ctx)
+  const trashRuntime = createTrashRuntimeMethods(ctx)
   const runs = createAgentRunService(agentsRuntime)
 
   return {
@@ -76,7 +79,6 @@ export function createApplicationRuntime(options: ApplicationRuntimeOptions): Ap
               id: definition.id,
               type: applicationDocumentTypes.agentTool,
               content: toAgentToolContent(definition, content.createdAt, timestamp),
-              expectedVersion: existing.version,
               actor: applicationActor,
               reason: 'application.initializePromptResources',
             })
@@ -87,49 +89,52 @@ export function createApplicationRuntime(options: ApplicationRuntimeOptions): Ap
           id: definition.id,
           type: applicationDocumentTypes.agentTool,
           content: toAgentToolContent(definition, timestamp),
-          expectedVersion: 'new',
+          ifNotExists: true,
           actor: applicationActor,
           reason: 'application.initializePromptResources',
         })
       }
       await refreshAgentToolRegistry(ctx)
+      await trashRuntime.purgeExpiredTrash()
+      await ctx.agentCheckpoints.prune()
     },
 
     ...createCardsRuntimeMethods(ctx),
     ...createCardPackageUpdateMethods(ctx),
-    ...createCardDirectoryRuntimeMethods(ctx),
     ...createStateMigrationMethods(ctx),
     ...createResourceAuthoringRuntimeMethods(ctx),
-    ...createNarrativeRuntimeMethods(ctx),
+    ...narrativeRuntime,
+    ...trashRuntime,
+    ...createAgentCheckpointsRuntimeMethods(ctx),
     ...createSwipeRuntimeMethods(ctx),
     ...agentsRuntime,
     runs,
-    buildExtensionPrompt: async (input, target, packageId, lease, requestContext) => {
-      if (lease) {
-        if (lease.installationId !== extensionInstallationId(packageId, target)) throw new Error('Prompt execution belongs to another installation')
-        await assertTimelineExtensionLease(ctx, ctx.documents, lease)
+    hasActiveWork: () => runs.hasActiveRuns() || hasActiveTimelineExtensionWork(ctx.documents),
+    buildExtensionPrompt: async (input, target, packageId, timelineId, requestContext) => {
+      const installationId = extensionInstallationId(packageId, target)
+      if (timelineId) {
+        await assertTimelineExtensionActive(ctx, ctx.documents, timelineId, installationId)
       }
-      const timeline = lease ? await ctx.narratives?.getTimeline(lease.timelineId) : undefined
+      const timeline = timelineId ? await ctx.narratives?.getTimeline(timelineId) : undefined
       const cardId = timeline?.createdFrom?.cardId ?? (target.kind === 'card' ? target.cardId : undefined)
       const buildId = ctx.createId('build')
       const observation: ObservationBuild = {}
       const startedAt = performance.now()
       ctx.observations.capture(() => ctx.observations.write({
         id: buildId, kind: 'build', title: `${packageId} · Prompt Build`, status: 'running',
-        timelineId: lease?.timelineId,
-        origin: { ...requestContext?.observationOrigin, actor: `extension:${packageId}`, packageId, installationId: extensionInstallationId(packageId, target) },
+        timelineId,
+        origin: { ...requestContext?.observationOrigin, actor: `extension:${packageId}`, packageId, installationId },
       }))
       try {
         const result = await buildExtensionPrompt({
           observation,
           build: input,
           promptResources: ctx.promptResources,
-          installations: await readAvailableExtensionInstallations(ctx.documents, cardId, lease?.timelineId),
-          owner: { installationId: extensionInstallationId(packageId, target), packageId },
+          installations: await readAvailableExtensionInstallations(ctx.documents, cardId, timelineId),
+          owner: { installationId, packageId },
           processors: ctx.promptProcessors,
           ...(cardId ? { cardId } : {}),
         })
-        if (lease) await assertTimelineExtensionLease(ctx, ctx.documents, lease)
         ctx.observations.capture(() => ctx.observations.patch(buildId, {
           status: 'completed', durationMs: performance.now() - startedAt,
           availability: observation.diagnostics?.some(item => item && typeof item === 'object' && 'code' in item && String(item.code).startsWith('observation.')) ? 'partial' : 'recorded',
@@ -145,7 +150,7 @@ export function createApplicationRuntime(options: ApplicationRuntimeOptions): Ap
       }
     },
     ...createMacroConfigurationRuntimeMethods(ctx),
-    ...createPromptRuntimeMethods(ctx),
+    ...promptRuntime,
     ...createPromptPackageUpdateMethods(ctx),
     ...createSearchRuntimeMethods(ctx),
     ...createStateRuntimeMethods(ctx),
@@ -156,13 +161,11 @@ export function createApplicationRuntime(options: ApplicationRuntimeOptions): Ap
     ...createProvidersRuntimeMethods(ctx),
     ...createExtensionsRuntimeMethods(ctx),
     ...createTimelineExtensionParticipationMethods(ctx),
-    ...createTimelineExtensionRecoveryMethods(ctx),
     ...createTimelineExtensionAdoptionMethods(ctx),
     ...createTimelineExtensionStateInitializationMethods(ctx),
     runTimelineExtensionWork: (input, work) => runTimelineExtensionWork(ctx, input, work),
     beginTimelineExtensionWork: input => beginTimelineExtensionWork(ctx, input),
     inspectTimelineExtensionResources: input => inspectTimelineExtensionResources(ctx, input),
-    assertTimelineExtensionWork: lease => assertTimelineExtensionLease(ctx, ctx.documents, lease),
     ...createLoomScriptsRuntimeMethods(ctx),
     ...createOfficialContentRuntimeMethods(ctx),
   }

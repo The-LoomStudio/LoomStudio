@@ -5,7 +5,7 @@ import type { PromptResource } from '../../../../apps/studio-client/src/entities
 import { createTranslator } from '../../../../apps/studio-client/src/shared/i18n/index.js'
 
 describe('Prompt Resource command outcomes', () => {
-  it.each(['create', 'createPreset', 'duplicate', 'import', 'importZip', 'delete'] as const)('%s distinguishes rejection from committed mutation with failed refresh', async operation => {
+  it.each(['create', 'createPreset', 'duplicate', 'import', 'delete'] as const)('%s distinguishes rejection from committed mutation with failed refresh', async operation => {
     const resource = {
       id: 'created', version: 1, resourceKind: operation === 'createPreset' ? 'preset' : 'lore',
       rootNode: { id: 'root', kind: 'folder', label: 'Created' },
@@ -35,7 +35,6 @@ describe('Prompt Resource command outcomes', () => {
         case 'createPreset': return commands.createPromptResource('preset')
         case 'duplicate': return commands.duplicatePromptResource('original')
         case 'import': return commands.importPromptResource(new File(['{}'], 'resource.json'))
-        case 'importZip': return commands.importPromptResourceZip(new File(['zip'], 'resource.zip'))
         case 'delete': return commands.deletePromptResource('created')
       }
     }

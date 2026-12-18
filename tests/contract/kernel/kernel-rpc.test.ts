@@ -221,13 +221,9 @@ describe('kernel rpc contract', () => {
     expect(events[1]?.meta.callId).toBe('call-3')
   })
 
-  it('reads and reverts changesets with client call metadata', async () => {
+  it('reads changesets with client call metadata and rejects unsupported document revert', async () => {
     const { kernel, documents } = createTestKernel()
-    const events: Array<{
-      name: string
-      payload: { changesetId: string; operations: Array<{ kind: string; entityId: string }> }
-      meta: { correlationId?: string; callId?: string; parentCallId?: string }
-    }> = []
+    const events: unknown[] = []
     await kernel.start()
     const created = await documents.write({
       id: 'example.doc:undo',
@@ -238,74 +234,21 @@ describe('kernel rpc contract', () => {
       correlationId: 'corr-create',
       callId: 'call-create',
     })
-    const read = await documents.getChangeset(created.commit.changesetId)
-    kernel.getEventBus().subscribe(['data.changed'], event => { events.push(event as never) })
-
-    const reverted = await documents.revertChangeset({
-      changesetId: created.commit.changesetId,
-      actor: { kind: 'client', id: 'client-undo' },
-      reason: 'undo create',
-      correlationId: 'corr-undo',
-      callId: 'call-undo',
-      parentCallId: 'call-create',
-    })
-    const revertChangeset = await documents.getChangeset(reverted.commit.changesetId)
-
-    expect(read).toMatchObject({
-      id: created.commit.changesetId,
-      createdBy: { kind: 'client', id: 'client-create' },
-      correlationId: 'corr-create',
-    })
-    expect(await documents.get('example.doc:undo')).toBeNull()
-    expect(revertChangeset).toMatchObject({
-      id: reverted.commit.changesetId,
-      createdBy: { kind: 'client', id: 'client-undo' },
-      reason: 'undo create',
-      correlationId: 'corr-undo',
-      callId: 'call-undo',
-      parentCallId: 'call-create',
-    })
-    expect(events).toHaveLength(1)
-    expect(events[0]).toMatchObject({
-      name: 'data.changed',
-      payload: {
-        changesetId: reverted.commit.changesetId,
-        operations: [{ kind: 'delete', entityId: 'example.doc:undo' }],
-      },
-      meta: { correlationId: 'corr-undo', callId: 'call-undo', parentCallId: 'call-create' },
-    })
-  })
-
-  it('emits no data.changed when revert conflicts', async () => {
-    const { kernel, documents } = createTestKernel()
-    const events: unknown[] = []
-    await kernel.start()
-    const created = await documents.write({
-      id: 'example.doc:conflicting-undo',
-      type: 'example.doc',
-      content: { value: 1 },
-      expectedVersion: 'new',
-      actor: { kind: 'client', id: 'client-conflict' },
-    })
-    await documents.write({
-      id: 'example.doc:conflicting-undo',
-      type: 'example.doc',
-      content: { value: 2 },
-      expectedVersion: 1,
-      actor: { kind: 'client', id: 'client-conflict' },
-    })
     kernel.getEventBus().subscribe(['data.changed'], event => { events.push(event) })
 
     await expect(documents.revertChangeset({
       changesetId: created.commit.changesetId,
-      actor: { kind: 'client', id: 'client-conflict' },
-    })).rejects.toMatchObject({ code: 'document.conflict' })
+      actor: { kind: 'client', id: 'client-undo' },
+      reason: 'undo create',
+    })).rejects.toMatchObject({ code: 'document.revert_unsupported' })
 
-    expect(events).toHaveLength(0)
-    expect(await documents.get('example.doc:conflicting-undo')).toMatchObject({
-      version: 2,
-      content: { value: 2 },
+    expect(created.commit.changeset).toMatchObject({
+      id: created.commit.changesetId,
+      createdBy: { kind: 'client', id: 'client-create' },
+      correlationId: 'corr-create',
     })
+    expect(events).toHaveLength(0)
+    expect(await documents.get('example.doc:undo')).toMatchObject({ version: 1, content: { ok: true } })
   })
 })
 
@@ -327,14 +270,6 @@ it('compacts large UTF-8 commits and rollback summaries into a single frame with
     expect.objectContaining({ store: 'documents', kind: 'create', entityType: 'test.note', count: 1000 }),
   ])
 
-  const reverted = await documents.revertChangeset({
-    changesetId: result.commit.changesetId,
-    actor: { kind: 'system', id: 'test' },
-  })
-  expect(events).toHaveLength(2)
-  expect(events[1]?.payload.changesetId).toBe(reverted.commit.changesetId)
-  expect(events[1]?.payload.overflow).toBe(true)
-  expect(Buffer.byteLength(JSON.stringify(events[1]?.payload), 'utf8')).toBeLessThanOrEqual(65536)
   expect(diagnostics.list()).toHaveLength(0)
 })
 
@@ -394,7 +329,7 @@ it('preserves attribution scope when compacting >32 KiB real SQLite document com
   expect(diagnostics.list()).toHaveLength(0)
 })
 
-it('reports notification failure without changing successful write or revert results', async () => {
+it('reports notification failure without changing successful write or delete results', async () => {
   const { kernel, documents, diagnostics } = createTestKernel()
   await kernel.start()
   const events = kernel.getEventBus()
@@ -402,15 +337,16 @@ it('reports notification failure without changing successful write or revert res
     throw new Error('notification unavailable')
   })
   try {
-    const created = await documents.write({
+    await documents.write({
       id: 'test:notify-failure',
       type: 'test.note',
       content: {},
       expectedVersion: 'new',
       actor: { kind: 'system', id: 'test' },
     })
-    await expect(documents.revertChangeset({
-      changesetId: created.commit.changesetId,
+    await expect(documents.delete({
+      id: 'test:notify-failure',
+      expectedVersion: 1,
       actor: { kind: 'system', id: 'test' },
     })).resolves.toHaveProperty('commit.changesetId')
     expect(diagnostics.list().every(item => item.code === 'event.commit_notification_failed' && item.message.includes('committed'))).toBe(true)

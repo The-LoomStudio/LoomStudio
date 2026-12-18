@@ -27,6 +27,7 @@ import {
 } from '../extension-host/index.js'
 import { writeJsonAtomically } from '../platform/atomic-json.js'
 import type {
+  BundledDependencyPreview,
   ExtensionManagementService,
   ExtensionModuleBatchResult,
   ExtensionModuleCapabilityGrants,
@@ -38,6 +39,7 @@ import type {
   RemoteInstallResult,
   RemovedExtensionPackageResources,
 } from '../types.js'
+import { planBundledDependencies } from './bundled-dependencies.js'
 import {
   acquireExtension,
   checkGitUpdate,
@@ -183,6 +185,7 @@ export type ServerExtensionManagerOptions = {
   exportExtensionArchive?(input: { archive: Uint8Array; packageId: string; version: string; installationId: string }): Promise<Uint8Array>
   readCardPackage(input: { cardId: string; packageId: string; source?: 'installed' }): Promise<{ cardVersion: number; archive: { packageId: string; version: string; archiveBase64: string } }>
   listInstallations(): Promise<ListExtensionInstallationsResult>
+  assertNoActiveWork?(action: string, packageId?: string): void | Promise<void>
   assertDependencyConsumers?(packageId: string, target: ExtensionInstallationTarget, nextVersion?: string): Promise<void>
   importPackageResources(input: ExtensionPackageResourceImportInput): Promise<ExtensionPackageResourceImportOutput>
   previewPackageResources(input: ExtensionPackageResourcePreviewInput): Promise<ExtensionPackageResourcesPreview>
@@ -235,6 +238,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
     const expected = catalogFingerprint()
     const root = workspace ?? await createDownloadWorkspace()
     const candidates = new Map<string, ExtensionCandidate>()
+    const bundledPreviews: BundledDependencyPreview[] = []
     const visiting = new Set<string>()
     try {
       async function visit(source: unknown, dependency?: { id: string; version: string }, depth = 0): Promise<void> {
@@ -259,6 +263,32 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
           replacement = manifest.id
         }
         visiting.add(manifest.id)
+        if (manifest.bundledDependencies?.length) {
+          const installedVersions = new Map<string, { version: string }>([
+            ...[...catalog.entries()].map(([id, record]) => [id, { version: record.manifest.version }] as const),
+            ...[...candidates.entries()].map(([id, item]) => [id, { version: item.manifest.version }] as const),
+          ])
+          const planned = await planBundledDependencies({
+            packageDirectory: candidate.directory,
+            manifest,
+            installedPackages: installedVersions,
+            stagingRoot: root,
+            loadPromptResourceFiles: options.loadPromptResourceFiles,
+          })
+          for (const item of planned) {
+            bundledPreviews.push({
+              packageId: item.packageId,
+              bundledVersion: item.bundledVersion,
+              requiredVersion: item.requiredVersion,
+              ...(item.installedVersion ? { installedVersion: item.installedVersion } : {}),
+              action: item.action,
+              reason: item.reason,
+            })
+            if (item.action === 'install' && item.candidate && !candidates.has(item.packageId)) {
+              candidates.set(item.packageId, item.candidate)
+            }
+          }
+        }
         for (const item of manifest.dependencies ?? []) {
           if (item.target === 'card') throw new Error('Global extension cannot depend on a Card installation')
           if (visiting.has(item.id)) throw new Error(`Extension dependency cycle: ${item.id}`)
@@ -306,12 +336,16 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
       }, 10 * 60_000)
       timer.unref()
       prepared.set(token, { root, candidates: [...candidates.values()], replacement, expected, timer })
-      return { token, packages: await Promise.all([...candidates.values()].map(async item => ({
-        packageId: item.manifest.id, version: item.manifest.version, displayName: item.manifest.displayName, description: item.manifest.description, installedBytes: await packageBytes(item.directory),
-        ...(item.source ? { source: { ...item.source } } : {}), ...(item.commit ? { commit: item.commit } : {}),
-        replacing: item.manifest.id === replacement,
-        modules: (item.manifest.modules ?? []).map(module => ({ id: module.id, runtime: module.runtime, capabilities: module.capabilities ?? {} })),
-      }))) }
+      return {
+        token,
+        packages: await Promise.all([...candidates.values()].map(async item => ({
+          packageId: item.manifest.id, version: item.manifest.version, displayName: item.manifest.displayName, description: item.manifest.description, installedBytes: await packageBytes(item.directory),
+          ...(item.source ? { source: { ...item.source } } : {}), ...(item.commit ? { commit: item.commit } : {}),
+          replacing: item.manifest.id === replacement,
+          modules: (item.manifest.modules ?? []).map(module => ({ id: module.id, runtime: module.runtime, capabilities: module.capabilities ?? {} })),
+        }))),
+        ...(bundledPreviews.length ? { bundledDependencies: bundledPreviews } : {}),
+      }
     } catch (error) {
       await rm(root, { recursive: true, force: true })
       throw error
@@ -745,6 +779,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
   }
   async function disableModule(packageId: string, moduleId: string, target?: ExtensionInstallationTarget): Promise<ManagedExtensionModule> {
     assertInitialized(initialized)
+    await options.assertNoActiveWork?.('disableModule', packageId)
     const record = packageRecord(packageId, target)
     const moduleManifest = requireModule(record.manifest, moduleId)
     const previous = readDesiredState(options.stateStore, packageId, moduleId, target)
@@ -933,6 +968,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
       return prepareSources([source], value.packageId)
     }),
     commitRemoteInstall: token => serialize(async (): Promise<RemoteInstallResult> => {
+      await options.assertNoActiveWork?.('commitRemoteInstall')
       const batch = prepared.get(token)
       if (!batch) throw new Error('Install preview expired. Prepare the download again.')
       prepared.delete(token)
@@ -1157,6 +1193,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
 
     updateCardPackage: input => serialize(async () => {
       assertInitialized(initialized)
+      await options.assertNoActiveWork?.('updateCardPackage', input.packageId)
       const target = { kind: 'card' as const, cardId: input.cardId }
       const previous = packageRecord(input.packageId, target)
       const installations = (await options.listInstallations()).installations
@@ -1195,6 +1232,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
 
     uninstallCardPackage: input => serialize(async () => {
       assertInitialized(initialized)
+      await options.assertNoActiveWork?.('uninstallCardPackage', input.packageId)
       const target = { kind: 'card' as const, cardId: input.cardId }
       const record = packageRecord(input.packageId, target)
       const installations = (await options.listInstallations()).installations
@@ -1236,6 +1274,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
 
     uninstallPackage: (packageId, version, deleteData) => serialize(async () => {
       assertInitialized(initialized)
+      await options.assertNoActiveWork?.('uninstallPackage', packageId)
       const record = requirePackage(catalog, packageId)
       if (deleteData && !options.deleteData) throw new Error('Extension data deletion is unavailable')
       await options.assertDependencyConsumers?.(packageId, { kind: 'global' })
@@ -1302,6 +1341,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
 
     reloadModule: (packageId, moduleId, target) => serialize(async () => {
       assertInitialized(initialized)
+      await options.assertNoActiveWork?.('reloadModule', packageId)
       const record = packageRecord(packageId, target)
       if (!record.available) throw new Error(`Extension package is unavailable: ${packageId}`)
       const moduleManifest = requireModule(record.manifest, moduleId)

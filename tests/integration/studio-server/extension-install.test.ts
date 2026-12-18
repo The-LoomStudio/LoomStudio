@@ -174,9 +174,8 @@ describe('Studio Server Extension Package install lifecycle', () => {
     await expect(readFile(join(root, 'app/extensions/example.installed/manifest.json'))).rejects.toMatchObject({ code: 'ENOENT' })
     const secondDatabase = new DatabaseSync(localPaths.databaseFile, { readOnly: true })
     try {
-      const doc = secondDatabase.prepare('SELECT content_json, tombstoned FROM documents WHERE id = ?').get('example.installed:data') as { content_json: string; tombstoned: number } | undefined
+      const doc = secondDatabase.prepare('SELECT content_json FROM documents WHERE id = ?').get('example.installed:data') as { content_json: string } | undefined
       expect(doc).toBeDefined()
-      expect(doc!.tombstoned).toBe(0)
       expect(JSON.parse(doc!.content_json)).toEqual({ retained: true })
       const remaining = secondDatabase.prepare('SELECT installation_id FROM extension_installations WHERE installation_id LIKE ?').all('%example.installed%')
       expect(remaining).toEqual([])
@@ -390,7 +389,7 @@ async function writeTestPackage(root: string): Promise<string> {
   const directory = join(root, 'package-source')
   await mkdir(join(directory, 'dist'), { recursive: true })
   await writeFile(join(directory, 'manifest.json'), JSON.stringify({
-    manifestVersion: 2,
+    manifestVersion: 3,
     id: 'example.installed',
     version: '1.0.0',
     displayName: 'Installed Example',

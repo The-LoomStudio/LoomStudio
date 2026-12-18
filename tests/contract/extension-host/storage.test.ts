@@ -77,12 +77,12 @@ export function activate(ctx) {
     expect(records.map(item => item.id)).toEqual([record.id])
     expect(validatedScopes).toContainEqual({ kind: 'timeline', timelineId: 'timeline-1' })
     expect(validatedRefs).toContainEqual({ kind: 'narrative-node', timelineId: 'timeline-1', nodeId: 'node-1' })
-    expect((await documents.get(record.id, { includeTombstone: true }))?.meta.tombstone).toBeDefined()
+    expect(await documents.get(record.id)).toBeNull()
     expect(documentEvents.some(event => JSON.stringify(event).includes('airp.extensionConfig'))).toBe(true)
     expect(documentEvents.some(event => JSON.stringify(event).includes('airp.extensionRecord'))).toBe(true)
   })
 
-  it('requires optimistic versions and blocks cross-package storage access', async () => {
+  it('allows last-write-wins config overwrites and blocks cross-package storage access', async () => {
     const { kernel, extensionHost, documents } = createExtensionHostHarness()
     await kernel.start()
     await documents.write({
@@ -96,7 +96,7 @@ export function activate(ctx) {
         createdAt: '2026-08-27T00:00:00.000Z',
         updatedAt: '2026-08-27T00:00:00.000Z',
       },
-      expectedVersion: 'new',
+      ifNotExists: true,
       actor: { kind: 'kernel', id: 'test' },
       meta: { ownerExtensionId: 'other.package' },
     })
@@ -123,15 +123,13 @@ export function activate(ctx) {
     await extensionHost.activate('example.storageGuard', 'server')
     await kernel.callRpc('example.storageGuard.createConfig')
 
-    await expect(kernel.callRpc('example.storageGuard.overwriteConfig')).rejects.toThrow('expectedVersion is required')
+    await expect(kernel.callRpc('example.storageGuard.overwriteConfig')).resolves.toMatchObject({ value: { ok: false }, version: 2 })
     await expect(kernel.callRpc('example.storageGuard.readOther')).rejects.toThrow('owned by another package')
     await expect(kernel.callRpc('example.storageGuard.createUnvalidatedBinding')).rejects.toThrow('validation is not available')
   })
 
-  it('reverts canonical Config changes and keeps storage across Extension restarts', async () => {
-    const { kernel, extensionHost, documents } = createExtensionHostHarness()
-    const changesetIds: string[] = []
-    documents.subscribeCommits(commit => changesetIds.push(commit.changeset.id))
+  it('keeps canonical Config storage across Extension restarts', async () => {
+    const { kernel, extensionHost } = createExtensionHostHarness()
     await kernel.start()
     const rpc = ['write', 'read'].map(name => ({ name: `example.storageRestart.${name}` }))
     const dir = createExtensionFixture('storage-restart-extension', {
@@ -153,17 +151,10 @@ export function activate(ctx) {
     await extensionHost.activate('example.storageRestart', 'server')
     const created = await kernel.callRpc<{ version: number }>('example.storageRestart.write', { value: 'violet' })
     await kernel.callRpc('example.storageRestart.write', { value: 'blue', expectedVersion: created.version })
-    const updateChangesetId = changesetIds.at(-1)!
-
-    await documents.revertChangeset({
-      changesetId: updateChangesetId,
-      actor: { kind: 'client', id: 'test-client' },
-      reason: 'test.undo-extension-config',
-    })
-    await expect(kernel.callRpc('example.storageRestart.read')).resolves.toMatchObject({ value: 'violet' })
+    await expect(kernel.callRpc('example.storageRestart.read')).resolves.toMatchObject({ value: 'blue' })
 
     await extensionHost.dispose('example.storageRestart', 'server')
     await extensionHost.activate('example.storageRestart', 'server')
-    await expect(kernel.callRpc('example.storageRestart.read')).resolves.toMatchObject({ value: 'violet' })
+    await expect(kernel.callRpc('example.storageRestart.read')).resolves.toMatchObject({ value: 'blue' })
   })
 })

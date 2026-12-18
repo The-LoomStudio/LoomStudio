@@ -1,5 +1,5 @@
 export const messages = {
-  'dashboard.title': '统计',
+  'dashboard.title': '统计与数据',
   'dashboard.views.overview': '概览',
   'dashboard.views.usage': '模型用量',
   'dashboard.views.play': '游玩统计',

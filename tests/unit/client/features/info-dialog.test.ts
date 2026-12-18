@@ -35,7 +35,7 @@ it('loads bindings only on inspection and closes a nested inspector without clos
   expect(getBindings).toHaveBeenCalledExactlyOnceWith('lore')
   const inspector = parent.querySelector('dialog')!
   expect(inspector.open).toBe(true)
-  expect(inspector.textContent).toContain('测试角色')
+  await vi.waitFor(() => expect(inspector.textContent).toContain('测试角色'))
   expect(inspector.querySelector('details')).toBeNull()
   await act(async () => inspector.dispatchEvent(new Event('cancel', { cancelable: true })))
   expect(parent.querySelector('dialog')).toBeNull()

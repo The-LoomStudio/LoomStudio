@@ -9,21 +9,24 @@ import { StreamingViewport } from '../../shared/ui/streaming-viewport/streaming-
 import { UserIdentity, type UserIdentityView } from '../../shared/ui/user-identity/user-identity.js'
 import { ContentErrorBoundary } from '../../shared/ui/content-error-boundary.js'
 import { SelectionToolbar, appendQuote } from '../../shared/ui/selection-toolbar/selection-toolbar.js'
-import { BookOpen, Check, MoreHorizontal, Pencil, ChevronDown, Copy, Plus, Trash2 } from 'lucide-react'
-import { lazy, memo, Suspense, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { BookOpen, Check, History, MoreHorizontal, Pencil, ChevronDown, Copy, Plus, Trash2 } from 'lucide-react'
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import type { StudioApi } from '../../shared/api/studio-api.js'
 import type { AgentTranscriptEntry as AgentTranscriptEntryEntity, AgentPreset, AgentSession, CardSummary, NarrativeTimeline, ProviderAccount } from '../../entities/index.js'
 import type { Translator } from '../../shared/i18n/index.js'
 import type { ActiveAgentRun } from '../../features/narrative-runtime/model/use-narrative-runtime.js'
+import { useComposerDraftStore } from '../../features/narrative-runtime/model/composer-draft-store.js'
 import { useCopyFeedback } from '../../shared/hooks/use-copy-feedback.js'
 import { DisplayProjectionStatus } from '../../features/message-content/ui/display-projection-status.js'
 import { messageCodeBlockLabels } from '../../features/message-content/ui/message-code-block-labels.js'
 import { useConversationViewport } from '../../shared/ui/conversation-viewport/use-conversation-viewport.js'
 import type { MarkdownCodeBlockLabels } from '../../shared/ui/markdown-content/markdown-code-block.js'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, SkeletonText } from '@loom-studio/ui'
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, SkeletonText } from '@loom-studio/ui'
 import { confirm } from '../../shared/ui/confirm-dialog/index.js'
 import { ConversationMessageAction, ConversationMessageChrome } from '../../shared/ui/conversation-message-chrome/conversation-message-chrome.js'
 import { ChatComposer } from '../chat-composer/chat-composer.js'
 import { AgentMutationApprovalDialog } from './agent-mutation-approval-dialog.js'
+import { AgentCheckpointDialog } from './agent-checkpoint-dialog.js'
 import { RunRecoveryControls, type RunRecoveryControlsProps } from '../../features/narrative-runtime/ui/run-recovery-controls.js'
 import type { ClientRendererHost } from '../../shared/extension-renderer-runtime/client-renderer-host.js'
 import { RendererNodeMountHost } from '../../features/extension-renderers/ui/renderer-node-mount-host.js'
@@ -39,6 +42,8 @@ const ConversationMarkdown = lazy(async () => {
 })
 
 export type AgentChatPanelProps = RunRecoveryControlsProps & AttachmentComposerProps & {
+  checkpointsApi?: StudioApi['agentCheckpoints']
+  onCheckpointRestored?(): Promise<void> | void
   onReviseInput?: ReviseUserInput
   userIdentity?: UserIdentityView
   active?: boolean
@@ -48,8 +53,10 @@ export type AgentChatPanelProps = RunRecoveryControlsProps & AttachmentComposerP
   displayProjection?: DisplayProjection
   busy: boolean
   activeRun?: ActiveAgentRun
-  input: string
+  input?: string
   messages: AgentTranscriptEntryEntity[]
+  hasOlderMessages?: boolean
+  onLoadOlderMessages?(): Promise<void> | void
   profiles: AgentPreset[]
   providerAccounts: ProviderAccount[]
   rendererHost?: ClientRendererHost
@@ -87,12 +94,41 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
   const summaryControl = !props.busy && props.activeRun?.status !== 'running' && props.activeRun?.status !== 'suspended' ? props.summaryControl : undefined
   const recovery = props.runRecovery?.target === 'agent' ? props.runRecovery : undefined
   const disconnected = props.runRecovery?.status === 'disconnected'
-  const canSend = Boolean(props.input.trim() || props.attachments?.length) && (props.attachments ?? []).every(item => item.attachment) && !disconnected && !props.runRecoveryBusy && props.sessionReady !== false && Boolean(props.selectedProfileId)
+  const storeAgentInput = useComposerDraftStore(s => s.agentInput)
+  const currentInput = props.input ?? storeAgentInput
+  const canSend = Boolean(currentInput.trim() || props.attachments?.length) && (props.attachments ?? []).every(item => item.attachment) && !disconnected && !props.runRecoveryBusy && props.sessionReady !== false && Boolean(props.selectedProfileId)
   const [createOpen, setCreateOpen] = useState(false)
+  const [checkpointCounts, setCheckpointCounts] = useState<Record<string, number>>({})
+  const [activeCheckpointRunId, setActiveCheckpointRunId] = useState<string>()
   const approval = props.activeRun?.approval
   const approvalKey = approval ? `${props.activeRun!.runId}:${approval.requestId}` : undefined
   const [hiddenApproval, setHiddenApproval] = useState<string>()
   const { feedback: copyState, copy: copyText } = useCopyFeedback()
+
+  const sessionIdForCheckpoints = props.session?.id
+  const activeRunStatus = props.activeRun?.status
+  useEffect(() => {
+    if (!props.checkpointsApi || !sessionIdForCheckpoints) {
+      setCheckpointCounts({})
+      return
+    }
+    if (activeRunStatus === 'running') return
+    let cancelled = false
+    void props.checkpointsApi.list({ sessionId: sessionIdForCheckpoints, limit: 50 }).then(
+      result => {
+        if (cancelled) return
+        const counts: Record<string, number> = {}
+        for (const run of result.runs) {
+          if (run.entities.length > 0) counts[run.runId] = run.entities.length
+        }
+        setCheckpointCounts(counts)
+      },
+      () => {
+        if (!cancelled) setCheckpointCounts({})
+      },
+    )
+    return () => { cancelled = true }
+  }, [props.checkpointsApi, sessionIdForCheckpoints, props.messages.length, activeRunStatus])
 
   const effectiveMessages = props.messages
   const renderItems = useMemo(() => {
@@ -133,12 +169,67 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
     for (const row of pending) result.push({ kind: 'summary-activity', id: row.id, content: row.content })
     return result
   }, [effectiveMessages, props.summaryRows, props.summaryCoverage, props.activeRun])
+
+  const lastAssistantMessageIdByRun = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const item of renderItems) {
+      if (item.kind === 'message' && item.role === 'assistant' && item.message.runId) {
+        map.set(item.message.runId, item.id)
+      }
+    }
+    return map
+  }, [renderItems])
   const { scrollRef: conversationRef, contentRef, listRef, headerRef, virtualizer, scrollMargin, onScroll, smooth } = useConversationViewport({
     items: renderItems,
     restoration: props.scrollRestorationScope ? { view: 'session', scope: props.scrollRestorationScope } : undefined,
     active: props.active,
     scopeId: props.session?.id,
+    anchorReadingPosition: true,
   })
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const pendingPrependAnchorRef = useRef<{ prevCount: number; prevScrollHeight: number; prevScrollTop: number } | undefined>(undefined)
+  const lastOlderTriggerCountRef = useRef<number>(-1)
+  useLayoutEffect(() => {
+    const anchor = pendingPrependAnchorRef.current
+    const element = conversationRef.current
+    if (!anchor || !element || renderItems.length <= anchor.prevCount) return
+    pendingPrependAnchorRef.current = undefined
+    const delta = element.scrollHeight - anchor.prevScrollHeight
+    if (delta > 0) {
+      element.scrollTop = anchor.prevScrollTop + delta
+    }
+  }, [renderItems.length, conversationRef])
+  useEffect(() => {
+    pendingPrependAnchorRef.current = undefined
+    lastOlderTriggerCountRef.current = -1
+  }, [props.session?.id])
+  const triggerLoadOlder = (fromScroll = false) => {
+    if (!props.hasOlderMessages || !props.onLoadOlderMessages || loadingOlder) return
+    if (fromScroll && lastOlderTriggerCountRef.current === renderItems.length) return
+    const element = conversationRef.current
+    if (element) {
+      pendingPrependAnchorRef.current = {
+        prevCount: renderItems.length,
+        prevScrollHeight: element.scrollHeight,
+        prevScrollTop: element.scrollTop,
+      }
+    }
+    lastOlderTriggerCountRef.current = renderItems.length
+    setLoadingOlder(true)
+    void Promise.resolve(props.onLoadOlderMessages()).finally(() => setLoadingOlder(false))
+  }
+  const handleConversationScroll = () => {
+    onScroll()
+    const element = conversationRef.current
+    if (!element) return
+    if (element.scrollTop > 120) {
+      lastOlderTriggerCountRef.current = -1
+      return
+    }
+    if (element.scrollTop <= 80 && !smooth.followingRef.current) {
+      triggerLoadOlder(true)
+    }
+  }
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({})
   const liveExpandedRows = useRef(new Set<string>())
   const expansionKey = (id: string) => JSON.stringify([props.session?.id, id])
@@ -168,7 +259,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
   return (
     <div data-smooth-follow className={styles.panel} data-loom-component="agent-chat-panel">
       <SelectionToolbar key={props.session?.id} containerRef={conversationRef} inputRef={inputRef} t={props.t}
-        onQuote={text => props.onChangeInput(appendQuote(props.input, text))} />
+        onQuote={text => props.onChangeInput(appendQuote(currentInput, text))} />
       <header className={styles.sessionBar}>
         <AgentSessionPicker session={props.session}
           sessions={props.sessions ?? (props.session ? [props.session] : [])}
@@ -236,10 +327,17 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
 
       {!smooth.following && <button type="button" className={styles.followLatest} onClick={smooth.resume}><ChevronDown aria-hidden="true" />{props.t('narrative.agentChat.backToLatest')}</button>}
       <div className={styles.conversation} ref={conversationRef} aria-busy={props.displayProjection?.refreshing}
-        onScroll={onScroll}>
+        onScroll={handleConversationScroll}>
         <div className={styles.conversationContent} ref={contentRef}>
         <div ref={headerRef}>
         <DisplayProjectionStatus projection={props.displayProjection} retryLabel={props.t('textTransform.refresh')} />
+          {props.hasOlderMessages && props.onLoadOlderMessages ? (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0' }}>
+              <Button type="button" size="small" variant="ghost" disabled={loadingOlder} onClick={() => triggerLoadOlder(false)}>
+                {loadingOlder ? '…' : '↑'}
+              </Button>
+            </div>
+          ) : null}
           {!props.busy && props.sessionReady === false ? (
             <p className={styles.empty} role="alert">{props.t('agent.sessionLoadFailed')}</p>
           ) : effectiveMessages.length === 0 && !props.busy ? (
@@ -271,6 +369,25 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
                 />
               )
             }
+            if (item.kind === 'timeline-notice') {
+              content = (
+                <div
+                  role="status"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    margin: '10px 16px',
+                    fontSize: 'var(--loom-font-size-xs)',
+                    color: 'var(--loom-color-text-tertiary)',
+                  }}
+                >
+                  <span style={{ flex: 1, height: '1px', background: 'var(--loom-color-border-subtle)' }} />
+                  <span>{item.message}</span>
+                  <span style={{ flex: 1, height: '1px', background: 'var(--loom-color-border-subtle)' }} />
+                </div>
+              )
+            }
             if (item.kind === 'summary') {
               content = <details style={{ margin: '10px 16px', fontSize: 'var(--loom-font-size-2)' }}>
                 <summary>{item.label}</summary>
@@ -294,10 +411,14 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
               )
             }
             if (item.kind === 'message') {
+              const runId = item.message.runId
+              const checkpointCount = runId && lastAssistantMessageIdByRun.get(runId) === item.id ? checkpointCounts[runId] : undefined
               content = (
                 <AgentTranscriptEntry
                   agentSessionId={props.session?.id}
+                  checkpointCount={checkpointCount}
                   codeBlockLabels={codeBlockLabels}
+                  onOpenCheckpoints={runId && checkpointCount ? () => setActiveCheckpointRunId(runId) : undefined}
                   onReviseInput={item.role === 'user' && item.interjectionStatus !== 'discarded' && item.id === renderItems.findLast(row => row.kind === 'message' && row.role === 'user')?.id ? props.onReviseInput : undefined}
                   editBlocked={item.interjectionStatus !== 'pending' && props.activeRun?.status === 'running'}
                   interjectionStatus={item.interjectionStatus}
@@ -334,6 +455,15 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
 
       {approval && hiddenApproval !== approvalKey ? <AgentMutationApprovalDialog key={`${props.activeRun!.runId}:${approval.requestId}`}
         approval={approval} onApprove={props.onApproveMutation} onClose={() => setHiddenApproval(approvalKey)} t={props.t} /> : null}
+      {props.checkpointsApi ? (
+        <AgentCheckpointDialog
+          open={Boolean(activeCheckpointRunId)}
+          runId={activeCheckpointRunId}
+          checkpointsApi={props.checkpointsApi}
+          onClose={() => setActiveCheckpointRunId(undefined)}
+          onRestored={props.onCheckpointRestored}
+        />
+      ) : null}
 
       <footer className={styles.footer}>
         {approval ? <button type="button" className={styles.pendingApproval} onClick={() => setHiddenApproval(undefined)}>
@@ -346,7 +476,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
           inputRef={inputRef}
           canPreviewPrompt={false}
           canSend={canSend}
-          input={props.input}
+          input={currentInput}
           moreLabel={props.t('composer.more')}
           placeholder={props.t('agent.composerPlaceholder')}
           previewLabel={props.t('composer.preview')}
@@ -437,6 +567,8 @@ function AgentReasoningBlock(props: {
  * 展开后严格符合图 3：单层深色全宽卡片，无套娃，纯净等宽代码输出，右下角成功/失败状态
  */
 function AgentTranscriptEntry(props: {
+  checkpointCount?: number
+  onOpenCheckpoints?(): void
   onReviseInput?: ReviseUserInput
   editBlocked?: boolean
   userIdentity?: UserIdentityView
@@ -509,18 +641,28 @@ function AgentTranscriptEntry(props: {
       {props.showChrome !== false && (
         <ConversationMessageChrome
           actions={(
-            <ConversationMessageAction
-              label={props.t(
-                props.copyState === undefined
-                  ? 'timeline.copy'
-                  : props.copyState
-                    ? 'timeline.copied'
-                    : 'timeline.copyFailed',
-              )}
-              onClick={props.onCopy}
-            >
-              {props.copyState ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-            </ConversationMessageAction>
+            <>
+              {props.checkpointCount && props.onOpenCheckpoints ? (
+                <ConversationMessageAction
+                  label={`查看本轮改动与还原（${props.checkpointCount} 项资产）`}
+                  onClick={props.onOpenCheckpoints}
+                >
+                  <History aria-hidden="true" />
+                </ConversationMessageAction>
+              ) : null}
+              <ConversationMessageAction
+                label={props.t(
+                  props.copyState === undefined
+                    ? 'timeline.copy'
+                    : props.copyState
+                      ? 'timeline.copied'
+                      : 'timeline.copyFailed',
+                )}
+                onClick={props.onCopy}
+              >
+                {props.copyState ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+              </ConversationMessageAction>
+            </>
           )}
           createdAt={props.message.createdAt}
           index={props.index}

@@ -42,7 +42,7 @@ Document Store 管理需要版本与 Revision 的 typed JSON 聚合，不是所�
 
 | 领域 | 权威表与入口 |
 |---|---|
-| Narrative | `narrative_timelines / narrative_branches / narrative_nodes` 保存时间线、分支和正文索引；正文读取关联 canonical Transcript Entry；[Narrative Store](../../packages/application-runtime/src/data/narrative/types.ts) |
+| Narrative | `narrative_timelines / narrative_branches / narrative_nodes` 保存时间线、分支与正文节点；`narrative_nodes` 直接持有正文权威（`body_format`/`body_raw`），不再关联 canonical Transcript Entry 读取正文；[Narrative Store](../../packages/application-runtime/src/data/narrative/types.ts) |
 | Agent Session / Transcript | `agent_sessions / agent_transcript_entries / agent_tool_invocations`；[Agent Store](../../packages/application-runtime/src/data/agent/types.ts) |
 | Prompt Resource | 资源头、Node、Revision、Lore Mount 与 Preset Tool Mount；[Prompt Resource Store](../../packages/application-runtime/src/data/prompt-resource/types.ts) |
 | State | `state_scopes / state_revisions`；[State Store](../../packages/application-runtime/src/data/state/types.ts) |

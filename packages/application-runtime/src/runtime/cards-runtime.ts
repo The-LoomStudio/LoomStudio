@@ -35,6 +35,7 @@ import {
 } from '../state/state-definition.js'
 import { createCardStateContribution, materializeStateContribution } from '../state/state-contribution.js'
 import { readTimelineRuntimeContext, timelineRuntimeContextId } from '../narrative/timeline-runtime-context.js'
+import { hardDeleteNarrativeTimelineRows, hardDeletePromptResourceRows } from './trash-runtime.js'
 import { deleteTimelinePresetConfigs } from '../prompt/timeline-preset-config.js'
 import type {
   AttachCardExtensionPackageInput,
@@ -92,21 +93,21 @@ async function deleteCardDocuments(
       id: timelineRuntimeContextId(runtimeContext.timelineId),
       type: applicationDocumentTypes.timelineRuntimeContext,
       content: runtimeContext,
-      expectedVersion: 'new',
+      ifNotExists: true,
     })
   }
   await tombstoneExtensionStorageScope(documents, { kind: 'card', cardId: card.id })
-  for (const rule of ownedRules) await documents.delete({ id: rule.id, expectedVersion: rule.version })
+  for (const rule of ownedRules) await documents.delete({ id: rule.id })
   const scripts = (await listDocuments<LoomScriptContent>(documents, applicationDocumentTypes.loomScript))
     .filter(script => script.content.owner.kind === 'card' && script.content.owner.cardId === card.id)
   const scriptIds = new Set(scripts.map(script => script.id))
   for (const mount of await listDocuments<LoomScriptMountContent>(documents, applicationDocumentTypes.loomScriptMount)) {
     if (scriptIds.has(mount.content.scriptDocumentId) || (mount.content.target.kind === 'card' && mount.content.target.cardId === card.id)) {
-      await documents.delete({ id: mount.id, expectedVersion: mount.version })
+      await documents.delete({ id: mount.id })
     }
   }
-  for (const script of scripts) await documents.delete({ id: script.id, expectedVersion: script.version })
-  await documents.delete({ id: card.id, expectedVersion: card.version })
+  for (const script of scripts) await documents.delete({ id: script.id })
+  await documents.delete({ id: card.id })
 }
 
 async function deleteCards(
@@ -197,6 +198,52 @@ async function deleteCards(
         }
       }
 
+      if (!input.permanent) {
+        const deletedAt = ctx.now()
+        const result = await ctx.dataEngine.transact(
+          narrativeWriteContext(requestContext, 'application.deleteCards'),
+          async dataTx => {
+            assertSnapshot()
+            const actorJson = JSON.stringify(dataTx.actor)
+            const ops: Array<{ store: string; kind: 'delete'; entityId: string; entityType: string; fromVersion?: number; toVersion?: number }> = []
+            if (input.includePlayData) {
+              for (const timelines of timelinesByCard.values()) {
+                for (const timeline of timelines) {
+                  dataTx.database.prepare(`
+                    UPDATE narrative_timelines
+                    SET tombstoned = 1, deleted_at = ?, deleted_by_json = ?, delete_reason = ?, updated_at = ?
+                    WHERE id = ? AND tombstoned = 0
+                  `).run(deletedAt, actorJson, dataTx.reason ?? null, deletedAt, timeline.id)
+                  deletedSessionIds.add(timeline.id)
+                  ops.push({ store: 'narrative', kind: 'delete', entityId: timeline.id, entityType: 'narrative.timeline' })
+                }
+              }
+            }
+            if (input.includePromptResources) {
+              for (const resource of targetResources.values()) {
+                if (!retainedResources.has(resource.id)) {
+                  dataTx.database.prepare(`
+                    UPDATE prompt_resources
+                    SET version = version + 1, updated_at = ?, tombstoned = 1, deleted_at = ?, deleted_by_json = ?, delete_reason = ?
+                    WHERE id = ? AND tombstoned = 0
+                  `).run(deletedAt, deletedAt, actorJson, dataTx.reason ?? null, resource.id)
+                  ops.push({ store: 'prompt-resources', kind: 'delete', entityId: resource.id, entityType: 'prompt-resource' })
+                }
+              }
+            }
+            for (const card of cards) {
+              dataTx.database.prepare('UPDATE cards SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL')
+                .run(deletedAt, deletedAt, card.id)
+              ops.push({ store: 'documents', kind: 'delete', entityId: card.id, entityType: applicationDocumentTypes.cardSource, fromVersion: card.version, toVersion: card.version })
+            }
+            dataTx.recordOperations(ops)
+            return true as const
+          },
+        )
+        forgetDeletedSessionSummaries(ctx.agents, deletedSessionIds)
+        return { cardIds, deleted: true, mutation: { changesetId: result.commit.changesetId } }
+      }
+
       const documentParticipant = requireDocumentParticipant(ctx)
       const result = await ctx.dataEngine.transact(
         narrativeWriteContext(requestContext, 'application.deleteCards'),
@@ -210,6 +257,7 @@ async function deleteCards(
             for (const timelines of timelinesByCard.values()) {
               for (const timeline of timelines) {
                 narrativeTx!.deleteTimeline({ timelineId: timeline.id })
+                hardDeleteNarrativeTimelineRows(dataTx.database, timeline.id)
                 deletedSessionIds.add(timeline.id)
                 await tombstoneExtensionStorageScope(documents, { kind: 'agent-session', agentSessionId: timeline.id })
                 if (ctx.agents) {
@@ -231,7 +279,7 @@ async function deleteCards(
                 if (scopeId) stateTx!.tombstoneScope({ scopeId })
                 const runtimeContext = await documents.get(timelineRuntimeContextId(timeline.id))
                 if (runtimeContext && !runtimeContext.meta.tombstone) {
-                  await documents.delete({ id: runtimeContext.id, expectedVersion: runtimeContext.version })
+                  await documents.delete({ id: runtimeContext.id })
                 }
                 await tombstoneExtensionStorageScope(documents, { kind: 'timeline', timelineId: timeline.id })
                 await deleteTimelinePresetConfigs(documents, timeline.id)
@@ -242,27 +290,28 @@ async function deleteCards(
             const resourceTx = ctx.promptResources.transaction(dataTx)
             for (const resource of targetResources.values()) {
               if (!retainedResources.has(resource.id)) {
-                resourceTx.deleteResource({ resourceId: resource.id, expectedVersion: resource.version })
+                resourceTx.deleteResource({ resourceId: resource.id })
+                hardDeletePromptResourceRows(dataTx.database, resource.id)
               }
             }
             for (const card of cards) {
               for (const payloadId of card.content.portableExtensionPayloadIds ?? []) {
                 const payloadDoc = await documents.get(payloadId)
                 if (payloadDoc && !payloadDoc.meta.tombstone) {
-                  await documents.delete({ id: payloadDoc.id, expectedVersion: payloadDoc.version })
+                  await documents.delete({ id: payloadDoc.id })
                 }
               }
               if (card.content.importBundleId) {
                 const bundleDoc = await documents.get(card.content.importBundleId)
                 if (bundleDoc && !bundleDoc.meta.tombstone) {
-                  await documents.delete({ id: bundleDoc.id, expectedVersion: bundleDoc.version })
+                  await documents.delete({ id: bundleDoc.id })
                 }
               }
             }
           }
           for (const installation of await listDocuments<ExtensionInstallationContent>(documents, applicationDocumentTypes.extensionInstallation)) {
             if (installation.content.target.kind === 'card' && deletedCardIds.has(installation.content.target.cardId)) {
-              await documents.delete({ id: installation.id, expectedVersion: installation.version })
+              await documents.delete({ id: installation.id })
             }
           }
           for (const card of cards) {
@@ -324,7 +373,7 @@ export function createCardsRuntimeMethods(ctx: CardsRuntimeContext) {
             createdAt: timestamp,
             updatedAt: timestamp,
           },
-          expectedVersion: 'new',
+          ifNotExists: true,
         })
 
         return toCardSource(card)
@@ -343,23 +392,50 @@ export function createCardsRuntimeMethods(ctx: CardsRuntimeContext) {
       }
     },
 
-    forkCard: async (input: { cardId: string; expectedVersion: number }, requestContext?: RuntimeRequestContext): Promise<ImportCardBundleResult> => {
+    forkCard: async (input: { cardId: string; /** @deprecated */ expectedVersion?: number }, requestContext?: RuntimeRequestContext): Promise<ImportCardBundleResult> => {
       const original = await readDocument<CardSourceContent>(ctx.documents, input.cardId, applicationDocumentTypes.cardSource)
-      if (original.version !== input.expectedVersion) throw new Error('Card changed before creating the derived work')
       const artifact = await exportCardArtifact({ cardId: input.cardId, documents: ctx.documents, promptResources: ctx.promptResources, blobs: ctx.blobs, exportExtensionArchive: ctx.exportExtensionArchive })
       if ((await ctx.documents.get(input.cardId))?.version !== original.version) throw new Error('Card changed while creating the derived work')
       await assertCardMedia(ctx, artifact.card.media)
-      return await importWorkspaceCardBundle({
+      const now = ctx.now()
+      const forked = await importWorkspaceCardBundle({
         artifact: { ...artifact, artifactId: ctx.createId('card-artifact'), derivedFrom: { artifactId: artifact.artifactId } },
         context: requestContext, documents: ctx.documents, promptResources: ctx.promptResources,
-        dataEngine: ctx.dataEngine, blobs: ctx.blobs, now: ctx.now(),
+        dataEngine: ctx.dataEngine, blobs: ctx.blobs, now,
       })
+      // Contract 2: Card-owned extension installations are independently copied to the forked Card
+      // (new installationId => runtime starts disabled/ungranted; never converted to a dependency ref).
+      const cardOwnedInstallations = (await listDocuments<ExtensionInstallationContent>(ctx.documents, applicationDocumentTypes.extensionInstallation))
+        .filter(inst => inst.content.target.kind === 'card' && inst.content.target.cardId === original.id)
+      if (cardOwnedInstallations.length > 0) {
+        await executeDocumentMutation(ctx.documents, requestContext, 'application.forkCard.copyInstallations', async documents => {
+          for (const inst of cardOwnedInstallations) {
+            const newTarget = { kind: 'card' as const, cardId: forked.card.id }
+            await writeDocument<ExtensionInstallationContent>(documents, {
+              id: extensionInstallationId(inst.content.packageId, newTarget),
+              type: applicationDocumentTypes.extensionInstallation,
+              ifNotExists: true,
+              content: {
+                packageId: inst.content.packageId,
+                packageVersion: inst.content.packageVersion,
+                ...(inst.content.participation !== undefined ? { participation: inst.content.participation } : {}),
+                ...(inst.content.dependencies !== undefined ? { dependencies: structuredClone(inst.content.dependencies) } : {}),
+                ...(inst.content.archiveBlobId !== undefined ? { archiveBlobId: inst.content.archiveBlobId } : {}),
+                source: { kind: 'card' },
+                target: newTarget,
+                createdAt: now,
+                updatedAt: now,
+              },
+            })
+          }
+        })
+      }
+      return forked
     },
 
     attachCardExtensionPackage: async (input: AttachCardExtensionPackageInput, requestContext?: RuntimeRequestContext): Promise<UpdateCardResult> => {
       assertEmbeddedExtensionPackages([input.archive])
       const card = await readDocument<CardSourceContent>(ctx.documents, input.cardId, applicationDocumentTypes.cardSource)
-      if (card.version !== input.expectedVersion) throw new Error('Card changed before attaching the extension package')
       const archives = (card.content.extensionPackages ?? []).filter(item => item.packageId !== input.archive.packageId)
       if (archives.length >= 32) throw new Error('Card extensionPackages must contain at most 32 archives')
       const documents = requireDocumentParticipant(ctx)
@@ -378,7 +454,7 @@ export function createCardsRuntimeMethods(ctx: CardsRuntimeContext) {
       }, async dataTx => documents.participateTransaction(dataTx, async tx => {
         const blob = ctx.blobs!.participateWrite(dataTx, prepared).blob
         return await writeDocument<CardSourceContent>(tx, {
-          id: card.id, type: applicationDocumentTypes.cardSource, expectedVersion: input.expectedVersion,
+          id: card.id, type: applicationDocumentTypes.cardSource,
           content: {
             ...card.content,
             extensionPackages: [...archives, { packageId: input.archive.packageId, version: input.archive.version, blobId: blob.id }],
@@ -414,13 +490,12 @@ export function createCardsRuntimeMethods(ctx: CardsRuntimeContext) {
       }
     },
 
-    detachCardExtensionPackage: async (input: { cardId: string; expectedVersion: number; packageId: string }, requestContext?: RuntimeRequestContext): Promise<UpdateCardResult> => {
+    detachCardExtensionPackage: async (input: { cardId: string; /** @deprecated */ expectedVersion?: number; packageId: string }, requestContext?: RuntimeRequestContext): Promise<UpdateCardResult> => {
       const result = await executeDocumentMutation(ctx.documents, requestContext, 'application.detachCardExtensionPackage', async documents => {
         const card = await readDocument<CardSourceContent>(documents, input.cardId, applicationDocumentTypes.cardSource)
-        if (card.version !== input.expectedVersion) throw new Error('Card changed before detaching the extension package')
         if (!card.content.extensionPackages?.some(item => item.packageId === input.packageId)) throw new Error('Embedded extension package not found')
         const updated = await writeDocument<CardSourceContent>(documents, {
-          id: card.id, type: applicationDocumentTypes.cardSource, expectedVersion: input.expectedVersion,
+          id: card.id, type: applicationDocumentTypes.cardSource,
           content: {
             ...card.content,
             extensionPackages: card.content.extensionPackages.filter(item => item.packageId !== input.packageId),
@@ -446,10 +521,6 @@ export function createCardsRuntimeMethods(ctx: CardsRuntimeContext) {
     },
 
     updateCard: async (input: UpdateCardInput, requestContext?: RuntimeRequestContext): Promise<UpdateCardResult> => {
-      if (input.expectedVersion !== undefined
-        && (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1)) {
-        throw new Error('updateCard expectedVersion must be a positive integer')
-      }
       if (input.name !== undefined && input.name.trim().length === 0) {
         throw new Error('updateCard name cannot be empty')
       }
@@ -534,7 +605,6 @@ export function createCardsRuntimeMethods(ctx: CardsRuntimeContext) {
             ...(input.macroOptions !== undefined ? { macroOptions: normalizeMacroOptions(input.macroOptions) } : {}),
             updatedAt: ctx.now(),
           }),
-          expectedVersion: input.expectedVersion ?? existing.version,
         })
 
         return toCardSource(updated)
@@ -567,6 +637,7 @@ export function createCardsRuntimeMethods(ctx: CardsRuntimeContext) {
         cardIds: [input.cardId],
         ...(input.includePlayData ? { includePlayData: true } : {}),
         ...(input.includePromptResources ? { includePromptResources: true } : {}),
+        ...(input.permanent ? { permanent: true } : {}),
       }, requestContext)
       return { deleted: result.deleted, mutation: result.mutation }
     },
@@ -578,7 +649,6 @@ export function createCardsRuntimeMethods(ctx: CardsRuntimeContext) {
       input: UpdateCardPromptResourcesInput,
       requestContext?: RuntimeRequestContext,
     ): Promise<UpdateCardPromptResourcesResult> => {
-      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1) throw new Error('Card resource updates require expectedVersion')
       if (new Set(input.promptResourceIds).size !== input.promptResourceIds.length) throw new Error('Duplicate prompt resource id')
       if (input.externalPromptResourceIds !== undefined
         && (new Set(input.externalPromptResourceIds).size !== input.externalPromptResourceIds.length
@@ -603,7 +673,6 @@ export function createCardsRuntimeMethods(ctx: CardsRuntimeContext) {
             ...(input.externalPromptResourceIds !== undefined ? { externalPromptResourceIds: [...input.externalPromptResourceIds] } : {}),
             updatedAt: ctx.now(),
           }),
-          expectedVersion: input.expectedVersion,
         })
       }))
       return {

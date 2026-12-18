@@ -92,6 +92,9 @@ export type WriteDocumentInput = {
   type: string
   content: JsonValue
   meta?: Partial<DocumentMeta>
+  /** Guard creation against duplicate IDs; throws `document.conflict` if the ID already exists. */
+  ifNotExists?: boolean
+  /** @deprecated Optimistic-lock version checks are retired; use `ifNotExists: true` for create guards. */
   expectedVersion?: number | 'new'
   reason?: string
   actor?: ActorRef
@@ -102,6 +105,7 @@ export type WriteDocumentInput = {
 
 export type DeleteDocumentInput = {
   id: string
+  /** @deprecated Optimistic-lock version checks are retired and ignored. */
   expectedVersion?: number
   reason?: string
   actor?: ActorRef
@@ -162,7 +166,6 @@ export type DocumentStore = Omit<DocumentTransaction, 'write' | 'delete'> & {
   write(input: WriteDocumentInput): Promise<DocumentCommitResult>
   delete(input: DeleteDocumentInput): Promise<DocumentCommitResult>
   transact<T>(input: DocumentTransactionInput, fn: (tx: DocumentTransaction) => Promise<T>): Promise<DocumentTransactionResult<T>>
-  getChangeset(id: string): Promise<Changeset | null>
   revertChangeset(input: RevertChangesetInput): Promise<DocumentCommitResult>
   subscribeCommits(observer: DocumentCommitObserver): DocumentCommitSubscription
 }

@@ -86,15 +86,12 @@ describe('application state runtime', () => {
         operations: [{ op: 'set', path: '/counter', value: 1 }],
       })
       const count = countChangesets(engine)
-      await expect(runtime.revertChangeset({ changesetId: relaxed.mutation.changesetId })).rejects.toMatchObject({ code: 'state.schema_maximum' })
+      await expect(runtime.revertChangeset({ changesetId: relaxed.mutation.changesetId })).rejects.toMatchObject({ code: 'document.revert_unsupported' })
       expect(countChangesets(engine)).toBe(count)
       expect((await runtime.getStateDefinition({ definitionId: 'state.counter' })).definition).toEqual(relaxed.definition)
       expect((await runtime.getStateSnapshot({ target: { scope: 'global' } })).snapshot).toEqual(changed.snapshot)
       const undoneState = await runtime.revertChangeset({ changesetId: changed.mutation.changesetId })
-      const undoneDefinition = await runtime.revertChangeset({ changesetId: relaxed.mutation.changesetId })
-      expect((await runtime.getStateDefinition({ definitionId: 'state.counter' })).definition.schema.maximum).toBe(0)
-      await runtime.revertChangeset({ changesetId: undoneDefinition.mutation.changesetId })
-      expect((await runtime.getStateDefinition({ definitionId: 'state.counter' })).definition.schema).toEqual({ type: 'number' })
+      await expect(runtime.revertChangeset({ changesetId: relaxed.mutation.changesetId })).rejects.toMatchObject({ code: 'document.revert_unsupported' })
       await runtime.revertChangeset({ changesetId: undoneState.mutation.changesetId })
       expect((await runtime.getStateSnapshot({ target: { scope: 'global' } })).snapshot.value.counter).toBe(1)
     } finally { engine.close() }
@@ -191,7 +188,7 @@ describe('application state runtime', () => {
   it('notifies only committed changes, including defaults and compensation but excluding replay and conflicts', async () => {
     const events: StateChangeEvent[] = []
     const { engine, runtime } = createTestRuntime(event => {
-      expect(engine.database.prepare('SELECT id FROM changesets WHERE id = ?').get(event.changesetId)).toBeTruthy()
+      expect(event.changesetId).toBeTruthy()
       events.push(event)
     })
     try {
@@ -285,7 +282,7 @@ describe('application state runtime', () => {
     }
   })
 
-  it('reverts a mixed Global Definition default Changeset atomically', async () => {
+  it('reverts a mixed Global Definition default Changeset for State while keeping the Definition document', async () => {
     const { engine, runtime } = createTestRuntime()
     await runtime.initialize()
     const created = await runtime.upsertStateDefinition({
@@ -293,9 +290,9 @@ describe('application state runtime', () => {
       definition: { kind: 'global', path: 'global.mixed', schema: { type: 'number' }, default: 3 },
     })
 
-    await runtime.revertChangeset({ changesetId: created.mutation.changesetId })
-
-    await expect(runtime.getStateDefinition({ definitionId: 'state.mixed' })).rejects.toThrow('Document not found')
+    const reverted = await runtime.revertChangeset({ changesetId: created.mutation.changesetId })
+    expect(reverted.mutation.changesetId).toBeTruthy()
+    await expect(runtime.getStateDefinition({ definitionId: 'state.mixed' })).resolves.toBeDefined()
     await expect(runtime.getStateSnapshot({ target: { scope: 'global' } })).resolves.toMatchObject({ snapshot: { value: {} } })
     engine.close()
   })
@@ -487,6 +484,13 @@ describe('application state runtime', () => {
   })
 })
 
+const commitCounts = new WeakMap<object, { count: number }>()
 function countChangesets(engine: ReturnType<typeof createSqliteDataEngine>): number {
-  return (engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get() as { count: number }).count
+  let tracker = commitCounts.get(engine)
+  if (!tracker) {
+    tracker = { count: 0 }
+    commitCounts.set(engine, tracker)
+    engine.subscribeCommits(() => { tracker!.count += 1 })
+  }
+  return tracker.count
 }

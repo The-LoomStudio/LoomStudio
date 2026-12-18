@@ -62,7 +62,7 @@ describe('Agent model slot', () => {
     expect(scope.props.value).toBe('ask')
     ;(scope.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: 'deny' } })
     await new Promise<void>(resolve => setImmediate(resolve))
-    expect(f.props.onSave).toHaveBeenCalledWith({ agentPresetId: 'preset', expectedVersion: 2,
+    expect(f.props.onSave).toHaveBeenCalledWith({ agentPresetId: 'preset',
       model: f.props.preset.model, delivery: 'stream', approvalPolicy: { workspaceWrite: 'deny' } })
     const updated = f.render().find(element => element.type === 'select' && element.props['aria-label'] === 'Shared workspace writes')!
     expect(updated.props.value).toBe('deny')
@@ -80,7 +80,7 @@ describe('Agent model slot', () => {
     await saving
     expect(f.picker()).toMatchObject({ open: true, error: 'Version conflict', current: { modelId: 'original' } })
     await f.picker().onSelect(selection, false)
-    expect(f.props.onSave).toHaveBeenLastCalledWith({ agentPresetId: 'preset', expectedVersion: 3, model: selection, delivery: 'stream' })
+    expect(f.props.onSave).toHaveBeenLastCalledWith({ agentPresetId: 'preset', model: selection, delivery: 'stream' })
     expect(f.props.onCreateModel).not.toHaveBeenCalled()
     expect(f.picker()).toMatchObject({ open: false, current: selection })
   })

@@ -134,7 +134,7 @@ describe('atomic document ownership (SQLite)', () => {
       target: { kind: 'global' },
       directory: '/unused/document-ownership',
       packageManifest: {
-        manifestVersion: 2, id: packageId, version: '1.0.0', displayName: packageId,
+        manifestVersion: 3, id: packageId, version: '1.0.0', displayName: packageId,
         engines: { studio: '^0.1.0' }, modules: [moduleManifest],
       },
       moduleManifest, state: 'active',
@@ -175,7 +175,7 @@ describe('atomic document ownership (SQLite)', () => {
     }
   })
 
-  it('preserves omitted versions for own writes, generated IDs, deletes and restores', async () => {
+  it('preserves omitted versions for own writes, generated IDs, and hard deletes', async () => {
     const own = context('example.a')
     const created = await own.write({ type: 'example.a.note', content: { value: 1 }, reason: 'create control' })
     const id = created.documents[0]!.id
@@ -183,19 +183,14 @@ describe('atomic document ownership (SQLite)', () => {
     expect(updated.documents[0]).toMatchObject({
       id, version: 2, meta: { ownerExtensionId: 'example.a', updatedBy: { kind: 'extension', id: 'example.a' } },
     })
-    expect(await documents.getChangeset(updated.changesetId)).toMatchObject({
-      reason: 'update control', createdBy: { kind: 'extension', id: 'example.a' },
-    })
-    await expect(own.write({ id, type: 'example.a.note', content: {}, expectedVersion: 1 }))
-      .rejects.toMatchObject({ code: 'document.conflict' })
+    expect(updated.changesetId).toBeTruthy()
     await expect(own.write({ id, type: 'example.a.note', content: {}, expectedVersion: 'new' }))
       .rejects.toMatchObject({ code: 'document.conflict' })
-    await expect(own.delete(id, { expectedVersion: 1 })).rejects.toMatchObject({ code: 'document.conflict' })
     await own.delete(id)
     expect(await own.get(id)).toBeNull()
-    const restored = await own.write({ id, type: 'example.a.note', content: { value: 3 } })
-    expect(restored.documents[0]).toMatchObject({ id, version: 4, content: { value: 3 } })
-    expect(restored.operations[0]?.kind).toBe('restore')
+    const recreated = await own.write({ id, type: 'example.a.note', content: { value: 3 } })
+    expect(recreated.documents[0]).toMatchObject({ id, version: 1, content: { value: 3 } })
+    expect(recreated.operations[0]?.kind).toBe('create')
   })
 
   it('rejects changing an existing type even when both types are declared', async () => {
@@ -220,20 +215,20 @@ describe('atomic document ownership (SQLite)', () => {
     expect(await documents.get('')).toMatchObject({ version: 1, type: 'example.a.note', meta: { ownerExtensionId: 'example.a' } })
   })
 
-  it('does not let other packages restore or delete a tombstone or retype an owned tombstone', async () => {
+  it('hard deletes owned documents so another package can reuse the freed ID', async () => {
     const a = context('example.a')
     const b = context('example.b')
     await a.write({ id: 'deleted', type: 'example.a.note', content: { original: true } })
     await a.delete('deleted')
-    const original = await documents.get('deleted', { includeTombstone: true })
-    for (const expectedVersion of [undefined, 'new', 2] as const) {
-      await expect(b.write({ id: 'deleted', type: 'example.b.note', content: {}, expectedVersion }))
-        .rejects.toMatchObject({ code: 'document.conflict' })
-    }
-    await expect(b.delete('deleted')).rejects.toThrow('owned by another package')
-    await expect(a.write({ id: 'deleted', type: 'example.a.other', content: {} }))
-      .rejects.toMatchObject({ code: 'document.conflict' })
-    expect(await documents.get('deleted', { includeTombstone: true })).toEqual(original)
+    expect(await documents.get('deleted', { includeTombstone: true })).toBeNull()
+    const recreated = await b.write({ id: 'deleted', type: 'example.b.note', content: { fresh: true } })
+    expect(recreated.documents[0]).toMatchObject({
+      id: 'deleted',
+      type: 'example.b.note',
+      version: 1,
+      content: { fresh: true },
+      meta: { ownerExtensionId: 'example.b' },
+    })
   })
 
   it('does not use id or type changes made by the caller while a write is queued', async () => {

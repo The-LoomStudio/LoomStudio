@@ -1,4 +1,11 @@
 export {
+  MAX_BUNDLED_DEPENDENCIES,
+  planBundledDependencies,
+  type BundledDependencyAction,
+  type InstalledPackageVersion,
+  type PlannedBundledDependency,
+} from './bundled-dependencies.js'
+export {
   acquireExtension,
   checkGitUpdate,
   createDownloadWorkspace,

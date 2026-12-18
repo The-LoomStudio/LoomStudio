@@ -41,6 +41,9 @@ export function countTexts(texts: string[], signal?: AbortSignal): Promise<numbe
   if (texts.length === 0) return Promise.resolve([])
   if (pending.size >= TOKEN_QUEUE_LIMIT) return Promise.reject(new RangeError('Token counting queue is full'))
   if (!worker) {
+    if (typeof Worker === 'undefined') {
+      return Promise.reject(new Error('Web Worker is not supported in this environment'))
+    }
     worker = new Worker(new URL('./tokenizer.worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = (event: MessageEvent<{ id: number; counts?: number[]; error?: string }>) => {
       const task = pending.get(event.data.id)

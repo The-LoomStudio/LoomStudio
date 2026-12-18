@@ -246,7 +246,6 @@ describe('studio client typed api', () => {
       'application.pingProviderModel': { text: 'pong' },
     }))
 
-    const reverted = await api.history.revert('change-1')
     await api.cards.list()
     await api.cards.update({ cardId: 'card-1', name: 'Renamed' })
     await api.cards.updatePromptResources({ expectedVersion: 1, cardId: 'card-1', promptResourceIds: ['resource-1'] })
@@ -258,10 +257,8 @@ describe('studio client typed api', () => {
     const text = await api.providerModels.ping('provider-1', 'model-1')
 
     expect(models).toEqual(['model-1', 'model-2'])
-    expect(text).toBe('pong')
-    expect(reverted).toEqual({ changesetId: 'change-undo' })
+    expect(text).toEqual('pong')
     expect(calls).toEqual([
-      { method: 'application.revertChangeset', params: { changesetId: 'change-1' } },
       { method: 'application.listCards', params: {} },
       { method: 'application.updateCard', params: { cardId: 'card-1', name: 'Renamed' } },
       { method: 'application.updateCardPromptResources', params: { expectedVersion: 1, cardId: 'card-1', promptResourceIds: ['resource-1'] } },
@@ -410,8 +407,6 @@ describe('studio client typed api', () => {
       'application.deletePromptResource': { deleted: true },
       'application.importPromptResource': { resource: { id: 'resource-4' } },
       'application.exportPromptResource': { artifact: { format: 'loom.promptResource', schemaVersion: 2 } },
-      'application.importPromptResourceZip': { resource: { id: 'resource-zip-import' } },
-      'application.exportPromptResourceZip': { fileName: 'preset-resource.zip', base64: 'UEs=' },
       'application.createPromptResourceAsset': { resource: { id: 'resource-1' } },
       'application.updatePromptResourceAsset': { resource: { id: 'resource-1' } },
       'application.updatePromptResourceAssets': { resource: { id: 'resource-1' } },
@@ -434,8 +429,6 @@ describe('studio client typed api', () => {
       rootNode: { id: 'root', label: 'Preset', kind: 'module' },
     })
     await api.promptResources.export('resource-1')
-    await api.promptResources.importZip('UEs=')
-    await api.promptResources.exportZip('resource-1')
     await api.promptResources.createAsset({ resourceId: 'resource-1', targetAssetId: 'root', position: 'inside', asset: { id: 'asset-1' } as any })
     await api.promptResources.updateAsset({ resourceId: 'resource-1', assetId: 'asset-1', body: 'updated' })
     await api.promptResources.updateAssets({ resourceId: 'resource-1', updates: [{ assetId: 'asset-1', label: 'Renamed' }] })
@@ -457,8 +450,6 @@ describe('studio client typed api', () => {
       { method: 'application.deletePromptResource', params: { resourceId: 'resource-1' } },
       { method: 'application.importPromptResource', params: { artifact: { format: 'loom.promptResource', schemaVersion: 2, resourceKind: 'preset', rootNode: { id: 'root', label: 'Preset', kind: 'module' } } } },
       { method: 'application.exportPromptResource', params: { resourceId: 'resource-1' } },
-      { method: 'application.importPromptResourceZip', params: { base64: 'UEs=' } },
-      { method: 'application.exportPromptResourceZip', params: { resourceId: 'resource-1' } },
       { method: 'application.createPromptResourceAsset', params: { resourceId: 'resource-1', targetAssetId: 'root', position: 'inside', asset: { id: 'asset-1' } } },
       { method: 'application.updatePromptResourceAsset', params: { resourceId: 'resource-1', assetId: 'asset-1', body: 'updated' } },
       { method: 'application.updatePromptResourceAssets', params: { resourceId: 'resource-1', updates: [{ assetId: 'asset-1', label: 'Renamed' }] } },

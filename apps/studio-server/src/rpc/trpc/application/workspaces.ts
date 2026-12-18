@@ -15,7 +15,6 @@ import {
   replaceLoreMountsInputSchema,
   type JsonValue,
 } from '@loom-studio/shared'
-import { decodePromptResourceZip, encodePromptResourceZip } from '../../../codecs/prompt-resource-zip.js'
 import {
   isRecord,
   readOptionalBoolean,
@@ -62,14 +61,9 @@ export const workspacesProcedures = {
   'deletePromptResource': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['deletePromptResource']>[0] => {
     return {
       resourceId: readString(params, 'resourceId'),
+      permanent: readOptionalBoolean(params, 'permanent'),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.deletePromptResource(input, ctx.request)),
-  'revertPromptResourceChangeset': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['revertPromptResourceChangeset']>[0] => {
-    return {
-      changesetId: readString(params, 'changesetId'),
-      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
-    }
-  })).mutation(({ ctx, input }) => ctx.runtime.revertPromptResourceChangeset(input, ctx.request)),
   'revertChangeset': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['revertChangeset']>[0] => {
     return {
       changesetId: readString(params, 'changesetId'),
@@ -90,18 +84,10 @@ export const workspacesProcedures = {
       resourceId: readString(params, 'resourceId'),
     }
   })).query(({ ctx, input }) => ctx.runtime.exportPromptResource(input)),
-  'importPromptResourceZip': procedure.input(jsonInput((params: JsonValue | undefined) => ({ base64: readString(params, 'base64') }))).mutation(async ({ ctx, input }) => {
-    const artifact = await decodePromptResourceZip(Buffer.from(input.base64, 'base64'))
-    return ctx.runtime.importPromptResource({ artifact }, ctx.request)
-  }),
-  'exportPromptResourceZip': procedure.input(jsonInput((params: JsonValue | undefined) => ({ resourceId: readString(params, 'resourceId') }))).query(async ({ ctx, input }) => {
-    const { artifact } = await ctx.runtime.exportPromptResource({ resourceId: input.resourceId })
-    return { fileName: `${artifact.resourceKind}-${input.resourceId}.loom-prompt.zip`, base64: Buffer.from(encodePromptResourceZip(artifact)).toString('base64') }
-  }),
   'updatePromptResourceMacros': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['updatePromptResourceMacros']>[0] => {
     return {
       resourceId: readString(params, 'resourceId'),
-      expectedVersion: readRequiredNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
       macros: readRequiredStringRecord(params, 'macros'),
       macroOptions: readOptionalObject(params, 'macroOptions') as import('@loom-studio/shared').MacroOptions | undefined,
     }
@@ -156,11 +142,6 @@ export const workspacesProcedures = {
   })).mutation(({ ctx, input }) => ctx.runtime.deletePromptResourceAsset(input, ctx.request)),
 }
 
-function readRequiredNumber(params: JsonValue | undefined, key: string): number {
-  const value = isRecord(params) ? params[key] : undefined
-  if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw new Error(`Expected integer param: ${key}`)
-  return value
-}
 
 function readRequiredStringRecord(params: JsonValue | undefined, key: string): Record<string, string> {
   const value = isRecord(params) ? params[key] : undefined

@@ -180,7 +180,6 @@ export const messages = {
   'participation.cardSource': '캐릭터 카드 동봉',
   'participation.unknownSource': '출처 알 수 없음',
   'participation.missing': '의존성 누락',
-  'participation.recoveryRequired': '복구 확인 대기 중',
   'participation.adopted': '적용됨',
   'participation.paused': '일시 중지됨',
   'participation.notAdopted': '미적용',

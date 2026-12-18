@@ -1,8 +1,8 @@
 import type { ApplicationRuntimeContext } from '../foundation/application-context.js'
 import { readTimelineRuntimeContext } from '../narrative/timeline-runtime-context.js'
 import { getApplicationStateSnapshot, type ApplicationStateContext } from './state.js'
-import type { ApplyStateMutationInput, TimelineExtensionLease } from '../types.js'
-import { captureTimelineExtensionLease, readTimelineExtensionParticipation } from '../extensions/timeline-participation.js'
+import type { ApplyStateMutationInput } from '../types.js'
+import { readTimelineExtensionParticipation } from '../extensions/timeline-participation.js'
 import { readAvailableExtensionInstallations } from '../runtime/extension-resource-access.js'
 
 export async function prepareStateContent(
@@ -12,21 +12,15 @@ export async function prepareStateContent(
     target?: { timelineId: string; branchId: string }
     assertSource?: () => Promise<void>
   },
-): Promise<{ mutation?: ApplyStateMutationInput; diagnostics: string[]; extensionLeases: TimelineExtensionLease[] }> {
-  if (!input.target) return { diagnostics: [], extensionLeases: [] }
+): Promise<{ mutation?: ApplyStateMutationInput; diagnostics: string[] }> {
+  if (!input.target) return { diagnostics: [] }
   const context = await readTimelineRuntimeContext(ctx, input.target.timelineId)
-  if (!context?.stateContributionSources.length) return { diagnostics: [], extensionLeases: [] }
+  if (!context?.stateContributionSources.length) return { diagnostics: [] }
   const config = await readTimelineExtensionParticipation(ctx.documents, input.target.timelineId)
   const adoptions = new Set(config.entries.map(entry => entry.installationId))
   const available = await readAvailableExtensionInstallations(ctx.documents, context.sourceCardId, input.target.timelineId)
   const sources = context.stateContributionSources.filter(source => !adoptions.has(source.installationId) || available.has(source.installationId))
-  if (!sources.length) return { diagnostics: [], extensionLeases: [] }
-  const leases = new Map<string, TimelineExtensionLease>()
-  for (const source of sources) {
-    if (adoptions.has(source.installationId) && !leases.has(source.installationId)) {
-      leases.set(source.installationId, await captureTimelineExtensionLease(ctx, input.target.timelineId, source.installationId))
-    }
-  }
+  if (!sources.length) return { diagnostics: [] }
   const target = { scope: 'timeline' as const, ...input.target }
   await input.assertSource?.()
   const snapshot = await getApplicationStateSnapshot(ctx, target)
@@ -37,8 +31,6 @@ export async function prepareStateContent(
   })
   return {
     diagnostics: result.diagnostics,
-    extensionLeases: [...leases.values()].filter(lease => sources.some(source =>
-      source.installationId === lease.installationId && result.contributionIds.includes(source.contributionId))),
     ...(result.operations.length ? { mutation: {
       target, expectedRevisionId: snapshot.revisionId, operations: result.operations,
       idempotencyKey: input.operationId,

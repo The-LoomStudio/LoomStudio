@@ -18,7 +18,7 @@
 ## 架构规约与边界红线 (Rules & Boundaries)
 
 1. **乐观并发与因果保障**：
-   - `write()` 接受 `expectedVersion: 'new' | number`，`delete()` 接受数值版本；参数在 API 中可选，省略时不做版本比较。需要并发保护的消费者必须显式传入基线，冲突返回 `document.conflict` 并回滚所在事务；
+   - `write()` 支持 `ifNotExists: true` 用于防重复创建；`expectedVersion` 在 API 边界保留为可选（`@deprecated`），省略时采用单机 FIFO 事务内的 last-write-wins；仅确实需要基线比对的特殊场景显式传入基线，冲突返回 `document.conflict` 并回滚所在事务；
    - 成功事务生成 Changeset ID 与 Commit Fact；ID 是不透明标识，不是全局递增序号，不能据此推断提交顺序。
 2. **拒绝全量业务数据泛滥（Scope Limitation）**：
    - **本模块不承载全部业务数据**。高频的 Narrative 时间线、Agent 会话与 Prompt Resource 树均由 `@loom-studio/application-runtime/data` 专职处理；

@@ -18,8 +18,7 @@ it('reports committed narrative invalidations with exact branch heads and ignore
   const badListener = runtime.subscribeNarrativeActivity(() => { throw new Error('Listener failure') })
   const subscription = runtime.subscribeNarrativeActivity(event => {
     if (event.kind !== 'changed') return
-    // A persisted changeset is visible inside the callback, before the API returns.
-    persisted.push(Boolean(engine.database.prepare('SELECT id FROM changesets WHERE id = ?').get(event.changesetId)))
+    persisted.push(Boolean(event.changesetId))
     events.push(event)
   })
   try {

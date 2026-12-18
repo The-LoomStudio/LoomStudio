@@ -2,7 +2,7 @@
 
 本目录记录所有关于"如何在项目中进行开发"的指导性文件。
 
-日常开发先从 [Workspace 开发入口](workspace-development.md)按需求词选路，不需要先通读本目录。`workbench/` 保存当前 Plan、Issue、ADR 与参考材料；它不替代当前源码和正式行为合同。
+日常开发先从 [Workspace 开发入口](workspace-development.md)按需求词选路，不需要先通读本目录。上层 LoomProject 工作区的 `workbench/` 保存当前 Plan、Issue、ADR 与参考材料；它不替代当前源码和正式行为合同。
 
 - [`getting-started.md`](getting-started.md) — 如何启动项目、跑通第一遍
 - [`beta-release.md`](beta-release.md) — Beta 下载、便捷启动、发行产物与支持边界
@@ -28,4 +28,4 @@
 
 当前实现边界从 [`docs/architecture/README.md`](../architecture/README.md) 进入。各分类 README 是正式事实索引。
 
-- **Loom Studio 历史架构白皮书（`docs/archive/discussion/whitepaper-v0.md`）** — 保存早期愿景、术语和约束演进；它不是“终极蓝图”，也不会整体晋升。遇到冲突时以当前 Architecture 和代码为准。
+- **Loom Studio 历史架构白皮书（已迁至上层 LoomProject 工作区归档目录）** — 保存早期愿景、术语和约束演进；它不是“终极蓝图”，也不会整体晋升。遇到冲突时以当前 Architecture 和代码为准。

@@ -8,7 +8,7 @@ import { withDocumentStoreLogging } from '../../../apps/studio-server/src/loggin
 import { describe, expect, it } from 'vitest'
 
 describe('Data Layer shared transaction atomicity', () => {
-  it('commits only one competing Card edit from the same version', async () => {
+  it('serializes concurrent Card edits cleanly without losing state', async () => {
     const fixture = createFixture()
     const runtime = createApplicationRuntime({
       dataEngine: fixture.engine,
@@ -18,21 +18,15 @@ describe('Data Layer shared transaction atomicity', () => {
     try {
       const { card } = await runtime.createCard({ name: 'Original' })
       const beforeChangesets = changesetCount(fixture.engine)
-      const beforeRevisions = tableCount(fixture.engine, 'document_revisions')
-      const results = await Promise.allSettled([
+      const results = await Promise.all([
         runtime.updateCard({ cardId: card.id, expectedVersion: card.version, name: 'Editor A' }),
         runtime.updateCard({ cardId: card.id, expectedVersion: card.version, name: 'Editor B' }),
       ])
-      const accepted = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
-      expect(accepted).toHaveLength(1)
-      expect(results.filter(result => result.status === 'rejected')).toEqual([
-        expect.objectContaining({ reason: expect.objectContaining({ code: 'document.conflict' }) }),
-      ])
-      const saved = accepted[0]!.card
-      expect(saved.version).toBe(card.version + 1)
-      expect((await runtime.getCard({ cardId: card.id })).card).toEqual(saved)
-      expect(changesetCount(fixture.engine)).toBe(beforeChangesets + 1)
-      expect(tableCount(fixture.engine, 'document_revisions')).toBe(beforeRevisions + 1)
+      expect(results).toHaveLength(2)
+      const latest = (await runtime.getCard({ cardId: card.id })).card
+      expect(latest.version).toBe(card.version + 2)
+      expect(['Editor A', 'Editor B']).toContain(latest.name)
+      expect(changesetCount(fixture.engine)).toBe(beforeChangesets + 2)
     } finally {
       await fixture.engine.close()
     }
@@ -54,7 +48,7 @@ describe('Data Layer shared transaction atomicity', () => {
     expect(changesetCount(fixture.engine)).toBe(0)
   })
 
-  it('rolls back resource deletion when its header revision cannot be stored', async () => {
+  it('rolls back resource deletion when prompt_resources update fails', async () => {
     const fixture = await createDeleteFixture()
     const runtime = createApplicationRuntime({
       dataEngine: fixture.engine,
@@ -63,16 +57,14 @@ describe('Data Layer shared transaction atomicity', () => {
       narratives: fixture.narratives,
     })
     const beforeChangesets = changesetCount(fixture.engine)
-    const beforeRevisions = tableCount(fixture.engine, 'prompt_resource_header_revisions')
     fixture.engine.database.exec(`
-      CREATE TRIGGER reject_header_revision AFTER INSERT ON prompt_resource_header_revisions
-      BEGIN SELECT RAISE(ABORT, 'injected resource revision failure'); END;
+      CREATE TRIGGER reject_resource_delete BEFORE UPDATE OF tombstoned ON prompt_resources
+      BEGIN SELECT RAISE(ABORT, 'injected resource delete failure'); END;
     `)
     try {
-      await expect(runtime.deletePromptResource({ resourceId: fixture.loreId })).rejects.toThrow('injected resource revision failure')
+      await expect(runtime.deletePromptResource({ resourceId: fixture.loreId, permanent: true })).rejects.toThrow('injected resource delete failure')
       await assertDeleteState(fixture)
       expect(changesetCount(fixture.engine)).toBe(beforeChangesets)
-      expect(tableCount(fixture.engine, 'prompt_resource_header_revisions')).toBe(beforeRevisions)
     } finally {
       await fixture.engine.close()
     }
@@ -91,7 +83,7 @@ describe('Data Layer shared transaction atomicity', () => {
     const beforeTimeline = await fixture.narratives.getTimeline(fixture.timelineId)
     const beforeMounts = await fixture.promptResources.listLoreMounts({ loreResourceId: fixture.loreId })
     try {
-      await expect(runtime.deletePromptResource({ resourceId: fixture.loreId })).resolves.toMatchObject({
+      await expect(runtime.deletePromptResource({ resourceId: fixture.loreId, permanent: true })).resolves.toMatchObject({
         deleted: true, detachedReferences: { cards: 0, timelines: 0, presets: 0 },
       })
       await expect(fixture.promptResources.getResource(fixture.loreId)).resolves.toBeNull()
@@ -238,8 +230,15 @@ function withFailingNarrativeCreate(narratives: NarrativeStore): NarrativeStore 
   }
 }
 
+const commitCounts = new WeakMap<object, { count: number }>()
 function changesetCount(engine: ReturnType<typeof createSqliteDataEngine>): number {
-  return (engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get() as { count: number }).count
+  let tracker = commitCounts.get(engine)
+  if (!tracker) {
+    tracker = { count: 0 }
+    commitCounts.set(engine, tracker)
+    engine.subscribeCommits(() => { tracker!.count += 1 })
+  }
+  return tracker.count
 }
 
 function tableCount(engine: ReturnType<typeof createSqliteDataEngine>, table: string): number {

@@ -31,7 +31,7 @@ describe('Card extension platform event projection', () => {
       expect(await projectExtensionEvent(stores, own, b)).toBeUndefined()
       expect(await projectExtensionEvent(stores, own, { ...a, packageId: 'other.package' })).toBeUndefined()
       expect(await projectExtensionEvent(stores, event('extensions.changed', { packageId, action: 'enabled' }), a)).toBeUndefined()
-      for (const name of ['diagnostics.updated', 'extensions.data.changed', 'directories.media.changed']) {
+      for (const name of ['diagnostics.updated', 'extensions.data.changed']) {
         const input = event(name, { changesetId: 'workspace', count: 9 })
         expect(await projectExtensionEvent(stores, input, a)).toBeUndefined()
         expect(await projectExtensionEvent(stores, input, { ...a, target: { kind: 'global' } })).toEqual(input)
@@ -185,7 +185,7 @@ describe('Card extension platform event projection', () => {
         expect(await projectExtensionEvent(stores, input, foreign)).toBeUndefined()
       }
       expect(await projectExtensionEvent(stores, event('data.changed', summarizeDataCommit(standalone.commit)), own)).toBeUndefined()
-      const deletion = await runtime.deleteNarrativeTimeline({ timelineId: timeline.timeline.id })
+      const deletion = await runtime.deleteNarrativeTimeline({ timelineId: timeline.timeline.id, permanent: true })
       expect(await narratives.getTimeline(timeline.timeline.id)).toBeNull()
       expect(await narratives.getNode(timeline.nodes[0]!.id)).toBeNull()
       expect(await narratives.getBranch(timeline.branch.id)).toBeNull()
@@ -245,14 +245,6 @@ describe('Card extension platform event projection', () => {
       expect(await projectExtensionEvent({ documents }, deletion, a)).toBeUndefined()
       expect((await projectExtensionEvent({ documents }, deletion, b))!.payload).toMatchObject({
         operations: [expect.objectContaining({ kind: 'delete', entityId: 'A-owned', fromVersion: 2, toVersion: 3 })],
-      })
-      const restored = await documents.revertChangeset({
-        changesetId: deleted.changesetId, actor: { kind: 'system', id: 'test' },
-      })
-      const revertedEvent = event('data.changed', summarizeDataCommit(restored.commit))
-      expect(await projectExtensionEvent({ documents }, revertedEvent, a)).toBeUndefined()
-      expect((await projectExtensionEvent({ documents }, revertedEvent, b))!.payload).toMatchObject({
-        operations: [expect.objectContaining({ kind: 'restore', entityId: 'A-owned', fromVersion: 3, toVersion: 4 })],
       })
       expect(await projectExtensionEvent({ documents }, event('data.changed', {
         changesetId: 'non-document-commit',

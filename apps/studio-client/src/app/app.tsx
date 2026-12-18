@@ -626,7 +626,7 @@ export function App(props: {
     return () => { timelineRouteRequestRef.current++ }
   }, [narrativeTarget, navigation.route.targetUri, navigationRetry, state.startup.ready('cards')])
 
-  async function deleteCards(cardIds: string[], options?: { includePlayData?: boolean; includePromptResources?: boolean }) {
+  async function deleteCards(cardIds: string[], options?: { includePlayData?: boolean; includePromptResources?: boolean; permanent?: boolean }) {
     const source = state.api
     let committed = false
     try {
@@ -682,6 +682,10 @@ export function App(props: {
       agentSession={state.agentChatSession}
       agentSessionsCount={state.agentChatSessions?.length}
       agentPanel={<ContentErrorBoundary resetKey={state.agentChatSession?.id} fallback={error => <p role="alert">{error.message}</p>}><AgentChatPanel scrollRestorationScope={JSON.stringify([state.endpoint, state.agentChatSession?.id])}
+        checkpointsApi={state.api.agentCheckpoints}
+        onCheckpointRestored={async () => {
+          await Promise.all([state.refreshResourceConsumers(), state.refreshCards(), state.refreshStates()])
+        }}
         userIdentity={state.agentUserIdentity}
         onboardingHint={assistantGuide ? <aside className={onboardingStyles.guide} role="status"><p>{onboardingCopy[state.locale].guide}</p><Button onClick={() => setAssistantGuide(false)}>{onboardingCopy[state.locale].dismiss}</Button></aside> : null}
         initialCreatePresetId={assistantGuide ? assistantPresetId : undefined}
@@ -698,9 +702,10 @@ export function App(props: {
       reconnectAgentRun={state.reconnectAgentRun}
       restoreRunInput={state.restoreRunInput}
       attachmentNotice={state.agentAttachments.notice} onRetryAttachment={state.agentAttachments.retry} attachments={state.agentAttachments.items} onAddAttachments={state.agentAttachments.add} onRemoveAttachment={state.agentAttachments.remove}
-      input={state.agentChatInput}
       onReviseInput={state.agentChatSession ? (entryId, expected, originalAttachments, content, attachments) => state.reviseUserInput(state.agentChatSession!.id, entryId, expected, originalAttachments, content, attachments) : undefined}
       messages={state.agentChatMessages}
+      hasOlderMessages={state.hasOlderAgentMessages}
+      onLoadOlderMessages={state.loadOlderAgentMessages}
       displayProjection={agentDisplay}
       onOpenMemory={() => { if (state.agentChatSession) void navigation.openSessionSummary(state.agentChatSession.id) }}
       session={state.agentChatSession}
@@ -733,7 +738,6 @@ export function App(props: {
         if (preset) {
           await state.updatePresetModel({
             agentPresetId: preset.id,
-            expectedVersion: preset.version,
             model,
             delivery: preset.delivery ?? 'stream',
           })
@@ -888,6 +892,7 @@ export function App(props: {
               } : undefined}
             getNodeLink={navigation.getNodeLink}
             hasOlder={state.hasOlderNarrativeNodes}
+            onInspectNodeBranches={state.inspectNarrativeNodeBranches}
             onEditNode={state.editNarrativeNode}
             onDeleteNode={node => {
               if (!state.input.trim() && node.kind === 'user-input') state.setInput(node.body.raw)
@@ -972,7 +977,6 @@ export function App(props: {
                 surface="composer.sheet"
               />
             )}
-            narrativeInput={state.input}
             narrativeTextareaDisabled={false}
             pinned={composerPinned}
             onTogglePinned={toggleComposerPinned}
@@ -1042,6 +1046,14 @@ export function App(props: {
         <Dialog closeLabel={defaultDialogT('common.close')} open onClose={() => setDashboardOpen(false)} title={state.t('dashboard.open')}><p role="alert">{error.message}</p></Dialog>
       ) : null}><Suspense fallback={dashboardOpen ? <Dialog closeLabel={defaultDialogT('common.close')} open onClose={() => setDashboardOpen(false)} title={state.t('dashboard.open')}><StudioPanelLoading /></Dialog> : null}>
       <StudioDashboard api={state.api} endpoint={state.endpoint} open={dashboardOpen} rendererHost={rendererHost} t={state.t} onClose={() => setDashboardOpen(false)}
+        onTrashRestored={async entityKind => {
+          if (entityKind === 'card') {
+            await Promise.all([state.refreshCards(), state.refreshAllTimelines(), state.refreshResourceConsumers()])
+            return
+          }
+          if (entityKind === 'preset' || entityKind === 'lore') { await state.refreshResourceConsumers(); return }
+          if (entityKind === 'timeline') { await state.refreshAllTimelines() }
+        }}
         onAction={action => {
           setDashboardOpen(false)
           if (action.kind === 'story') { void navigation.openNarrative(action.id); return }

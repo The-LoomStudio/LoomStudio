@@ -36,6 +36,8 @@
 | 全局搜索；`application.searchResources`、`application.listGlobalSearchScopes` | [search.ts](../../apps/studio-server/src/rpc/trpc/application/search.ts) | [全局资源搜索](../architecture/application/global-resource-search.md) |
 | 用户背景目录与资产；`application.getUserBackgrounds`、`application.addUserBackground`、`application.removeUserBackground` | [user-backgrounds.ts](../../apps/studio-server/src/rpc/trpc/application/user-backgrounds.ts) | [user-backgrounds-runtime.ts](../../packages/application-runtime/src/runtime/user-backgrounds-runtime.ts) |
 | 模型观测；`application.observations.list`、`application.observations.get`、`application.observations.getRequest`、`application.observations.getBuild` | [observability.ts](../../apps/studio-server/src/rpc/trpc/application/observability.ts) | [模型观测与日志](../architecture/platform/logging.md) |
+| 回收站（软删除/还原/清空）；`application.trash.list`、`application.trash.restore`、`application.trash.delete`、`application.trash.empty` | [safety-net.ts](../../apps/studio-server/src/rpc/trpc/application/safety-net.ts) | [数据生命周期](../architecture/application/data-capabilities-and-lifecycle.md) |
+| Agent 运行检查点；`application.agentCheckpoints.list`、`application.agentCheckpoints.previewRestore`、`application.agentCheckpoints.restore` | [safety-net.ts](../../apps/studio-server/src/rpc/trpc/application/safety-net.ts) | [checkpoints.ts](../../packages/application-runtime/src/data/agent/checkpoints.ts) |
 
 ## 其他 Namespace 与数据面
 
@@ -47,9 +49,8 @@
 | `logs.*` | [services.ts](../../apps/studio-server/src/rpc/trpc/services.ts)；[日志查询与隐私边界](../architecture/platform/logging.md) |
 | `settings.*` | [services.ts](../../apps/studio-server/src/rpc/trpc/services.ts)，不是 Lore Prompt Resource |
 | `official.*` | [official-content.ts](../../apps/studio-server/src/official/official-content.ts)；[官方内容](../../official/README.md) |
-| `directories.*` | [card-directory-catalog.ts](../../apps/studio-server/src/resource-directories/card-directory-catalog.ts) |
 | `resourceDownloads.*`：`resolve`、`stageUpload`、`start`、`list`/`get`、`cancel`/`retry`、`prepareDependencies`、`listUpdates`/`checkUpdates`、`updatePolicy`/`ignore`/`acknowledge`、`preview*Update`/`apply*Update`、`previewUse`/`commitUse` | [resource-downloads.ts](../../apps/studio-server/src/rpc/trpc/resource-downloads.ts)；[资源下载服务](../../apps/studio-server/src/resource-downloads/README.md)与资源更新计划 |
-| `dashboard.*`：`usage`、`usageRequests`、`play`、`resources`、`storage`、`database` | [dashboard.ts](../../apps/studio-server/src/rpc/trpc/dashboard.ts)；[统计 Store](../../packages/application-runtime/src/data/statistics/README.md)与Dashboard 方案 |
+| `dashboard.*`：`usage`、`usageRequests`、`play`、`resources`、`storage`、`database`、`createBackup`、`listBackups` | [dashboard.ts](../../apps/studio-server/src/rpc/trpc/dashboard.ts)；[统计 Store](../../packages/application-runtime/src/data/statistics/README.md)与Dashboard 方案 |
 | HTTP 认证、Asset、Card 文件、Extension 文件与 SSE | [Server README](../../apps/studio-server/README.md#当前-http-面)、[http/](../../apps/studio-server/src/http/)；不把文件接口当成 RPC |
 
 ## 旧名称与合同陷阱
@@ -69,4 +70,4 @@ rg -n -F 'replaceLoreMounts' apps/studio-server/src/rpc/trpc/application/workspa
 
 验证选择对应 Handler / Runtime / Store 的真实风险，不默认跑全套。会话运行的例子：[agent-run-rpc.test.ts](../../tests/unit/studio-server/agent-run-rpc.test.ts)与 [agent-run-recovery.test.ts](../../tests/integration/application-runtime/agent-run-recovery.test.ts)；Lore Mount 参数边界见 [studio-rpc-router.test.ts](../../tests/contract/rpc/studio-rpc-router.test.ts)。
 
-网络入口为认证后的 `POST /trpc/<procedure>`，请求体是输入对象，成功响应为 `{ result: { data } }`。`directories.applyChanges` 替代旧 `directories.apply`（`apply` 为 tRPC 保留名称）；StudioApi 的 `directories.apply` 调用形式保留。旧 `/rpc` 返回 404。动态扩展参数通过 `kernel.invoke` 的 `{ method, params }` 传递；它不能绕过平台 procedure 的输入校验。
+网络入口为认证后的 `POST /trpc/<procedure>`，请求体是输入对象，成功响应为 `{ result: { data } }`。旧 `/rpc` 返回 404。动态扩展参数通过 `kernel.invoke` 的 `{ method, params }` 传递；它不能绕过平台 procedure 的输入校验。

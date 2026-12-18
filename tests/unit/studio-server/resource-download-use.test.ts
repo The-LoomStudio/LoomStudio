@@ -12,7 +12,7 @@ import { zipSync, strToU8 } from 'fflate'
 import { createResourceDownloadService } from '../../../apps/studio-server/src/resource-downloads/service.js'
 import { createResourceDownloadUse } from '../../../apps/studio-server/src/resource-adoption/download-use.js'
 import { createCardTransferService } from '../../../apps/studio-server/src/codecs/card-transfer-service.js'
-import { encodeCardBundleZip } from '../../../apps/studio-server/src/codecs/card-bundle-zip.js'
+import { encodeUnifiedCardPackageZip } from '../../../apps/studio-server/src/codecs/unified-package-v3.js'
 import { defaultCardPng } from '../../../apps/studio-server/src/codecs/card-png.js'
 
 async function fixture(work: (f: Awaited<ReturnType<typeof setup>>) => Promise<void>) {
@@ -29,10 +29,10 @@ async function setup() {
   const runtime = createApplicationRuntime({ dataEngine: engine, documents, promptResources, blobs, mediaAssets: { get: id => assets.getMediaAsset(id) } })
   const artifact: CardBundleArtifact = { schemaVersion: 4, artifactId: 'fog', displayName: '雾港', card: { name: '雾港' }, contextAssets: [] }
   const avatar = { bytes: defaultCardPng, mediaType: 'image/png' }
-  const cards = createCardTransferService({ applicationRuntime: runtime, assets, directoryMedia: { read: async () => undefined } as never, importConversions: {} as never, saveImportedCard: async () => {} })
+  const cards = createCardTransferService({ applicationRuntime: runtime, assets, importConversions: {} as never })
   const imported = await cards.importCardArchive({ artifact: structuredClone(artifact), avatar, background: avatar }, 'test')
   const next = { ...artifact, card: { name: '雾港新版' } }
-  const archive = encodeCardBundleZip({ artifact: next, avatar })
+  const archive = encodeUnifiedCardPackageZip({ artifact: next, avatar })
   let payload = archive
   const downloads = createResourceDownloadService({ directory: join(directory, 'downloads'), transport: async () => payload })
   await downloads.initialize()
@@ -46,7 +46,7 @@ async function setup() {
 
 describe('downloaded Card adoption', () => {
   it('attaches a Card-scoped dependency to the selected Card without globally installing or authorizing it', async () => fixture(async f => {
-    const manifest = { manifestVersion: 2, id: 'test.private', version: '1.0.0', displayName: 'Private', engines: { studio: '*' }, modules: [] }
+    const manifest = { manifestVersion: 3, id: 'test.private', version: '1.0.0', displayName: 'Private', engines: { studio: '*' }, modules: [] }
     f.setPayload(zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)) }))
     f.downloads.registerAdapter({ id: 'test-source', matches: url => url.hostname === 'platform.example', resolve: async input => [{ name: 'Private', kind: 'extension',
       source: { adapterId: 'test-source', url: input.url, resourceId: manifest.id }, target: { kind: 'file', url: 'https://cdn.example/private.zip' }, dependencyTarget: 'card' }] })
@@ -81,7 +81,7 @@ describe('downloaded Card adoption', () => {
 
   it('rejects changed staged bytes after review before changing the Card', async () => fixture(async f => {
     const preview = await f.use.previewCardUpdate({ id: f.task.id, cardId: f.card.id })
-    await writeFile(f.downloads.readArtifact(f.task.id).path, encodeCardBundleZip({ artifact: f.next, avatar: f.avatar, background: f.avatar }))
+    await writeFile(f.downloads.readArtifact(f.task.id).path, encodeUnifiedCardPackageZip({ artifact: f.next, avatar: f.avatar, background: f.avatar }))
     await expect(f.use.applyCardUpdate({ id: f.task.id, cardId: f.card.id, expectedVersion: preview.expectedVersion, expectedFingerprint: preview.fingerprint }, 'test')).rejects.toThrow('下载包已变化')
     expect((await f.runtime.getCard({ cardId: f.card.id })).card).toEqual(f.card)
   }))

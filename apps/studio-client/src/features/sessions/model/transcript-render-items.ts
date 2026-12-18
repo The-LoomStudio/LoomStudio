@@ -13,6 +13,7 @@ export type StepToolItem = {
 
 export type RenderItem =
   | { kind: 'summary'; id: string; label: string; content: string }
+  | { kind: 'timeline-notice'; id: string; message: string; event: 'branch-switched' | 'node-deleted' }
 
   | {
       kind: 'message'
@@ -93,6 +94,10 @@ export function buildRenderItems(entries: AgentTranscriptEntryEntity[], activeRu
       if (entries.some(item => item.entry.kind === 'message' && item.entry.interjectionRequestId === entry.requestId)) continue
       flushTools()
       items.push({ kind: 'message', id: msg.id, message: msg, role: 'user', content: entry.content, index: messageIndex++, interjectionStatus: discarded.has(entry.requestId) ? 'discarded' : applied.has(entry.requestId) ? 'applied' : 'pending' })
+    } else if (entry.kind === 'timeline-notice') {
+      if (!entry.message.trim()) continue
+      flushTools()
+      items.push({ kind: 'timeline-notice', id: msg.id, message: entry.message, event: entry.event })
     } else if (entry.kind === 'work-summary') {
       flushTools()
       items.push({ kind: 'summary', id: msg.id, label: translate('narrative.transcript.handoffSummarySaved'), content: entry.content })

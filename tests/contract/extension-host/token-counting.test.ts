@@ -8,7 +8,7 @@ describe('extension text token counting', () => {
     const { extensionHost, kernel } = createExtensionHostHarness()
     const directory = createExtensionFixture('tokens', {
       manifest: {
-        manifestVersion: 2, id: 'example.tokens', version: '0.0.0', displayName: 'Tokens',
+        manifestVersion: 3, id: 'example.tokens', version: '0.0.0', displayName: 'Tokens',
         engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js',
           contributes: { rpc: [{ name: 'example.tokens.count' }] } }],

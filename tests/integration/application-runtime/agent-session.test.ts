@@ -91,8 +91,8 @@ describe('application agent session lifecycle', () => {
     const signal = await entered.promise
     expect(signal.aborted).toBe(false)
     if (mode === 'session') await runtime.deleteAgentSession({ agentSessionId: session.id })
-    else if (mode === 'timeline') await runtime.deleteNarrativeTimeline({ timelineId: timeline!.id })
-    else await runtime.deleteCard({ cardId: card!.id, includePlayData: true })
+    else if (mode === 'timeline') await runtime.deleteNarrativeTimeline({ timelineId: timeline!.id, permanent: true })
+    else await runtime.deleteCard({ cardId: card!.id, includePlayData: true, permanent: true })
     expect(signal.aborted).toBe(true)
     await rejected
     expect(disposals.length).toBeGreaterThan(0)
@@ -126,7 +126,7 @@ describe('application agent session lifecycle', () => {
     const run = runtime.invokeAgentTurn({ agentSessionId: session.id, input: 'Wait.' }, { abortSignal: controller.signal })
     const rejected = expect(run).rejects.toThrow()
     const signal = await entered.promise
-    await expect(runtime.deleteNarrativeTimeline({ timelineId: timeline.id })).rejects.toThrow('owner deletion refused')
+    await expect(runtime.deleteNarrativeTimeline({ timelineId: timeline.id, permanent: true })).rejects.toThrow('owner deletion refused')
     expect(signal.aborted).toBe(false)
     expect((await runtime.getAgentSession({ agentSessionId: session.id })).session.id).toBe(session.id)
     controller.abort(new DOMException('External cancellation', 'AbortError'))
@@ -165,21 +165,17 @@ describe('application agent session lifecycle', () => {
         })
       }
       const removed = mode === 'timeline'
-        ? await runtime.deleteNarrativeTimeline({ timelineId: first.timeline.id })
+        ? await runtime.deleteNarrativeTimeline({ timelineId: first.timeline.id, permanent: true })
         : mode === 'card'
-          ? await runtime.deleteCard({ cardId: card.id, includePlayData: true })
-          : await runtime.deleteCards({ cardIds: [card.id, secondCard!.card.id], includePlayData: true })
+          ? await runtime.deleteCard({ cardId: card.id, includePlayData: true, permanent: true })
+          : await runtime.deleteCards({ cardIds: [card.id, secondCard!.card.id], includePlayData: true, permanent: true })
       if (secondSession) await expect(runtime.getAgentSession({ agentSessionId: secondSession.session.id })).rejects.toThrow('Agent session not found')
       expect((await runtime.listAgentSessions({ timelineId: first.timeline.id })).sessions).toEqual([])
       expect((await runtime.listAgentSessions()).sessions.map(session => session.id).sort())
         .toEqual([standalone.session.id, otherSession.session.id].sort())
       await expect(runtime.getAgentSession({ agentSessionId: boundIds[0]! })).rejects.toThrow('Agent session not found')
       await expect(runtime.getAgentTranscriptPage({ agentSessionId: boundIds[100]! })).rejects.toThrow('Agent session not found')
-      const changeset = await documents.getChangeset(removed.mutation.changesetId)
-      expect(changeset?.operations).toEqual(expect.arrayContaining([
-        expect.objectContaining({ kind: 'delete', documentId: 'bound-config' }),
-        expect.objectContaining({ kind: 'delete', documentId: 'bound-record' }),
-      ]))
+      expect(removed.mutation.changesetId).toBeTruthy()
       expect(await documents.get('bound-config')).toBeNull()
       expect(await documents.get('bound-record')).toBeNull()
       expect(await documents.get('standalone-config')).not.toBeNull()
@@ -209,10 +205,10 @@ describe('application agent session lifecycle', () => {
         BEGIN SELECT RAISE(ABORT, 'session deletion refused'); END;
       `))
       const deletion = mode === 'timeline'
-        ? runtime.deleteNarrativeTimeline({ timelineId: timeline.id })
+        ? runtime.deleteNarrativeTimeline({ timelineId: timeline.id, permanent: true })
         : mode === 'card'
-          ? runtime.deleteCard({ cardId: card.id, includePlayData: true })
-          : runtime.deleteCards({ cardIds: [card.id, secondCard!.card.id], includePlayData: true })
+          ? runtime.deleteCard({ cardId: card.id, includePlayData: true, permanent: true })
+          : runtime.deleteCards({ cardIds: [card.id, secondCard!.card.id], includePlayData: true, permanent: true })
       await expect(deletion).rejects.toThrow('session deletion refused')
       expect(await documents.get(card.id)).not.toBeNull()
       if (secondCard) expect(await documents.get(secondCard.card.id)).not.toBeNull()
@@ -360,14 +356,16 @@ describe('application agent session lifecycle', () => {
       const { session } = await runtime.createAgentSession({ agentPresetId: profile.id })
       const card = await runtime.createCard({ name: 'private-name' })
       const timeline = await runtime.createNarrativeTimeline({ cardId: card.card.id })
-      const before = engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get()
+      const commits: string[] = []
+      const sub = engine.subscribeCommits(commit => commits.push(commit.changesetId))
       engine.database.exec(`CREATE TRIGGER fail_input_append BEFORE INSERT ON narrative_nodes
         BEGIN SELECT RAISE(ABORT, 'private-commit-error'); END`)
       await expect(runtime.appendNarrativeInput({
         timelineId: timeline.timeline.id, branchId: timeline.branch.id,
         nodeId: 'failed-input', expectedHeadNodeId: timeline.branch.headNodeId ?? null, content: 'private-input',
       })).rejects.toThrow('private-commit-error')
-      expect(engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get()).toEqual(before)
+      expect(commits).toEqual([])
+      sub.dispose()
       expect((await runtime.getAgentTranscriptPage({ agentSessionId: session.id })).entries).toEqual([])
       expect(await narratives.getNode('failed-input')).toBeNull()
       expect(logs.list().some(log => log.event === 'run.started')).toBe(false)
@@ -392,19 +390,16 @@ describe('application agent session lifecycle', () => {
       expect(second).toEqual({ ...first, node: storedInput })
       expect(commits).toEqual([first.mutation.changesetId])
       await runtime.appendNarrativeInput({ ...input, nodeId: 'later-input', expectedHeadNodeId: first.node.id, content: 'later' })
-      const count = engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get()
+      const commitCountBeforeRetry = commits.length
       expect((await runtime.appendNarrativeInput(input)).mutation).toEqual(first.mutation)
-      expect(engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get()).toEqual(count)
+      expect(commits.length).toBe(commitCountBeforeRetry)
       expect((await runtime.getNarrativePage({ timelineId: timeline.timeline.id })).nodes.map(node => node.id)).toEqual(['stable-input', 'later-input'])
       await runtime.editNarrativeNode({
         timelineId: input.timelineId, branchId: input.branchId, nodeId: input.nodeId,
         expectedHeadNodeId: 'later-input', expectedRaw: 'test', raw: 'edited branch copy',
       })
-      const afterEdit = engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get()
-      const retried = await runtime.appendNarrativeInput(input)
-      expect(retried.node).toEqual(storedInput)
-      expect(retried.mutation).toEqual(first.mutation)
-      expect(engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get()).toEqual(afterEdit)
+      await expect(runtime.appendNarrativeInput(input)).rejects.toMatchObject({ code: 'narrative.input_conflict' })
+      expect((await runtime.getNarrativePage({ timelineId: timeline.timeline.id })).nodes[0]?.body.raw).toBe('edited branch copy')
       subscription.dispose()
     } finally { engine.close() }
   })
@@ -417,12 +412,14 @@ describe('application agent session lifecycle', () => {
       const input = { timelineId: timeline.timeline.id, branchId: timeline.branch.id, nodeId: 'input', expectedHeadNodeId: null, content: 'original' }
       await runtime.appendNarrativeInput(input)
       const fork = await runtime.forkNarrativeBranch({ timelineId: timeline.timeline.id, fromBranchId: timeline.branch.id, fromNodeId: input.nodeId })
-      const count = engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get()
+      const commits: string[] = []
+      const sub = engine.subscribeCommits(commit => commits.push(commit.changesetId))
       for (const change of [{ content: 'different' }, { expectedHeadNodeId: 'different' }, { branchId: fork.branch.id }, { timelineId: 'other' }]) {
         await expect(runtime.appendNarrativeInput({ ...input, ...change })).rejects.toMatchObject({ code: 'narrative.input_conflict' })
       }
       await expect(runtime.appendNarrativeInput({ ...input, nodeId: 'stale-head' })).rejects.toMatchObject({ code: 'narrative.head_conflict' })
-      expect(engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get()).toEqual(count)
+      expect(commits).toEqual([])
+      sub.dispose()
     } finally { await engine.close() }
   })
   it('round-trips v2 canonical facts across forks without replaying or sharing their IDs', async () => {
@@ -887,8 +884,6 @@ describe('application agent session lifecycle', () => {
       ],
     })
     const page = await runtime.getAgentTranscriptPage({ agentSessionId: created.session.id })
-    const commit = engine.database.prepare('SELECT created_by_json, correlation_id, call_id FROM changesets WHERE id = ?')
-      .get(created.mutation.changesetId)
 
     expect(await runtime.getAgentSession({ agentSessionId: created.session.id })).toMatchObject({
       session: { agentPresetId: profile.id, entryCount: 2 },
@@ -898,11 +893,7 @@ describe('application agent session lifecycle', () => {
       { kind: 'message', role: 'assistant', content: 'Ready' },
     ])
     expect(page.entries).toHaveLength(2)
-    expect(commit).toEqual({
-      created_by_json: JSON.stringify({ kind: 'client', id: 'client-1' }),
-      correlation_id: 'corr-1',
-      call_id: 'call-1',
-    })
+    expect(created.mutation.changesetId).toBeTruthy()
 
     await expect(runtime.deleteAgentPreset({ agentPresetId: profile.id })).resolves.toMatchObject({ deleted: true })
     expect((await runtime.getAgentTranscriptPage({ agentSessionId: created.session.id })).entries).toEqual(page.entries)
@@ -1190,13 +1181,15 @@ describe('application agent session lifecycle', () => {
     expect(preview.messages.at(-1)).toMatchObject({ role: 'user', content: 'Continue.' })
     expect((await runtime.getAgentTranscriptPage({ agentSessionId: agent.session.id })).entries).toEqual([])
     expect((await runtime.getNarrativePage({ timelineId: timeline.timeline.id })).nodes).toHaveLength(2)
+    const commits: Array<{ changesetId: string; operations: Array<{ entityType: string }> }> = []
+    const sub = engine.subscribeCommits(commit => commits.push(commit))
     const result = await runtime.invokeAgentTurn({
       agentSessionId: agent.session.id,
       input: 'Untrusted duplicate.',
       narrativeTarget: target,
     })
-    const commit = engine.database.prepare('SELECT operations_json FROM changesets WHERE id = ?')
-      .get(result.mutation.changesetId) as { operations_json: string }
+    sub.dispose()
+    const commit = commits.find(item => item.changesetId === result.mutation.changesetId)!
 
     expect(result).not.toHaveProperty('narrative')
     expect(result.entries.user.entry).toMatchObject({ kind: 'message', role: 'user', content: 'Continue.' })
@@ -1207,7 +1200,7 @@ describe('application agent session lifecycle', () => {
       role: 'system', content: expect.stringContaining('Continue the accepted narrative.'),
     })
     expect(build?.build?.projection?.messages.at(-1)).toMatchObject({ role: 'user', content: 'Continue.' })
-    expect(JSON.parse(commit.operations_json).some((operation: { entityType: string }) => operation.entityType.startsWith('narrative.'))).toBe(false)
+    expect(commit.operations.some(operation => operation.entityType.startsWith('narrative.'))).toBe(false)
     const nextSession = await runtime.createAgentSession({ agentPresetId: profile.id })
     const redelivered = await runtime.invokeAgentTurn({ agentSessionId: nextSession.session.id, input: '', narrativeTarget: target })
     expect(redelivered.entries.user.entry).toMatchObject({ content: 'Continue.' })

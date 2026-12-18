@@ -30,14 +30,13 @@ export function createStoryMemory(ctx) {
   }
   const latest = () => ctx.narrative.read({ selection: { kind: 'tail', count: 1 } });
   async function write(target, record, data) {
-    return ctx.storage.records.update({ recordId: record.id, expectedVersion: record.version,
+    return ctx.storage.records.update({ recordId: record.id,
       recordType: record.recordType, scope: scope(target), data });
   }
-  async function readBatch(target, id, expectedVersion) {
+  async function readBatch(target, id) {
     const record = await ctx.storage.records.get(id);
     if (!record || record.recordType !== BATCH || record.scope.kind !== 'timeline'
       || record.scope.timelineId !== target.timelineId) throw new Error('找不到当前故事中的摘要批次。');
-    if (expectedVersion !== undefined && record.version !== expectedVersion) throw new Error('摘要已变化，请刷新后再操作。');
     return record;
   }
   async function view(target) {
@@ -306,11 +305,10 @@ export function createStoryMemory(ctx) {
     if (active.sessionId) await ctx.agentTasks.cancel(active.sessionId);
     return { cancelled: true, id: record.id };
   }
-  async function configure(target, { value, expectedVersion }) {
+  async function configure(target, { value }) {
     return locked(target, async () => {
       const config = normalizePolicy(value);
       const existing = await policy(target);
-      if (expectedVersion !== existing.version) throw new Error('设置已变化，请刷新。');
       const saved = existing.record ? await write(target, existing.record, config)
         : await ctx.storage.records.create({ scope: scope(target), recordType: POLICY, data: config });
       await publishReady(target);

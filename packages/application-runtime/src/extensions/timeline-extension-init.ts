@@ -81,7 +81,7 @@ async function prepareAdoption(ctx: Context, input: PreviewTimelineExtensionAdop
   if (!installation.content.source) throw new Error('Extension adoption requires an installation source')
   const config = await readTimelineExtensionParticipation(ctx.documents, input.timelineId)
   if (config.entries.some(entry => entry.installationId === input.installationId)) {
-    throw new Error('Extension has already been adopted; use resume or recovery')
+    throw new Error('Extension has already been adopted by this Timeline')
   }
   const runtime = await readDocument<TimelineRuntimeContextContent>(
     ctx.documents, timelineRuntimeContextId(input.timelineId), applicationDocumentTypes.timelineRuntimeContext,
@@ -118,7 +118,7 @@ export function createTimelineExtensionAdoptionMethods(ctx: Context) {
     adoptTimelineExtension: async (input: AdoptTimelineExtensionInput, requestContext?: RuntimeRequestContext) => {
       const prepared = await prepareAdoption(ctx, input)
       const { installation, config, runtime, target, state, sources, preview } = prepared
-      if (preview.expectedVersion !== input.expectedVersion || preview.expectedInstallationVersion !== input.expectedInstallationVersion
+      if ((input.expectedVersion !== undefined && preview.expectedVersion !== input.expectedVersion) || preview.expectedInstallationVersion !== input.expectedInstallationVersion
         || preview.expectedStateRevisionId !== input.expectedStateRevisionId || preview.expectedRuntimeContextVersion !== input.expectedRuntimeContextVersion
         || !isDeepStrictEqual(preview.contributionInstances, input.contributionInstances)) {
         throw new Error('Extension adoption preview is stale')
@@ -168,7 +168,7 @@ export function createTimelineExtensionAdoptionMethods(ctx: Context) {
           })
           const templates = new Map(addition.composed.templates.map(template => [template.id, template]))
           await writeDocument<TimelineRuntimeContextContent>(documents, {
-            id: runtime.id, type: runtime.type, expectedVersion: runtime.version,
+            id: runtime.id, type: runtime.type,
             content: {
               ...runtime.content,
               stateEntityTypes: addition.materialized.entityTypes,
@@ -188,7 +188,7 @@ export function createTimelineExtensionAdoptionMethods(ctx: Context) {
           const participation = await writeDocument<TimelineExtensionParticipationContent>(documents, {
             id: timelineExtensionParticipationId(input.timelineId),
             type: applicationDocumentTypes.timelineExtensionParticipation,
-            expectedVersion: config.version || 'new',
+            ...(config.version ? {} : { ifNotExists: true }),
             content: {
               timelineId: input.timelineId,
               entries: [...config.entries, {

@@ -10,13 +10,12 @@ it('keeps card metadata while excluding inline bodies, and preserves detail sect
     sections: [{ label: 'Preset / Entry', body: 'Full prompt body' }] })
 })
 
-it('keeps files.v1 bodies as lazy file references and preserves CSS swatches', () => {
-  const source = JSON.stringify({ schema: 'loom.promptResource.files.v1', rootNode: {
+it('rejects deprecated files.v1 format and preserves CSS swatches', () => {
+  const legacySource = JSON.stringify({ schema: 'loom.promptResource.files.v1', rootNode: {
     metadata: { label: 'Files', meta: 'File description' }, children: [{ metadata: { label: 'Entry' }, body: 'entry.md' }],
   } })
-  expect(summarizePackageResource('lore', source)).toEqual({ title: 'Files', description: 'File description' })
-  expect(previewPackageResource({ id: 'p', kind: 'lore', source: 'resources/index.json', declaration: {} }, source).sections)
-    .toEqual([{ label: 'Files / Entry', source: 'resources/entry.md' }])
+  expect(() => summarizePackageResource('lore', legacySource)).toThrow('no longer supported')
+  expect(() => previewPackageResource({ id: 'p', kind: 'lore', source: 'resources/index.json', declaration: {} }, legacySource)).toThrow('no longer supported')
   const css = ':root { --loom-color-background: #abc; --loom-color-accent: #112233; --loom-color-text: #abc; }'
   expect(summarizePackageResource('theme', css)).toEqual({ swatches: ['#abc', '#112233'] })
   expect(previewPackageResource({ id: 't', kind: 'theme', source: 't.css', declaration: {} }, css).swatches).toEqual(['#abc', '#112233'])

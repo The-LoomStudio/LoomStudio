@@ -59,6 +59,7 @@ export type NarrativeNode = {
   stateRevisionId: string
   workspaceRevisionId: string
   body: NarrativeBody
+  attachments?: ChatAttachment[]
   source?: NarrativeNodeSource
   createdAt: string
 }
@@ -198,16 +199,19 @@ export type EditNarrativeNodeResult = {
   commit: DataCommitFact
 }
 
+export type NarrativeEditScope = 'branch-only' | 'all-branches'
+
 export type NarrativeTransaction = {
   getRecoveryPoint(branchId: string, nodeId: string): NarrativeRecoveryPoint
 
   getBranch(id: string): NarrativeBranch | null
+  listBranchesSharingNode(timelineId: string, nodeId: string): NarrativeBranch[]
   getNode(id: string): NarrativeNode | null
   restoreBranch(input: { timelineId: string; branchId: string; expectedHeadNodeId: string | null; expectedStateHeadRevisionId: string; headNodeId: string | null; headEntryId?: string | null; stateRevisionId: string; workspaceRevisionId?: string; expectedWorkspaceHeadRevisionId?: string }): NarrativeBranch
   setBranchWorkspaceHead(input: { timelineId: string; branchId: string; expectedRevisionId: string; revisionId: string }): NarrativeBranch
   replaceOpening(input: Omit<ReplaceNarrativeOpeningInput, keyof NarrativeWriteContext>): CreateNarrativeTimelineResultWithoutCommit
   getTimeline(id: string): NarrativeTimeline | null
-  restoreArchivePaths(input: { timelineId: string; nodes: NarrativeNode[]; branches: NarrativeBranch[]; recoveryPoints?: NarrativeRecoveryPoint[] }): void
+  restoreArchivePaths(input: { timelineId: string; nodes: NarrativeNode[]; branches: NarrativeBranch[] }): void
   editBranchNode(input: Omit<EditBranchNodeInput, keyof NarrativeWriteContext>): EditBranchNodeValue
   createTimeline(input: Omit<CreateNarrativeTimelineInput, keyof NarrativeWriteContext>): CreateNarrativeTimelineResultWithoutCommit
   appendNode(input: Omit<AppendNarrativeNodeInput, keyof NarrativeWriteContext>): AppendNarrativeNodeResultWithoutCommit
@@ -277,14 +281,13 @@ export type NarrativeRecoveryPoint = { headEntryId?: string; branchId: string; n
 
 export type NarrativeStore = {
   getRecoveryPoint(branchId: string, nodeId: string): Promise<NarrativeRecoveryPoint>
-
-  listRecoveryPoints(timelineId: string): Promise<NarrativeRecoveryPoint[]>
   editBranchNode(input: EditBranchNodeInput): Promise<EditBranchNodeValue & { commit: DataCommitFact }>
   getTimeline(id: string, options?: { includeDeleted?: boolean }): Promise<NarrativeTimeline | null>
   listTimelines(input?: { createdFromCardId?: string; cursor?: string; limit?: number }): Promise<NarrativeTimelinePage>
   listSearchTimelines(): Promise<NarrativeSearchTimeline[]>
   getBranch(id: string, options?: { includeDeleted?: boolean }): Promise<NarrativeBranch | null>
   listBranches(timelineId: string): Promise<NarrativeBranch[]>
+  listBranchesSharingNode(timelineId: string, nodeId: string): Promise<NarrativeBranch[]>
   getNode(id: string, options?: { includeDeleted?: boolean }): Promise<NarrativeNode | null>
   listNodes(timelineId: string): Promise<NarrativeNode[]>
   getPage(input: { timelineId: string; branchId?: string; cursor?: string; limit?: number }): Promise<NarrativePage>
@@ -309,10 +312,13 @@ export type EditBranchNodeInput = NarrativeWriteContext & {
   expectedHeadNodeId: string
   expectedBody: NarrativeBody
   body: NarrativeBody
+  editScope?: NarrativeEditScope
 }
 
 export type EditBranchNodeValue = {
   timeline: NarrativeTimeline
   branch: NarrativeBranch
   replacements: Array<{ previousNodeId: string; node: NarrativeNode }>
+  mode: 'in-place' | 'copy-on-write'
+  sharedBranchCount: number
 }

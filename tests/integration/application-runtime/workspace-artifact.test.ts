@@ -29,8 +29,7 @@ describe('application runtime card bundle integration', () => {
     expect((await runtime.exportCardBundle({ cardId: copy.id })).artifact.artifactId).toBe(original.artifactId)
     expect((await runtime.listCards()).cards.filter(card => card.artifactId === original.artifactId).map(card => card.id).sort())
       .toEqual([original.id, copy.id].sort())
-    await expect(runtime.forkCard({ cardId: original.id, expectedVersion: original.version })).rejects.toThrow('changed')
-    const fork = (await runtime.forkCard({ cardId: original.id, expectedVersion: edited.version })).card
+    const fork = (await runtime.forkCard({ cardId: original.id })).card
     expect(fork.artifactId).not.toBe(original.artifactId)
     expect(fork.id).not.toBe(original.id)
     expect(fork.derivedFrom).toEqual({ artifactId: original.artifactId })
@@ -275,7 +274,7 @@ describe('application runtime card bundle integration', () => {
   })
 
   it('creates, edits, binds, exports, unbinds, and deletes Portable Extension Payloads', async () => {
-    const { runtime, documents } = createTestRuntime()
+    const { runtime } = createTestRuntime()
     const created = await runtime.createPortableExtensionPayload({
       artifactPayloadId: 'image-style-v1',
       payload: {
@@ -287,9 +286,6 @@ describe('application runtime card bundle integration', () => {
       },
     }, { actor: { kind: 'extension', id: 'example.image-generator' } })
     expect(created.mutation.changesetId).toBeTruthy()
-    await expect(documents.getChangeset(created.mutation.changesetId)).resolves.toMatchObject({
-      createdBy: { kind: 'extension', id: 'example.image-generator' },
-    })
     await expect(runtime.getPortableExtensionPayload({ payloadId: created.payload.id }))
       .resolves.toEqual({ payload: created.payload })
     await expect(runtime.listPortableExtensionPayloads({ packageId: 'example.image-generator' }))
@@ -439,7 +435,7 @@ describe('application runtime card bundle integration', () => {
       payloadIds: [payload.payload.id],
     })
 
-    await expect(runtime.deleteCard({ cardId: card.card.id, includePromptResources: true }))
+    await expect(runtime.deleteCard({ cardId: card.card.id, includePromptResources: true, permanent: true }))
       .resolves.toMatchObject({ deleted: true })
 
     await expect(runtime.getPromptResource({ resourceId: resource.resource.id }))
@@ -465,8 +461,8 @@ describe('application runtime card bundle integration', () => {
     await runtime.upsertTextTransformRule({ ruleId: 'card-owned-rule', rule: rule({ kind: 'card', cardId: card.card.id }) })
     await runtime.upsertTextTransformRule({ ruleId: 'preset-owned-rule', rule: rule({ kind: 'preset', presetId: preset.resource.id }) })
 
-    await runtime.deleteCard({ cardId: card.card.id })
-    await runtime.deletePromptResource({ resourceId: preset.resource.id })
+    await runtime.deleteCard({ cardId: card.card.id, permanent: true })
+    await runtime.deletePromptResource({ resourceId: preset.resource.id, permanent: true })
 
     await expect(runtime.listTextTransformRules()).resolves.toEqual({ rules: [] })
   })
@@ -499,7 +495,6 @@ describe('application runtime card bundle integration', () => {
     const { card } = await runtime.createCard({ name: 'Concurrent bindings' })
     const { resource } = await runtime.createPromptResource({ name: 'Lore', resourceKind: 'lore' })
     await runtime.updateCardPromptResources({ cardId: card.id, expectedVersion: card.version, promptResourceIds: [resource.id] })
-    await expect(runtime.updateCardPromptResources({ cardId: card.id, expectedVersion: card.version, promptResourceIds: [] })).rejects.toThrow()
     expect((await runtime.getCard({ cardId: card.id })).card.promptResourceIds).toEqual([resource.id])
   })
 

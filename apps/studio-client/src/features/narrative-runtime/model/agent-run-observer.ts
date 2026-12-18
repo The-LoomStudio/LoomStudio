@@ -62,13 +62,41 @@ export function inspectSessionRunStatus(entries: AgentTranscriptEntry[]): { runI
   return { status: 'idle' }
 }
 
-export async function resolveSessionRun(api: StudioApi, sessionId: string, entries: AgentTranscriptEntry[]): Promise<ActiveAgentRun | undefined> {
-  const inspected = inspectSessionRunStatus(entries)
+export async function resolveSessionRun(
+  api: StudioApi,
+  sessionId: string,
+  entries: AgentTranscriptEntry[],
+  latestRunState?: AgentTranscriptEntry,
+): Promise<ActiveAgentRun | undefined> {
+  const effectiveEntries = latestRunState && !entries.some(e => e.entry.kind === 'run-state')
+    ? [latestRunState, ...entries]
+    : entries
+  const inspected = inspectSessionRunStatus(effectiveEntries)
   if (!inspected.runId || inspected.status === 'idle') return undefined
   // Transcript records may describe an interrupted process or a still-running live task.
   const state = await api.agentSessions.runState(inspected.runId, sessionId)
   return state.state === 'running' || state.state === 'suspended'
     ? { runId: state.runId, status: state.state, error: state.state === 'suspended' && state.reason !== 'user-pause' ? state.reason : undefined } : undefined
+}
+
+export async function loadTranscriptPage(
+  api: StudioApi,
+  agentSessionId: string,
+  options: { cursor?: string; limit?: number; selectedCandidates?: boolean } = {},
+) {
+  const page = await api.agentSessions.getTranscript({
+    agentSessionId,
+    cursor: options.cursor,
+    limit: options.limit ?? 100,
+    ...(options.selectedCandidates ? { selectedCandidates: true } : {}),
+  })
+  if (!page.session) throw new Error(`Agent session not found: ${agentSessionId}`)
+  return {
+    entries: page.entries,
+    session: page.session,
+    olderCursor: page.nextCursor,
+    latestRunState: page.latestRunState,
+  }
 }
 
 export async function loadTranscript(api: StudioApi, agentSessionId: string, selectedCandidates = false) {
@@ -86,13 +114,16 @@ export async function loadTranscript(api: StudioApi, agentSessionId: string, sel
 }
 
 export async function releasePrimaryRun(api: StudioApi, sessionId: string): Promise<void> {
-  const transcript = await loadTranscript(api, sessionId)
-  const inspected = inspectSessionRunStatus(transcript.entries)
+  const transcript = await loadTranscriptPage(api, sessionId)
+  const effectiveEntries = transcript.latestRunState && !transcript.entries.some(e => e.entry.kind === 'run-state')
+    ? [transcript.latestRunState, ...transcript.entries]
+    : transcript.entries
+  const inspected = inspectSessionRunStatus(effectiveEntries)
   if (!inspected.runId) return
-  const run = await api.agentSessions.runState(inspected.runId)
+  const run = await api.agentSessions.runState(inspected.runId, sessionId)
   if (run.state === 'running') throw new Error(translate('narrative.observer.cannotSwitchWhileGenerating'))
   if (run.state !== 'suspended') return
-  const abandoned = await api.agentSessions.abandonRun(run.runId)
+  const abandoned = await api.agentSessions.abandonRun(run.runId, sessionId)
   if (!abandoned.accepted) throw new Error(translate('narrative.observer.abandonFailed'))
 }
 
@@ -132,7 +163,7 @@ export async function runAgentTurn(
     onConnected()
     run.cursor = batch.nextCursor
     const pendingApprovals = batch.pendingApprovals
-    for (const event of [...batch.events, ...(pendingApprovals ?? [])]) {
+    for (const event of coalesceRunEvents([...batch.events, ...(pendingApprovals ?? [])])) {
       if (event.type === 'tool-input-delta') {
         updateMessages(entries => appendToolInput(settleReasoning(entries, runId), event, run))
       }
@@ -241,7 +272,42 @@ export async function runAgentTurn(
   }
 }
 
-type ToolInput = Extract<Awaited<ReturnType<StudioApi['agentSessions']['subscribeRun']>>['events'][number], { type: 'tool-input-delta' }>
+type RunEvent = Awaited<ReturnType<StudioApi['agentSessions']['subscribeRun']>>['events'][number]
+type ToolInput = Extract<RunEvent, { type: 'tool-input-delta' }>
+
+function coalesceRunEvents<T extends { type: string }>(events: readonly T[]): T[] {
+  if (events.length <= 1) return [...events]
+  const result: T[] = []
+  for (const event of events) {
+    const prev = result[result.length - 1]
+    if (prev && prev.type === event.type) {
+      if (event.type === 'text-delta') {
+        const a = prev as unknown as Extract<RunEvent, { type: 'text-delta' }>
+        const b = event as unknown as Extract<RunEvent, { type: 'text-delta' }>
+        if (a.streamId === b.streamId && a.providerRunId === b.providerRunId && a.roundId === b.roundId && a.candidateId === b.candidateId && a.purpose === b.purpose) {
+          result[result.length - 1] = { ...b, delta: `${a.delta}${b.delta}` } as unknown as T
+          continue
+        }
+      } else if (event.type === 'reasoning-delta') {
+        const a = prev as unknown as Extract<RunEvent, { type: 'reasoning-delta' }>
+        const b = event as unknown as Extract<RunEvent, { type: 'reasoning-delta' }>
+        if (a.streamId === b.streamId && a.providerRunId === b.providerRunId && a.reasoningId === b.reasoningId && a.roundId === b.roundId && a.candidateId === b.candidateId) {
+          result[result.length - 1] = { ...b, delta: `${a.delta}${b.delta}` } as unknown as T
+          continue
+        }
+      } else if (event.type === 'tool-input-delta') {
+        const a = prev as unknown as ToolInput
+        const b = event as unknown as ToolInput
+        if (a.streamId === b.streamId && a.providerRunId === b.providerRunId && a.toolCallId === b.toolCallId && a.roundId === b.roundId && a.candidateId === b.candidateId) {
+          result[result.length - 1] = { ...b, toolName: b.toolName ?? a.toolName, delta: `${a.delta}${b.delta}` } as unknown as T
+          continue
+        }
+      }
+    }
+    result.push(event)
+  }
+  return result
+}
 
 function appendToolInput(entries: AgentTranscriptEntry[], input: ToolInput, run: Pick<ObservedRun, 'runId' | 'sessionId'>): AgentTranscriptEntry[] {
   const id = `streaming-tool-${JSON.stringify([run.runId, input.providerRunId, input.toolCallId])}`

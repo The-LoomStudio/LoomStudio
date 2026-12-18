@@ -15,7 +15,6 @@ import type {
   EventSubscriberIdentity,
   ExtensionActivationContext,
   ExtensionTimelineExecution,
-  ExtensionTimelineLease,
   ExtensionTimelineTarget,
   ExtensionDocumentWriteInput,
   ExtensionMediaAsset,
@@ -124,8 +123,6 @@ export function createContext(
       if (!execution || target.scope !== 'timeline' || target.timelineId !== execution.target.timelineId
         || target.branchId !== execution.target.branchId) return false
       execution.signal.throwIfAborted()
-      if (!options.assertTimelineWork) throw new Error('Timeline execution checks are unavailable')
-      await options.assertTimelineWork(execution.lease)
     }
     if (record.target.kind === 'global') return true
     if (target.scope === 'global') return false
@@ -134,7 +131,7 @@ export function createContext(
   }
   const observationContext = new AsyncLocalStorage<import('./types.js').ExtensionObservationContext>()
   const observationOwner = () => ({ moduleId: moduleManifest.id, instanceId: instance.instanceId, ...observationContext.getStore() })
-  const timelineWork = new AsyncLocalStorage<ExtensionTimelineExecution & { lease: ExtensionTimelineLease }>()
+  const timelineWork = new AsyncLocalStorage<ExtensionTimelineExecution>()
   const initializationWork = new AsyncLocalStorage<AbortSignal>()
   const activeWorkSignals = (): AbortSignal[] => {
     const signals: AbortSignal[] = [instance.scope.signal]
@@ -149,8 +146,6 @@ export function createContext(
     const execution = timelineWork.getStore()
     if (execution) {
       execution.signal.throwIfAborted()
-      if (!options.assertTimelineWork) throw new Error('Timeline execution checks are unavailable')
-      await options.assertTimelineWork(execution.lease)
       return execution.signal
     }
     const initialization = initializationWork.getStore()
@@ -171,8 +166,6 @@ export function createContext(
         throw new Error('Nested Timeline work cannot change its target')
       }
       current.signal.throwIfAborted()
-      if (!options.assertTimelineWork) throw new Error('Timeline execution checks are unavailable')
-      await options.assertTimelineWork(current.lease)
       return work({ target: current.target, signal: current.signal, narrativeSource: current.narrativeSource })
     }
     if (!options.runTimelineWork) throw new Error('Timeline execution is unavailable')
@@ -181,7 +174,6 @@ export function createContext(
       timelineId: frozenTarget.timelineId,
       branchId: frozenTarget.branchId,
       installationId: extensionInstallationId(packageManifest.id, record.target),
-      packageVersion: packageManifest.version,
       signal: signal ? AbortSignal.any([signal, instance.scope.signal]) : instance.scope.signal,
     }, execution => timelineWork.run({ ...execution, target: frozenTarget }, () =>
       work({ target: frozenTarget, signal: execution.signal, narrativeSource: execution.narrativeSource }))))
@@ -573,16 +565,16 @@ export function createContext(
       definitions: target => {
         assertScopeActive(instance)
         if (!moduleManifest.capabilities?.['state.read'] || !moduleManifest.capabilities?.['state.contribute']) throw new Error('Definition inspection requires state.read and state.contribute')
-        const lease = timelineWork.getStore()?.lease
-        if (!lease || !options.readStateDefinitions) throw new Error('State definitions require an active timeline.run scope')
-        return instance.scope.run(() => options.readStateDefinitions!(structuredClone(target), { packageId: packageManifest.id, lease }))
+        const execution = timelineWork.getStore()
+        if (!execution || !options.readStateDefinitions) throw new Error('State definitions require an active timeline.run scope')
+        return instance.scope.run(() => options.readStateDefinitions!(structuredClone(target), { packageId: packageManifest.id, timelineId: execution.target.timelineId, installationId: extensionInstallationId(packageManifest.id, record.target) }))
       },
       migrate: input => {
         assertScopeActive(instance)
         if (!moduleManifest.capabilities?.['state.write'] || !moduleManifest.capabilities?.['state.contribute']) throw new Error('State migration requires state.write and state.contribute')
-        const lease = timelineWork.getStore()?.lease
-        if (!lease || !options.migrateState) throw new Error('State migration requires an active timeline.run scope')
-        return instance.scope.run(() => options.migrateState!(structuredClone(input), { packageId: packageManifest.id, lease }))
+        const execution = timelineWork.getStore()
+        if (!execution || !options.migrateState) throw new Error('State migration requires an active timeline.run scope')
+        return instance.scope.run(() => options.migrateState!(structuredClone(input), { packageId: packageManifest.id, timelineId: execution.target.timelineId, installationId: extensionInstallationId(packageManifest.id, record.target) }))
       },
       registerContentHandler: handler => {
         assertScopeActive(instance)
@@ -646,7 +638,6 @@ export function createContext(
             packageId: packageManifest.id,
             moduleId: moduleManifest.id,
             instanceId: instance.instanceId,
-            ...(timelineWork.getStore() ? { lease: timelineWork.getStore()!.lease } : {}),
           })
         })
       },
@@ -663,7 +654,6 @@ export function createContext(
             packageId: packageManifest.id,
             moduleId: moduleManifest.id,
             instanceId: instance.instanceId,
-            ...(timelineWork.getStore() ? { lease: timelineWork.getStore()!.lease } : {}),
           })
         })
       },
@@ -842,7 +832,7 @@ export function createContext(
         return instance.scope.run(async () => {
           const result = await options.invokeModel!({ ...input, signal }, {
             packageId: packageManifest.id, installationId: extensionInstallationId(packageManifest.id, record.target), ...observationOwner(), moduleId: moduleManifest.id,
-            timelineId: timelineWork.getStore()?.lease.timelineId,
+            timelineId: timelineWork.getStore()?.target.timelineId,
           })
           signal.throwIfAborted()
           await executionSignal()
@@ -866,22 +856,20 @@ export function createContext(
             const target = timeline ? Object.freeze({
               scope: 'timeline' as const, timelineId: timeline.timelineId, branchId: timeline.branchId,
             }) : undefined
-            if (packageManifest.participation === 'timeline' && (!target || !options.beginTimelineWork || !options.assertTimelineWork)) {
+            if (packageManifest.participation === 'timeline' && (!target || !options.beginTimelineWork)) {
               throw new Error('Timeline Prompt processor requires a target and managed execution')
             }
             const work = packageManifest.participation === 'timeline' ? await options.beginTimelineWork!({
               timelineId: target!.timelineId,
               installationId: extensionInstallationId(packageManifest.id, record.target),
-              packageVersion: packageManifest.version, signal: requestedSignal,
+              signal: requestedSignal,
             }) : undefined
             const signal = work?.signal ?? requestedSignal
-            const execution = work ? { target: target!, lease: work.lease, signal } : undefined
+            const execution = work ? { target: target!, signal } : undefined
             const run = async <T>(callback: () => T | Promise<T>): Promise<T> => instance.scope.run(async () => {
               signal.throwIfAborted()
-              if (work) await options.assertTimelineWork!(work.lease)
               const value = await (execution ? work!.run(() => timelineWork.run(execution, callback)) : callback())
               signal.throwIfAborted()
-              if (work) await options.assertTimelineWork!(work.lease)
               return value
             })
             let session: import('@loom-studio/extension-sdk').ExtensionPromptProcessingSession | undefined
@@ -925,7 +913,7 @@ export function createContext(
         return instance.scope.run(() => options.buildPrompt!({
           ...input,
           signal: input.signal ? AbortSignal.any([input.signal, workSignal]) : workSignal,
-        }, record.target, packageManifest.id, timelineWork.getStore()?.lease, observationOwner()))
+        }, record.target, packageManifest.id, timelineWork.getStore()?.target.timelineId, observationOwner()))
       },
     },
     agentTools: {
@@ -1002,21 +990,20 @@ export function createContext(
           if (existing) assertDocumentAccess(record, existing, 'write')
           return tx.write({
             ...write,
-            expectedVersion: write.expectedVersion ?? (existing ? undefined : 'new'),
+            ifNotExists: write.ifNotExists ?? (write.expectedVersion === 'new' || !existing),
           })
         })
         return result.value
       },
       delete: async (id, deleteOptions) => {
         assertScopeActive(instance)
-        const { expectedVersion, reason } = deleteOptions ?? {}
+        const { reason } = deleteOptions ?? {}
         const result = await options.documents.transact({ actor: extensionActor, reason }, async tx => {
           const existing = await tx.get(id, { includeTombstone: true })
           if (!existing) throw new Error(`Extension document not found: ${id}`)
           assertDocumentAccess(record, existing, 'delete')
           return tx.delete({
             id,
-            expectedVersion: expectedVersion ?? existing.version,
             reason,
             actor: extensionActor,
           })
@@ -1054,7 +1041,6 @@ export function createContext(
         return await portablePayloads.update({
           packageId: packageManifest.id,
           payloadId: input.payloadId,
-          expectedVersion: input.expectedVersion,
           payload: input.payload,
         })
       },
@@ -1066,7 +1052,6 @@ export function createContext(
         await portablePayloads.delete({
           packageId: packageManifest.id,
           payloadId: input.payloadId,
-          expectedVersion: input.expectedVersion,
         })
       },
       replaceOwnCardBindings: async input => {
@@ -1081,7 +1066,6 @@ export function createContext(
           ownerInstallationId: storageInstallationId(record),
           packageId: packageManifest.id,
           cardId: input.cardId,
-          expectedVersion: input.expectedVersion,
           payloadIds: input.payloadIds,
         })
       },

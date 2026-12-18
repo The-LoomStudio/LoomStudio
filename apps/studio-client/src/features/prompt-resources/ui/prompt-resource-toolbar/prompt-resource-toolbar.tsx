@@ -23,10 +23,9 @@ type PromptResourceToolbarProps = {
   onRetryDraft(resourceId: string): Promise<void>
   t: Translator
   onCreate(resourceKind: PromptResource['resourceKind']): Promise<string | undefined>
-  onDelete(resourceId: string): Promise<void>
+  onDelete(resourceId: string, options?: { permanent?: boolean }): Promise<void>
   onDuplicate(resourceId: string): Promise<string | undefined>
   onImport(file: File): Promise<string | undefined>
-  onImportZip?: (file: File) => Promise<string | undefined>
   onSelect(resourceId: string): void
   onBindResources?(): void
   bindResourcesLabel?: string
@@ -40,6 +39,7 @@ export function PromptResourceToolbar(props: PromptResourceToolbarProps) {
     return () => { mountedRef.current = false }
   }, [])
   const [pendingDelete, setPendingDelete] = useState<PromptResource>()
+  const [permanentDelete, setPermanentDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string>()
   const [savingDraft, setSavingDraft] = useState(false)
@@ -147,6 +147,7 @@ export function PromptResourceToolbar(props: PromptResourceToolbarProps) {
           type="button"
           onClick={() => {
             setError(undefined)
+            setPermanentDelete(false)
             if (selected) setPendingDelete(selected)
           }}
         >
@@ -160,13 +161,13 @@ export function PromptResourceToolbar(props: PromptResourceToolbarProps) {
         </div> : null}
       <input
         ref={importInputRef}
-        accept="application/json,.json,application/zip,.zip"
+        accept="application/json,.json"
         className={styles.fileInput}
         type="file"
         onChange={event => {
           const file = event.target.files?.[0]
           event.target.value = ''
-          if (file) void selectResult(file.name.toLowerCase().endsWith('.zip') && props.onImportZip ? props.onImportZip(file) : props.onImport(file), props.t('notify.success.imported'))
+          if (file) void selectResult(props.onImport(file), props.t('notify.success.imported'))
         }}
       />
       <Dialog closeLabel={defaultDialogT('common.close')}
@@ -183,7 +184,7 @@ export function PromptResourceToolbar(props: PromptResourceToolbarProps) {
                 if (!pendingDelete) return
                 setDeleting(true)
                 setError(undefined)
-                void props.onDelete(pendingDelete.id)
+                void props.onDelete(pendingDelete.id, { permanent: permanentDelete })
                   .then(() => {
                     setPendingDelete(undefined)
                     notify.success(props.t('notify.success.deleted'))
@@ -204,6 +205,10 @@ export function PromptResourceToolbar(props: PromptResourceToolbarProps) {
         title={props.t('promptResource.deleteConfirmTitle')}
         onClose={() => setPendingDelete(undefined)}
       >
+        <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'var(--loom-font-size-xs)', color: 'var(--loom-color-text-secondary)', cursor: 'pointer', marginTop: '4px' }}>
+          <input checked={permanentDelete} disabled={deleting} type="checkbox" onChange={event => setPermanentDelete(event.target.checked)} />
+          <span>直接永久删除（跳过回收站，无法恢复）</span>
+        </label>
         {error ? <p role="alert">{error}</p> : null}
       </Dialog>
     </div>

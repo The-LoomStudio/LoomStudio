@@ -43,7 +43,11 @@ function project(resource: PromptResource, loreMounts: AuthoringResource['loreMo
     ...(resource.resourceKind === 'preset' ? { loreMounts: loreMounts ?? [], toolMounts: toolMounts ?? [] } : {}),
   })
 }
-export function createResourceAuthoringRuntimeMethods(ctx: Context) {
+export function createResourceAuthoringRuntimeMethods(ctx: Context): {
+  captureResourceAuthoring(input: { resourceId: string }): Promise<{ resource: AuthoringResource; version: number; digest: string }>
+  diffResourceAuthoring(input: AuthoringApplyInput): Promise<{ changes: Array<{ resourceId: string; kind: 'create' | 'update' | 'unchanged'; before?: AuthoringResource; after: AuthoringResource }> }>
+  applyResourceAuthoring(input: AuthoringApplyInput, context?: RuntimeRequestContext): Promise<{ resources: Array<{ resource: AuthoringResource; version: number; digest: string }> }>
+} {
   async function capture(resourceId: string) {
     const stored = await ctx.promptResources.getResource(resourceId)
     if (!stored) throw new Error(`Prompt resource not found: ${resourceId}`)
@@ -94,7 +98,8 @@ export function createResourceAuthoringRuntimeMethods(ctx: Context) {
       if (item.resource.resourceKind === 'lore' && (item.resource.loreMounts?.length || item.resource.toolMounts?.length)) throw new Error('Only presets can own mounts')
       const resource: AuthoringResource = { ...item.resource, ...(item.resource.resourceKind === 'preset' ? { loreMounts: item.resource.loreMounts ?? [], toolMounts: item.resource.toolMounts ?? [] } : {}) }
       if (resource.macros !== undefined) resource.macros = normalizeMacros(resource.macros, 'Preset')
-      const artifact = normalizePromptResourceArtifact({ ...resource, format: 'loom.promptResource', schemaVersion: 2 })
+      const { loreMounts: _loreMounts, toolMounts: _toolMounts, ...artifactBody } = resource
+      const artifact = normalizePromptResourceArtifact({ ...artifactBody, format: 'loom.promptResource', schemaVersion: 2 })
       toStoredNode(artifact.rootNode) // Reuse domain validation without rewriting legacy extra metadata.
       resource.rootNode = canonicalAuthorNode(resource.rootNode)
       if (!resource.metadata?.icon) delete resource.metadata
@@ -228,7 +233,7 @@ export function createResourceAuthoringRuntimeMethods(ctx: Context) {
         for (const item of prepared) {
           if (!item.changed) { written.set(item.resource.id, item.before!.stored); continue }
           const rootNode = item.resource.rootNode
-          const next = item.before ? store.mutateResource({ resourceId: item.resource.id, expectedVersion: item.before.stored.version,
+          const next = item.before ? store.mutateResource({ resourceId: item.resource.id,
             mutations: [{ kind: 'tree.replace', rootNode }, { kind: 'resource.update', patch: { label: rootNode.label, metadata: item.metadata } }] })
             : store.createResource({ id: item.resource.id, resourceKind: item.resource.resourceKind, rootNode, label: rootNode.label, metadata: item.metadata })
           written.set(item.resource.id, next)

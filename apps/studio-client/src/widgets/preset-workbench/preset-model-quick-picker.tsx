@@ -122,7 +122,6 @@ export function PresetModelQuickPicker(props: PresetModelQuickPickerProps) {
       }
       await props.onSaveModel({
         agentPresetId: props.preset.id,
-        expectedVersion: props.preset.version,
         model: { providerProfileId: accountId, modelId },
         delivery: props.preset.delivery ?? 'stream',
       })
@@ -137,7 +136,6 @@ export function PresetModelQuickPicker(props: PresetModelQuickPickerProps) {
     try {
       await props.onSaveModel({
         agentPresetId: props.preset.id,
-        expectedVersion: props.preset.version,
         model: null,
         delivery: props.preset.delivery ?? 'stream',
       })

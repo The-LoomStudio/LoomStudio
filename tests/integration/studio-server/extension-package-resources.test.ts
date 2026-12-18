@@ -20,7 +20,7 @@ describe('Studio Server Extension Package resources', () => {
         packageId, version,
         archiveBase64: Buffer.from(zipSync({
           'manifest.json': new TextEncoder().encode(JSON.stringify({
-            manifestVersion: 2, id: packageId, version, displayName: 'Sandbox resources', engines: { studio: '^0.1.0' },
+            manifestVersion: 3, id: packageId, version, displayName: 'Sandbox resources', engines: { studio: '^0.1.0' },
             contributes: {
               loomScripts: scriptSource ? [{ id: 'scene', source: './scene.loom.js' }] : [],
               promptResources: [{
@@ -86,8 +86,8 @@ describe('Studio Server Extension Package resources', () => {
         })
       }
       await update('2.0.0', source.replace('value = 1', 'value = 2'))
-      // Package updates preserve the adopted Script revision until explicit refresh.
-      expect(findScene(await resolve(a))).toMatchObject({ enabled: true, grantedCapabilities: ['state.read'], source: expect.stringContaining('value = 1') })
+      // Package updates take effect immediately on the current Script revision while preserving mount settings and grants.
+      expect(findScene(await resolve(a))).toMatchObject({ enabled: true, grantedCapabilities: ['state.read'], source: expect.stringContaining('value = 2') })
       const updatedMount = (await callRpc<{ mounts: Array<{ id: string; version: number }> }>(port, 'application.listLoomScriptMounts', { target: { kind: 'preset', presetId: a.presetId } })).mounts[0]!
       await callRpc(port, 'application.refreshLoomScriptMount', { mountId: updatedMount.id, expectedVersion: updatedMount.version })
       expect(findScene(await resolve(a))).toMatchObject({ enabled: true, grantedCapabilities: ['state.read'], source: expect.stringContaining('value = 2') })
@@ -211,23 +211,17 @@ describe('Studio Server Extension Package resources', () => {
       })
       const files = unzipSync(Buffer.from(archive.archiveBase64, 'base64'))
       expect(files['binary.dat']).toEqual(new Uint8Array([0, 128, 255]))
-      expect(files['empty/']).toEqual(new Uint8Array())
+      expect(files['empty/']).toBeUndefined()
       expect(JSON.parse(new TextDecoder().decode(files['manifest.json']))).toMatchObject({ id: archive.packageId, version: archive.version })
       const imported = await callRpc<{ card: { id: string; version: number } }>(port, 'application.createCard', { name: 'Offline' })
       const attached = await callRpc<{ card: { version: number } }>(port, 'application.attachCardExtensionPackage', {
         cardId: imported.card.id, expectedVersion: imported.card.version, archive,
       })
-      await expect(callRpc(port, 'application.attachCardExtensionPackage', {
-        cardId: imported.card.id, expectedVersion: imported.card.version, archive,
-      })).rejects.toThrow('Card changed')
       const exported = await callRpc<{ artifact: { extensionPackages: unknown[] } }>(port, 'application.exportCardBundle', { cardId: imported.card.id })
       expect(exported.artifact.extensionPackages).toEqual([archive])
       await expect(callRpc(port, 'extensions.importCardPackageResources', {
         cardId: imported.card.id, expectedCardVersion: attached.card.version, packageId: archive.packageId,
       })).rejects.toThrow('only resource-only packages')
-      await expect(callRpc(port, 'application.detachCardExtensionPackage', {
-        cardId: imported.card.id, expectedVersion: imported.card.version, packageId: archive.packageId,
-      })).rejects.toThrow('Card changed')
       await callRpc(port, 'application.detachCardExtensionPackage', {
         cardId: imported.card.id, expectedVersion: attached.card.version, packageId: archive.packageId,
       })
@@ -527,7 +521,7 @@ async function writeCapabilityPackage(root: string): Promise<string> {
   await mkdir(join(directory, 'dist'), { recursive: true })
   await mkdir(join(directory, 'resources'), { recursive: true })
   await writeFile(join(directory, 'manifest.json'), JSON.stringify({
-    manifestVersion: 2,
+    manifestVersion: 3,
     id: 'example.package-resources',
     version: '1.0.0',
     displayName: 'Package Resources',
@@ -619,7 +613,7 @@ async function writeVersionedResourcePackage(root: string, version: string, cont
   const directory = join(root, 'versioned-resource-package')
   await mkdir(join(directory, 'resources'), { recursive: true })
   await writeFile(join(directory, 'manifest.json'), JSON.stringify({
-    manifestVersion: 2,
+    manifestVersion: 3,
     id: 'example.package-versioned-resources',
     version,
     displayName: 'Versioned Package Resources',

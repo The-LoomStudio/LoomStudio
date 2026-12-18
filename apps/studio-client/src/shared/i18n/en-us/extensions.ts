@@ -180,7 +180,6 @@ export const messages = {
   'participation.cardSource': 'Card package',
   'participation.unknownSource': 'Source not recorded',
   'participation.missing': 'Dependency missing',
-  'participation.recoveryRequired': 'Recovery confirmation required',
   'participation.adopted': 'Adopted',
   'participation.paused': 'Paused',
   'participation.notAdopted': 'Not adopted',

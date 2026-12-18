@@ -56,8 +56,6 @@ import { encodeRunRecovery, type AgentRunRecoveryCheckpoint } from './run-recove
 import { applyApplicationStateMutation, type ApplicationStateContext } from '../state/state.js'
 import { guardNarrativeWrite } from '../runtime/swipe-runtime.js'
 import { prepareStateContent } from '../state/process-state-content.js'
-import { beginTimelineExtensionWork, assertTimelineExtensionLease } from '../extensions/timeline-participation.js'
-import { collectPromptExtensionDependencies } from '../extensions/prompt-dependencies.js'
 
 const MAX_OBSERVED_TOOLS = 128
 const MAX_OBSERVED_TOOL_EVENTS = 128
@@ -283,7 +281,6 @@ type NativeToolLoopInput = {
   retryRoundId?: string
   transcriptIdentity?: { roundId: string; candidateId: string }
   processedPrompt?: AgentRunRecoveryCheckpoint['processedPrompt']
-  promptExtensionLeases?: AgentRunRecoveryCheckpoint['promptExtensionLeases']
   userInput: string
   attachments?: import('@loom-studio/shared').ChatAttachment[]
   beforeInterjections?: () => Promise<void>
@@ -303,47 +300,17 @@ type NativeToolLoopInput = {
 
 export async function runNativeToolLoop(input: NativeToolLoopInput): Promise<NativeToolLoopResult> {
   const previousDeclareNext = input.toolExecutionScope?.narrative?.declareNext
-  const scopes: Array<Awaited<ReturnType<typeof beginTimelineExtensionWork>>> = []
-  const controller = new AbortController()
-  const promptExtensionLeases = [...(input.promptExtensionLeases ?? [])]
-  const extensionLeases = [...(input.requestContext?.extensionLeases ?? []), ...promptExtensionLeases]
-  const abortSignal = input.requestContext?.abortSignal
-    ? AbortSignal.any([input.requestContext.abortSignal, controller.signal]) : controller.signal
-  const addScope = async (lease: AgentRunRecoveryCheckpoint['promptExtensionLeases'][number]) => {
-    const scope = await beginTimelineExtensionWork(input.ctx, { ...lease, lease, signal: abortSignal })
-    scopes.push(scope)
-    scope.signal.addEventListener('abort', () => controller.abort(scope.signal.reason), { once: true })
-    scope.signal.throwIfAborted()
-  }
-  const guarded = <T>(work: () => Promise<T>) => scopes.reduceRight<() => Promise<T>>(
-    (next, scope) => () => scope.run(next), work,
-  )()
+  const passthrough = <T>(work: () => Promise<T>) => work()
   try {
-    for (const lease of promptExtensionLeases) await addScope(lease)
-    return await runToolLoop({
-      ...input, promptExtensionLeases,
-      requestContext: {
-        ...input.requestContext, abortSignal, extensionLeases,
-      },
-    }, guarded, async work => {
-      const consumed = await collectPromptExtensionDependencies(input.ctx, async () => {
-        const timelineId = input.recoveryRequest.narrativeTarget?.timelineId
-        const timeline = timelineId ? await input.ctx.narratives?.getTimeline(timelineId) : undefined
-        const available = await readAvailableExtensionInstallations(input.ctx.documents, timeline?.createdFrom?.cardId, timelineId ?? null)
-        if (input.toolExecutionScope) input.toolExecutionScope.availableExtensionInstallations = available
-        return { result: await guarded(work) }
-      })
-      for (const lease of consumed.promptExtensionLeases) {
-        if (promptExtensionLeases.some(existing => existing.installationId === lease.installationId)) continue
-        await addScope(lease)
-        promptExtensionLeases.push(lease)
-        extensionLeases.push(lease)
-      }
-      return consumed.result
+    return await runToolLoop(input, passthrough, async work => {
+      const timelineId = input.recoveryRequest.narrativeTarget?.timelineId
+      const timeline = timelineId ? await input.ctx.narratives?.getTimeline(timelineId) : undefined
+      const available = await readAvailableExtensionInstallations(input.ctx.documents, timeline?.createdFrom?.cardId, timelineId ?? null)
+      if (input.toolExecutionScope) input.toolExecutionScope.availableExtensionInstallations = available
+      return work()
     })
   } finally {
     if (input.toolExecutionScope?.narrative) input.toolExecutionScope.narrative.declareNext = previousDeclareNext
-    for (const scope of scopes) scope.dispose()
   }
 }
 
@@ -410,7 +377,6 @@ async function runToolLoop(
       ...(input.toolExecutionScope?.narrativeSource ? { narrativeSource: input.toolExecutionScope.narrativeSource } : {}),
       messages, userEntryId, nextProviderStep,
       ...(narrativeOutput ? { narrativeOutput: { ...narrativeState } } : {}),
-      promptExtensionLeases: input.promptExtensionLeases ?? [],
       ...(input.processedPrompt ? { processedPrompt: input.processedPrompt } : {}),
       ...(pendingAssistantContent ? { pendingAssistantContent } : {}),
       ...(phase === 'content' && acceptedContent ? { acceptedContent } : {}),
@@ -502,7 +468,6 @@ async function runToolLoop(
       })
       if (input.requestContext?.abortSignal?.aborted)
         throw createAbortError(input.requestContext.abortSignal.reason)
-      await assertPromptDependencies()
       const providerResult = await input.ctx.gateway.invokeChat({
         request: observationRequest({
           messages: stepMessages,
@@ -555,7 +520,7 @@ async function runToolLoop(
         },
       })
 
-      await assertPromptDependencies()
+      input.requestContext?.abortSignal?.throwIfAborted()
       progress.stage = 'response'
       await appendObservation(() => [{ ...providerObservation(providerResult), measurementId, providerStep: step }])
       const logicalProviderResult = narrativeOutput && pendingAssistantContent
@@ -662,7 +627,7 @@ async function runToolLoop(
         contentDiagnostics = prepared.diagnostics
         if (prepared.mutation) {
           const { raw: _raw, ...recoverableResult } = providerResult
-          acceptedContent = { mutation: prepared.mutation, extensionLeases: prepared.extensionLeases, entries: stepEntries, providerResult: recoverableResult, diagnostics: contentDiagnostics, continueAfter: continueAfterNarrative }
+          acceptedContent = { mutation: prepared.mutation, entries: stepEntries, providerResult: recoverableResult, diagnostics: contentDiagnostics, continueAfter: continueAfterNarrative }
           // Once accepted, replay commits these exact operations, never re-runs extension code.
           await append([{ kind: 'run-state', state: 'running', recovery: recovery('content', checkpointMessages, step) }])
           streamedText = ''
@@ -1056,12 +1021,8 @@ async function runToolLoop(
 
   async function finishAcceptedContent(): Promise<NativeToolLoopResult | undefined> {
     const accepted = acceptedContent!
-    await assertPromptDependencies()
     input.requestContext?.abortSignal?.throwIfAborted()
-    const apply = () => applyApplicationStateMutation(input.ctx, accepted.mutation, {
-      ...input.requestContext,
-      extensionLeases: [...(input.requestContext?.extensionLeases ?? []), ...accepted.extensionLeases],
-    })
+    const apply = () => applyApplicationStateMutation(input.ctx, accepted.mutation, input.requestContext)
     const source = input.toolExecutionScope?.narrativeSource
     await (source ? guardNarrativeWrite(input.ctx, source, apply) : apply())
     const persisted = await runTool(() => append([...accepted.entries, {
@@ -1084,13 +1045,6 @@ async function runToolLoop(
     return {
       session, userEntry, assistantEntry, providerResult: accepted.providerResult,
       toolPromptBuildTrace: input.compiledToolSet.trace, changesetId: persisted.changesetId,
-    }
-  }
-
-  async function assertPromptDependencies(): Promise<void> {
-    input.requestContext?.abortSignal?.throwIfAborted()
-    for (const lease of input.promptExtensionLeases ?? []) {
-      await assertTimelineExtensionLease(input.ctx, input.ctx.documents, lease)
     }
   }
 
@@ -1316,7 +1270,10 @@ async function resolveTools(
   const capability = ctx.providerAdapters.getCapability(
     content.providerExtensionId,
   )
-  const analysis = ctx.agentTools.analyze(resolved.tools.map(tool => tool.id), {
+  const candidateTools = capability.nativeFunctionTools
+    ? resolved.tools
+    : resolved.tools.filter(tool => tool.id !== 'official/declare_narrative')
+  const analysis = ctx.agentTools.analyze(candidateTools.map(tool => tool.id), {
     nativeFunction: capability.nativeFunctionTools,
     providerCustom: false,
     content: true,
@@ -1328,7 +1285,7 @@ async function resolveTools(
   const exposureByToolId = new Map(
     analysis.exposures.map((exposure) => [exposure.toolId, exposure]),
   )
-  const tools = resolved.tools.map((definition) => {
+  const tools = candidateTools.map((definition) => {
     if (!ctx.agentTools.getRegistration(definition.id))
       throw new Error(
         `No runtime handler registered for agent tool: ${definition.id}`,

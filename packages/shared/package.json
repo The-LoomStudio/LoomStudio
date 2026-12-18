@@ -8,7 +8,6 @@
     "./macros": "./dist/macros.js",
     "./chat": "./dist/chat.js",
     "./state-contribution": "./dist/state-contribution.js",
-    "./resource-directories": "./dist/resource-directories.js",
     "./tool-mounts": "./dist/tool-mount-contracts.js",
     "./loom-scripts": "./dist/loom-script-contracts.js",
     "./id": "./dist/id.js",
@@ -25,6 +24,6 @@
   "dependencies": {
     "gpt-tokenizer": "4.0.0",
     "yaml": "2.9.0",
-    "zod": "4.5.4"
+    "zod": "catalog:"
   }
 }

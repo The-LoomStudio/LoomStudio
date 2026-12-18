@@ -1,7 +1,7 @@
 import type { ExtensionManifest } from '@loom-studio/extension-sdk'
 import { isRecord, type JsonValue } from '@loom-studio/shared'
 import { zipSync } from 'fflate'
-import { unzipSafely } from '../platform/index.js'
+import { unwrapPackageBytes } from '../platform/index.js'
 import { randomUUID } from 'node:crypto'
 import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -24,74 +24,13 @@ export type InstalledExtensionPackage = {
 
 export async function resolvePromptResourceFiles(
   value: JsonValue,
-  load: (path: string) => Promise<Uint8Array>,
-  loader?: PromptResourceFileLoader,
+  _load: (path: string) => Promise<Uint8Array>,
+  _loader?: PromptResourceFileLoader,
 ): Promise<JsonValue> {
-  if (loader) return loader(value, load)
-  return loadIndexedPromptResourceFiles(value, load)
-}
-
-async function loadIndexedPromptResourceFiles(
-  value: JsonValue,
-  load: (path: string) => Promise<Uint8Array>,
-): Promise<JsonValue> {
-  if (!isRecord(value) || value.schema !== 'loom.promptResource.files.v1') return value
-  if (!isRecord(value.artifact) || !isRecord(value.rootNode)) {
-    throw new Error('Invalid Prompt Resource file index')
+  if (isRecord(value) && value.schema === 'loom.promptResource.files.v1') {
+    throw new Error('Split-file Prompt Resource format (loom.promptResource.files.v1) is no longer supported; use single-file loom.promptResource v2 JSON')
   }
-
-  const paths: string[] = []
-  const collectPaths = (node: unknown, depth = 0): void => {
-    if (depth > 128) throw new Error('Prompt Resource tree exceeds 128 levels')
-    if (!isRecord(node) || !isRecord(node.metadata)) throw new Error('Invalid Prompt Resource file node')
-    if (node.body !== undefined) {
-      if (typeof node.body !== 'string') throw new Error(`Unsafe ZIP entry path: ${String(node.body)}`)
-      validateBundlePath(node.body)
-      paths.push(node.body)
-    }
-    if (node.children !== undefined) {
-      if (!Array.isArray(node.children)) throw new Error('Invalid Prompt Resource children')
-      for (const child of node.children) collectPaths(child, depth + 1)
-    }
-  }
-  collectPaths(value.rootNode)
-
-  const files = new Map<string, string>()
-  let bytes = 0
-  for (const path of new Set(paths)) {
-    const content = await load(path)
-    bytes += content.byteLength
-    if (bytes > maxPromptResourceBytes) throw new Error('Prompt Resource exceeds maximum size')
-    files.set(path, new TextDecoder('utf-8', { fatal: true }).decode(content))
-  }
-
-  const restoreNode = (node: Record<string, unknown>): JsonValue => {
-    const metadata = node.metadata as Record<string, JsonValue>
-    let body: string | undefined
-    if (typeof node.body === 'string') {
-      body = files.get(node.body)
-      if (body === undefined) throw new Error(`Prompt Resource is missing ${node.body}`)
-    }
-    return {
-      ...metadata,
-      ...(body !== undefined ? { body } : {}),
-      ...(Array.isArray(node.children)
-        ? { children: node.children.map(child => restoreNode(child as Record<string, unknown>)) }
-        : {}),
-    }
-  }
-
-  return {
-    ...(value.artifact as Record<string, JsonValue>),
-    rootNode: restoreNode(value.rootNode),
-  }
-}
-
-function validateBundlePath(path: string): void {
-  if (!path || path.includes('\\') || path.includes('\0')
-    || path.includes(':') || path.split('/').some(part => part === '' || part === '.' || part === '..')) {
-    throw new Error(`Unsafe ZIP entry path: ${path}`)
-  }
+  return value
 }
 
 export async function installExtensionPackageFromDirectory(options: {
@@ -175,14 +114,13 @@ export async function readExtensionPackageZip(source: Uint8Array): Promise<Recor
   if (source.byteLength > maxPackageBytes) {
     throw new Error('Extension Package exceeds the local install size limit')
   }
-  const files = await unzipSafely(source, {
+  const unwrapped = await unwrapPackageBytes(source, {
     maxEntryCount: maxPackageFiles,
     maxEntryBytes: maxPackageBytes,
     maxBundleBytes: maxPackageBytes,
-    validatePath: path => { safeZipEntryPath('/loom-extension-archive', path) },
     label: 'Extension Package',
   })
-  return Object.fromEntries(files)
+  return Object.fromEntries(unwrapped.files)
 }
 
 async function resolveZipPackageDirectory(root: string): Promise<string> {
@@ -263,6 +201,13 @@ export async function exportExtensionPackageZip(
     ...(manifest.contributes?.agentTools ?? []).map(tool => tool.source),
     ...(manifest.contributes?.transformRules ?? []).map(rule => rule.source),
     ...(manifest.contributes?.textExtractors ?? []).map(extractor => extractor.source),
+    ...(manifest.character ? [
+      manifest.character.source,
+      ...(manifest.character.avatar ? [manifest.character.avatar] : []),
+      ...(manifest.character.background ? [manifest.character.background] : []),
+      ...(manifest.character.preview ? [manifest.character.preview] : []),
+    ] : []),
+    ...(manifest.bundledDependencies ?? []).map(bundled => bundled.path),
     ...(manifest.icon ? [manifest.icon] : []),
   ]) {
     if (!files[entry.replace(/^\.\//, '')]) throw new Error(`Extension Package entry is missing: ${entry}`)
@@ -331,6 +276,13 @@ async function validateInstalledPackage(
     ...(copied.contributes?.promptResources ?? []).map(resource => resource.source),
     ...(copied.contributes?.agentTools ?? []).map(tool => tool.source),
     ...(copied.contributes?.loomScripts ?? []).map(script => script.source),
+    ...(copied.character ? [
+      copied.character.source,
+      ...(copied.character.avatar ? [copied.character.avatar] : []),
+      ...(copied.character.background ? [copied.character.background] : []),
+      ...(copied.character.preview ? [copied.character.preview] : []),
+    ] : []),
+    ...(copied.bundledDependencies ?? []).map(bundled => bundled.path),
     ...(copied.icon ? [copied.icon] : []),
   ]) {
     const candidate = resolve(directory, entry)

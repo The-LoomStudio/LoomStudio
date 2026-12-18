@@ -3,7 +3,6 @@ import type {
 } from '@loom-studio/application-runtime'
 import type { JsonValue } from '@loom-studio/shared'
 import {
-  readNumber,
   readOptionalNumber,
   readOptionalObject,
   readOptionalString,
@@ -42,7 +41,7 @@ export const providersProcedures = {
       enabledModelIds: readOptionalStringArray(params, 'enabledModelIds'),
       tokenMultipliers: readTokenMultipliers(params),
       credential: readOptionalStringRecord(params, 'credential'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.updateProviderProfile(input, ctx.request)),
   'replaceProviderCredential': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['replaceProviderCredential']>[0] => {

@@ -35,7 +35,7 @@ async function fixture(mode: 'declared' | 'automatic' = 'automatic', openingCont
   const { providerProfile } = await runtime.createProviderProfile({ providerExtensionId: 'official.openai-compatible', displayName: 'Test', config: {}, enabledModelIds: ['test'] })
   await runtime.updateAgentPreset({ agentPresetId: preset.id, expectedVersion: preset.version,
     model: { providerProfileId: providerProfile.id, modelId: 'test' } })
-  await runtime.replacePresetToolMounts({ expectedMountIds: (await runtime.listPresetToolMounts({ presetId: preset.id })).mounts.map(mount => mount.id), presetId: preset.id, mounts: [{ toolId: 'official/read_state', orderIndex: 0, defaultEnabled: true }] })
+  await runtime.replacePresetToolMounts({ expectedMountIds: (await runtime.listPresetToolMounts({ presetId: preset.id })).mounts.map(mount => mount.id), presetId: preset.id, mounts: ['official/read_state', ...(mode === 'declared' ? ['official/declare_narrative'] : [])].map((toolId, orderIndex) => ({ toolId, orderIndex, defaultEnabled: true })) })
   await callApplicationRpc(runtime, 'application.updateAgentSession', { agentSessionId: timeline.id, agentPresetId: preset.id, narrativeMode: mode })
   const append = async (content: string) => {
     const current = (await narratives.getBranch(target.branchId))!
@@ -230,7 +230,8 @@ describe('unified Timeline Session', () => {
       const fork = await f.runtime.forkNarrativeBranch({ timelineId: f.timeline.id, fromBranchId: f.target.branchId, fromNodeId: first.id })
       await f.runtime.switchNarrativeBranch({ timelineId: f.timeline.id, branchId: fork.branch.id })
       const history = await f.agents.getEntryPage({ agentSessionId: before.id, limit: 100 })
-      expect(JSON.stringify(history.entries)).toContain('WORK_ONE')
+      expect(JSON.stringify(history.entries)).toContain('STORY_ONE')
+      expect(JSON.stringify(history.entries)).not.toContain('WORK_ONE')
       expect(JSON.stringify(history.entries)).not.toContain('STORY_TWO')
       expect(history.session.entryCount).toBeGreaterThan(history.entries.at(-1)!.sequence)
       expect((await f.runtime.listAgentSessions({ timelineId: before.id })).sessions).toHaveLength(0)

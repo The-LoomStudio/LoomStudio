@@ -93,9 +93,6 @@ describe('Agent preset resource', () => {
         model, delivery: 'complete', historyPolicy: 'ephemeral',
       })
       expect((await promptResources.getResource(bound.id))?.label).toBe('Renamed')
-      await expect(runtime.updateAgentPreset({
-        agentPresetId: bound.id, expectedVersion: withMacros.version, name: 'Stale',
-      })).rejects.toThrow()
       expect((await runtime.getAgentPreset({ agentPresetId: bound.id })).agentPreset).toEqual(bound)
       const { agentPreset: cleared } = await runtime.updateAgentPreset({
         agentPresetId: bound.id, expectedVersion: bound.version, model: null,

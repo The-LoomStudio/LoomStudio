@@ -27,23 +27,23 @@ import {
   createServerExtensionManager,
 } from '@loom-studio/kernel/extension-manager'
 import { createExtensionScriptArchiveExporter } from './extensions/extension-script-export.js'
-import { loadPromptResourceFiles } from './codecs/prompt-resource-files.js'
 import { createScriptService } from './scripts/script-service.js'
 import { createKernel } from '@loom-studio/kernel'
 import { queryExtensionLogs, readLogFailure, type Logger, type LogReader, type LogHistoryReader } from '@loom-studio/logging'
 import { createKeyringSecretBackend, createSecretStore, type SecretBackend } from '@loom-studio/kernel/secret-store'
 import { createId, nowIso } from '@loom-studio/shared'
 import { existsSync } from 'node:fs'
-import { mkdir, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   acquireProcessLock,
+  createBackupSettingsStore,
   createNetworkSettingsStore,
   resolveLoomStudioLocalPaths,
   resolveSystemProxyUrl,
   type LoomStudioLocalPaths,
 } from '@loom-studio/kernel/platform'
+import { createStudioBackupService } from './backup/backup-service.js'
 import { createApplicationSessionAuth } from './http/application-session-auth.js'
 import { withDocumentStoreLogging } from './logging/document-store-logging.js'
 import { createStudioHttpServer } from './http/http-server.js'
@@ -51,10 +51,6 @@ import type { StudioRpcServices } from './rpc/trpc/services-context.js'
 import { createExtensionBatchImporter } from './extensions/import-batch.js'
 import { createExtensionImportConversions } from './extensions/import-conversion.js'
 import { createOfficialContentService } from './official/official-content.js'
-import { createCardDirectoryService } from './resource-directories/card-directory.js'
-import { createCardDirectoryCatalog } from './resource-directories/card-directory-catalog.js'
-import { createCardDirectoryImporter } from './resource-directories/card-directory-import.js'
-import { createCardDirectoryMedia } from './resource-directories/card-directory-media.js'
 
 const defaultPort = 18010
 const defaultClientOrigin = process.env.STUDIO_CLIENT_URL ?? 'http://127.0.0.1:18011'
@@ -98,7 +94,6 @@ type ActiveServerState = {
   scripts?: ReturnType<typeof createScriptService>
   resourceDownloads?: ReturnType<typeof createResourceDownloadService>
   commitPublisher?: { dispose(): void }
-  mediaWatcher?: { dispose(): void }
   httpServer?: ReturnType<typeof createStudioHttpServer>
 }
 
@@ -116,8 +111,6 @@ async function drainResources(resources: ActiveServerState, swallowErrors: boole
     }
   }
 
-  resources.mediaWatcher?.dispose()
-  resources.mediaWatcher = undefined
   resources.commitPublisher?.dispose()
   resources.commitPublisher = undefined
 
@@ -205,29 +198,18 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           const backupRoot = !options.localPaths && options.sqlitePath && options.sqlitePath !== ':memory:'
             ? join(dirname(resolve(options.sqlitePath)), 'backups')
             : join(localPaths.dataRoot, 'backups')
-          let backupSequence = 0
-          let backupQueue = Promise.resolve()
-          const createSqliteBackup = (prefix: string): Promise<{ filename: string; path: string; sizeBytes: number }> => {
-            const run = backupQueue.then(async () => {
-              if (databaseFile === ':memory:') {
-                throw Object.assign(new Error('In-memory SQLite databases cannot be backed up'), { code: 'data.backup_unsupported' })
-              }
-              await mkdir(backupRoot, { recursive: true })
-              const stamp = nowIso().replace(/[:.]/g, '-')
-              let filename: string
-              let path: string
-              do {
-                backupSequence += 1
-                filename = `${prefix}-${stamp}-${backupSequence}.sqlite`
-                path = join(backupRoot, filename)
-              } while (existsSync(path))
-              await dataEngine.backup(path)
-              const info = await stat(path)
-              return { filename, path, sizeBytes: info.size }
-            })
-            backupQueue = run.then(() => undefined, () => undefined)
-            return run
-          }
+          const backupSettings = createBackupSettingsStore({
+            filename: join(localPaths.configRoot, 'backup.json'),
+            defaultBackupDirectory: backupRoot,
+          })
+          const backupService = createStudioBackupService({
+            databaseFile,
+            dataEngine,
+            settings: backupSettings,
+            now: nowIso,
+            logger,
+          })
+          const createSqliteBackup = (prefix: string) => backupService.createBackup(prefix)
 
           const extensionStateDirectory = resolve(options.extensionStateDirectory ?? localPaths.extensionRoot)
           const extensionDevLinksFile = options.extensionStateDirectory ? join(extensionStateDirectory, 'dev-links.json') : localPaths.extensionDevLinksFile
@@ -246,6 +228,23 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           await extensionStateStore.load()
 
           const diagnostics = createInMemoryDiagnosticsRegistry()
+          if (databaseExistedBeforeOpen && dataEngine.readSchemaVersion('platform.documents') === 2) {
+            logger?.info('Upgrading platform.documents schema from v2 to v3; creating pre-migration SQLite backup', {
+              event: 'migration.pre_backup',
+              data: { namespace: 'platform.documents', fromVersion: 2, toVersion: 3 },
+            })
+            await createSqliteBackup('pre-stage-b-v3')
+          }
+          const narrativeSchemaVersion = databaseExistedBeforeOpen
+            ? dataEngine.readSchemaVersion('application.narrative')
+            : 0
+          if (narrativeSchemaVersion === 9 || narrativeSchemaVersion === 10) {
+            logger?.info(`Upgrading application.narrative schema from v${narrativeSchemaVersion} to v11; creating pre-migration SQLite backup`, {
+              event: 'migration.pre_backup',
+              data: { namespace: 'application.narrative', fromVersion: narrativeSchemaVersion, toVersion: 11 },
+            })
+            await createSqliteBackup('pre-narrative-v11')
+          }
           const rawDocuments = createSqliteDocumentStore({ engine: dataEngine })
           const documents = options.documentLogger ? withDocumentStoreLogging(rawDocuments, options.documentLogger) : rawDocuments
           const networkSettings = createNetworkSettingsStore({
@@ -300,12 +299,11 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           })
           const assets = createAssetStore({ engine: dataEngine, blobs, createId, now: nowIso })
 
-          // Stage 3: Wire Runtime, Extension Host/Manager, Kernel, Scripts, Card Directories, and RPC context.
+          // Stage 3: Wire Runtime, Extension Host/Manager, Kernel, Scripts, and RPC context.
           const exportExtensionArchive = createExtensionScriptArchiveExporter({ documents, blobs })
           /* oxlint-disable prefer-const -- Forward-declared for mutually referencing Stage 3 closures. */
           let extensionManager: ReturnType<typeof createServerExtensionManager>
           let kernel: ReturnType<typeof createKernel>
-          let resourceDirectories: ReturnType<typeof createCardDirectoryService>
           let cardTransfer: ReturnType<typeof createCardTransferService>
           let characterCatalog: ReturnType<typeof createExtensionCharacterCatalog>
           /* oxlint-enable prefer-const */
@@ -315,8 +313,8 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             exportExtensionArchive,
             validatePackageAsset: input => extensionManager.validatePackageAsset(input),
             onStateChanged: event => kernel.getEventBus().emit('state.changed', event, { publisher: { kind: 'kernel' }, source: 'application-state' }),
-            withCardDeletion: (id, commit) => extensionManager.withCardDeletions([id], () => resourceDirectories.deleteCard(id, commit)),
-            withCardDeletions: (ids, commit) => extensionManager.withCardDeletions(ids, () => resourceDirectories.deleteCards(ids, commit)),
+            withCardDeletion: (id, commit) => extensionManager.withCardDeletions([id], commit),
+            withCardDeletions: (ids, commit) => extensionManager.withCardDeletions(ids, commit),
             agents,
             dataEngine,
             documents,
@@ -429,7 +427,6 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           extensionManager = createServerExtensionManager({
             logger: options.extensionLogger ?? options.logger?.child('extension.manager'),
             exportExtensionArchive,
-            loadPromptResourceFiles,
             host: extensionHost,
             diagnostics,
             engine: dataEngine,
@@ -446,6 +443,14 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             bundledEnabledModules: { 'official.story-memory': ['server', 'client'] },
             readCardPackage: input => applicationRuntime.getCardExtensionPackage(input),
             listInstallations: () => applicationRuntime.listExtensionInstallations(),
+            assertNoActiveWork: () => {
+              if (applicationRuntime.hasActiveWork()) {
+                throw Object.assign(
+                  new Error('Cannot modify, reload, or uninstall extensions while a turn or extension task is actively running'),
+                  { code: 'extension.active_work_in_progress' },
+                )
+              }
+            },
             assertDependencyConsumers: (packageId, target, nextVersion) => applicationRuntime.checkExtensionDependencyConsumers({ packageId, target, nextVersion }),
             onModuleBatchCompleted: result => {
               kernel.getEventBus().emit('extensions.changed', {
@@ -487,10 +492,6 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           })
           resources.scripts = scripts
 
-          kernel.getEventBus().registerDefinition({
-            name: 'directories.media.changed', owner: { kind: 'kernel' }, version: 1,
-            visibility: 'public', stability: 'experimental', summary: 'Card directory media changed',
-          })
           const agentRunListChanged = 'agent.run-list.changed'
           kernel.getEventBus().registerDefinition({
             name: agentRunListChanged, owner: { kind: 'kernel' }, version: 1,
@@ -508,52 +509,7 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             })
           })
 
-          const directoryCatalog = createCardDirectoryCatalog({
-            dataRoot: localPaths.dataRoot,
-            listCardIds: async () => {
-              const ids: string[] = []
-              let cursor: string | undefined
-              do {
-                const page = await applicationRuntime.listCards({ cursor, limit: 100 })
-                ids.push(...page.cards.map(card => card.id))
-                cursor = page.nextCursor
-              } while (cursor)
-              return ids
-            },
-          })
-          const directoryMedia = createCardDirectoryMedia({
-            dataRoot: localPaths.dataRoot,
-            logger: options.logger?.child('card.directory.media'),
-          })
-          resourceDirectories = createCardDirectoryService({
-            dataRoot: localPaths.dataRoot,
-            logger: options.logger?.child('card.directory'),
-            readCard: cardId => cardTransfer.readCardExport(cardId),
-            applyCard: async (cardId, artifact, snapshot, context) => {
-              await applicationRuntime.applyCardDirectoryState({ cardId, artifact, snapshot }, context)
-            },
-          })
-          const cardExists = async (id: string) => {
-            const document = await documents.get(id)
-            return Boolean(document && !document.meta.tombstone)
-          }
-          const saveImportedCard = async (id: string) => {
-            await resourceDirectories.saveImportedCard(id)
-          }
-          const directoryImporter = createCardDirectoryImporter({
-            dataRoot: localPaths.dataRoot,
-            cardExists,
-            isRegistered: async directory => {
-              const catalog = await directoryCatalog.scan()
-              if (catalog.error) throw new Error(catalog.error)
-              const entry = catalog.entries.find(item => item.directory === directory)
-              if (entry?.error) throw new Error(entry.error)
-              return Boolean(entry?.registeredCardId)
-            },
-            importCard: async (bundle, id, clientId) => { await cardTransfer.importCardArchive(bundle, clientId, id) },
-            saveImportedCard,
-          })
-          cardTransfer = createCardTransferService({ applicationRuntime, assets, directoryMedia, importConversions, saveImportedCard })
+          cardTransfer = createCardTransferService({ applicationRuntime, assets, importConversions })
           characterCatalog = createExtensionCharacterCatalog({
             runtime: applicationRuntime,
             readPackage: packageId => extensionManager.readCharacterPackage(packageId),
@@ -574,12 +530,11 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
               storage: createStorageSnapshot(localPaths, databaseFile),
               database: () => readSqliteSpaceUsage(dataEngine),
               createBackup: () => createSqliteBackup('studio-backup'),
+              listBackups: () => backupService.listBackups(),
             },
+            backupService,
             scripts,
-            directoryCatalog,
-            directoryResources: resourceDirectories,
-            directoryImporter,
-            batchImporter: createExtensionBatchImporter({ kernel, runtime: applicationRuntime, assets, saveImportedCard }),
+            batchImporter: createExtensionBatchImporter({ kernel, runtime: applicationRuntime, assets }),
             convertPromptResource: importConversions.promptResource,
             applicationRuntime,
             officialContent: createOfficialContentService(applicationRuntime, officialContentDirectory ? resolve(officialContentDirectory) : undefined),
@@ -608,29 +563,18 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             },
           }
 
-          // Stage 4: Run recovery, start Kernel/Extensions/Scripts, and attach watchers.
-          await secrets.retryPendingCleanup({ actor: { kind: 'system', id: 'studio-server' }, reason: 'server.start.secret-cleanup' })
-          await resourceDownloads.initialize()
-          const startupDirectoryScan = directoryCatalog.scan()
-          rpcServices.startupDirectoryScan = startupDirectoryScan
-          await startupDirectoryScan
-          const deletionRecoveryErrors = await resourceDirectories.recoverDeletions(async id => {
-            const document = await documents.get(id)
-            return Boolean(document && !document.meta.tombstone)
-          })
-          const recoveryErrors = [
-            ...deletionRecoveryErrors,
-            ...await directoryImporter.recoverImports(),
-            ...await resourceDirectories.recoverApplies(),
-          ]
-          for (const failure of recoveryErrors) {
-            logger?.error(`Card ${failure.cardId} directory recovery requires attention: ${failure.error}`, {
-              event: 'card.directory.recovery_failed',
-              data: { cardId: failure.cardId, error: String(failure.error) },
+          // Stage 4: Run recovery, auto daily backup, start Kernel/Extensions/Scripts, and attach watchers.
+          try {
+            await backupService.runDailyAutoBackupIfNeeded(databaseExistedBeforeOpen)
+          } catch (error) {
+            logger?.warn('Automatic daily SQLite backup failed on startup', {
+              event: 'backup.auto_failed',
+              data: { message: error instanceof Error ? error.message : String(error) },
             })
           }
+          await secrets.retryPendingCleanup({ actor: { kind: 'system', id: 'studio-server' }, reason: 'server.start.secret-cleanup' })
+          await resourceDownloads.initialize()
           await observations.ready()
-          await directoryCatalog.scan()
           await applicationRuntime.initialize()
           await extensionAgentTasks.recover()
           await kernel.start()
@@ -646,9 +590,6 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           })
           await extensionManager.initialize()
           await scripts.resolve({ workspaceId: 'workspace' })
-          resources.mediaWatcher = await directoryMedia.watch(() => {
-            kernel.getEventBus().emit('directories.media.changed', {}, { publisher: { kind: 'kernel' }, source: 'studio-server' })
-          })
 
           // Stage 5: Create and bind HTTP server.
           const httpServer = createStudioHttpServer({
@@ -678,7 +619,7 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             extensionEvents: {
               subscribe: handler => {
                 const eventBus = kernel.getEventBus()
-                return eventBus.subscribe(['extensions.changed', 'extensions.data.changed', 'entity.lifecycle.changed', 'directories.media.changed', 'data.changed', agentRunListChanged], handler)
+                return eventBus.subscribe(['extensions.changed', 'extensions.data.changed', 'entity.lifecycle.changed', 'data.changed', agentRunListChanged], handler)
               },
             },
             handleExtensionOAuthCallback: url => extensionConnections.handleOAuthCallback(url),

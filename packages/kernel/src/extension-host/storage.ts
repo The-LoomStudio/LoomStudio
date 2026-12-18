@@ -88,9 +88,6 @@ export function createExtensionStorageContext(
         const id = extensionConfigDocumentId(packageId, input.scope, input.key, record.target)
         const existing = await options.documents.get(id, { includeTombstone: true }) as DocumentRecord<ExtensionConfigContent> | null
         if (existing) assertOwnedStorageDocument(record, existing, extensionConfigDocumentType)
-        if (existing && !existing.meta.tombstone && input.expectedVersion === undefined) {
-          throw new Error(`expectedVersion is required when updating Extension Config: ${input.key}`)
-        }
         const timestamp = (options.now ?? (() => new Date().toISOString()))()
         const result = await options.documents.write({
           id,
@@ -102,9 +99,6 @@ export function createExtensionStorageContext(
             createdAt: existing?.content.createdAt ?? timestamp,
             updatedAt: timestamp,
           },
-          expectedVersion: existing
-            ? (existing.meta.tombstone ? existing.version : input.expectedVersion!)
-            : 'new',
           actor,
           reason: 'extension.storage.config.upsert',
           meta: { ownerExtensionId: packageId, ownerInstallationId: storageInstallationId(record) },
@@ -121,7 +115,6 @@ export function createExtensionStorageContext(
         assertOwnedStorageDocument(record, existing, extensionConfigDocumentType)
         await options.documents.delete({
           id,
-          expectedVersion: input.expectedVersion,
           actor,
           reason: 'extension.storage.config.delete',
         })
@@ -170,7 +163,7 @@ export function createExtensionStorageContext(
             createdAt: timestamp,
             updatedAt: timestamp,
           },
-          expectedVersion: 'new',
+          ifNotExists: true,
           actor,
           reason: 'extension.storage.record.create',
           meta: { ownerExtensionId: packageId, ownerInstallationId: storageInstallationId(record) },
@@ -197,7 +190,6 @@ export function createExtensionStorageContext(
             createdAt: existing.content.createdAt,
             updatedAt: (options.now ?? (() => new Date().toISOString()))(),
           },
-          expectedVersion: input.expectedVersion,
           actor,
           reason: 'extension.storage.record.update',
           meta: { ownerExtensionId: packageId, ownerInstallationId: storageInstallationId(record) },
@@ -212,7 +204,6 @@ export function createExtensionStorageContext(
         await validateStorageScope(options, (existing.content as ExtensionRecordContent).scope, record.target)
         await options.documents.delete({
           id: input.recordId,
-          expectedVersion: input.expectedVersion,
           actor,
           reason: 'extension.storage.record.delete',
         })

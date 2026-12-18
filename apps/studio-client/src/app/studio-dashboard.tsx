@@ -19,7 +19,16 @@ function formatBackupSize(sizeBytes: number): string {
   return `${Math.max(1, Math.round(sizeBytes / 1024))} KiB`
 }
 
-export function StudioDashboard(props: { api: StudioApi; endpoint: string; open: boolean; rendererHost?: ClientRendererHost; onClose(): void; onAction(action: DashboardAction): void; t?: Translator }) {
+export function StudioDashboard(props: {
+  api: StudioApi
+  endpoint: string
+  open: boolean
+  rendererHost?: ClientRendererHost
+  onClose(): void
+  onAction(action: DashboardAction): void
+  onTrashRestored?(entityKind: 'card' | 'preset' | 'lore' | 'timeline'): Promise<void> | void
+  t?: Translator
+}) {
   const t = props.t ?? defaultT
   const statisticsExtensions = useStatisticsExtensionPages(props.rendererHost)
   const views = useMemo<readonly DashboardViewItem[]>(() => [
@@ -54,10 +63,36 @@ export function StudioDashboard(props: { api: StudioApi; endpoint: string; open:
       backupInFlightRef.current = false
     }
   }
+  const handleRestoreTrash = async (id: string) => {
+    try {
+      const result = await dashboard.restoreTrash(id)
+      await props.onTrashRestored?.(result.entityKind)
+      notify.success(`已恢复「${result.displayName}」`)
+    } catch (error) {
+      notify.failure('恢复失败', error)
+    }
+  }
+  const handleDeleteTrash = async (id: string, displayName: string) => {
+    try {
+      await dashboard.deleteTrash(id)
+      notify.success(`已彻底删除「${displayName}」`)
+    } catch (error) {
+      notify.failure('彻底删除失败', error)
+    }
+  }
+  const handleEmptyTrash = async () => {
+    try {
+      const result = await dashboard.emptyTrash()
+      notify.success(`已清空回收站，共清理 ${result.deletedCount} 项`)
+    } catch (error) {
+      notify.failure('清空回收站失败', error)
+    }
+  }
   return <DashboardDialog open={props.open} onClose={props.onClose} view={view} data={dashboard.data} period={dashboard.period}
     views={views} extensionContent={extensionContent}
     onPeriodChange={dashboard.setPeriod} onViewChange={setView} onAction={onAction}
     onCreateBackup={handleCreateBackup} creatingBackup={dashboard.creatingBackup}
+    onRestoreTrash={handleRestoreTrash} onDeleteTrash={handleDeleteTrash} onEmptyTrash={handleEmptyTrash} trashBusy={dashboard.trashBusy}
     detailContent={providerId && <DashboardCalls api={props.api} endpoint={props.endpoint} open={props.open}
       providerId={providerId} range={dashboard.range} rangeLabel={dashboard.data.rangeLabel}
       providerName={dashboard.data.usage.find(row => row.providerProfileId === providerId)?.provider}

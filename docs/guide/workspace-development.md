@@ -29,7 +29,7 @@ apps/*/README.md / packages/*/README.md
 docs/architecture/
   跨 Workspace 的稳定实现合同和数据流。
 
-docs/workbench/
+上层工作区 workbench/（仓库外）
   当前计划、问题与参考材料；讨论在对话或 Plan 内收束，不能替代当前源码。
 ```
 
@@ -45,7 +45,7 @@ Architecture 维护系统关系与跨模块合同；Workspace README 维护包�
 
 | 需求词 / 旧名称 | 当前概念与边界 | 第一源码入口 | 行为合同 |
 |---|---|---|---|
-| 聊天、正文、剧情、分支、开场白、多开场、Swipe | Timeline 根 Session 保存权威内容历史，Narrative Node 为正文与分支投影；多开场初始化与运行时 Swipe 不是同一能力 | [narrative-runtime.ts](../../packages/application-runtime/src/runtime/narrative-runtime.ts) | [Runtime 与 Session](../architecture/application/agent/runtime-and-session.md) |
+| 聊天、正文、剧情、分支、开场白、多开场、Swipe | Narrative Node（`narrative_nodes`）直接持有正文权威（`body_format`/`body_raw`），Timeline 根 Session 保存主会话工作与运行历史；多开场初始化与运行时 Swipe 不是同一能力 | [narrative-runtime.ts](../../packages/application-runtime/src/runtime/narrative-runtime.ts) | [Runtime 与 Session](../architecture/application/agent/runtime-and-session.md) |
 | 主写作、主对话、Agent 聊天、会话恢复、继续、重试 | Timeline 根 Session 与独立辅助 Session 分开；预设切换保留根 Session 历史，Run 恢复依持久检查点；旧 `agent-runtime` Feature 不再是入口 | [use-narrative-runtime.ts](../../apps/studio-client/src/features/narrative-runtime/model/use-narrative-runtime.ts)、[run-recovery.ts](../../packages/application-runtime/src/agents/run-recovery.ts) | [Runtime 与 Session](../architecture/application/agent/runtime-and-session.md) |
 | Agent Profile、智能体配置、预设、Agent Preset | Agent Profile 已取消；Preset 是 Prompt Resource 执行定义，不等于 Provider Profile | [use-agent-presets.ts](../../apps/studio-client/src/features/prompt-resources/model/use-agent-presets.ts) | [Agent 身份](../architecture/application/agent/README.md) |
 | 世界书、设定、Lore、挂载 | 内容资源 / Lore Mount；不是应用偏好或 Provider 设置 | [prompt-runtime.ts](../../packages/application-runtime/src/runtime/prompt-runtime.ts) | [资源归属与使用配置](../architecture/application/prompt-build/README.md#资源归属与使用配置) |
@@ -93,17 +93,15 @@ rg -n -F '主写作' docs/guide docs/architecture
 rg --files packages/application-runtime/src -g '*session*' -g '!*.d.ts'
 # 知道符号或 RPC：缩小到所属实现，再追调用者
 rg -n -F 'createAgentSession' apps/studio-server/src/rpc/trpc/application/agents.ts
-# 需要追溯历史时，单独包含被忽略的归档目录
-rg --no-ignore -l -F 'Setting' docs/archive/discussion
 ```
 
-默认 `rg` 跳过 Git 忽略项；`docs/archive/`、`extensions/`、`data/` 都不是默认搜索可见范围。不要为找源码对全仓使用 `--no-ignore`，它会混入依赖、构建产物和用户数据。独立扩展目录可能没有检出；先确认目录，再在指定扩展内搜索。空的旧目录或残留 `.d.ts` 不证明模块仍存在。
+默认 `rg` 跳过 Git 忽略项；`extensions/`、`data/` 都不是默认搜索可见范围。不要为找源码对全仓使用 `--no-ignore`，它会混入依赖、构建产物和用户数据。独立扩展目录可能没有检出；先确认目录，再在指定扩展内搜索。空的旧目录或残留 `.d.ts` 不证明模块仍存在。历史归档与工作台材料已迁出本仓库，位于上层 LoomProject 工作区。
 
 ## 维护与验证
 
 - 高频入口使用可点击的相对 Markdown 链接；类型/方法清单以源码注册表为准，不在多个文档手抄 Schema。
 - 文件移动时更新所属局部 README；跨模块合同变化时更新 Architecture 和必要摘要，不以“见源码”掩盖已知矛盾。
-- `pnpm check:docs` 校验 `docs/`、根 `README.md` 与 `apps/` / `packages/` / `extensions/` 下 `README.md` 的相对路径、大小写与标题锚点（并禁止 `docs/guide/`、`docs/architecture/`、根 `README.md` 与 `packages/*/README.md` 链接到被 Git 忽略的 `docs/archive/`），以及 `docs/workbench/` 与 `docs/archive/` 的生命周期声明和索引可达性；它不验证代码块内的行内路径或实际运行行为。局部 README 改动仍须另外核对符号事实。
+- `pnpm check:docs` 校验 `docs/`、根 `README.md` 与 `apps/` / `packages/` / `extensions/` 下 `README.md` 的相对路径、大小写、标题锚点与反引号内仓内路径引用，禁止正式文档出现已迁出的归档或工作台路径残留；它不验证代码块内的行内路径或实际运行行为。局部 README 改动仍须另外核对符号事实。
 - 文档导航验证只证明可定位；测试文件存在、构建通过和真实行为验证不是同一件事。最小执行方式见[测试准则](testing.md)。
 
 ## 开发入口

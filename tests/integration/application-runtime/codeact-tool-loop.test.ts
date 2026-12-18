@@ -572,7 +572,7 @@ print(text);`
       const { resource } = await f.runtime.createPromptResource({ resourceKind: 'preset', name: 'New' })
       const { mounts } = await f.runtime.listPresetToolMounts({ presetId: resource.id })
       expect(mounts.filter(mount => mount.toolId.startsWith('official/codeact'))).toHaveLength(2)
-      expect(mounts.every(mount => !mount.defaultEnabled)).toBe(true)
+      expect(mounts.filter(mount => mount.toolId !== 'official/declare_narrative').every(mount => !mount.defaultEnabled)).toBe(true)
     } finally {
       f.engine.close()
     }

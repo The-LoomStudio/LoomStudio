@@ -49,13 +49,26 @@ export function useDashboard(api: StudioApi, endpoint: string, open: boolean, vi
   const resources = useQuery({ queryKey: [...base, 'resources', revision], queryFn: () => api.dashboard.resources(), enabled: open, staleTime: 30000 })
   const storage = useQuery({ queryKey: [...base, 'storage', revision, storageRevision], queryFn: () => api.dashboard.storage(revision > 0 || storageRevision > 0), enabled: open && view === 'storage', staleTime: 60000 })
   const database = useQuery({ queryKey: [...base, 'database', revision, storageRevision], queryFn: () => api.dashboard.database(), enabled: open && view === 'storage', staleTime: 60000 })
+  const backups = useQuery({ queryKey: [...base, 'backups', revision, storageRevision], queryFn: () => api.dashboard.listBackups(), enabled: open && view === 'storage', staleTime: 30000 })
+  const trash = useQuery({ queryKey: [...base, 'trash', revision, storageRevision], queryFn: () => api.trash.list({ limit: 200 }), enabled: open && view === 'storage', staleTime: 15000 })
+  const bumpStorage = () => setStorageRevision(previous => previous + 1)
   const backup = useMutation({
     mutationFn: () => api.dashboard.createBackup(),
-    onSuccess: () => {
-      setStorageRevision(previous => previous + 1)
-    },
+    onSuccess: bumpStorage,
   })
-  const queries = [usage, play, resources, ...(view === 'storage' ? [storage, database] : [])]
+  const restoreTrashMutation = useMutation({
+    mutationFn: (id: string) => api.trash.restore(id),
+    onSuccess: bumpStorage,
+  })
+  const deleteTrashMutation = useMutation({
+    mutationFn: (id: string) => api.trash.delete(id),
+    onSuccess: bumpStorage,
+  })
+  const emptyTrashMutation = useMutation({
+    mutationFn: () => api.trash.empty(),
+    onSuccess: bumpStorage,
+  })
+  const queries = [usage, play, resources, ...(view === 'storage' ? [storage, database, backups, trash] : [])]
   const notices: string[] = []
   if (queries.some(query => query.isPending)) notices.push(t('dashboard.notice.loading'))
   if (queries.some(query => query.isError)) notices.push(t('dashboard.notice.loadFailed'))
@@ -224,6 +237,8 @@ export function useDashboard(api: StudioApi, endpoint: string, open: boolean, vi
       subtitle: t('dashboard.data.recentSent', { date: formatDateTime(row.lastSent) }), tone: tones[index % tones.length]!, sends: row.sends, activeDays: row.days, canOpen: Boolean(row.available), stories: row.stories.map(story => ({ ...story, name: story.name ?? t('dashboard.data.unnamedStory'), updated: formatDate(story.updated) })),
     })) ?? [],
     resources: resources.data?.items,
+    backups: backups.data,
+    trash: trash.data?.items,
     storageUpdatedAt: storage.data ? formatDateTime(storage.data.asOf) : t('dashboard.data.notRead'),
     diskFreeBytes: storage.data?.volumes.find(volume => volume.isDataVolume)?.freeBytes,
     storage: storage.data?.groups.map((group, index) => ({
@@ -244,5 +259,9 @@ export function useDashboard(api: StudioApi, endpoint: string, open: boolean, vi
     refreshing: queries.some(query => query.isFetching),
     createBackup: () => backup.mutateAsync(),
     creatingBackup: backup.isPending,
+    restoreTrash: (id: string) => restoreTrashMutation.mutateAsync(id),
+    deleteTrash: (id: string) => deleteTrashMutation.mutateAsync(id),
+    emptyTrash: () => emptyTrashMutation.mutateAsync(),
+    trashBusy: restoreTrashMutation.isPending || deleteTrashMutation.isPending || emptyTrashMutation.isPending,
   }
 }

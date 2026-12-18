@@ -14,7 +14,6 @@ export function withDocumentStoreLogging(documents: DocumentStore, logger: Logge
     get: (id, options) => documents.get(id, options),
     list: input => documents.list(input),
     listCardBindings: input => documents.listCardBindings(input),
-    getChangeset: id => documents.getChangeset(id),
     subscribeCommits: observer => documents.subscribeCommits(observer),
     write: input => observe(
       logger,
@@ -175,7 +174,6 @@ function failureData(
 }
 
 const knownApplicationOperationReasons = new Set([
-  'application.applyCardDirectoryState',
   'application.applyStateMutation',
   'application.appendAgentTranscriptEntries',
   'application.codeact.configure',
@@ -225,7 +223,6 @@ const knownApplicationOperationReasons = new Set([
   'application.replacePresetToolMounts',
   'application.replaceLoreMounts',
   'application.revertChangeset',
-  'application.revertPromptResourceChangeset',
   'application.revertStateChangeset',
   'application.switchNarrativeBranch',
   'application.tool.appendNarrative',

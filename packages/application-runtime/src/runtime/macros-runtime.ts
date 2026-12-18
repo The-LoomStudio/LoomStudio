@@ -36,11 +36,10 @@ export function createMacroConfigurationRuntimeMethods(ctx: MacroRuntimeContext)
       return { config: await readTimelinePresetConfig(ctx.documents, input.timelineId, input.presetId) }
     },
     updateTimelinePresetConfig: async (
-      input: { timelineId: string; presetId: string; expectedVersion: number; macroSelections: MacroSelectionMap },
+      input: { timelineId: string; presetId: string; expectedVersion?: number; macroSelections: MacroSelectionMap },
       context?: RuntimeRequestContext,
     ) => {
       await assertTarget(input)
-      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0) throw new Error('Invalid configuration version')
       const macroSelections = normalizeMacroSelections(input.macroSelections)
       const { macroInspection } = await inspectApplicationMacros(ctx, {
         presetId: input.presetId, timelineTarget: { timelineId: input.timelineId }, macroSelections,
@@ -59,7 +58,6 @@ export function createMacroConfigurationRuntimeMethods(ctx: MacroRuntimeContext)
             id: timelinePresetConfigId(input.timelineId, input.presetId),
             type: applicationDocumentTypes.timelinePresetConfig,
             content: { timelineId: input.timelineId, presetId: input.presetId, macroSelections },
-            expectedVersion: input.expectedVersion === 0 ? 'new' : input.expectedVersion,
           })
         }),
       )

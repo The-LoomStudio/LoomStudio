@@ -113,7 +113,7 @@ Studio 的临时异步状态按 `bootstrap`、`cards`、`resources`、`provider-
 此外，两项客户端专项基础设施约定如下：
 
 - **Tokenizer 惰性 Worker 隔离**：主包仅从 `@loom-studio/shared/tokenizer/contracts` 导入类型、限额常量与 `applyTokenMultiplier`，绝不将 `gpt-tokenizer` 词表打入主 bundle；完整计数入口 `@loom-studio/shared/tokenizer` 只在 [`tokenizer.worker.ts`](../../../apps/studio-client/src/shared/tokenizer/tokenizer.worker.ts) 内加载，由 [`client.ts`](../../../apps/studio-client/src/shared/tokenizer/client.ts) 在首次计数时惰性创建 Dedicated Worker（`use-token-counts.ts` 提供 300ms 防抖与 `AbortSignal` 取消，支持单批最多 128 项、单文本 1,000,000 UTF-16 code units、队列上限 32）。
-- **角色媒体 `?v=` 不可变缓存**：[`cardMediaUrl`](../../../apps/studio-client/src/shared/lib/card-media.ts) 在 `/cards/:cardId/media/:target` 地址中拼接 `&revision=${mediaRevision}` 及可选 `&v=${encodeURIComponent(updatedAt)}`；服务端 `handleCardMedia` 在 `?v=` 匹配角色 `updatedAt` 或 `version` 时返回 `Cache-Control: private, max-age=31536000, immutable`，否则回退 `no-cache` 并结合 `ETag` / `304` 协商，SSE `directories.media.changed` 与重连触发 `invalidateCardMedia()` 刷新 `mediaRevision`。
+- **角色媒体 `?v=` 不可变缓存**：[`cardMediaUrl`](../../../apps/studio-client/src/shared/lib/card-media.ts) 在 `/cards/:cardId/media/:target` 地址中拼接 `&revision=${mediaRevision}` 及可选 `&v=${encodeURIComponent(updatedAt)}`；服务端 `handleCardMedia` 在 `?v=` 匹配角色 `updatedAt` 或 `version` 时返回 `Cache-Control: private, max-age=31536000, immutable`，否则回退 `no-cache` 并结合 `ETag` / `304` 协商，SSE 连接启动/重连触发 `invalidateCardMedia()` 刷新 `mediaRevision`。
 
 下列能力尚未实现，不属于当前 Shell contract：
 
@@ -123,4 +123,4 @@ Studio 的临时异步状态按 `bootstrap`、`cards`、`resources`、`provider-
 - 跨窗口拖动、排序和 suspend；
 - 完整移动端窗口交互。
 
-历史设计依据见 Workspace 与 Motion 旧稿（`docs/archive/discussion/ui/widget-workspace-and-motion-v0.md`），当前演进以 UI Plan 为准。
+历史设计依据已迁至上层 LoomProject 工作区归档目录，当前演进以上层工作区 UI Plan 为准。

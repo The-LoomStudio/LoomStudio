@@ -38,13 +38,9 @@ export async function writeScriptConfig(ctx: Context, documents: DocumentTransac
   const scriptDocumentId = await owner(ctx, documents, input, true, dataTx)
   const id = `script-config:${encodeURIComponent(JSON.stringify([scriptDocumentId, extensionStorageScopeKey(input.scope), input.key]))}`
   const existing = await documents.get(id)
-  if (!existing && input.expectedVersion !== undefined) throw new Error('Script Config no longer exists at expectedVersion')
-  if (existing && input.expectedVersion === undefined) throw new Error('expectedVersion is required when updating Script Config')
   const timestamp = ctx.now()
-  // Same Config document store and optimistic concurrency; Script identity never impersonates an installation.
   const content: Content = { scriptDocumentId, scope: structuredClone(input.scope), key: input.key, value: structuredClone(input.value),
     createdAt: existing ? (existing.content as unknown as Content).createdAt : timestamp, updatedAt: timestamp }
-  const result = await writeDocument<Content>(documents, { id, type: applicationDocumentTypes.extensionConfig,
-    content, expectedVersion: existing ? input.expectedVersion! : 'new' })
+  const result = await writeDocument<Content>(documents, { id, type: applicationDocumentTypes.extensionConfig, content })
   return { ...result.content, id: result.id, version: result.version }
 }

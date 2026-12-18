@@ -51,8 +51,10 @@ export function compilePromptDataModel(input: PromptDataModel, observation?: Obs
 export function planPromptBlocks(input: PromptDataModel, observation?: ObservationBuild): PromptFragment[][] {
   const { contributions, sourceNodes, activationFacts } = input
   recordPromptSources(input, observation)
+  const sourcesById = new Map(observation?.sources?.map(source => [source.id, source]) ?? [])
+  const lowerCurrentInput = (input.currentInput ?? '').toLocaleLowerCase()
   const recordActivation = (id: string, result: { active: boolean; reason: string }) => captureBuildEvidence(() => {
-    const source = observation?.sources?.find(source => source.id === id)
+    const source = sourcesById.get(id)
     if (source) Object.assign(source, result)
   })
   const disabledNodeIds = new Set(sourceNodes.filter(node => node.enabled === false).map(node => node.id))
@@ -60,7 +62,7 @@ export function planPromptBlocks(input: PromptDataModel, observation?: Observati
   const activeContributions = contributions.filter(c => {
     const result = disabledNodeIds.has(c.sourceRef.sourceNodeId)
       ? { active: false, reason: 'author or ancestor disabled' }
-      : evaluatePromptActivation({ activation: c.capabilities.activation, currentInput: input.currentInput, facts: activationFacts ?? {} })
+      : evaluatePromptActivation({ activation: c.capabilities.activation, currentInput: input.currentInput, lowerCurrentInput, facts: activationFacts ?? {} })
     recordActivation(c.sourceRef.sourceNodeId, result)
     return result.active
   })
@@ -84,7 +86,7 @@ export function planPromptBlocks(input: PromptDataModel, observation?: Observati
   const isActiveNode = (node: SourceNode) => {
     const result = node.enabled === false
       ? { active: false, reason: node.evidence?.disabledReason ?? 'author or ancestor disabled' }
-      : evaluatePromptActivation({ activation: node.capabilities?.activation, currentInput: input.currentInput, facts: activationFacts ?? {} })
+      : evaluatePromptActivation({ activation: node.capabilities?.activation, currentInput: input.currentInput, lowerCurrentInput, facts: activationFacts ?? {} })
     recordActivation(node.id, result)
     return result.active
   }
@@ -97,9 +99,21 @@ export function planPromptBlocks(input: PromptDataModel, observation?: Observati
   }
   collectSkeleton(null)
   const hasMessageNodes = skeletonNodes.some(node => node.kind === 'message')
-  const inlineContributions = new Map(activeContributions
-    .filter(c => !c.capabilities.targetAnchorId)
-    .map(c => [c.sourceRef.sourceNodeId, c]))
+  const inlineContributions = new Map<string, PromptContribution>()
+  const contributionsByAnchor = new Map<string, PromptContribution[]>()
+  for (const c of activeContributions) {
+    const targetAnchorId = c.capabilities.targetAnchorId
+    if (!targetAnchorId) {
+      inlineContributions.set(c.sourceRef.sourceNodeId, c)
+    } else {
+      let list = contributionsByAnchor.get(targetAnchorId)
+      if (!list) {
+        list = []
+        contributionsByAnchor.set(targetAnchorId, list)
+      }
+      list.push(c)
+    }
+  }
 
   function collectVirtualFragments(node: SourceNode, inheritedRole?: PromptProviderRole): PromptFragment[] {
     const anchorId = node.capabilities?.targetAnchorId ?? node.id
@@ -124,7 +138,7 @@ export function planPromptBlocks(input: PromptDataModel, observation?: Observati
           localDepth: m.capabilities.localDepth,
         }))
     }
-    const mounts = activeContributions.filter(c => c.capabilities.targetAnchorId === anchorId)
+    const mounts = contributionsByAnchor.get(anchorId) ?? []
     for (const mount of mounts) {
       if (promptAnchorOutput(anchorId) === 'messages' && mount.sourceRef.kind !== 'sessionHistory')
         throw new Error('Session message sequence cannot receive text contributions')
@@ -357,11 +371,13 @@ export function emitObservedPromptBlocks(blocks: PromptFragment[][], model: Prom
   captureBuildEvidence(() => {
     if (!observation) return
     const nodes = new Map(model.sourceNodes.map(node => [node.id, node]))
+    const sourcesById = new Map(observation.sources?.map(source => [source.id, source]) ?? [])
+    const contributionsById = new Map(model.contributions.map(item => [item.id, item]))
     for (const [blockIndex, block] of blocks.entries()) for (const [fragmentIndex, fragment] of block.entries()) {
       if (fragment.messages ? fragment.messages.length === 0 : !fragment.content.trim()) continue
-      const source = observation.sources?.find(source => source.id === fragment.source.sourceNodeId)
+      const source = sourcesById.get(fragment.source.sourceNodeId)
       if (!source) continue
-      const original = nodes.get(fragment.source.sourceNodeId)?.evidence?.original ?? nodes.get(fragment.source.sourceNodeId)?.body ?? model.contributions.find(item => item.id === fragment.id)?.content
+      const original = nodes.get(fragment.source.sourceNodeId)?.evidence?.original ?? nodes.get(fragment.source.sourceNodeId)?.body ?? contributionsById.get(fragment.id)?.content
       appendBuildEvidence(observation, 'transformations', {
         kind: 'emission', hostId: source.id, fragmentId: fragment.id,
         sourceNodeId: source.id, targetAnchorId: fragment.targetAnchorId,

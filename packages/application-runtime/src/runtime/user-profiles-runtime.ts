@@ -18,12 +18,10 @@ type UserProfilesRuntimeContext = Pick<ApplicationRuntimeContext, 'documents' | 
 
 export function createUserProfilesRuntimeMethods(ctx: UserProfilesRuntimeContext) {
   async function mutate(
-    expectedVersion: number,
     reason: string,
     update: (content: UserProfilesContent) => void,
     context?: RuntimeRequestContext,
   ) {
-    if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) throw new Error('Invalid user profiles configuration version')
     const result = await ctx.dataEngine.transact(
       narrativeWriteContext(context, reason),
       dataTx => requireDocumentParticipant(ctx).participateTransaction(dataTx, async documents => {
@@ -34,7 +32,6 @@ export function createUserProfilesRuntimeMethods(ctx: UserProfilesRuntimeContext
           id: userProfilesDocumentId,
           type: applicationDocumentTypes.userProfiles,
           content,
-          expectedVersion: expectedVersion === 0 ? 'new' : expectedVersion,
         })
       }),
     )
@@ -51,7 +48,7 @@ export function createUserProfilesRuntimeMethods(ctx: UserProfilesRuntimeContext
   return {
     getUserProfiles: async () => ({ config: await readUserProfiles(ctx.documents) }),
     createUserProfile: async (input: CreateUserProfileInput, context?: RuntimeRequestContext) => mutate(
-      input.expectedVersion, 'application.createUserProfile', content => {
+      'application.createUserProfile', content => {
         const id = ctx.createId('user-profile')
         content.profiles.push({ id, name: input.name ?? '', description: input.description ?? '' })
         content.currentProfileId = id
@@ -61,7 +58,7 @@ export function createUserProfilesRuntimeMethods(ctx: UserProfilesRuntimeContext
       if (typeof input.avatarAssetId === 'string') {
         await validateProfileAvatar(ctx, input.avatarAssetId)
       }
-      return mutate(input.expectedVersion, 'application.updateUserProfile', content => {
+      return mutate('application.updateUserProfile', content => {
         const profile = requireProfile(content, input.profileId)
         if (input.name !== undefined) profile.name = input.name
         if (input.description !== undefined) profile.description = input.description
@@ -70,13 +67,13 @@ export function createUserProfilesRuntimeMethods(ctx: UserProfilesRuntimeContext
       }, context)
     },
     selectUserProfile: async (input: SelectUserProfileInput, context?: RuntimeRequestContext) => mutate(
-      input.expectedVersion, 'application.selectUserProfile', content => {
+      'application.selectUserProfile', content => {
         requireProfile(content, input.profileId)
         content.currentProfileId = input.profileId
       }, context,
     ),
     deleteUserProfile: async (input: DeleteUserProfileInput, context?: RuntimeRequestContext) => mutate(
-      input.expectedVersion, 'application.deleteUserProfile', content => {
+      'application.deleteUserProfile', content => {
         requireProfile(content, input.profileId)
         content.profiles = content.profiles.filter(profile => profile.id !== input.profileId)
         if (content.currentProfileId === input.profileId) content.currentProfileId = null

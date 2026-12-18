@@ -44,7 +44,7 @@ it('keeps a failed draft and its CAS baseline and prevents switching', async () 
     expect(hook.current.dirty).toBe(true)
     state.client!.setQueryData(userProfilesQueryKey(endpoint), { config: { ...initial, version: 9 } })
     await act(async () => { await hook.current.commit() })
-    expect(update.mock.calls.map(([input]) => input.expectedVersion)).toEqual([1, 1])
+    expect(update.mock.calls.map(([input]) => input.name)).toEqual(['First', 'First'])
     expect(hook.current.error).toContain('conflict')
   } finally { hook.unmount() }
 })
@@ -64,7 +64,7 @@ it('preserves edits typed during a save and uses the committed version for the n
       finish(result({ ...initial, version: 2, profiles: [{ ...initial.profiles[0]!, name: 'First edit' }, initial.profiles[1]!] }))
       await save
     })
-    expect(update.mock.calls.map(([input]) => [input.expectedVersion, input.name])).toEqual([[1, 'First edit'], [2, 'Newer edit']])
+    expect(update.mock.calls.map(([input]) => input.name)).toEqual(['First edit', 'Newer edit'])
     expect(hook.current.dirty).toBe(false)
     expect(state.client!.getQueryData<{ config: UserProfilesConfig }>(userProfilesQueryKey(endpoint))?.config.profiles[0]?.name).toBe('Newer edit')
     expect(state.client!.getQueryData(userProfilesQueryKey('/other'))).toBeUndefined()
@@ -84,7 +84,7 @@ it('retains an uploaded avatar draft when saving its reference fails, and retrie
     expect(state.client!.getQueryData<{ config: UserProfilesConfig }>(userProfilesQueryKey(endpoint))?.config.profiles[0]?.avatarAssetId).toBeUndefined()
     await act(async () => { expect(await hook.current.commit()).toBe(true) })
     expect(fetchUpload).toHaveBeenCalledOnce()
-    expect(update.mock.calls.map(([input]) => [input.expectedVersion, input.avatarAssetId])).toEqual([[1, 'avatar-new'], [1, 'avatar-new']])
+    expect(update.mock.calls.map(([input]) => input.avatarAssetId)).toEqual(['avatar-new', 'avatar-new'])
     expect(hook.current.dirty).toBe(false)
   } finally { hook.unmount(); vi.unstubAllGlobals() }
 })

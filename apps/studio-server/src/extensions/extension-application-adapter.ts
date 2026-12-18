@@ -49,7 +49,6 @@ type ApplicationAdapter = Pick<Parameters<typeof createExtensionHost>[0],
   | 'registerStateContribution'
   | 'runTimelineWork'
   | 'beginTimelineWork'
-  | 'assertTimelineWork'
   | 'canRunTimelineWork'
   | 'listTimelineTargets'
   | 'subscribeTimelineTargets'
@@ -193,13 +192,11 @@ export function createExtensionApplicationAdapter({
       get: async payloadId => (await applicationRuntime.getPortableExtensionPayload({ payloadId })).payload,
       update: async input => (await applicationRuntime.updatePortableExtensionPayload({
         payloadId: input.payloadId,
-        expectedVersion: input.expectedVersion,
         payload: { ...input.payload, packageId: input.packageId },
       }, { actor: { kind: 'extension', id: input.packageId } })).payload,
       delete: async input => {
         await applicationRuntime.deletePortableExtensionPayload({
           payloadId: input.payloadId,
-          expectedVersion: input.expectedVersion,
         }, { actor: { kind: 'extension', id: input.packageId } })
       },
       replaceCardBindings: async input => {
@@ -211,7 +208,6 @@ export function createExtensionApplicationAdapter({
         const otherPayloadIds = (card.portableExtensionPayloadIds ?? []).filter(payloadId => !ownPayloadIds.has(payloadId))
         const result = await applicationRuntime.replaceCardPortableExtensionPayloads({
           cardId: input.cardId,
-          expectedVersion: input.expectedVersion,
           payloadIds: [...otherPayloadIds, ...input.payloadIds],
         }, { actor: { kind: 'extension', id: input.packageId } })
         return { cardVersion: result.card.version }
@@ -301,8 +297,8 @@ export function createExtensionApplicationAdapter({
       content: input.content,
       ...(input.select === undefined ? {} : { select: input.select }),
     }, { actor: { kind: 'extension', id: owner.packageId } }),
-    buildPrompt: async (input, target, packageId, lease, observation) => await applicationRuntime.buildExtensionPrompt(
-      input, target, packageId, lease, { observationOrigin: observation },
+    buildPrompt: async (input, target, packageId, timelineId, observation) => await applicationRuntime.buildExtensionPrompt(
+      input, target, packageId, timelineId, { observationOrigin: observation },
     ),
     registerMacroProvider: (provider, owner) => macroProviders.register({
       ...provider,
@@ -328,12 +324,11 @@ export function createExtensionApplicationAdapter({
         const bound = inherited?.narrativeSource ? inherited : execution
         await bound.assertNarrativeSource?.()
         return timelineScopes.run({ ...bound, target }, () => work({
-          lease: execution.lease, signal: execution.signal, narrativeSource: sourceMetadata(bound.narrativeSource),
+          signal: execution.signal, narrativeSource: sourceMetadata(bound.narrativeSource),
         }))
       })
     },
     beginTimelineWork: input => applicationRuntime.beginTimelineExtensionWork(input),
-    assertTimelineWork: lease => applicationRuntime.assertTimelineExtensionWork(lease),
     canRunTimelineWork: input => applicationRuntime.isTimelineExtensionActive(input),
     listTimelineTargets: input => applicationRuntime.listTimelineExtensionTargets(input),
     subscribeTimelineTargets: (input, listener) => applicationRuntime.subscribeTimelineExtensionTargets(input, listener),
@@ -343,9 +338,8 @@ export function createExtensionApplicationAdapter({
       const write = () => applicationRuntime.migrateExtensionState(input, owner)
       return scope?.withNarrativeWrite ? scope.withNarrativeWrite(write) : write()
     },
-    readState: async (target, owner) => {
+    readState: async (target) => {
       const scope = timelineToolScope(target)
-      if (owner.lease) await applicationRuntime.assertTimelineExtensionWork(owner.lease)
       await scope?.assertNarrativeSource?.()
       const snapshot = (await applicationRuntime.getStateSnapshot({ target })).snapshot
       await scope?.assertNarrativeSource?.()
@@ -356,7 +350,6 @@ export function createExtensionApplicationAdapter({
       const scope = timelineToolScope(input.target)
       const write = () => applicationRuntime.applyStateMutation(input, {
         actor: { kind: 'extension', id: owner.packageId },
-        ...(owner.lease ? { extensionLeases: [owner.lease] } : {}),
       })
       const result = await (scope?.withNarrativeWrite ? scope.withNarrativeWrite(write) : write())
       return { snapshot: result.snapshot, changesetId: result.mutation.changesetId }

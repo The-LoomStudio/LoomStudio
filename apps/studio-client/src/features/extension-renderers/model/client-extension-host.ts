@@ -24,7 +24,6 @@ import type {
   ExtensionStorageScope,
   ExtensionInstallationTarget,
   ExtensionTimelineTarget,
-  ExtensionTimelineLease,
   JsonValue,
   RendererContributionDefinition,
   RegisteredClientBackground,
@@ -97,7 +96,7 @@ export type ClientExtensionHost = {
 
 export type ClientTimelineParticipation = {
   target: ExtensionTimelineTarget
-  leases: ExtensionTimelineLease[]
+  activeInstallationIds: string[]
 }
 
 type ClientCommandExecutionResult =
@@ -148,7 +147,7 @@ type ActiveClientModule = {
   packageVersion: string
   reloadId?: string
   permissions: string
-  timeline?: { target: ExtensionTimelineTarget; lease: ExtensionTimelineLease }
+  timeline?: { target: ExtensionTimelineTarget; installationId: string }
   abortController: AbortController
   handles: ExtensionRegistrationHandle[]
   registeredCommandIds: Set<string>
@@ -213,8 +212,7 @@ export function createClientExtensionHost(options: {
     const scope = options.rendererHost.scopeSnapshot()
     if (!participation || scope.timelineId !== participation.target.timelineId || scope.branchId !== participation.target.branchId) return undefined
     const id = extensionInstallationId(extensionPackage.packageId, extensionPackage.target ?? { kind: 'global' })
-    const lease = participation.leases.find(item => item.installationId === id && item.timelineId === participation!.target.timelineId)
-    return lease ? { target: participation.target, lease } : undefined
+    return participation.activeInstallationIds.includes(id) ? { target: participation.target, installationId: id } : undefined
   }
   function isPackageAvailable(extensionPackage: Pick<ManagedClientExtensionPackage, 'packageId' | 'target' | 'participation'>) {
     return (extensionPackage.target?.kind !== 'card' || extensionPackage.target.cardId === options.rendererHost.scopeSnapshot().cardId)

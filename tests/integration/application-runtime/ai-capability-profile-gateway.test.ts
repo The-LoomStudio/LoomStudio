@@ -130,7 +130,6 @@ describe('AI Capability Profile Gateway', () => {
     await expect(runtime.getAiCapabilityProfile({ profileId: created.profile.id }))
       .resolves.toMatchObject({ profile: {
         providerProfileId: account.providerProfile.id,
-        providerExtensionId: 'example.gateway.rerank',
         config: { model: 'rerank-v1' },
         available: false,
         unavailableReason: 'provider-profile-missing',

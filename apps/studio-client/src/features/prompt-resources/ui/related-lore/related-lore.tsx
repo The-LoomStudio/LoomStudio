@@ -39,7 +39,7 @@ export function RelatedLore({ references, api, onNavigate, onChanged, t }: {
         {node && <Toggle label={t('preset.workbench.enableNamed', { name: node.label })} checked={node.enabled !== false} disabled={!!busy} onChange={async enabled => {
           setBusy(id)
           try {
-            const result = await api.updateAsset({ resourceId: ref.resourceId, assetId: ref.nodeId, expectedVersion: resource!.version, enabled })
+            const result = await api.updateAsset({ resourceId: ref.resourceId, assetId: ref.nodeId, enabled })
             setResources(current => ({ ...current, [ref.resourceId]: result.resource }))
             setErrors(current => { const next = { ...current }; delete next[ref.resourceId]; return next })
             await onChanged()

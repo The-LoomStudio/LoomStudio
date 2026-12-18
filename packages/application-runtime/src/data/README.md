@@ -12,8 +12,8 @@
    - 管理普通副会话及与 Timeline 同 ID 的特殊会话（`AgentSession.kind`），使用 Append-only 的 canonical Transcript（`AgentTranscriptEntry`），不以 Provider wire message 为持久化模型；
    - 保存 Message、Observation、Tool Invocation/Result 与 Run 状态；`appendEntries()` 使用 `expectedEntryCount` 校验并发基线，校验工具调用与结果的配对。
 2. **Narrative 存储 (`src/narrative/`)**：
-   - 管理故事 Header（`NarrativeTimeline`）、分支（`NarrativeBranch`）与正文投影索引（`NarrativeNode.entryId`）；正文只存于 canonical message，查询视图读取同一内容；
-   - 支持分支创建/切换、沿 parent 链分页与 `editBranchNode()` 路径复制；不负责模型重演或 Agent 执行。
+   - 管理故事 Header（`NarrativeTimeline`）、分支（`NarrativeBranch`）与正文节点权威（`narrative_nodes` 直接持有 `body_raw`/`body_format`）；
+   - 支持零成本分支创建/切换、沿 parent 链分页、按需 CoW 的 `editBranchNode()` 与直接计算的恢复点；不负责模型重演或 Agent 执行。
 3. **State 存储 (`src/state/`)**：
    - 维护 `StateScope` 与包含 JSON snapshot、operations 的 `StateRevision`，提供全局状态 Head 的版本校验；
    - 记录每次状态变更的操作者（Actor）与因果提交事实。
@@ -70,7 +70,7 @@ import {
 ### 写入与重试边界
 
 - [`NarrativeStore.appendInput()`](./narrative/store.ts) 以固定 `nodeId`、`expectedHeadNodeId` 和正文提交用户输入。同一输入重试返回原节点与原 Changeset；正文、原 parent 或归属不一致返回 `narrative.input_conflict`，不生成第二条正文。调用方在成功落库后另行投递 Agent Session；本 Store 不启动 Agent，也不把两次调用合成一个事务。
-- [`PromptResourceStore.mutateResource()`](./prompt-resource/mutations.ts) 必须携带资源级 `expectedVersion`；不匹配返回 `prompt_resource.conflict`，没有自动合并或改用最新版本重试。一次 mutations 列表在同一事务内提交，Header/Node 修订与提交事实一起生效。
+- [`PromptResourceStore.mutateResource()`](./prompt-resource/mutations.ts) 默认采用单机 FIFO 事务内的 last-write-wins（`expectedVersion` 为可选兼容参数，仅显式传入时校验冲突）。一次 mutations 列表在同一事务内提交，Header/Node 修订与提交事实一起生效。
 - 普通 Session 固定 `agentPresetId`；特殊 Timeline Session 可暂未配置。更新预设或正文模式时，Store 拒绝最新 Run 为 `created`、`running`、`suspended`，或 `failed` 且带 `recovery` 检查点；不一概禁止所有失败 Run。允许更新后同一历史继续使用。`entryCount` 是全局单调写入计数；各分支保存采用的 Entry Head，回退不降低计数。
 - 各 Store 声明各自当前 schema 版本。空 namespace 初始化为当前 DDL，匹配版本可打开；已有非零版本不匹配时由 Engine 拒绝，不做历史升级、降级或兼容读取。版本声明以各 `store.ts` 为准。
 

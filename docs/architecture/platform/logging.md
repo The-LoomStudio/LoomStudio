@@ -12,7 +12,7 @@ Loom Studio 使用统一的结构化运行日志记录 Server、Client、Transpo
 - [`apps/studio-server/src/rpc/trpc/services.ts`](../../../apps/studio-server/src/rpc/trpc/services.ts)；
 - [`apps/studio-client/src/features/log-viewer/`](../../../apps/studio-client/src/features/log-viewer/)；
 - [`tests/unit/logging/`](../../../tests/unit/logging/)；
-- [`tests/unit/client/log-viewer.test.ts`](../../../tests/unit/client/log-viewer.test.ts)；
+- [`tests/unit/client/widgets/log-viewer.test.ts`](../../../tests/unit/client/widgets/log-viewer.test.ts)；
 - [`tests/integration/studio-server/logging.test.ts`](../../../tests/integration/studio-server/logging.test.ts)。
 
 ## 1. 定位与设计目标
@@ -431,7 +431,7 @@ Application Runtime 的 Observation Store 保存 Run、PromptBuild、独立 API 
 - `observations.list/get/getRequest/getBuild` 提供列表及详情（列表按 `kind`、`status`、`agentSessionId`、`timelineId`、`cursor`、`limit` 过滤；摘要项携带可选 `modelId` 供界面展示与模型标识解析），`observations.persistence/setPersistence` 管理保留设置，`observations.references` 解析当前可见关联名称。读取会检查相关 Session、Timeline 与安装是否仍可见；当前名称是读取投影，不是历史请求证据。
 - 模型日志按记录和步骤查看构建、请求与返回（来源条目支持原文与渲染结果只读 Diff 对比），并可关联应用日志；缺失、过期和部分证据需明确展示。Snapshot 是有界诊断副本，不是 canonical Transcript、Run checkpoint、Core Replay 或完整长期审计档案；长期跨周期的 Token 用量与交互聚合由独立的 SQLite `StatisticsStore`（`application.statistics`）负责，不从受 TTL 淘汰影响的 Observation 回填。
 
-源码入口：[Observation 合同](../../../packages/application-runtime/src/observability/types.ts)、[Store](../../../packages/application-runtime/src/observability/store.ts)、[持久化](../../../packages/application-runtime/src/observability/persistence.ts)、[可见性与读取](../../../packages/application-runtime/src/runtime/observability-runtime.ts)、[RPC](../../../apps/studio-server/src/rpc/trpc/application/observability.ts)和[Logs Panel](../../../apps/studio-client/src/widgets/log-viewer/logs-panel.tsx)。验证入口：[Store 单元测试](../../../tests/unit/application-runtime/observability.test.ts)、[持久化单元测试](../../../tests/unit/application-runtime/observability-persistence.test.ts)和[读取界面单元测试](../../../tests/unit/client/observation-reading-ui.test.ts)。
+源码入口：[Observation 合同](../../../packages/application-runtime/src/observability/types.ts)、[Store](../../../packages/application-runtime/src/observability/store.ts)、[持久化](../../../packages/application-runtime/src/observability/persistence.ts)、[可见性与读取](../../../packages/application-runtime/src/runtime/observability-runtime.ts)、[RPC](../../../apps/studio-server/src/rpc/trpc/application/observability.ts)和[Logs Panel](../../../apps/studio-client/src/widgets/log-viewer/logs-panel.tsx)。验证入口：[Store 单元测试](../../../tests/unit/application-runtime/observability.test.ts)、[持久化单元测试](../../../tests/unit/application-runtime/observability-persistence.test.ts)和[读取界面单元测试](../../../tests/unit/client/widgets/observation-reading-ui.test.ts)。
 
 ## 14. I18N
 
@@ -481,7 +481,7 @@ Observability UI 可以本地化导航、筛选器、字段标签和有限的稳
 - Metric backend；
 - OTel exporter。
 
-这些方向继续保留在 `../../workbench/plans/log-plan/` 的远期路线图与专题 Plan 中。已完成的历史查询、扩展日志平台与诊断复制实施记录位于归档的 ../../archive/plans/log-platform-consumption-plan.md（`docs/archive/plans/log-platform-consumption-plan.md`）。
+这些方向继续保留在上层 LoomProject 工作区 `workbench/` 的远期路线图与专题 Plan 中。已完成的历史查询、扩展日志平台与诊断复制实施记录已迁至上层工作区归档目录。
 
 ## 17. 变更纪律
 
@@ -506,7 +506,7 @@ Observability UI 可以本地化导航、筛选器、字段标签和有限的稳
 - [`tests/unit/logging/jsonl-reader.test.ts`](../../../tests/unit/logging/jsonl-reader.test.ts)；
 - [`tests/unit/logging/jsonl-file-sink.test.ts`](../../../tests/unit/logging/jsonl-file-sink.test.ts)；
 - [`tests/unit/studio-server/logs-rpc.test.ts`](../../../tests/unit/studio-server/logs-rpc.test.ts)；
-- [`tests/unit/client/studio-api.test.ts`](../../../tests/unit/client/studio-api.test.ts)；
+- [`tests/unit/client/shared/studio-api.test.ts`](../../../tests/unit/client/shared/studio-api.test.ts)；
 - [`tests/contract/extension-host/logging.test.ts`](../../../tests/contract/extension-host/logging.test.ts)；
-- [`tests/unit/client/client-extension-host.test.ts`](../../../tests/unit/client/client-extension-host.test.ts)；
+- [`tests/unit/client/features/client-extension-host.test.ts`](../../../tests/unit/client/features/client-extension-host.test.ts)；
 - [`tests/integration/studio-server/logging.test.ts`](../../../tests/integration/studio-server/logging.test.ts)。

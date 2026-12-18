@@ -40,7 +40,6 @@ export function AgentModelEditor(props: {
       }
       const result = await props.onSave({
         agentPresetId: props.preset.id,
-        expectedVersion: current.version,
         model: model ?? null,
         delivery,
         ...(approvalPolicy !== undefined ? { approvalPolicy } : {}),

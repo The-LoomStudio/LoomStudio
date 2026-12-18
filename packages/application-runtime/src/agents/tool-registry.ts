@@ -196,7 +196,8 @@ export type ToolExecutionScope = {
   availableExtensionInstallations?: ReadonlyMap<string, string>
   mutatePromptResource?: (input: {
     resourceId: string
-    expectedVersion: number
+    /** @deprecated */
+    expectedVersion?: number
     mutations: PromptResourceMutation[]
   }) => Promise<{ id: string; version: number; changesetId: string }>
   context: readonly ToolContextItem[]

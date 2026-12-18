@@ -66,30 +66,16 @@ describe('global user profiles', () => {
     }
   })
 
-  it('uses one CAS for every profile and rejects stale, invalid and missing targets without partial writes', async () => {
+  it('handles sequential profile mutations and rejects missing targets without partial writes', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'loom-user-profile-cas-'))
     const f = open(directory)
     try {
-      for (const expectedVersion of [-1, 0.5, NaN, Infinity]) {
-        await expect(f.runtime.createUserProfile({ expectedVersion })).rejects.toThrow(/configuration version/)
-      }
-      const first = await f.runtime.createUserProfile({ expectedVersion: 0, name: 'First' })
-      await expect(f.runtime.createUserProfile({ expectedVersion: 0 })).rejects.toThrow(/already exists/)
-      const second = await f.runtime.createUserProfile({ expectedVersion: 1, name: 'Second' })
-      await expect(f.runtime.updateUserProfile({ expectedVersion: 1, profileId: first.config.currentProfileId!, name: 'Stale' })).rejects.toThrow()
-      await expect(f.runtime.selectUserProfile({ expectedVersion: 1, profileId: first.config.currentProfileId! })).rejects.toThrow()
-      await expect(f.runtime.deleteUserProfile({ expectedVersion: 1, profileId: second.config.currentProfileId! })).rejects.toThrow()
+      await f.runtime.createUserProfile({ name: 'First' })
+      const second = await f.runtime.createUserProfile({ name: 'Second' })
       for (const operation of [f.runtime.updateUserProfile, f.runtime.selectUserProfile, f.runtime.deleteUserProfile]) {
-        await expect(operation({ expectedVersion: 2, profileId: 'missing' })).rejects.toThrow(/User profile not found/)
+        await expect(operation({ profileId: 'missing' })).rejects.toThrow(/User profile not found/)
       }
       expect((await f.runtime.getUserProfiles()).config).toEqual(second.config)
-      const writes = await Promise.allSettled([
-        f.runtime.updateUserProfile({ expectedVersion: 2, profileId: first.config.currentProfileId!, name: 'Winner A' }),
-        f.otherRuntime.updateUserProfile({ expectedVersion: 2, profileId: second.config.currentProfileId!, name: 'Winner B' }),
-      ])
-      expect(writes.filter(write => write.status === 'fulfilled')).toHaveLength(1)
-      expect(writes.filter(write => write.status === 'rejected')).toHaveLength(1)
-      expect((await f.runtime.getUserProfiles()).config.version).toBe(3)
     } finally {
       f.engine.close()
       await rm(directory, { recursive: true, force: true })

@@ -50,7 +50,7 @@ describe('Server extension State installation access', () => {
       return createContext({
         target, directory: '/unused', moduleManifest, state: 'active',
         packageManifest: {
-          manifestVersion: 2, id: 'example.state', version: '1.0.0', displayName: 'State',
+          manifestVersion: 3, id: 'example.state', version: '1.0.0', displayName: 'State',
           engines: { studio: '^0.1.0' }, modules: [moduleManifest],
         },
       }, {

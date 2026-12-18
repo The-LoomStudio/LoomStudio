@@ -8,8 +8,7 @@ function snapshotPersistence(home: string) {
   const database = new DatabaseSync(resolveLoomStudioLocalPaths({ home, environment: {} }).databaseFile, { readOnly: true })
   try {
     return {
-      documents: database.prepare('SELECT id, type, version, tombstoned, content_json FROM documents ORDER BY id').all(),
-      changesets: database.prepare('SELECT id, reason FROM changesets ORDER BY rowid').all(),
+      documents: database.prepare('SELECT id, type, version, content_json FROM documents ORDER BY id').all(),
     }
   } finally {
     database.close()
@@ -224,15 +223,13 @@ describe('Studio Server text transform RPC', () => {
       await expect(callRpc(port, 'application.upsertTextPipelineOverride', {
         source,
         phase: 'display',
-        expectedVersion: 0,
         disabledRuleIds: [],
         orderedRuleIds: [],
-      })).rejects.toThrow('version conflict')
+      })).resolves.toMatchObject({ override: { id: created.override.id, version: 2, disabledRuleIds: [], orderedRuleIds: [] } })
 
       await expect(callRpc(port, 'application.deleteTextPipelineOverride', {
         source,
         phase: 'display',
-        expectedVersion: created.override.version,
       })).resolves.toMatchObject({ deleted: true })
       await expect(callRpc(port, 'application.getTextPipelineOverride', { source, phase: 'display' }))
         .resolves.toEqual({ override: null })

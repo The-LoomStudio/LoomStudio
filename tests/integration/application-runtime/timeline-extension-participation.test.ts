@@ -9,10 +9,6 @@ import { createAssetStore } from '@loom-studio/kernel/asset-store'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  assertTimelineExtensionLease,
-  captureTimelineExtensionLease,
-} from '../../../packages/application-runtime/src/extensions/timeline-participation.js'
 import { readAvailableExtensionInstallations } from '../../../packages/application-runtime/src/runtime/extension-resource-access.js'
 import { callApplicationRpc as handleStatesRpc } from '../../support/trpc-caller.js'
 
@@ -79,7 +75,7 @@ describe('Timeline extension participation', () => {
     })
     try {
       const work = f.runtime.runTimelineExtensionWork({ timelineId: f.a.timeline.id, installationId: f.installationId },
-        () => assets.createMediaAsset({ source: new Uint8Array([1, 2]), kind: 'image', actor: f.actor }))
+        ({ signal }) => assets.createMediaAsset({ source: new Uint8Array([1, 2]), kind: 'image', actor: f.actor, signal }))
       await prepared
       await f.runtime.updateTimelineExtensionParticipation({
         timelineId: f.a.timeline.id, installationId: f.installationId, expectedVersion: 1, enabled: false,
@@ -125,7 +121,7 @@ describe('Timeline extension participation', () => {
       const finished = await f.runtime.beginTimelineExtensionWork({ timelineId: f.a.timeline.id, installationId: f.installationId })
       let release!: () => void
       const pending = new Promise<void>(resolve => { release = resolve })
-      const detached = finished.run(async () => { await pending; return write() })
+      const detached = finished.run(async () => { await pending; finished.signal.throwIfAborted(); return write() })
       finished.dispose()
       release()
       await expect(detached).rejects.toThrow('finished')
@@ -311,21 +307,22 @@ describe('Timeline extension participation', () => {
   it('holds an explicit work scope until disposal or Timeline cancellation without cancelling another story', async () => {
     const f = await setup()
     try {
+      expect(f.runtime.hasActiveWork()).toBe(false)
       const a = await f.runtime.beginTimelineExtensionWork({ timelineId: f.a.timeline.id, installationId: f.installationId })
       const b = await f.runtime.beginTimelineExtensionWork({ timelineId: f.b.timeline.id, installationId: f.installationId })
+      expect(f.runtime.hasActiveWork()).toBe(true)
       expect(a.signal.aborted).toBe(false)
-      await f.runtime.assertTimelineExtensionWork(a.lease)
       const cancelled = new Promise<void>(resolve => a.signal.addEventListener('abort', () => resolve(), { once: true }))
       await f.runtime.updateTimelineExtensionParticipation({
         timelineId: f.a.timeline.id, installationId: f.installationId, expectedVersion: 1, enabled: false,
       })
       await cancelled
       expect(b.signal.aborted).toBe(false)
-      await f.runtime.assertTimelineExtensionWork(b.lease)
       a.dispose()
       a.dispose()
       b.dispose()
       expect(b.signal.aborted).toBe(true)
+      expect(f.runtime.hasActiveWork()).toBe(false)
     } finally { f.engine.close() }
   })
 
@@ -553,10 +550,6 @@ describe('Timeline extension participation', () => {
         timelineId: a.timeline.id, installationId,
       }, async () => { called = true })).rejects.toThrow('not active')
       expect(called).toBe(false)
-      await expect(runtime.runTimelineExtensionWork({
-        timelineId: b.timeline.id, installationId, packageVersion: '2.0.0',
-      }, async () => { called = true })).rejects.toThrow('Running extension version')
-      expect(called).toBe(false)
     } finally { engine.close() }
   })
 
@@ -614,39 +607,26 @@ describe('Timeline extension participation', () => {
     } finally { engine.close() }
   })
 
-  it('pauses one Timeline, preserves State, and does not resurrect an old lease after resume', async () => {
+  it('pauses one Timeline, preserves State, and resumes cleanly without re-initializing', async () => {
     const fixture = await setup()
-    const { engine, documents, runtime, a, b, installationId, context } = fixture
+    const { engine, runtime, a, b, installationId } = fixture
     try {
-      const aLease = await captureTimelineExtensionLease(context, a.timeline.id, installationId)
-      const bLease = await captureTimelineExtensionLease(context, b.timeline.id, installationId)
       const target = { scope: 'timeline' as const, timelineId: a.timeline.id, branchId: a.branch.id }
       const before = await runtime.getStateSnapshot({ target })
       expect(before.snapshot.value).toMatchObject({ memory: { count: 1 } })
-      const mutationInput = {
-        target, expectedRevisionId: before.snapshot.revisionId,
-        operations: [{ op: 'set' as const, path: '/summary', value: 'Late summary' }],
-      }
       const paused = await runtime.updateTimelineExtensionParticipation({
         timelineId: a.timeline.id, installationId, expectedVersion: 1, enabled: false,
       })
-      await expect(assertTimelineExtensionLease(context, documents, aLease)).rejects.toThrow('no longer active')
-      await expect(runtime.applyStateMutation(mutationInput, { extensionLeases: [aLease] })).rejects.toThrow('no longer active')
-      await expect(captureTimelineExtensionLease(context, a.timeline.id, installationId)).rejects.toThrow('not active')
-      await expect(assertTimelineExtensionLease(context, documents, bLease)).resolves.toBeUndefined()
+      await expect(runtime.beginTimelineExtensionWork({ timelineId: a.timeline.id, installationId })).rejects.toThrow('not active')
+      const bWork = await runtime.beginTimelineExtensionWork({ timelineId: b.timeline.id, installationId })
+      bWork.dispose()
       await runtime.updateTimelineExtensionParticipation({
         timelineId: a.timeline.id, installationId, expectedVersion: paused.participation.version, enabled: true,
       })
-      await expect(assertTimelineExtensionLease(context, documents, aLease)).rejects.toThrow('no longer active')
-      await expect(runtime.applyStateMutation(mutationInput, { extensionLeases: [aLease] })).rejects.toThrow('no longer active')
-      const fresh = await captureTimelineExtensionLease(context, a.timeline.id, installationId)
-      await expect(assertTimelineExtensionLease(context, documents, fresh)).resolves.toBeUndefined()
-      await expect(runtime.applyStateMutation(mutationInput, { extensionLeases: [fresh, aLease] })).rejects.toThrow('no longer active')
+      const resumed = await runtime.beginTimelineExtensionWork({ timelineId: a.timeline.id, installationId })
+      resumed.dispose()
       expect(await runtime.getStateSnapshot({ target })).toEqual(before)
       expect(fixture.initializations()).toBe(2)
-      await expect(runtime.applyStateMutation(mutationInput, { extensionLeases: [fresh] })).resolves.toMatchObject({
-        snapshot: { value: { summary: 'Late summary' } },
-      })
     } finally { engine.close() }
   })
 
@@ -667,18 +647,17 @@ describe('Timeline extension participation', () => {
     } finally { engine.close() }
   })
 
-  it('rejects concurrent configuration changes and never implicitly adopts a missing extension', async () => {
+  it('serializes concurrent configuration changes and never implicitly adopts a missing extension', async () => {
     const { engine, runtime, a, installationId } = await setup()
     try {
-      const results = await Promise.allSettled([false, false].map(enabled => runtime.updateTimelineExtensionParticipation({
-        timelineId: a.timeline.id, installationId, expectedVersion: 1, enabled,
+      const results = await Promise.allSettled([false, true].map(enabled => runtime.updateTimelineExtensionParticipation({
+        timelineId: a.timeline.id, installationId, enabled,
       })))
-      expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
-      expect((results.find(result => result.status === 'rejected') as PromiseRejectedResult).reason.message).toContain('version conflict')
+      expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(2)
       await expect(runtime.updateTimelineExtensionParticipation({
-        timelineId: a.timeline.id, installationId: 'other', expectedVersion: 2, enabled: true,
+        timelineId: a.timeline.id, installationId: 'other', enabled: true,
       })).rejects.toThrow('has not been adopted')
-      expect((await runtime.getTimelineExtensionParticipation({ timelineId: a.timeline.id })).version).toBe(2)
+      expect((await runtime.getTimelineExtensionParticipation({ timelineId: a.timeline.id })).version).toBe(3)
     } finally { engine.close() }
   })
 
@@ -699,90 +678,19 @@ describe('Timeline extension participation', () => {
     } finally { engine.close() }
   })
 
-  it('requires explicit recovery after installation replacement even when package and version match', async () => {
-    const { engine, documents, runtime, a, installationId, context, actor, stateContributions, registration } = await setup()
-    try {
-      const lease = await captureTimelineExtensionLease(context, a.timeline.id, installationId)
-      const installation = (await documents.get(installationId))!
-      await documents.delete({ id: installationId, expectedVersion: installation.version, actor })
-      await expect(assertTimelineExtensionLease(context, documents, lease)).rejects.toThrow()
-      const deleted = (await documents.get(installationId, { includeTombstone: true }))!
-      await documents.write({
-        id: installationId, type: installation.type, content: installation.content,
-        expectedVersion: deleted.version, actor,
-      })
-      await expect(assertTimelineExtensionLease(context, documents, lease)).rejects.toThrow('explicit recovery')
-      const paused = await runtime.updateTimelineExtensionParticipation({
-        timelineId: a.timeline.id, installationId, expectedVersion: 1, enabled: false,
-      })
-      await expect(runtime.updateTimelineExtensionParticipation({
-        timelineId: a.timeline.id, installationId, expectedVersion: paused.participation.version, enabled: true,
-      })).rejects.toThrow('explicit recovery')
-      const target = { scope: 'timeline' as const, timelineId: a.timeline.id, branchId: a.branch.id }
-      const before = await runtime.getStateSnapshot({ target })
-      const source = stateContributions.list()[0]!
-      registration.dispose()
-      stateContributions.register({
-        ...source, instanceId: 'reinstalled',
-        contribution: { ...source.contribution, templates: source.contribution.templates.map(template => ({ ...template, label: undefined })) },
-      })
-      const preview = await runtime.previewTimelineExtensionRecovery({ timelineId: a.timeline.id, installationId })
-      expect(preview.sourceChanged).toBe(false)
-      await runtime.recoverTimelineExtension(preview)
-      expect(await runtime.getStateSnapshot({ target })).toEqual(before)
-      await expect(captureTimelineExtensionLease(context, a.timeline.id, installationId)).resolves.toMatchObject({
-        installationVersion: preview.expectedInstallationVersion,
-      })
-      await expect(assertTimelineExtensionLease(context, documents, lease)).rejects.toThrow('no longer active')
-    } finally { engine.close() }
-  })
-
-  it('requires explicit source confirmation and rejects a stale recovery preview without changing State', async () => {
+  it('keeps adopted Timeline extension active across installation upgrades without requiring recovery, and blocks when uninstalled', async () => {
     const { engine, documents, runtime, a, installationId, actor } = await setup()
     try {
       const installation = (await documents.get(installationId))!
       await documents.write({
         id: installationId, type: installation.type, expectedVersion: installation.version, actor,
-        content: { ...(installation.content as object), source: { kind: 'git', url: 'https://example.com/fork.git' } },
+        content: { ...(installation.content as object), packageVersion: '2.0.0' },
       })
-      const preview = await runtime.previewTimelineExtensionRecovery({ timelineId: a.timeline.id, installationId })
-      expect(preview.sourceChanged).toBe(true)
-      await expect(runtime.recoverTimelineExtension(preview)).rejects.toThrow('explicit source replacement')
-      expect((await runtime.getTimelineExtensionParticipation({ timelineId: a.timeline.id })).version).toBe(preview.expectedVersion)
-      await runtime.updateTimelineExtensionParticipation({
-        timelineId: a.timeline.id, installationId, expectedVersion: preview.expectedVersion, enabled: false,
-      })
-      await expect(runtime.recoverTimelineExtension({ ...preview, acceptSourceChange: true })).rejects.toThrow('stale')
-      const current = await runtime.previewTimelineExtensionRecovery({ timelineId: a.timeline.id, installationId })
-      await expect(runtime.recoverTimelineExtension({ ...current, acceptSourceChange: true })).resolves.toMatchObject({
-        participation: { entries: [{ enabled: true, source: { kind: 'git', url: 'https://example.com/fork.git' } }] },
-      })
+      const work = await runtime.beginTimelineExtensionWork({ timelineId: a.timeline.id, installationId })
+      work.dispose()
+      const updated = (await documents.get(installationId))!
+      await documents.delete({ id: installationId, expectedVersion: updated.version, actor })
+      await expect(runtime.beginTimelineExtensionWork({ timelineId: a.timeline.id, installationId })).rejects.toThrow()
     } finally { engine.close() }
-  })
-
-  it.each(['missing', 'changed'] as const)('rejects same-version recovery when accepted State declarations are %s', async mode => {
-    const f = await setup()
-    try {
-      const installation = (await f.documents.get(f.installationId))!
-      await f.documents.write({
-        id: installation.id, type: installation.type, content: installation.content,
-        expectedVersion: installation.version, actor: f.actor,
-      })
-      const input = { timelineId: f.a.timeline.id, installationId: f.installationId }
-      const preview = await f.runtime.previewTimelineExtensionRecovery(input)
-      const source = f.stateContributions.list()[0]!
-      f.registration.dispose()
-      if (mode === 'changed') {
-        source.contribution.templates[0]!.schema = { type: 'object', required: ['newField'] }
-        source.contribution.templates[0]!.initial = { newField: true }
-        f.stateContributions.register(source)
-      }
-      const target = { scope: 'timeline' as const, timelineId: f.a.timeline.id, branchId: f.a.branch.id }
-      const before = await f.runtime.getStateSnapshot({ target })
-      await expect(f.runtime.previewTimelineExtensionRecovery(input)).rejects.toThrow('State declarations')
-      await expect(f.runtime.recoverTimelineExtension(preview)).rejects.toThrow('State declarations')
-      expect((await f.runtime.getTimelineExtensionParticipation(input)).version).toBe(preview.expectedVersion)
-      expect(await f.runtime.getStateSnapshot({ target })).toEqual(before)
-    } finally { f.engine.close() }
   })
 })

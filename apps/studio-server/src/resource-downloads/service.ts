@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { unzipSafely } from '@loom-studio/kernel/platform'
 import { createId } from '@loom-studio/shared'
 import type { Logger } from '@loom-studio/logging'
 import type { ExtensionManifest } from '@loom-studio/extension-sdk'
@@ -14,10 +13,14 @@ import {
   type ExtensionCandidate,
 } from '@loom-studio/kernel/extension-manager'
 import { writeJsonAtomically } from '@loom-studio/kernel/platform'
-import { decodeCardBundleZip } from '../codecs/card-bundle-zip.js'
-import { decodePromptResourceZip } from '../codecs/prompt-resource-zip.js'
-import { loadPromptResourceFiles } from '../codecs/prompt-resource-files.js'
-import { isPng, readCardPngArchive, readPolyglotArchive } from '../codecs/card-png.js'
+import { isPng } from '../codecs/card-png.js'
+import {
+  decodeUnifiedCardPackageV3,
+  decodeUnifiedPresetPackageV3,
+  inspectUnifiedPackageV3,
+  isLikelyJsonBytes,
+  tryDecodePromptResourceJson,
+} from '../codecs/unified-package-v3.js'
 import { createBuiltinSourceAdapters, displayUrl, downloadPublicResource, publicUrl, safeDownloadError, semver, type DownloadTransport } from './sources.js'
 import type { PreparedResourceCandidate, ResourceCandidate, ResourceDownloadArtifact, ResourceDownloadTask, ResourceDependency, ResourceSourceAdapter, ResourceUpdateRecord } from './types.js'
 export type * from './types.js'
@@ -118,43 +121,42 @@ export function createResourceDownloadService(options: {
     timer.unref()
     void checkUpdates().catch(error => options.logger?.error('Resource update check failed', { event: 'resource.update.failed', data: { message: safeDownloadError(error) } }))
   }
-  async function releaseMetadata(bytes: Uint8Array): Promise<{ id: string; version: string; manifestUrl?: string } | undefined> {
-    const files = await unzipSafely(bytes, {
-      maxEntryCount: 10_000,
-      maxEntryBytes: 64 * 1024,
-      maxBundleBytes: 64 * 1024,
-      validatePath: () => {},
-      filterEntry: name => name === 'manifest.json',
-      label: 'Resource Manifest',
-    })
-    const manifestBytes = files.get('manifest.json')
-    if (!manifestBytes) throw new Error('Resource Manifest is missing manifest.json')
-    const manifest = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(manifestBytes)) as { release?: { id?: unknown; version?: unknown; update?: { manifestUrl?: unknown } } }
-    if (manifest.release === undefined) return undefined
-    const release = manifest.release
-    if (!release || typeof release.id !== 'string' || !release.id.trim() || typeof release.version !== 'string' || !semver.valid(release.version)) throw new Error('Resource release metadata requires a stable ID and SemVer version')
-    const manifestUrl = release.update?.manifestUrl
-    if (manifestUrl !== undefined && typeof manifestUrl !== 'string') throw new Error('Invalid release update Manifest URL')
-    return { id: release.id, version: release.version, ...(typeof manifestUrl === 'string' ? { manifestUrl: publicUrl(manifestUrl).href } : {}) }
-  }
   async function inspect(bytes: Uint8Array, kind: ResourceCandidate['kind'], root: string) {
+    if (kind === 'preset' && isLikelyJsonBytes(bytes)) {
+      const decoded = tryDecodePromptResourceJson(bytes)
+      if (!decoded || decoded.artifact.resourceKind !== 'preset') throw new Error('Downloaded resource is not a preset')
+      return {
+        release: decoded.release
+          ? {
+              id: decoded.release.id,
+              version: decoded.release.version,
+              ...(decoded.release.manifestUrl ? { manifestUrl: publicUrl(decoded.release.manifestUrl).href } : {}),
+            }
+          : undefined,
+      }
+    }
+    const unified = await inspectUnifiedPackageV3(bytes)
+    if (unified) {
+      if (unified.kind !== kind) {
+        throw new Error(`Downloaded package kind '${unified.kind}' does not match requested kind '${kind}'`)
+      }
+      if (kind === 'preset') decodeUnifiedPresetPackageV3(unified.files, unified.manifest)
+      if (kind === 'card') decodeUnifiedCardPackageV3(unified.files, unified.manifest)
+      const installed = await installExtensionPackageFromZip({ source: bytes, installedDirectory: join(root, 'package'), flat: true })
+      return { directory: installed.directory, manifest: installed.manifest }
+    }
     if (kind === 'extension') {
-      const installed = await installExtensionPackageFromZip({ source: bytes, installedDirectory: join(root, 'package'), flat: true, loadPromptResourceFiles })
+      const installed = await installExtensionPackageFromZip({ source: bytes, installedDirectory: join(root, 'package'), flat: true })
       return { directory: installed.directory, manifest: installed.manifest }
     }
     if (kind === 'preset') {
-      const artifact = await decodePromptResourceZip(bytes)
-      if (artifact.resourceKind !== 'preset') throw new Error('Downloaded resource is not a preset')
-      return { release: await releaseMetadata(bytes) }
+      throw new Error('Preset downloads must be either single-file loom.promptResource v2 JSON or a unified manifestVersion 3 preset package')
     }
     if (isPng(bytes)) {
-      const archive = readCardPngArchive(bytes) ?? readPolyglotArchive(bytes)
-      if (archive) { await decodeCardBundleZip(archive); return { release: await releaseMetadata(archive) } }
       // Non-Loom PNGs remain staged for the existing explicit ST conversion importer.
       return {}
     }
-    await decodeCardBundleZip(bytes)
-    return { release: await releaseMetadata(bytes) }
+    throw new Error('Card downloads must be a unified manifestVersion 3 card package or SillyTavern PNG')
   }
   async function run(id: string, candidate: PreparedResourceCandidate, controller: AbortController) {
     const entry = task(id)
@@ -175,13 +177,13 @@ export function createResourceDownloadService(options: {
       if (prepared.target.kind === 'git') {
         const acquired = await (options.acquireGit
           ? options.acquireGit(prepared.target, root, controller.signal)
-          : acquireExtension(prepared.target, root, { signal: controller.signal, loadPromptResourceFiles }))
+          : acquireExtension(prepared.target, root, { signal: controller.signal }))
         manifest = acquired.manifest; directory = acquired.directory
         if (acquired.source?.kind === 'git') {
           const ref = acquired.source.ref
           entry.fixed ||= !!ref && (/^[a-f0-9]{40}$/i.test(ref) || ref.startsWith('refs/tags/'))
         }
-        bytes = await exportExtensionPackageZip(directory, manifest, { loadPromptResourceFiles })
+        bytes = await exportExtensionPackageZip(directory, manifest, )
         entry.task.revision = acquired.commit
       } else {
         bytes = await download(prepared.target.url, { maxBytes: 256 * 1024 * 1024, timeoutMs: 120_000, signal: controller.signal, onProgress(receivedBytes, totalBytes) { entry.task.receivedBytes = receivedBytes; entry.task.totalBytes = totalBytes; entry.task.updatedAt = stamp() } })
@@ -216,9 +218,10 @@ export function createResourceDownloadService(options: {
           if (!parsed.search) entry.manifestUrl = parsed.href
         }
       }
-      const path = join(root, isPng(bytes) ? 'artifact.png' : 'artifact.zip')
+      const ext = isPng(bytes) ? 'png' : isLikelyJsonBytes(bytes) ? 'json' : 'zip'
+      const path = join(root, `artifact.${ext}`)
       await writeFile(path, bytes, { mode: 0o600 })
-      entry.artifact = { kind: entry.task.kind, path, directory, fileName: isPng(bytes) ? 'resource.png' : 'resource.zip' }
+      entry.artifact = { kind: entry.task.kind, path, directory, fileName: `resource.${ext}` }
       entry.task.sha256 = digest; entry.task.status = 'ready'; entry.task.phase = 'staged'; entry.task.error = undefined; entry.task.updatedAt = stamp()
       await save(); log(id, 'Resource staged; no installation or activation performed')
     } catch (error) {
@@ -288,21 +291,24 @@ export function createResourceDownloadService(options: {
     const entry = task(id)
     if (entry.task.status !== 'ready') throw new Error('Download must complete before reading dependencies')
     if (!entry.artifact) throw new Error('Staged artifact is unavailable')
-    if (entry.task.kind === 'preset') return { dependencies: [] as ResourceDependency[], candidates: [] as ResourceCandidate[], unsupported: 'Preset packages do not declare external extension download dependencies' }
+    if (entry.task.kind === 'preset' && !entry.artifact.directory) return { dependencies: [] as ResourceDependency[], candidates: [] as ResourceCandidate[], unsupported: 'Single-file preset JSON does not declare external extension download dependencies' }
     let dependencies: ResourceDependency[]
-    if (entry.artifact.directory) {
+    if (entry.artifact.directory && entry.task.kind !== 'card') {
       const manifest = JSON.parse(await readFile(join(entry.artifact.directory, 'manifest.json'), 'utf8')) as ExtensionManifest
-      dependencies = manifest.dependencies ?? []
+      dependencies = [
+        ...(manifest.dependencies ?? []),
+        ...(manifest.bundledDependencies ?? []).map(bundled => ({ id: bundled.id, version: bundled.version, target: 'global' as const, embedded: true })),
+      ]
     } else {
       const bytes = await readFile(entry.artifact.path)
-      const archive = isPng(bytes) ? readCardPngArchive(bytes) ?? readPolyglotArchive(bytes) : bytes
-      if (!archive) return { dependencies: [] as ResourceDependency[], candidates: [] as ResourceCandidate[], unsupported: 'This card format has no native extension dependency declaration' }
-      const { artifact } = await decodeCardBundleZip(archive)
+      const unified = await inspectUnifiedPackageV3(bytes)
+      if (!unified || unified.kind !== 'card') return { dependencies: [] as ResourceDependency[], candidates: [] as ResourceCandidate[], unsupported: 'This card format has no native extension dependency declaration' }
+      const { artifact } = decodeUnifiedCardPackageV3(unified.files, unified.manifest)
       dependencies = []
       const inspection = await mkdtemp(join(options.directory, id, 'dependency-inspection-'))
       try {
         for (const embedded of artifact.extensionPackages ?? []) {
-          const installed = await installExtensionPackageFromZip({ source: Buffer.from(embedded.archiveBase64, 'base64'), installedDirectory: inspection, loadPromptResourceFiles })
+          const installed = await installExtensionPackageFromZip({ source: Buffer.from(embedded.archiveBase64, 'base64'), installedDirectory: inspection })
           if (installed.manifest.id !== embedded.packageId || installed.manifest.version !== embedded.version) throw new Error('Embedded extension Manifest identity differs from Card declaration')
           dependencies.push({ id: embedded.packageId, version: embedded.version, target: 'card', embedded: true })
           dependencies.push(...(installed.manifest.dependencies ?? []).map(dependency => ({ ...dependency, requestedBy: embedded.packageId })))
@@ -445,17 +451,19 @@ export function createResourceDownloadService(options: {
     await mkdir(root, { recursive: true, mode: 0o700 })
     const digest = createHash('sha256').update(input.bytes).digest('hex')
     const inspected = await inspect(input.bytes, input.kind, root)
-    const isPngFile = isPng(input.bytes)
-    const artifactPath = join(root, isPngFile ? 'artifact.png' : 'artifact.zip')
+    const ext = isPng(input.bytes) ? 'png' : isLikelyJsonBytes(input.bytes) ? 'json' : 'zip'
+    const artifactPath = join(root, `artifact.${ext}`)
     await writeFile(artifactPath, input.bytes, { mode: 0o600 })
+    const resolvedVersion = inspected.manifest?.version ?? inspected.release?.version
+    const resolvedPackageId = inspected.manifest?.id ?? inspected.release?.id
     const taskValue: ResourceDownloadTask = {
       id,
       candidateId: id,
       name: input.fileName.replace(/\.[^/.]+$/, ''),
       kind: input.kind,
       source: { adapterId: 'upload', url: 'upload://local', resourceId: id },
-      version: inspected.release?.version,
-      packageId: inspected.release?.id,
+      version: resolvedVersion,
+      packageId: resolvedPackageId,
       status: 'ready',
       phase: 'staged',
       createdAt: stamp(),
@@ -463,12 +471,12 @@ export function createResourceDownloadService(options: {
       receivedBytes: input.bytes.length,
       totalBytes: input.bytes.length,
       sha256: digest,
-      dependencies: [],
+      dependencies: (inspected.manifest?.dependencies ?? []).map(dependency => ({ ...dependency, ...(dependency.source ? { source: { ...dependency.source, url: displayUrl(dependency.source.url) } } : {}) })),
     }
     const stored: StoredTask = {
       task: taskValue,
       artifact: { kind: input.kind, path: artifactPath, directory: inspected.directory, fileName: input.fileName },
-      verifiedVersion: inspected.release?.version,
+      verifiedVersion: resolvedVersion,
     }
     tasks.set(id, stored)
     await save()

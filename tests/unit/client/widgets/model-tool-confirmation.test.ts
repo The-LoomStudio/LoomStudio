@@ -3,7 +3,7 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 import { Dialog } from '@loom-studio/ui'
-import { ProviderAccountList } from '../../../../apps/studio-client/src/widgets/model-panel/provider-account-list.js'
+import { ProviderAccountDetail } from '../../../../apps/studio-client/src/widgets/model-panel/provider-account-list.js'
 import { createTranslator } from '../../../../apps/studio-client/src/shared/i18n/index.js'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -16,11 +16,11 @@ describe('Model tool account confirmation', () => {
     document.body.append(container)
     const root = createRoot(container)
     act(() => root.render(createElement(Dialog, { open: true, title: 'Models', layout: 'workbench', onClose: closeParent },
-      createElement(ProviderAccountList, {
-        accounts: [{ id: 'account', version: 1, displayName: 'Example', providerExtensionId: 'official.openai-compatible',
+      createElement(ProviderAccountDetail, {
+        account: { id: 'account', version: 1, displayName: 'Example', providerExtensionId: 'official.openai-compatible',
           config: { baseUrl: 'https://example.com/v1' }, enabledModelIds: [], credential: { configured: true },
-          createdAt: '', updatedAt: '' }],
-        busy: false, modelProfiles: [], onDelete,
+          createdAt: '', updatedAt: '' },
+        busy: false, models: [], onDelete,
         onCreateModel: vi.fn(), onDeleteModel: vi.fn(), onListModels: vi.fn(), onUpdateConnection: vi.fn(),
         t: createTranslator('zh-CN'),
       }))))

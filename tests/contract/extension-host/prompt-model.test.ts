@@ -4,11 +4,10 @@ import { createPromptProcessorRegistry } from '@loom-studio/application-runtime'
 import type { ExtensionHostOptions } from '@loom-studio/kernel/extension-host'
 
 describe('extension prompt and model entrypoints', () => {
-  it('holds one Timeline lease through prepare/render and rejects late results after pause', async () => {
+  it('holds one Timeline work scope through prepare/render and rejects late results after pause', async () => {
     const registry = createPromptProcessorRegistry()
     const controllers: AbortController[] = []
     const releases: ReturnType<typeof vi.fn>[] = []
-    let generation = 'g1'
     const snapshot = {
       scopeId: 'scope', target: { scope: 'timeline' as const, timelineId: 'story', branchId: 'checkpoint' },
       revisionId: 'r1', value: {}, createdAt: 'now',
@@ -24,18 +23,15 @@ describe('extension prompt and model entrypoints', () => {
         const dispose = vi.fn(() => controller.abort(new Error('Finished')))
         releases.push(dispose)
         return {
-          lease: { timelineId: input.timelineId, installationId: input.installationId, installationVersion: 1, generation },
+          timelineId: input.timelineId, installationId: input.installationId,
           signal: AbortSignal.any([input.signal!, controller.signal]), dispose,
           run: work => work(),
         }
       },
-      assertTimelineWork: async lease => {
-        if (lease.generation !== generation) throw new Error('Old generation')
-      },
     })
     await extensionHost.discover(createExtensionFixture('timeline-processor-lifetime', {
       manifest: {
-        manifestVersion: 2, id: 'example.scoped-processor', version: '1.0.0', displayName: 'Scoped processor',
+        manifestVersion: 3, id: 'example.scoped-processor', version: '1.0.0', displayName: 'Scoped processor',
         participation: 'timeline', engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js',
           capabilities: { 'prompt.process': true, 'state.read': true },
@@ -74,13 +70,12 @@ describe('extension prompt and model entrypoints', () => {
       expect(releases[0]).not.toHaveBeenCalled()
       for (const [target, owner] of readState.mock.calls) {
         expect(target).toEqual(snapshot.target)
-        expect(owner.lease).toMatchObject({ generation: 'g1', timelineId: 'story' })
+        expect(owner).toMatchObject({ packageId: 'example.scoped-processor', moduleId: 'server' })
       }
       const pending = Promise.withResolvers<typeof snapshot>()
       readState.mockImplementationOnce(() => pending.promise)
       const late = session.render(entry)
       await vi.waitFor(() => expect(readState).toHaveBeenCalledTimes(4))
-      generation = 'g2'
       controllers[0]!.abort(new Error('Paused'))
       pending.resolve(snapshot)
       await expect(late).rejects.toThrow('Paused')
@@ -111,7 +106,7 @@ describe('extension prompt and model entrypoints', () => {
     const { extensionHost } = createExtensionHostHarness({ registerPromptProcessor })
     const directory = createExtensionFixture(`processor-${granted}`, {
       manifest: {
-        manifestVersion: 2, id: 'example.processor', version: '0.0.0', displayName: 'Processor',
+        manifestVersion: 3, id: 'example.processor', version: '0.0.0', displayName: 'Processor',
         engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js',
           capabilities: { 'prompt.process': granted } }],
@@ -150,7 +145,7 @@ describe('extension prompt and model entrypoints', () => {
     const { extensionHost, kernel } = createExtensionHostHarness({ buildPrompt, invokeModel })
     const directory = createExtensionFixture('prompt-model', {
       manifest: {
-        manifestVersion: 2, id: 'example.prompt-model', version: '0.0.0', displayName: 'Prompt model',
+        manifestVersion: 3, id: 'example.prompt-model', version: '0.0.0', displayName: 'Prompt model',
         engines: { studio: '^0.1.0' },
         modules: [{
           id: 'server', runtime: 'server', entry: './dist/index.js',
@@ -190,7 +185,7 @@ describe('extension prompt and model entrypoints', () => {
     const { extensionHost, kernel } = createExtensionHostHarness({ invokeModel })
     const directory = createExtensionFixture('prompt-model-denied', {
       manifest: {
-        manifestVersion: 2, id: 'example.prompt-denied', version: '0.0.0', displayName: 'Denied',
+        manifestVersion: 3, id: 'example.prompt-denied', version: '0.0.0', displayName: 'Denied',
         engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js',
           contributes: { rpc: [{ name: 'example.prompt-denied.run' }] } }],
@@ -217,7 +212,7 @@ describe('extension prompt and model entrypoints', () => {
     const { extensionHost, kernel } = createExtensionHostHarness({ invokeModel })
     const directory = createExtensionFixture('prompt-model-abort', {
       manifest: {
-        manifestVersion: 2, id: 'example.prompt-abort', version: '0.0.0', displayName: 'Abort',
+        manifestVersion: 3, id: 'example.prompt-abort', version: '0.0.0', displayName: 'Abort',
         engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js',
           capabilities: { 'ai.invoke': true },

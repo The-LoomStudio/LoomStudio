@@ -38,8 +38,8 @@ Architecture / Application / UI:
 - 跨窗口焦点模型；
 - 跨模型精确 Tokenizer 协商协议（客户端统一通过 `@loom-studio/shared/tokenizer/contracts` 与隔离的 `tokenizer.worker.ts` 惰性加载 `@loom-studio/shared/tokenizer` 执行计数；长文本与审阅只读 Diff 已基于 `@codemirror/merge` 在 `shared/ui/read-only-diff` 落地）。
 
-当前路线从 UI Plan 索引 进入。以下材料分别保留历史依据和当前草稿，归档候选不自动成为待办：
+当前路线从上层 LoomProject 工作区 UI Plan 进入。以下历史材料已迁出本仓库，保留于上层工作区归档目录，归档候选不自动成为待办：
 
-- Workspace 与 Motion 历史设计（`docs/archive/discussion/ui/widget-workspace-and-motion-v0.md`）
+- Workspace 与 Motion 历史设计
 - 提示词资源 Diff 早期草稿
-- 第一方 UI 历史设计（`docs/archive/discussion/application/ui/README.md`）
+- 第一方 UI 历史设计

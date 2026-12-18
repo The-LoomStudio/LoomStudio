@@ -24,7 +24,9 @@ export type StudioRpcServices = {
     storage: ReturnType<typeof import('../../statistics/storage-snapshot.js').createStorageSnapshot>
     database: () => ReturnType<typeof import('@loom-studio/kernel/data-engine').readSqliteSpaceUsage>
     createBackup?: () => Promise<{ filename: string; path: string; sizeBytes: number }>
+    listBackups?: () => Promise<import('../../backup/backup-service.js').BackupEntry[]>
   }
+  backupService?: import('../../backup/backup-service.js').StudioBackupService
   scripts?: ReturnType<typeof import('../../scripts/script-service.js').createScriptService>
   batchImporter?: ReturnType<typeof import('../../extensions/import-batch.js').createExtensionBatchImporter>
   applicationRuntime: ApplicationRuntime
@@ -42,9 +44,5 @@ export type StudioRpcServices = {
   logHistory?: LogHistoryReader
   networkSettings?: NetworkSettingsStore
   officialContent?: ReturnType<typeof import('../../official/official-content.js').createOfficialContentService>
-  directoryCatalog?: ReturnType<typeof import('../../resource-directories/card-directory-catalog.js').createCardDirectoryCatalog>
-  directoryResources?: ReturnType<typeof import('../../resource-directories/card-directory.js').createCardDirectoryService>
-  directoryImporter?: ReturnType<typeof import('../../resource-directories/card-directory-import.js').createCardDirectoryImporter>
-  startupDirectoryScan?: Promise<unknown>
   emitEvent?: (name: string, payload: JsonValue, context: RpcCallContext) => void
 }

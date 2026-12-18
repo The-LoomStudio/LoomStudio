@@ -112,7 +112,7 @@ export function useScopedScriptEditor(props: Input) {
     if (!props.loomScriptsApi) return
     try {
       setBusy(true)
-      await props.loomScriptsApi.refreshMount({ mountId: mount.id, expectedVersion: mount.version })
+      await props.loomScriptsApi.refreshMount({ mountId: mount.id })
       await refresh()
       props.onRuntimeChanged?.()
     } catch (cause) { setError(readError(cause)) } finally { setBusy(false) }
@@ -124,7 +124,7 @@ export function useScopedScriptEditor(props: Input) {
     if (!script || !scriptDraft || scriptDraft.scope !== catalogScope || scriptDraft.id !== script.id || !isCurrentCatalog()) return
     try {
       setBusy(true)
-      const result = await props.loomScriptsApi.update({ scriptDocumentId: scriptDraft.id, expectedVersion: scriptDraft.version, fileName: scriptFileName, source: scriptSource })
+      const result = await props.loomScriptsApi.update({ scriptDocumentId: scriptDraft.id, fileName: scriptFileName, source: scriptSource })
       setScriptDraft(current => current === scriptDraft ? { ...current, version: result.script.version } : current)
       await refresh()
       if (result.script.runtime === 'declarative') props.onRuntimeChanged?.()
@@ -140,7 +140,7 @@ export function useScopedScriptEditor(props: Input) {
     if (!props.loomScriptsApi) return
     try {
       setBusy(true)
-      await props.loomScriptsApi.updateMount({ mountId: mount.id, expectedVersion: mount.version, enabled: patch.enabled ?? mount.enabled, orderIndex: patch.orderIndex ?? mount.orderIndex, ...(mount.pinnedDocumentVersion !== undefined ? { pinnedDocumentVersion: mount.pinnedDocumentVersion } : {}), grantedCapabilities: patch.grantedCapabilities ?? mount.grantedCapabilities })
+      await props.loomScriptsApi.updateMount({ mountId: mount.id, enabled: patch.enabled ?? mount.enabled, orderIndex: patch.orderIndex ?? mount.orderIndex, ...(mount.pinnedDocumentVersion !== undefined ? { pinnedDocumentVersion: mount.pinnedDocumentVersion } : {}), grantedCapabilities: patch.grantedCapabilities ?? mount.grantedCapabilities })
       await refresh()
       props.onRuntimeChanged?.()
     } catch (cause) { setError(readError(cause)) } finally { setBusy(false) }

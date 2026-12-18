@@ -106,7 +106,7 @@ type SessionsPanelProps = {
   onOpenTimeline(timeline: NarrativeTimeline): void
   onOpenAgentSessionInSidebar?(session: AgentSession): void
   onCreateAgentSession?(presetId: string): Promise<AgentSession | undefined>
-  onDeleteTimeline?(timelineId: string): Promise<boolean> | void
+  onDeleteTimeline?(timelineId: string, options?: { permanent?: boolean }): Promise<boolean> | void
   onRenameTimeline?(timelineId: string, title: string): Promise<unknown> | void
   onDeleteAgentSession?(sessionId: string): Promise<boolean> | void
   onRenameAgentSession?(sessionId: string, title: string): Promise<unknown> | void
@@ -157,6 +157,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
     batch: boolean
   }>()
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const [permanentDelete, setPermanentDelete] = useState(false)
   const [pendingRename, setPendingRename] = useState<{
     kind: 'timeline' | 'session'
     id: string
@@ -327,6 +328,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
         count: sessionCount,
       })
 
+    setPermanentDelete(false)
     setPendingDelete({
       timelineIds: Array.from(selectedTimelineIds),
       sessionIds: Array.from(selectedSessionIds),
@@ -343,6 +345,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
         timelineIds: pendingDelete.timelineIds,
         sessionIds: pendingDelete.sessionIds,
         sessions: props.allAgentSessions,
+        permanent: permanentDelete,
         onDeleteTimeline: props.onDeleteTimeline,
         onDeleteAgentSession: props.onDeleteAgentSession,
       })
@@ -432,6 +435,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
 
   const handleDeleteTimeline = (timeline: NarrativeTimeline) => {
     const title = timeline.title || props.t('sessions.untitledTimeline')
+    setPermanentDelete(false)
     setPendingDelete({
       timelineIds: [timeline.id], sessionIds: [],
       message: props.t('sessions.confirmDeleteTimeline', { title }), batch: false,
@@ -1183,7 +1187,14 @@ export function SessionsPanel(props: SessionsPanelProps) {
             </Button>
           </>
         )}
-      />
+      >
+        {(pendingDelete?.timelineIds.length ?? 0) > 0 ? (
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'var(--loom-font-size-xs)', color: 'var(--loom-color-text-secondary)', cursor: 'pointer', marginTop: '4px' }}>
+            <input checked={permanentDelete} disabled={deleteBusy} type="checkbox" onChange={event => setPermanentDelete(event.target.checked)} />
+            <span>直接永久删除时间线（跳过回收站，无法恢复）</span>
+          </label>
+        ) : null}
+      </Dialog>
       <Dialog closeLabel={defaultDialogT('common.close')}
         open={Boolean(pendingRename)}
         title={props.t('sessions.rename')}
@@ -1621,6 +1632,23 @@ function SessionDetail(props: {
           <div className={styles.transcriptList}>
             {renderItems.map(item => item.kind === 'tool-group' ? (
               <AgentToolGroupBlock key={item.id} label={item.label} tools={item.tools} t={props.t} />
+            ) : item.kind === 'timeline-notice' ? (
+              <div
+                key={item.id}
+                role="status"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  margin: '8px 0',
+                  fontSize: 'var(--loom-font-size-xs)',
+                  color: 'var(--loom-color-text-tertiary)',
+                }}
+              >
+                <span style={{ flex: 1, height: '1px', background: 'var(--loom-color-border-subtle)' }} />
+                <span>{item.message}</span>
+                <span style={{ flex: 1, height: '1px', background: 'var(--loom-color-border-subtle)' }} />
+              </div>
             ) : item.kind === 'summary' ? (
               <details className={styles.transcriptReasoning} key={item.id}><summary>{item.label}</summary><p className={styles.transcriptEntryContent}>{item.content}</p></details>
             ) : item.kind === 'reasoning' ? (

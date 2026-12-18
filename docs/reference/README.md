@@ -7,4 +7,4 @@
 - [`core-types.md`](core-types.md) — TypeScript 核心类型与概念速查
 - [`dependency-graph.md`](dependency-graph.md) — 工作区 Package 依赖关系图
 
-> 外部竞品架构对比与历史专项审计准备材料继续保留在 `../workbench/reference/`。如参考字典与当前源码或 `docs/architecture/` 存在冲突，以当前源码为准。
+> 外部竞品架构对比与历史专项审计准备材料已迁出本仓库，保留于上层 LoomProject 工作区的 `workbench/` 目录。如参考字典与当前源码或 `docs/architecture/` 存在冲突，以当前源码为准。

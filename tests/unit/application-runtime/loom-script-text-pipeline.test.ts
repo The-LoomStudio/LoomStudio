@@ -107,7 +107,6 @@ describe('declarative Script pipeline', () => {
       expect(config.scriptDocumentId).toBe(script.id)
       expect(config).not.toHaveProperty('packageId')
       expect(await f.runtime.listLoomScriptConfigs(query)).toEqual([config])
-      await expect(f.runtime.upsertLoomScriptConfig({ ...query, key: 'mode', value: 'B' })).rejects.toThrow('expectedVersion')
       const updated = await f.runtime.upsertLoomScriptConfig({ ...query, key: 'mode', value: 'B', expectedVersion: config.version })
       expect(updated.value).toBe('B')
       const other = (await f.runtime.importLoomScript({ owner: { kind: 'user' }, source, fileName: 'config.loom.js' })).script
@@ -138,9 +137,8 @@ describe('declarative Script pipeline', () => {
       for (const scope of scopes) {
         const saved = await f.runtime.upsertLoomScriptConfig({ ...base, scope, key: 'mode', value: 'A' })
         expect((await f.runtime.listLoomScriptConfigs({ ...base, scope }))[0]).toEqual(saved)
-        await expect(f.runtime.upsertLoomScriptConfig({ ...base, scope, key: 'mode', value: 'B' })).rejects.toThrow('expectedVersion')
       }
-      await f.runtime.deleteNarrativeTimeline({ timelineId: story.timeline.id })
+      await f.runtime.deleteNarrativeTimeline({ timelineId: story.timeline.id, permanent: true })
       for (const scope of scopes.slice(1)) await expect(f.runtime.upsertLoomScriptConfig({ ...base, scope, key: 'new', value: 'B' })).rejects.toThrow('not found')
     } finally { await f.close() }
   })

@@ -236,14 +236,9 @@ function assertPromptResourceArtifact(value: unknown): asserts value is PromptRe
   if (value.useGlobalLore !== undefined && typeof value.useGlobalLore !== 'boolean') throw new Error('Invalid Preset global Lore selection')
   if (value.useGlobalText !== undefined && typeof value.useGlobalText !== 'boolean') throw new Error('Invalid Preset global text selection')
   if (value.defaultToolsEnabled !== undefined && typeof value.defaultToolsEnabled !== 'boolean') throw new Error('Invalid Preset defaultToolsEnabled selection')
-  if (value.loreMounts !== undefined && (!Array.isArray(value.loreMounts) || value.resourceKind !== 'preset'
-    || value.loreMounts.some(reference => !isObject(reference)
-      || (reference.kind !== 'package' && reference.kind !== 'external')
-      || (reference.kind === 'package' && (typeof reference.contributionId !== 'string' || !reference.contributionId.trim()))
-      || (reference.kind === 'external' && (typeof reference.resourceId !== 'string' || !reference.resourceId.trim()))))) {
-    throw new Error('Invalid Preset Lore references')
+  if (value.loreMounts !== undefined || value.toolMounts !== undefined || value.scriptMounts !== undefined || value.textUses !== undefined) {
+    throw new Error('Prompt Resource JSON cannot inline mounts (loreMounts, toolMounts, scriptMounts, textUses); declare mounts in manifest.json')
   }
-  assertTextUses(value.textUses)
   assertPromptResourceNode(value.rootNode, 'rootNode')
   assertUniquePromptResourceNodeIds(value.rootNode)
   assertLoomScriptAttachments(value.scriptAttachments)

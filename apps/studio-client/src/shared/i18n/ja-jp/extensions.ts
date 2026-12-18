@@ -180,7 +180,6 @@ export const messages = {
   'participation.cardSource': 'キャラクターカード付属',
   'participation.unknownSource': 'ソース不明',
   'participation.missing': '依存関係の不足',
-  'participation.recoveryRequired': '復元確認待ち',
   'participation.adopted': '適用済み',
   'participation.paused': '一時停止中',
   'participation.notAdopted': '未適用',

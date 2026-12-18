@@ -34,7 +34,7 @@ async function createFixture(options: { healthy?: boolean; clientModules?: boole
   const sourceDirectory = join(root, 'source')
   await mkdir(sourceDirectory)
   await writeFile(join(sourceDirectory, 'manifest.json'), JSON.stringify({
-    manifestVersion: 2,
+    manifestVersion: 3,
     id: packageId,
     version: '1.0.0',
     displayName: 'Uninstall Fixture',

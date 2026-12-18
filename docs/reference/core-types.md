@@ -11,7 +11,7 @@
 | Kernel / EventBus | 进程内 RPC、事件与平台服务协调；[Kernel](../../packages/kernel/src/index.ts) |
 | DataTransactionInput | 公共写入上下文（actor、reason、关联 ID）；各领域 WriteContext 和 DocumentTransactionInput 直接使用此类型；[Data Engine](../../packages/kernel/src/data-engine/sqlite.ts) |
 | StudioEvent / EventMeta | 平台事件 envelope；[Extension SDK](../../packages/extension-sdk/src/events.ts)，不再有独立 transport 包 |
-| DocumentStore | 版本化 typed JSON 聚合、Revision 与 Document revert；不拥有所有领域状态；[Document Store](../../packages/kernel/src/document-store/index.ts) |
+| DocumentStore | 版本化 typed JSON 聚合与晋升表存储（v3 已移除 `document_revisions`，`revertChangeset` 抛出 `document.revert_unsupported`）；不拥有所有领域状态；[Document Store](../../packages/kernel/src/document-store/index.ts) |
 | ExtensionHost | Server Module 加载、Scope 清理和 capability gate；[Host](../../packages/kernel/src/extension-host/index.ts) |
 | ExtensionManifest / Activation Context | Manifest v2 的 Package / Module / Instance 及作者能力合同；[SDK](../../packages/extension-sdk/src/index.ts) |
 
@@ -25,7 +25,7 @@
 | CompiledPrompt | 当前 DFS 编译器的 messages 与 editorProjection；[Prompt 类型](../../packages/application-runtime/src/prompt/prompt-builder.ts) |
 | ObservationStore / StatisticsStore | 短期模型构建/调用诊断快照与长期 SQLite 用量/交互统计；[Observability](../../packages/application-runtime/src/observability/types.ts)、[Statistics](../../packages/application-runtime/src/data/statistics/store.ts) |
 
-当前会话使用 `createNarrativeTimeline`、`createAgentSession`、`previewAgentTurn`、`invokeAgentTurn` 等领域方法，不再提供旧 `createSession / submitTurn` 主链。Timeline 根 Session 与 Timeline 同 ID，Transcript 是内容历史权威，Narrative Branch / Node 提供分支与正文投影；普通辅助 Session 仍独立运行。Narrative、Agent、Prompt Resource、State 与 Workspace 的持久化分别由对应 Store 管理，见 [Data Architecture](../architecture/data/README.md)。
+当前会话使用 `createNarrativeTimeline`、`createAgentSession`、`previewAgentTurn`、`invokeAgentTurn` 等领域方法，不再提供旧 `createSession / submitTurn` 主链。Timeline 根 Session 与 Timeline 同 ID，保存主会话工作与运行历史；Narrative Node（`narrative_nodes`）直接持有正文权威（`body_format`/`body_raw`），Narrative Branch 提供分支游标；普通辅助 Session 仍独立运行。Narrative、Agent、Prompt Resource、State 与 Workspace 的持久化分别由对应 Store 管理，见 [Data Architecture](../architecture/data/README.md)。
 
 ## Client 实体层
 

@@ -10,4 +10,4 @@ App 将 [`StudioApi`](../../shared/api/studio-api.ts)、endpoint 存储范围、
 
 改动入口：目录读取改 `use-narrative-collections.ts`；Timeline 根 Session 生命周期改 `use-timeline-session.ts`；Run 观察/恢复显示改 `use-session-run.ts` 或 `agent-run-observer.ts`；提交、分支、Swipe 与投影协调改 `use-narrative-runtime.ts`；局部呈现改 `ui/`。跨层规则见[Client FSD 约定](../../../README.md#源码导航与-fsd-架构规范)。
 
-相关验证入口：[Runtime 编排](../../../../../tests/unit/client/use-narrative-runtime.test.ts)、[根 Session 生命周期](../../../../../tests/unit/client/use-timeline-session.test.ts)、[Run 恢复](../../../../../tests/unit/client/narrative-run-recovery.test.ts)、[Session 生命周期](../../../../../tests/unit/client/narrative-session-lifecycle.test.ts)。按实际修改选取。
+相关验证入口：[Runtime 编排](../../../../../tests/unit/client/features/use-narrative-runtime.test.ts)、[根 Session 生命周期](../../../../../tests/unit/client/features/use-timeline-session.test.ts)、[Run 恢复](../../../../../tests/unit/client/features/narrative-run-recovery.test.ts)、[Session 生命周期](../../../../../tests/unit/client/shared/narrative-session-lifecycle.test.ts)。按实际修改选取。

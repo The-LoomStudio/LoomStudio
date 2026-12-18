@@ -8,14 +8,13 @@ describe('Timeline-scoped Extension execution', () => {
   it('requires a managed target for story storage while leaving global configuration editable', async () => {
     const harness = createExtensionHostHarness({
       validateStorageScope: async () => {},
-      assertTimelineWork: async () => {},
-      runTimelineWork: async (input, work) => work({
-        lease: { ...input, installationVersion: 1, generation: 'one' }, signal: new AbortController().signal,
+      runTimelineWork: async (_input, work) => work({
+        signal: new AbortController().signal,
       }),
     })
     await harness.extensionHost.discover(createExtensionFixture('timeline-storage', {
       manifest: {
-        manifestVersion: 2, id: 'example.storageScope', version: '1.0.0', displayName: 'Storage',
+        manifestVersion: 3, id: 'example.storageScope', version: '1.0.0', displayName: 'Storage',
         participation: 'timeline', engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js',
           contributes: { rpc: [{ name: 'example.storageScope.write' }, { name: 'example.storageScope.list' }] } }],
@@ -52,12 +51,9 @@ describe('Timeline-scoped Extension execution', () => {
     const harness = createExtensionHostHarness({
       readState,
       canRunTimelineWork: async input => enabled && input.timelineId === 'adopted',
-      assertTimelineWork: async lease => {
-        if (!enabled || lease.timelineId !== 'adopted') throw new Error('Paused')
-      },
       runTimelineWork: async (input, work) => {
         if (!enabled || input.timelineId !== 'adopted') throw new Error('Not adopted')
-        return work({ lease: { ...input, installationVersion: 1, generation: 'g1' }, signal: new AbortController().signal })
+        return work({ signal: new AbortController().signal })
       },
       registerMacroProvider: (provider, owner) => macros.register({ ...provider, sourceLabel: owner.packageId }, owner.target, owner.isAvailable),
       registerNarrativeContextProvider: (provider, owner) => narrative.register(provider, owner.target, owner.isAvailable),
@@ -65,7 +61,7 @@ describe('Timeline-scoped Extension execution', () => {
     })
     const directory = createExtensionFixture('timeline-context-sources', {
       manifest: {
-        manifestVersion: 2, id: 'example.contexts', version: '1.0.0', displayName: 'Contexts',
+        manifestVersion: 3, id: 'example.contexts', version: '1.0.0', displayName: 'Contexts',
         participation: 'timeline', engines: { studio: '^0.1.0' },
         modules: [{ id: 'server', runtime: 'server', entry: './dist/index.js',
           capabilities: { 'macros.provide': true, 'narrative.context.provide': true, 'state.read': true, 'state.write': true, 'state.processContent': true } }],
@@ -117,7 +113,7 @@ describe('Timeline-scoped Extension execution', () => {
       expect(readState).toHaveBeenCalledTimes(4)
       for (const [target, owner] of readState.mock.calls) {
         expect(target).toEqual({ scope: 'timeline', timelineId: 'adopted', branchId: 'checkpoint' })
-        expect(owner.lease).toMatchObject({ timelineId: 'adopted', generation: 'g1' })
+        expect(owner).toMatchObject({ packageId: 'example.contexts', moduleId: 'server' })
       }
       enabled = false
       expect((await inspect('adopted')).entries).toEqual([])
@@ -129,30 +125,25 @@ describe('Timeline-scoped Extension execution', () => {
     } finally { await harness.extensionHost.disposeAll() }
   })
 
-  it('requires managed work for State access and forwards the host-owned lease to writes', async () => {
+  it('requires managed work for State access and enforces timeline scope on writes', async () => {
     const installationId = extensionInstallationId('example.story', { kind: 'global' })
-    const lease = { timelineId: 'timeline-a', installationId, installationVersion: 1, generation: 'adoption-1' }
     const controller = new AbortController()
     const writeState = vi.fn<NonNullable<ExtensionHostOptions['writeState']>>(async input => ({
       snapshot: { scopeId: 'scope-a', target: input.target, revisionId: 'r2', value: {}, createdAt: 'now' },
       changesetId: 'change-a',
     }))
-    const assertTimelineWork = vi.fn<NonNullable<ExtensionHostOptions['assertTimelineWork']>>(async incoming => {
-      expect(incoming).toEqual(lease)
-      controller.signal.throwIfAborted()
-    })
     const harness = createExtensionHostHarness({
       writeState,
-      assertTimelineWork,
       runTimelineWork: async (input, work) => {
         expect(input.installationId).toBe(installationId)
         expect(input.timelineId).toBe('timeline-a')
-        return work({ lease, signal: controller.signal })
+        controller.signal.throwIfAborted()
+        return work({ signal: controller.signal })
       },
     })
     const directory = createExtensionFixture('timeline-participation', {
       manifest: {
-        manifestVersion: 2, id: 'example.story', version: '1.0.0', displayName: 'Story',
+        manifestVersion: 3, id: 'example.story', version: '1.0.0', displayName: 'Story',
         participation: 'timeline', engines: { studio: '^0.1.0' },
         modules: [{
           id: 'server', runtime: 'server', entry: './dist/index.js',
@@ -180,8 +171,10 @@ describe('Timeline-scoped Extension execution', () => {
       await expect(harness.kernel.callRpc('example.story.write', { managed: true, foreign: true })).rejects.toThrow()
       expect(writeState).not.toHaveBeenCalled()
       await harness.kernel.callRpc('example.story.write', { managed: true })
-      expect(writeState).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-        packageId: 'example.story', lease,
+      expect(writeState).toHaveBeenCalledWith(expect.objectContaining({
+        target: { scope: 'timeline', timelineId: 'timeline-a', branchId: 'branch-a' },
+      }), expect.objectContaining({
+        packageId: 'example.story', moduleId: 'server',
       }))
       controller.abort(new Error('Paused'))
       await expect(harness.kernel.callRpc('example.story.write', { managed: true })).rejects.toThrow('Paused')

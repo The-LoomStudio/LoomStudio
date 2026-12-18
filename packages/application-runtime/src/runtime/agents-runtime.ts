@@ -30,8 +30,6 @@ import {
   type AgentRunProgress,
 } from '../agents/tool-loop.js'
 import { composeAgentTurnPrompt } from '../agents/agent-turn.js'
-import { collectPromptExtensionDependencies } from '../extensions/prompt-dependencies.js'
-import { assertTimelineExtensionLease } from '../extensions/timeline-participation.js'
 import { getSessionSummaryCoordinator, defaultSessionSummaryPolicy, planSessionSummary, summaryInstruction, type SummaryPlan } from '../agents/session-summary.js'
 import { readSessionHistory } from '../agents/session-history.js'
 import { projectTimelinePositions } from '../agents/timeline-position.js'
@@ -117,6 +115,7 @@ type AgentsRuntimeContext = Pick<ApplicationRuntimeContext,
   | 'extensionReadonlyFiles'
   | 'narrativeActivity'
   | 'workspaces'
+  | 'agentCheckpoints'
   | 'agentTools'
   | 'agents'
   | 'createId'
@@ -432,7 +431,6 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
         ...promptResourceWriteContext(requestContext),
         reason: 'application.updateAgentPreset',
         resourceId: current.id,
-        expectedVersion: input.expectedVersion,
         mutations,
       })
       return { agentPreset: fromStoredResource(result.resource), mutation: { changesetId: result.commit.changesetId } }
@@ -594,7 +592,7 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
     },
 
     previewAgentTurn: async (input: PreviewAgentTurnInput, requestContext?: RuntimeRequestContext): Promise<PreviewAgentTurnResult> => {
-      const prepared = await collectPromptExtensionDependencies(ctx, () => prepareAgentTurn(ctx, input, 'preview', requestContext))
+      const prepared = await prepareAgentTurn(ctx, input, 'preview', requestContext)
       return {
         runId: prepared.runId,
         tokenEstimate: estimateRequestTokens({
@@ -677,9 +675,6 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
               data: { ...references, interruptedRunIds: stale.interrupted },
             })
           }
-          for (const lease of requestContext?.agentRun?.continuation?.recovery?.promptExtensionLeases ?? []) {
-            await assertTimelineExtensionLease(ctx, ctx.documents, lease)
-          }
           await summaries.wait(input.agentSessionId)
           requestContext?.abortSignal?.throwIfAborted()
           const discussionRetry = await readDiscussionRetry(ctx, input, requestContext)
@@ -725,7 +720,7 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
           }
           if (input.contextMode === 'isolated' && input.narrativeTarget) throw new Error('Isolated Agent turns cannot target Narrative')
           swipeExecution = await beginNarrativeSwipeRun(ctx, input, runId, requestContext, discussionRetry)
-          const prepared = await collectPromptExtensionDependencies(ctx, () => prepareAgentTurn(ctx, input, 'runtime', requestContext, runId))
+          const prepared = await prepareAgentTurn(ctx, input, 'runtime', requestContext, runId)
           const {
             model,
             narrativePage,
@@ -775,7 +770,6 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
             compiledToolSet,
             toolExecutionScope: prompt.toolExecutionScope,
             processedPrompt: prompt.processingSnapshot,
-            promptExtensionLeases: requestContext?.agentRun?.continuation?.recovery?.promptExtensionLeases ?? prepared.promptExtensionLeases,
             branchId: narrativePage?.branch.id ?? 'agent-only',
             purpose: input.narrativeTarget?.inputNodeId ? 'narrative' : 'agent',
             classificationRules: prepared.classificationRules,
@@ -901,8 +895,6 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
         input.toolId,
         applicationDocumentTypes.agentTool,
       )
-      if (input.expectedVersion !== existing.version)
-        throw new Error(`Agent tool version conflict: ${input.toolId}`)
       if (input.definition.id !== input.toolId)
         throw new Error('Agent tool definition id cannot change')
       createAgentToolRegistry([input.definition])
@@ -915,7 +907,6 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
           ...toAgentToolContent(input.definition, existing.content.createdAt, ctx.now(), existing.content.origin),
           updatedAt: ctx.now(),
         },
-        expectedVersion: existing.version,
       })
       await refreshAgentToolRegistry(ctx)
       return {
@@ -1201,7 +1192,7 @@ async function prepareAgentTurnContent(
   }
   const userInput = inputPage ? inputPage.nodes[0]!.body.raw : input.input
   const savedInputEntry = inputPage?.nodes[0]?.entryId ? await requireAgents(ctx).getEntry(inputPage.nodes[0].entryId!) : undefined
-  const attachments = await validateMessageAttachments(ctx.mediaAssets, savedInputEntry?.entry.kind === 'message' ? savedInputEntry.entry.attachments : input.attachments)
+  const attachments = await validateMessageAttachments(ctx.mediaAssets, inputPage?.nodes[0]?.attachments ?? (savedInputEntry?.entry.kind === 'message' ? savedInputEntry.entry.attachments : input.attachments))
   if (userInput.trim().length === 0 && !attachments.length && !requestContext?.agentRun?.continuation) throw new Error('Agent turn input cannot be empty')
   const narrativeContext = narrativePage
     ? await ctx.narrativeContext.resolve({
@@ -1255,11 +1246,25 @@ async function prepareAgentTurnContent(
       const boundary = narrativeNodes.findIndex(node => node.id === summaryThroughNodeId)
       narrativeNodes = summaryThroughNodeId === null ? [] : narrativeNodes.slice(0, boundary + 1)
     }
-    const storyEntries = await Promise.all(narrativeNodes.map(async node => {
-      if (!node.entryId) throw new Error(`Narrative node has no canonical message: ${node.id}`)
-      const entry = await requireAgents(ctx).getEntry(node.entryId)
-      if (!entry || entry.entry.kind !== 'message') throw new Error(`Narrative message is missing: ${node.entryId}`)
-      return entry
+    const storyEntries = await Promise.all(narrativeNodes.map(async (node, index) => {
+      if (node.entryId) {
+        const entry = await requireAgents(ctx).getEntry(node.entryId)
+        if (entry && entry.entry.kind === 'message') return entry
+      }
+      return {
+        id: node.entryId ?? `narrative-node:${node.id}`,
+        agentSessionId: session.id,
+        sequence: index + 1,
+        entry: {
+          kind: 'message' as const,
+          role: node.kind === 'user-input' ? 'user' as const : 'assistant' as const,
+          content: node.body.raw,
+          ...(node.attachments?.length ? { attachments: node.attachments } : {}),
+          purpose: 'narrative' as const,
+          narrativeId: node.id,
+        },
+        createdAt: node.createdAt,
+      }
     }))
     const selected = new Set(storyEntries.map(entry => entry.id))
     promptEntries = [...new Map([...promptEntries.filter(entry => entry.id !== inputPage?.nodes[0]?.entryId

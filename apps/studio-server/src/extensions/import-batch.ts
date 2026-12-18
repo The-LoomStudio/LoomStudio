@@ -19,7 +19,6 @@ export function createExtensionBatchImporter(input: {
   kernel: Pick<Kernel, 'callRpc'>
   runtime: ApplicationRuntime
   assets?: AssetStore
-  saveImportedCard(id: string): Promise<void>
 }) {
   const active = new Set<string>()
   return {
@@ -74,15 +73,13 @@ export function createExtensionBatchImporter(input: {
               item.artifact.card.media = { ...item.artifact.card.media, avatarAssetId: asset.id }
             }
             const created = await input.runtime.importCardBundle({ artifact: item.artifact }, context)
-            // Count the persisted Card even if a subsequent binding or directory save fails.
+            // Count the persisted Card even if a subsequent binding fails.
             report.imported += 1
             if (sharedIds.length) await input.runtime.updateCardPromptResources({
               cardId: created.card.id,
-              expectedVersion: created.card.version,
               promptResourceIds: [...new Set([...(created.card.promptResourceIds ?? []), ...sharedIds])],
               externalPromptResourceIds: sharedIds,
             }, context)
-            await input.saveImportedCard(created.card.id)
             cards.set(item.key, created.card.id)
             continue
           } else {

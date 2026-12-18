@@ -50,12 +50,12 @@ export function useUserBackgrounds(api: StudioApi['userBackgrounds'], endpoint: 
         }, body: file })
         const body = await response.json() as { asset?: { id?: unknown }; error?: { message?: string } }
         if (!response.ok || typeof body.asset?.id !== 'string') throw new Error(body.error?.message ?? t('appearance.backgroundUploadFailed'))
-        const result = await api.add({ expectedVersion: config().version, name: file.name.replace(/\.[^.]+$/, '') || file.name, assetId: body.asset.id })
+        const result = await api.add({ name: file.name.replace(/\.[^.]+$/, '') || file.name, assetId: body.asset.id })
         await commit({ config: result.config })
       }
     }),
     remove: (id: string) => run(async () => {
-      const result = await api.remove({ expectedVersion: config().version, backgroundId: id })
+      const result = await api.remove({ backgroundId: id })
       await commit({ config: result.config })
       if (useAppearanceStore.getState().background?.id === userBackgroundKey(id)) useAppearanceStore.setState({ background: null })
     }),

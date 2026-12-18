@@ -96,7 +96,7 @@ export async function prepareTextTransformScript(blobs: BlobStorage, rule: TextT
 
 export async function writePreparedTextTransformScript(documents: DocumentTransaction, input: {
   scriptId: string; ruleId: string; rule: TextTransformRuleContent; blob: StoredBlob; metadata: Metadata
-  expectedVersion?: number; mountId: string; mountTarget?: LoomScriptMountTarget
+  mountId: string; mountTarget?: LoomScriptMountTarget
   fileName?: string; primaryContributionId?: string; settings?: LoomScriptSettings; groupOrder?: number
 }) {
   const enabled = input.fileName === undefined ? true : input.rule.enabled
@@ -104,7 +104,7 @@ export async function writePreparedTextTransformScript(documents: DocumentTransa
   const target = input.mountTarget ?? await ruleTarget(documents, input.rule)
   const previous = await documents.get(input.scriptId, { includeTombstone: true })
   const script = await writeDocument<LoomScriptContent>(documents, {
-    id: input.scriptId, type: applicationDocumentTypes.loomScript, expectedVersion: input.expectedVersion ?? 'new',
+    id: input.scriptId, type: applicationDocumentTypes.loomScript,
     content: {
       owner, ...input.metadata,
       source: { blobId: input.blob.id, mediaType: loomScriptMediaType(input.fileName ?? 'text-rule.rule.md'), fileName: input.fileName ?? 'text-rule.rule.md' },
@@ -117,7 +117,7 @@ export async function writePreparedTextTransformScript(documents: DocumentTransa
   const existingMount = await documents.get(input.mountId, { includeTombstone: true })
   if (!existingMount || existingMount.meta.tombstone) {
     await writeDocument<LoomScriptMountContent>(documents, {
-      id: input.mountId, type: applicationDocumentTypes.loomScriptMount, expectedVersion: existingMount?.version ?? 'new',
+      id: input.mountId, type: applicationDocumentTypes.loomScriptMount,
       content: { target, scriptDocumentId: script.id, enabled, orderIndex: input.rule.orderIndex,
         settings: input.settings ?? {}, runtimeRevision: enabled ? 1 : 0,
         ...(enabled ? { adoptedDocumentVersion: script.version, adoptedSettings: resolveLoomScriptSettings(input.metadata.settings, input.settings ?? {}) } : {}),
@@ -171,7 +171,6 @@ export async function upsertTextTransformRuleScript(ctx: Context, input: {
   if ((await listScriptTextTransformRules(ctx.documents)).some(rule => rule.id === input.ruleId)) {
     throw new Error('Text rules are Script contributions; edit the complete Script source and refresh its adoption')
   }
-  if (input.expectedVersion !== undefined) throw new Error(`Text Transform Rule not found: ${input.ruleId}`)
   const timestamp = ctx.now()
   const rule = { ...input.rule, createdAt: timestamp, updatedAt: timestamp }
   const source = textTransformScriptSource(rule)
@@ -197,13 +196,13 @@ export async function deleteTextTransformRuleScript(ctx: Pick<Context, 'document
   if (!projection) throw new Error(`Text Transform Rule not found: ${input.ruleId}`)
   const result = await executeDocumentMutation(ctx.documents, requestContext, 'application.deleteTextRuleScript', async documents => {
     const script = await documents.get(projection.scriptDocumentId)
-    if (!script || (input.expectedVersion !== undefined && script.version !== input.expectedVersion)) throw new Error(`Text Transform Rule version conflict: ${input.ruleId}`)
+    if (!script) throw new Error(`Text Transform Rule not found: ${input.ruleId}`)
     if ((script.content as LoomScriptContent).contributions.length !== 1 || (script.content as LoomScriptContent).runtime !== 'declarative') {
       throw new Error('Remove this rule from the complete Script source; the Script also contains other contributions or code')
     }
     const mounts = await listDocuments<LoomScriptMountContent>(documents, applicationDocumentTypes.loomScriptMount)
-    for (const mount of mounts.filter(mount => mount.content.scriptDocumentId === script.id)) await documents.delete({ id: mount.id, expectedVersion: mount.version })
-    await documents.delete({ id: script.id, expectedVersion: script.version })
+    for (const mount of mounts.filter(mount => mount.content.scriptDocumentId === script.id)) await documents.delete({ id: mount.id })
+    await documents.delete({ id: script.id })
   })
   return { deleted: true as const, mutation: result.mutation }
 }

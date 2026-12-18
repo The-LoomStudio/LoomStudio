@@ -20,7 +20,7 @@ export type MacroAuthoringSource = {
   macros: Record<string, string>
   macroOptions?: MacroOptions
   readonly?: boolean
-  onSave(input: { expectedVersion: number; macros: Record<string, string>; macroOptions?: MacroOptions }): Promise<{ version: number; macros: Record<string, string>; macroOptions?: MacroOptions }>
+  onSave(input: { expectedVersion?: number; macros: Record<string, string>; macroOptions?: MacroOptions }): Promise<{ version: number; macros: Record<string, string>; macroOptions?: MacroOptions }>
 }
 
 type MacroRow = { id: string; name: string; value?: string; options: MacroOption[] }
@@ -164,7 +164,7 @@ export function useMacroAuthoring(sources: MacroAuthoringSource[], t: Translator
     }
     setSavingSourceId(sourceId)
     try {
-      const result = await source.onSave({ expectedVersion: store.draftVersions[sourceId] ?? source.version, macros, macroOptions: toMacroOptions(rows) })
+      const result = await source.onSave({ macros, macroOptions: toMacroOptions(rows) })
       if (!mountedRef.current) return
       const updatedRows = toRows(result.macros, result.macroOptions)
       setStore(prev => ({

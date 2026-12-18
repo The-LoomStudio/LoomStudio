@@ -1,5 +1,5 @@
 import type { JsonObject, JsonValue } from '@loom-studio/shared'
-import type { Changeset, DocumentTransaction, SqliteDocumentStore } from '@loom-studio/kernel/document-store'
+import type { DocumentTransaction } from '@loom-studio/kernel/document-store'
 import type { StateRevision } from '../data/index.js'
 import type { SqliteDataTransaction } from '@loom-studio/kernel/data-engine'
 import type { ApplicationRuntimeContext } from '../foundation/application-context.js'
@@ -7,8 +7,7 @@ import { applicationDocumentTypes } from '../foundation/document-types.js'
 import { listDocuments } from '../foundation/document-store.js'
 import { validateStateValue } from './state-definition.js'
 import { readTimelineRuntimeContext } from '../narrative/timeline-runtime-context.js'
-import { assertTimelineExtensionLease } from '../extensions/timeline-participation.js'
-import { narrativeWriteContext, requireDocumentParticipant } from '../runtime/context.js'
+import { requireDocumentParticipant } from '../runtime/context.js'
 import type {
   ApplyStateMutationInput,
   ApplyStateMutationResult,
@@ -74,13 +73,6 @@ export async function applyApplicationStateMutation(
   requestContext?: RuntimeRequestContext,
 ): Promise<ApplyStateMutationResult> {
   validateMutationInput(input)
-  const extensionLeases = requestContext?.extensionLeases ?? []
-  for (const extensionLease of extensionLeases) {
-    if (input.target.scope !== 'timeline' || input.target.timelineId !== extensionLease.timelineId) {
-      throw new Error('State target is outside the extension execution Timeline')
-    }
-    await assertTimelineExtensionLease(ctx, ctx.documents, extensionLease)
-  }
   const current = await readTargetSnapshot(ctx, input.target)
   if (input.idempotencyKey) {
     const replay = await ctx.states.getRevisionByIdempotencyKey(current.scope.id, input.idempotencyKey)
@@ -120,13 +112,6 @@ export async function applyApplicationStateMutation(
     callId: requestContext?.callId,
     parentCallId: requestContext?.parentCallId,
   }, async dataTx => {
-    if (extensionLeases.length) {
-      await requireDocumentParticipant(ctx).participateTransaction(dataTx, async documents => {
-        for (const lease of extensionLeases) {
-          await assertTimelineExtensionLease({ narratives: ctx.narratives!.transaction(dataTx) }, documents, lease)
-        }
-      }, { allowEmpty: true })
-    }
     const stateTx = ctx.states.transaction(dataTx)
     const created = stateTx.createRevision({
       scopeId: current.scope.id,
@@ -220,7 +205,6 @@ export async function revertApplicationStateChangeset(
   ctx: ApplicationStateContext,
   changesetId: string,
   requestContext?: RuntimeRequestContext,
-  documents?: { participant: SqliteDocumentStore; changeset: Changeset },
 ): Promise<{ changesetId: string }> {
   const revision = await ctx.states.getRevisionByChangesetId(changesetId)
   if (!revision) throw new ApplicationStateError('state.revert_not_found', `State Changeset not found: ${changesetId}`)
@@ -253,9 +237,6 @@ export async function revertApplicationStateChangeset(
     callId: requestContext?.callId,
     parentCallId: requestContext?.parentCallId,
   }, async dataTx => {
-    if (documents && documents.changeset.operations.length > 0) {
-      await revertDocumentsInTransaction(documents.participant, dataTx, documents.changeset)
-    }
     if (scope.kind === 'global') {
       await requireDocumentParticipant(ctx).participateTransaction(dataTx, transaction =>
         validateGlobalSnapshotAgainstDefinitions(transaction, revision.snapshot, parent.snapshot), { allowEmpty: true })
@@ -288,25 +269,6 @@ export async function revertApplicationStateChangeset(
   return { changesetId: result.commit.changesetId }
 }
 
-export async function revertApplicationStateDefinitionChangeset(
-  ctx: ApplicationStateContext,
-  changeset: Changeset,
-  requestContext?: RuntimeRequestContext,
-): Promise<{ changesetId: string }> {
-  const participant = requireDocumentParticipant(ctx)
-  const result = await ctx.dataEngine.transact(
-    narrativeWriteContext(requestContext, 'application.revertStateDefinitionChangeset'),
-    async dataTx => {
-      await revertDocumentsInTransaction(participant, dataTx, changeset)
-      const snapshot = ctx.states.transaction(dataTx).getGlobalSnapshot(globalOwnerId)
-      if (!snapshot) throw new ApplicationStateError('state.global_not_initialized', 'Global state is not initialized')
-      await participant.participateTransaction(dataTx, documents =>
-        validateGlobalSnapshotAgainstDefinitions(documents, snapshot.revision.snapshot, snapshot.revision.snapshot), { allowEmpty: true })
-    },
-  )
-  return { changesetId: result.commit.changesetId }
-}
-
 export function notifyStateChange(ctx: Pick<ApplicationStateContext, 'onStateChanged' | 'logger'>, event: StateChangeEvent): void {
   try {
     ctx.onStateChanged?.(structuredClone(event))
@@ -317,36 +279,6 @@ export function notifyStateChange(ctx: Pick<ApplicationStateContext, 'onStateCha
       data: { message: error instanceof Error ? error.message : String(error), changesetId: event.changesetId },
     })
   }
-}
-
-async function revertDocumentsInTransaction(
-  documents: SqliteDocumentStore,
-  dataTx: SqliteDataTransaction,
-  changeset: Changeset,
-): Promise<void> {
-  await documents.participateTransaction(dataTx, async tx => {
-    for (const operation of changeset.operations) {
-      const current = await tx.get(operation.documentId, { includeTombstone: true })
-      if (!current || current.version !== operation.toVersion) {
-        throw new ApplicationStateError('document.conflict', `Document version conflict: ${operation.documentId}`)
-      }
-      if (operation.fromVersion === undefined) {
-        await tx.delete({ id: current.id, expectedVersion: current.version })
-        continue
-      }
-      const previous = await tx.get(operation.documentId, { includeTombstone: true, version: operation.fromVersion })
-      if (!previous) {
-        throw new ApplicationStateError('document.revision_not_found', `Document revision not found: ${operation.documentId}@${operation.fromVersion}`)
-      }
-      await tx.write({
-        id: previous.id,
-        type: previous.type,
-        content: structuredClone(previous.content),
-        meta: structuredClone(previous.meta),
-        expectedVersion: current.version,
-      })
-    }
-  })
 }
 
 export function applyStateOperations(

@@ -1,5 +1,7 @@
+import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ListPromptResourcesResult, ListExtensionInstallationsResult, PresetToolMount, PromptResource, LoreMount } from '../../../entities/index.js'
+import { subscribeDataCommits } from '../../../shared/api/data-commit-events.js'
 import type { StudioApi } from '../../../shared/api/studio-api.js'
 
 type PromptResourceStateInput = {
@@ -56,6 +58,59 @@ export function usePromptResourceState(input: PromptResourceStateInput) {
     if (areas.presetToolMounts) invalidations.push(queryClient.invalidateQueries({ exact: true, queryKey: presetToolMountsKey }))
     await Promise.all(invalidations)
   }
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const pending = { resources: false, loreMounts: false, presetToolMounts: false }
+    const flush = () => {
+      timer = undefined
+      const areas = { ...pending }
+      pending.resources = false
+      pending.loreMounts = false
+      pending.presetToolMounts = false
+      if (!areas.resources && !areas.loreMounts && !areas.presetToolMounts) return
+      void invalidate(areas)
+    }
+    const schedule = (areas: { resources?: boolean; loreMounts?: boolean; presetToolMounts?: boolean }) => {
+      if (areas.resources) pending.resources = true
+      if (areas.loreMounts) pending.loreMounts = true
+      if (areas.presetToolMounts) pending.presetToolMounts = true
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(flush, 120)
+    }
+    const unsubscribe = subscribeDataCommits(
+      operations => {
+        let resources = false
+        let loreMounts = false
+        let presetToolMounts = false
+        for (const op of operations) {
+          if (
+            op.entityType === 'prompt-resource'
+            || op.entityType === 'airp.extensionInstallation'
+            || op.scope?.store === 'prompt-resources'
+          ) {
+            resources = true
+          }
+          if (op.entityType === 'prompt-resource.mount' || op.entityType === 'global-lore-mount') {
+            loreMounts = true
+          }
+          if (op.entityType === 'preset-tool-mount' || op.entityType === 'prompt-resource.tool-mount') {
+            presetToolMounts = true
+          }
+        }
+        if (resources || loreMounts || presetToolMounts) {
+          schedule({ resources, loreMounts, presetToolMounts })
+        }
+      },
+      () => {
+        schedule({ resources: true, loreMounts: true, presetToolMounts: true })
+      },
+    )
+    return () => {
+      if (timer) clearTimeout(timer)
+      unsubscribe()
+    }
+  }, [input.endpoint, queryClient])
 
   return {
     error: resourcesQuery.error ?? installationsQuery.error ?? loreMountsQuery.error ?? presetToolMountsQuery.error,

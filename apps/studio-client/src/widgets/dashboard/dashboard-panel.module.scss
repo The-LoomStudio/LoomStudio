@@ -421,3 +421,75 @@ select.cleanSelect {
   min-height: 0;
   pointer-events: auto;
 }
+
+.dataSubNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--loom-color-divider);
+}
+
+.subTabCount {
+  margin-left: 5px;
+  font-size: 11px;
+  color: var(--loom-color-text-subtle);
+}
+
+.dataRow {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 10px;
+  box-sizing: border-box;
+}
+
+.dataRow:nth-of-type(even) {
+  background: color-mix(in srgb, var(--loom-color-text) 4%, transparent);
+}
+
+.dataRowTitle {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dataBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--loom-radius-sm, 4px);
+  background: color-mix(in srgb, var(--loom-color-text) 8%, transparent);
+  color: var(--loom-color-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.dataBadgeAccent {
+  background: color-mix(in srgb, var(--loom-color-accent) 16%, transparent);
+  color: var(--loom-color-accent);
+}
+
+.dataRowActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.dataPath {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  color: var(--loom-color-text-subtle);
+  font-size: 11px;
+}

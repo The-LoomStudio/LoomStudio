@@ -160,7 +160,7 @@ export async function importCardBundle(input: {
           id: createId('text-extractor'),
           type: applicationDocumentTypes.textExtractor,
           content: { ...structuredClone(extractor), owner: { kind: 'card', cardId }, createdAt: timestamp, updatedAt: timestamp },
-          expectedVersion: 'new',
+          ifNotExists: true,
         })
         textPipelineDocumentIds.push(document.id)
       }
@@ -189,7 +189,7 @@ export async function importCardBundle(input: {
             createdAt: timestamp,
             updatedAt: timestamp,
           },
-          expectedVersion: 'new',
+          ifNotExists: true,
         }))
       }
       const portableExtensionPayloadIds = portablePayloadDocuments.map(document => document.id)
@@ -215,7 +215,7 @@ export async function importCardBundle(input: {
             createdAt: timestamp,
             updatedAt: timestamp,
           },
-          expectedVersion: 'new',
+          ifNotExists: true,
         })
         const mount = await writeDocument<LoomScriptMountContent>(tx, {
           id: createId('loom-script-mount'),
@@ -238,7 +238,7 @@ export async function importCardBundle(input: {
             createdAt: timestamp,
             updatedAt: timestamp,
           },
-          expectedVersion: 'new',
+          ifNotExists: true,
         })
         Object.defineProperty(scriptMappings, item.metadata.metadataId, { value: script.id, enumerable: true })
         scriptDocumentIds.push(script.id)
@@ -267,7 +267,7 @@ export async function importCardBundle(input: {
             id: template.id,
             type: applicationDocumentTypes.stateDefinition,
             content: { ...definition, createdAt: timestamp, updatedAt: timestamp },
-            expectedVersion: 'new',
+            ifNotExists: true,
           })
         }
         stateDefinitionIds.push(template.id)
@@ -312,7 +312,7 @@ export async function importCardBundle(input: {
           createdAt: timestamp,
           updatedAt: timestamp,
         },
-        expectedVersion: 'new',
+        ifNotExists: true,
       })
       const bindings = storedResources.filter(resource => resource.rootNode.kind === 'module' && (resource.rootNode.category === 'lore' || resource.rootNode.category === 'preset')).map(resource => ({
         id: createId('binding'),
@@ -340,7 +340,7 @@ export async function importCardBundle(input: {
           bindings,
           importedAt: timestamp,
         },
-        expectedVersion: 'new',
+        ifNotExists: true,
       })
       return { card, importBundle }
     })
@@ -478,7 +478,7 @@ async function readLoomScriptRevision(
   scriptDocumentId: string,
   version?: number,
 ): Promise<DocumentRecord<LoomScriptContent>> {
-  const script = await documents.get(scriptDocumentId, version === undefined ? undefined : { version })
+  const script = await documents.get(scriptDocumentId)
   if (!script) throw new Error(`Loom Script revision not found: ${scriptDocumentId}${version === undefined ? '' : `@${version}`}`)
   if (script.type !== applicationDocumentTypes.loomScript) throw new Error(`Unexpected document type for ${scriptDocumentId}: ${script.type}`)
   return script as DocumentRecord<LoomScriptContent>

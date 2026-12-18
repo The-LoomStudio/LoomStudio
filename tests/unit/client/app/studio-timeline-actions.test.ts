@@ -78,7 +78,7 @@ it('uses deletion preview and passes explicit deletion options for the displayed
   expect(state.previewCardDeletion).toHaveBeenCalledWith('source')
   expect(container.querySelector('dialog[open]')?.textContent).toContain('来源角色')
   await click('确认删除')
-  expect(state.deleteCards).toHaveBeenCalledWith(['source'], { includePlayData: true, includePromptResources: true })
+  expect(state.deleteCards).toHaveBeenCalledWith(['source'], { includePlayData: true, includePromptResources: true, permanent: false })
   expect(navigation.clearDeletedCard).not.toHaveBeenCalled()
   expect(state.resetToDraftTimeline).not.toHaveBeenCalled()
   expect(state.refreshAllTimelines).not.toHaveBeenCalled()

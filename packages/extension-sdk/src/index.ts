@@ -114,6 +114,8 @@ export type WriteDocumentInput = {
   type: string
   content: JsonValue
   meta?: Partial<DocumentMeta>
+  ifNotExists?: boolean
+  /** @deprecated Optimistic-lock version checks are retired; use `ifNotExists: true` for create guards. */
   expectedVersion?: number | 'new'
   reason?: string
   actor?: ActorRef
@@ -820,6 +822,7 @@ export type ClientExtensionActivationContext = {
       scope: ExtensionStorageScope
       key: string
       value: JsonValue
+      /** @deprecated Optimistic-lock version checks are retired. */
       expectedVersion?: number
     }): Promise<ClientConfigEntry>
     subscribe(
@@ -1019,10 +1022,28 @@ export type ExtensionDependency = {
   source?: ExtensionDownloadSource
 }
 
-export type { ExtensionTimelineLease, ExtensionTimelineTarget, ExtensionTimelineExecution } from './timeline.js'
+export type { ExtensionTimelineTarget, ExtensionTimelineExecution } from './timeline.js'
+
+export type PackageKind = 'card' | 'preset' | 'extension'
+
+export type PackageCharacterRoot = {
+  source: string
+  avatar?: string
+  background?: string
+  preview?: string
+}
+
+export type BundledDependencyDeclaration = {
+  id: string
+  version: string
+  path: string
+  sha256?: string
+  target?: 'global' | 'card'
+}
 
 export type ExtensionManifest = {
-  manifestVersion: 2
+  manifestVersion: 3
+  kind?: PackageKind
   id: string
   version: string
   participation?: 'timeline'
@@ -1035,6 +1056,8 @@ export type ExtensionManifest = {
   distribution?: import('./resource-sources.js').ResourceDistribution
   update?: { manifestUrl: string }
   dependencies?: ExtensionDependency[]
+  bundledDependencies?: BundledDependencyDeclaration[]
+  character?: PackageCharacterRoot
   tags?: string[]
   engines: {
     studio: string
@@ -1373,15 +1396,15 @@ export type ExtensionActivationContext = {
     get<T = JsonValue>(id: string): Promise<DocumentRecord<T> | null>
     list(query: ExtensionDocumentListInput): Promise<DocumentRecord[]>
     write(input: ExtensionDocumentWriteInput): Promise<WriteDocumentResult>
-    delete(id: string, options?: { expectedVersion?: number; reason?: string }): Promise<WriteDocumentResult>
+    delete(id: string, options?: { /** @deprecated */ expectedVersion?: number; reason?: string }): Promise<WriteDocumentResult>
   }
   portablePayloads: {
     publish(input: { artifactPayloadId?: string; payload: ExtensionPortablePayloadDraft }): Promise<ExtensionPortablePayload>
     listOwn(): Promise<ExtensionPortablePayload[]>
     readOwn(payloadId: string): Promise<ExtensionPortablePayload>
-    updateOwn(input: { payloadId: string; expectedVersion: number; payload: ExtensionPortablePayloadDraft }): Promise<ExtensionPortablePayload>
-    deleteOwn(input: { payloadId: string; expectedVersion: number }): Promise<void>
-    replaceOwnCardBindings(input: { cardId: string; expectedVersion: number; payloadIds: string[] }): Promise<{ cardVersion: number }>
+    updateOwn(input: { payloadId: string; /** @deprecated */ expectedVersion?: number; payload: ExtensionPortablePayloadDraft }): Promise<ExtensionPortablePayload>
+    deleteOwn(input: { payloadId: string; /** @deprecated */ expectedVersion?: number }): Promise<void>
+    replaceOwnCardBindings(input: { cardId: string; /** @deprecated */ expectedVersion?: number; payloadIds: string[] }): Promise<{ cardVersion: number }>
   }
   storage: {
     /** Server-only persistent file directory, scoped by the host to this installation. */
@@ -1393,9 +1416,10 @@ export type ExtensionActivationContext = {
         scope: ExtensionStorageScope
         key: string
         value: JsonValue
+        /** @deprecated */
         expectedVersion?: number
       }): Promise<ExtensionConfigEntry>
-      delete(input: { scope: ExtensionStorageScope; key: string; expectedVersion: number }): Promise<void>
+      delete(input: { scope: ExtensionStorageScope; key: string; /** @deprecated */ expectedVersion?: number }): Promise<void>
     }
     records: {
       list(input?: {
@@ -1412,13 +1436,14 @@ export type ExtensionActivationContext = {
       }): Promise<ExtensionRecordEntry>
       update(input: {
         recordId: string
-        expectedVersion: number
+        /** @deprecated */
+        expectedVersion?: number
         scope: ExtensionStorageScope
         recordType: string
         data: JsonValue
         bindings?: ExtensionEntityRef[]
       }): Promise<ExtensionRecordEntry>
-      delete(input: { recordId: string; expectedVersion: number }): Promise<void>
+      delete(input: { recordId: string; /** @deprecated */ expectedVersion?: number }): Promise<void>
     }
   }
   assets: {

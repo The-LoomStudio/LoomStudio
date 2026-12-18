@@ -4,7 +4,6 @@ import { createSqliteDataEngine } from '@loom-studio/kernel/data-engine'
 import { createSqliteDocumentStore } from '@loom-studio/kernel/document-store'
 import { extensionInstallationId } from '@loom-studio/extension-sdk'
 import { describe, expect, it } from 'vitest'
-import { captureTimelineExtensionLease } from '../../../packages/application-runtime/src/extensions/timeline-participation.js'
 import type { StateDefinitionMigrationInput } from '../../../packages/application-runtime/src/runtime/state-migration.js'
 
 async function setup() {
@@ -37,7 +36,7 @@ async function setup() {
   const bTarget = { scope: 'timeline' as const, timelineId: b.timeline.id, branchId: b.branch.id }
   const snapshot = (await runtime.getStateSnapshot({ target })).snapshot
   await runtime.applyStateMutation({ target, expectedRevisionId: snapshot.revisionId, operations: [{ op: 'set', path: '/wallet/money', value: 850 }] })
-  const owner = { packageId, lease: await captureTimelineExtensionLease({ documents, narratives }, target.timelineId, installationId) }
+  const owner = { packageId, timelineId: target.timelineId, installationId }
   const definitions = await runtime.getExtensionStateDefinitions(target, owner)
   const before = (await runtime.getStateSnapshot({ target })).snapshot
   const input: StateDefinitionMigrationInput = {
@@ -96,13 +95,13 @@ describe('author-provided State definition migration', () => {
     } finally { await f.engine.close() }
   })
 
-  it('rejects different inputs under the same migration key and a revoked execution lease', async () => {
+  it('rejects different inputs under the same migration key and paused Timeline participation', async () => {
     const f = await setup()
     try {
       await f.runtime.migrateExtensionState(f.input, f.owner)
       await expect(f.runtime.migrateExtensionState({ ...f.input, bindings: [{ ...f.input.bindings[0]!, value: { coins: 1 } }] }, f.owner)).rejects.toThrow('idempotency')
       await f.runtime.updateTimelineExtensionParticipation({ timelineId: f.target.timelineId, installationId: f.installationId, expectedVersion: 1, enabled: false })
-      await expect(f.runtime.migrateExtensionState(f.input, f.owner)).rejects.toThrow('no longer active')
+      await expect(f.runtime.migrateExtensionState(f.input, f.owner)).rejects.toThrow('not active')
     } finally { await f.engine.close() }
   })
 })

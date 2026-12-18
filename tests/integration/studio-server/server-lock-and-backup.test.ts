@@ -93,7 +93,7 @@ describe('Studio Server dataRoot process lock and SQLite backups', () => {
       try {
         expect(preDb.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' })
         expect(preDb.prepare('SELECT installation_id FROM extension_installations').all()).toEqual([])
-        const cards = preDb.prepare('SELECT content_json FROM documents WHERE type = ? AND tombstoned = 0').all(applicationDocumentTypes.cardSource) as Array<{ content_json: string }>
+        const cards = preDb.prepare('SELECT content_json FROM cards').all() as Array<{ content_json: string }>
         expect(cards.map(row => JSON.parse(row.content_json).name)).toEqual(['Pre-migration Card'])
       } finally {
         preDb.close()
@@ -117,7 +117,7 @@ describe('Studio Server dataRoot process lock and SQLite backups', () => {
         expect(manualDb.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' })
         const installations = manualDb.prepare('SELECT installation_id FROM extension_installations').all() as Array<{ installation_id: string }>
         expect(installations.map(row => row.installation_id)).toContain(expectedInstallationId)
-        const cards = manualDb.prepare('SELECT content_json FROM documents WHERE type = ? AND tombstoned = 0').all(applicationDocumentTypes.cardSource) as Array<{ content_json: string }>
+        const cards = manualDb.prepare('SELECT content_json FROM cards').all() as Array<{ content_json: string }>
         expect(cards.map(row => JSON.parse(row.content_json).name).sort()).toEqual(['Post-migration Card', 'Pre-migration Card'])
       } finally {
         manualDb.close()

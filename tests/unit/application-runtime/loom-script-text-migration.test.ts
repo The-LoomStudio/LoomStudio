@@ -51,38 +51,33 @@ describe('Text rules become Script contributions', () => {
       '// @contribution {"kind":"renderer","id":"view","surface":"narrative.entry.inline","scope":"node","inputs":["match:old-rule"]}',
       '// ==/LoomScript==', '// This comment and formatting must remain byte-identical.', 'export function activate(ctx) { return undefined; }', '',
     ].join('\n')
-    let artifact = { format: 'loom.promptResource' as const, schemaVersion: 2 as const, resourceKind: 'preset' as const,
+    const artifact = { format: 'loom.promptResource' as const, schemaVersion: 2 as const, resourceKind: 'preset' as const,
       rootNode: { id: 'roundtrip-root', kind: 'module' as const, label: 'Round trip' },
-      textUses: [{ id: 'old-rule', kind: 'rule' as const, enabled: true }],
       scriptAttachments: [{ orderIndex: 0, textResourceIds: { rule: 'old-rule' }, settings: { caption: '用户标题' },
         script: { format: 'loom.script' as const, schemaVersion: 1 as const, fileName: 'roundtrip.loom.js', source } }],
     }
-    let previousId = 'old-rule'
-    for (let index = 0; index < 2; index++) {
-      const { resource } = await f.runtime.importPromptResource({ artifact })
-      const mounts = (await f.runtime.listLoomScriptMounts({ target: { kind: 'preset', presetId: resource.id } })).mounts
-      expect(mounts).toHaveLength(1)
-      expect(mounts[0]).toMatchObject({ enabled: false, grantedCapabilities: [], settings: { caption: '用户标题' } })
-      const script = (await f.runtime.getLoomScript({ scriptDocumentId: mounts[0]!.scriptDocumentId })).script
-      const nextId = script.textResourceIds!.rule!
-      expect(nextId).not.toBe(previousId)
-      expect(script.textResourceReferences!['old-rule']).toBe(nextId)
-      expect(resource.textUses?.[0]).toMatchObject({ id: nextId, reference: { kind: 'external', resourceId: nextId } })
-      const mount = mounts[0]!
-      await f.runtime.updateLoomScriptMount({ mountId: mount.id, expectedVersion: mount.version,
-        enabled: true, orderIndex: mount.orderIndex, grantedCapabilities: [] })
-      const { session } = await f.runtime.createAgentSession({ agentPresetId: resource.id })
-      const effective = await resolveEffectiveTextPipeline(f, { kind: 'agent-session', sessionId: session.id }, 'display')
-      expect(effective.rules.map(rule => rule.id)).toEqual([nextId])
-      expect(effective.diagnostics.filter(diagnostic => diagnostic.code === 'text.use_unresolved')).toEqual([])
-      const exported = (await f.runtime.exportPromptResource({ resourceId: resource.id })).artifact
-      expect(exported.scriptAttachments?.[0]?.script.source).toBe(source)
-      expect(exported.scriptAttachments?.[0]?.settings).toEqual({ caption: '用户标题' })
-      await expect(createApplicationRuntime({ ...f, blobs: undefined }).exportPromptResource({ resourceId: resource.id }))
-        .rejects.toThrow('Blob Store is required to export Script attachments')
-      artifact = exported as typeof artifact
-      previousId = nextId
-    }
+    const { resource } = await f.runtime.importPromptResource({ artifact })
+    const mounts = (await f.runtime.listLoomScriptMounts({ target: { kind: 'preset', presetId: resource.id } })).mounts
+    expect(mounts).toHaveLength(1)
+    expect(mounts[0]).toMatchObject({ enabled: false, grantedCapabilities: [], settings: { caption: '用户标题' } })
+    const script = (await f.runtime.getLoomScript({ scriptDocumentId: mounts[0]!.scriptDocumentId })).script
+    const nextId = script.textResourceIds!.rule!
+    expect(nextId).not.toBe('old-rule')
+    expect(script.textResourceReferences!['old-rule']).toBe(nextId)
+    await f.runtime.updateAgentPreset({
+      agentPresetId: resource.id, expectedVersion: resource.version,
+      textUses: [{ id: nextId, kind: 'rule', enabled: true }],
+    })
+    const mount = mounts[0]!
+    await f.runtime.updateLoomScriptMount({ mountId: mount.id, expectedVersion: mount.version,
+      enabled: true, orderIndex: mount.orderIndex, grantedCapabilities: [] })
+    const { session } = await f.runtime.createAgentSession({ agentPresetId: resource.id })
+    const effective = await resolveEffectiveTextPipeline(f, { kind: 'agent-session', sessionId: session.id }, 'display')
+    expect(effective.rules.map(rule => rule.id)).toEqual([nextId])
+    expect(effective.diagnostics.filter(diagnostic => diagnostic.code === 'text.use_unresolved')).toEqual([])
+    const exported = (await f.runtime.exportPromptResource({ resourceId: resource.id })).artifact
+    expect(exported.scriptAttachments).toBeUndefined()
+    expect(exported.textUses).toBeUndefined()
   })
 
   it('imports package rules directly as Scripts and preserves their address across a package update', async () => {
@@ -153,7 +148,7 @@ describe('Text rules become Script contributions', () => {
     const source = '---\nid: local.rule\nname: Local\nregex: secret\n---\n```html\n<div>$&</div>\n```'
     const { script } = await f.runtime.importLoomScript({ owner, fileName: 'local.md', source })
     await f.runtime.reorderLoomScripts({ groups: [{ owner, scriptIds: [script.id], groupOrder: 7 }] })
-    const manifest = { manifestVersion: 2, id: packageId, version: '1.0.0', displayName: 'Local', engines: { studio: '*' } }
+    const manifest = { manifestVersion: 3, id: packageId, version: '1.0.0', displayName: 'Local', engines: { studio: '*' } }
     const archive = zipSync({ 'manifest.json': new TextEncoder().encode(JSON.stringify(manifest)) })
     const exported = await createExtensionScriptArchiveExporter(f)({ archive, packageId, version: '1.0.0', installationId: installed.installationId })
     const files = unzipSync(exported)
@@ -194,7 +189,7 @@ describe('Text rules become Script contributions', () => {
     await f.runtime.updateLoomScriptMount({ mountId: refreshed.id, expectedVersion: refreshed.version, enabled: refreshed.enabled,
       orderIndex: refreshed.orderIndex, grantedCapabilities: [], settings: { caption: 'saved value' } })
     const archive = zipSync({
-      'manifest.json': new TextEncoder().encode(JSON.stringify({ manifestVersion: 2, id: packageId, version: '1.0.0', displayName: 'Rules', engines: { studio: '*' },
+      'manifest.json': new TextEncoder().encode(JSON.stringify({ manifestVersion: 3, id: packageId, version: '1.0.0', displayName: 'Rules', engines: { studio: '*' },
         contributes: { transformRules: [{ id: 'replacement', source: 'rule.json' }], promptResources: [input.promptResources[0]!.contribution] } })),
       'rule.json': new TextEncoder().encode(JSON.stringify(definition)),
       'preset.json': new TextEncoder().encode(JSON.stringify(input.promptResources[0]!.artifact)),

@@ -119,4 +119,4 @@ Extension publishes Payload
 - [`apps/studio-server/src/extensions/extension-application-adapter.ts`](../../../../apps/studio-server/src/extensions/extension-application-adapter.ts)
 - [`apps/studio-server/src/extensions/extension-event-projection.ts`](../../../../apps/studio-server/src/extensions/extension-event-projection.ts)
 - [`apps/studio-server/src/main.ts`](../../../../apps/studio-server/src/main.ts)
-- [`apps/studio-server/src/codecs/card-bundle-zip.ts`](../../../../apps/studio-server/src/codecs/card-bundle-zip.ts)
+- [`apps/studio-server/src/codecs/unified-package-v3.ts`](../../../../apps/studio-server/src/codecs/unified-package-v3.ts)

@@ -71,7 +71,7 @@ export const timelineProcedures = {
       timelineId: readString(params, 'timelineId'),
       branchId: readString(params, 'branchId'),
       installationId: readString(params, 'installationId'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
       expectedInstallationVersion: readNumber(params, 'expectedInstallationVersion'),
       expectedStateRevisionId: readString(params, 'expectedStateRevisionId'),
       expectedRuntimeContextVersion: readNumber(params, 'expectedRuntimeContextVersion'),
@@ -90,28 +90,13 @@ export const timelineProcedures = {
       timelineId: readString(params, 'timelineId'),
       branchId: readString(params, 'branchId'),
       installationId: readString(params, 'installationId'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
       expectedInstallationVersion: readNumber(params, 'expectedInstallationVersion'),
       expectedStateRevisionId: readString(params, 'expectedStateRevisionId'),
       expectedRuntimeContextVersion: readNumber(params, 'expectedRuntimeContextVersion'),
       contributionInstances: readContributionInstances(params),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.adoptTimelineExtension(input, ctx.request)),
-  'previewTimelineExtensionRecovery': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['previewTimelineExtensionRecovery']>[0] => {
-    return {
-      timelineId: readString(params, 'timelineId'),
-      installationId: readString(params, 'installationId'),
-    }
-  })).query(({ ctx, input }) => ctx.runtime.previewTimelineExtensionRecovery(input)),
-  'recoverTimelineExtension': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['recoverTimelineExtension']>[0] => {
-    return {
-      timelineId: readString(params, 'timelineId'),
-      installationId: readString(params, 'installationId'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
-      expectedInstallationVersion: readNumber(params, 'expectedInstallationVersion'),
-      acceptSourceChange: readOptionalBoolean(params, 'acceptSourceChange'),
-    }
-  })).mutation(({ ctx, input }) => ctx.runtime.recoverTimelineExtension(input, ctx.request)),
   'inspectTimelineExtensionResources': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['inspectTimelineExtensionResources']>[0] => {
     return {
       timelineId: readString(params, 'timelineId'),
@@ -127,7 +112,7 @@ export const timelineProcedures = {
     return {
       timelineId: readString(params, 'timelineId'),
       installationId: readString(params, 'installationId'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
       enabled: readBoolean(params, 'enabled'),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.updateTimelineExtensionParticipation(input, ctx.request)),
@@ -141,7 +126,15 @@ export const timelineProcedures = {
       attachments: readChatAttachments(isRecord(params) ? params.attachments : undefined),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.appendNarrativeInput(input, ctx.request)),
+  'inspectNarrativeNodeBranches': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['inspectNarrativeNodeBranches']>[0] => ({
+    timelineId: readString(params, 'timelineId'),
+    nodeId: readString(params, 'nodeId'),
+  }))).query(({ ctx, input }) => ctx.runtime.inspectNarrativeNodeBranches(input)),
   'editNarrativeNode': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['editNarrativeNode']>[0] => {
+    const editScope = readOptionalString(params, 'editScope')
+    if (editScope !== undefined && editScope !== 'branch-only' && editScope !== 'all-branches') {
+      throw new Error(`Invalid editScope: ${editScope}`)
+    }
     return {
       timelineId: readString(params, 'timelineId'),
       branchId: readString(params, 'branchId'),
@@ -149,6 +142,7 @@ export const timelineProcedures = {
       expectedHeadNodeId: readString(params, 'expectedHeadNodeId'),
       expectedRaw: readString(params, 'expectedRaw'),
       raw: readString(params, 'raw'),
+      ...(editScope ? { editScope } : {}),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.editNarrativeNode(input, ctx.request)),
   'deleteNarrativeNode': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['deleteNarrativeNode']>[0] => {
@@ -236,6 +230,7 @@ export const timelineProcedures = {
   'deleteNarrativeTimeline': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['deleteNarrativeTimeline']>[0] => {
     return {
       timelineId: readString(params, 'timelineId'),
+      permanent: readOptionalBoolean(params, 'permanent'),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.deleteNarrativeTimeline(input, ctx.request)),
   'updateNarrativeTimeline': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['updateNarrativeTimeline']>[0] => {

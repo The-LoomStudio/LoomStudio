@@ -13,7 +13,6 @@ import { MacroEntryDetail } from '../../features/state-variables/ui/macro-entry-
 import { objectToYaml, yamlToObject } from '../../features/state-variables/model/state-variable-editor.js'
 import { ExtensionSettingsForm } from '../../features/extension-renderers/ui/extension-settings-form.js'
 import type { LongTextEditorMode } from '../../shared/ui/long-text-editor/long-text-editor-model.js'
-import { CardResourceOverview, type CardDirectoryApi } from './card-resource-overview.js'
 import { cardMediaUrl, useCardMediaRevision } from '../../shared/lib/card-media.js'
 import { useRestorableScroll } from '../../shared/hooks/use-restorable-scroll.js'
 import styles from './card-resource-overview.module.scss'
@@ -25,7 +24,6 @@ type Location = CardResourceLocation
 export function CardResourceDirectory(props: {
   cardId: string
   api: Pick<StudioApi, 'cards' | 'textTransforms' | 'loomScripts' | 'states' | 'extensions' | 'extensionRuntime' | 'portableExtensionPayloads'>
-  directoryApi?: CardDirectoryApi
   endpoint: string
   resources: PromptResource[]
   onChangeNode(id: string, partial: Partial<ContextAssetNode>): void
@@ -50,7 +48,6 @@ export function CardResourceDirectory(props: {
     enabled: Boolean(card.data),
   })
   const extensions = useQuery({ queryKey: ['card-resource-directory', endpoint, cardId, 'extensions'], queryFn: () => api.extensions.list({ kind: 'card', cardId }) })
-  const catalog = useQuery({ queryKey: ['card-resource-directory', endpoint, cardId, 'catalog'], queryFn: () => props.directoryApi!.scan(), enabled: Boolean(props.directoryApi) })
   const [location, setLocation] = useState<Location>({})
   const [expandedIds, setExpandedIds] = useState<string[]>(() => props.expandedTreeIds ?? [])
   const scroll = useRestorableScroll<HTMLDivElement>(`card-resources:${endpoint}:${cardId}`)
@@ -111,7 +108,6 @@ export function CardResourceDirectory(props: {
     { key: 'attachments', label: t('directory.attachments'), entries: [
       ...(current?.media?.avatarAssetId ? [{ id: 'avatar', label: t('directory.avatar') }] : []),
       ...(current?.media?.coverAssetId ? [{ id: 'background', label: t('directory.background') }] : []),
-      ...(catalog.data?.entries.some(entry => entry.registeredCardId === cardId) ? [{ id: 'media', label: 'README / files' }] : []),
     ] },
   ]
   const visible = groups.filter(group => group.entries.length)
@@ -133,7 +129,7 @@ export function CardResourceDirectory(props: {
   function navigate(next: Location) {
     setLocation(next)
   }
-  const error = [card, rules, scripts, definitions, extensions, catalog, payloads].find(query => query.isError)?.error
+  const error = [card, rules, scripts, definitions, extensions, payloads].find(query => query.isError)?.error
   return <section className={styles.directory} aria-label={t('directory.attachments')}>
     <header className={styles.directoryToolbar}>
       <nav className={styles.breadcrumbs} aria-label={t('directory.attachments')}>
@@ -205,10 +201,10 @@ export function CardResourceDirectory(props: {
     </div> : null}
     {location.item?.startsWith('card-lore:') && location.folder === 'lore' && current
       ? <CardLoreEntry key={`${cardId}:${location.item}`} card={current} index={Number(location.item.slice('card-lore:'.length))}
-          onSave={async (partial, expectedVersion, onCommitted) => {
+          onSave={async (partial, _version, onCommitted) => {
             const entries = current.lore.entries.map((entry, index) => index === Number(location.item!.slice('card-lore:'.length))
               ? { ...entry, ...(partial.label !== undefined ? { title: partial.label } : {}), ...(partial.body !== undefined ? { content: partial.body } : {}) } : entry)
-            const result = await api.cards.update({ cardId, expectedVersion, lore: { entries } })
+            const result = await api.cards.update({ cardId, lore: { entries } })
             onCommitted(result.card.version)
             await Promise.all([
               queryClient.invalidateQueries({ queryKey: ['card-resource-directory', endpoint, cardId, 'card'] }),
@@ -232,8 +228,8 @@ export function CardResourceDirectory(props: {
           onSaved={() => Promise.all(['scripts', 'rules'].map(kind => queryClient.invalidateQueries({ queryKey: ['card-resource-directory', endpoint, cardId, kind] })))} /> : null}
     {location.item && location.folder === 'macros' && current?.macros?.[location.item] !== undefined
       ? <CardMacroEditor key={`${cardId}:${location.item}`} card={current} name={location.item}
-          onSave={async (name, value, expectedVersion, onCommitted) => {
-            const result = await api.cards.update({ cardId, expectedVersion, macros: { ...current.macros, [name]: value } })
+          onSave={async (name, value, _version, onCommitted) => {
+            const result = await api.cards.update({ cardId, macros: { ...current.macros, [name]: value } })
             onCommitted(result.card.version)
             await Promise.all([
               queryClient.invalidateQueries({ queryKey: ['card-resource-directory', endpoint, cardId, 'card'] }),
@@ -245,10 +241,10 @@ export function CardResourceDirectory(props: {
       location.item.startsWith('inline:') || stateDefinitions.some(item => item.id === location.item)
     ) ? <CardStateDefinitionEditor key={`${cardId}:${location.item}`}
       card={current} id={location.item} definition={stateDefinitions.find(item => item.id === location.item)}
-      t={t} onSave={async (schema, initial, label, templateVersion, expectedVersion, onCommitted) => {
+      t={t} onSave={async (schema, initial, label, templateVersion, _version, onCommitted) => {
         if (location.item!.startsWith('inline:')) {
           const id = location.item!.slice(7)
-          const result = await api.cards.update({ cardId, expectedVersion, stateTemplates: (current.stateTemplates ?? []).map(item =>
+          const result = await api.cards.update({ cardId, stateTemplates: (current.stateTemplates ?? []).map(item =>
             item.id === id ? { ...item, schema, initial, label, templateVersion } : item) })
           onCommitted(result.card.version)
           await Promise.all([
@@ -257,7 +253,7 @@ export function CardResourceDirectory(props: {
           ])
           await props.onRefreshCards?.()
         } else {
-          const result = await api.states.upsertDefinition({ definitionId: location.item!, expectedVersion,
+          const result = await api.states.upsertDefinition({ definitionId: location.item!,
             definition: { kind: 'timeline-template', schema, initial, label, templateVersion } })
           onCommitted(result.definition.version)
           await queryClient.invalidateQueries({ queryKey: ['card-resource-directory', endpoint, cardId, 'state'] })
@@ -274,12 +270,10 @@ export function CardResourceDirectory(props: {
         <p>{t('directory.boundPayloads')} · {payloads.data.find(item => item.id === location.item!.slice(8))!.packageId}</p>
         <pre>{payloads.data.find(item => item.id === location.item!.slice(8))!.content}</pre>
       </div> : null}
-    {location.item && location.folder === 'attachments' && location.item !== 'media' && current
+    {location.item && location.folder === 'attachments' && current
       ? <img className={styles.cardImage} alt={location.item === 'avatar' ? t('directory.avatar') : t('directory.background')}
           src={cardMediaUrl(cardId, location.item === 'avatar' ? 'avatar' : 'background',
             location.item === 'avatar' ? current.media?.avatarAssetId : current.media?.coverAssetId, mediaRevision, current.updatedAt)} /> : null}
-    {location.item === 'media' && location.folder === 'attachments' && props.directoryApi
-      ? <CardResourceOverview api={props.directoryApi} cardId={cardId} onRefresh={props.onRefreshCards} t={t} /> : null}
     {location.folder === 'extensions' && location.item
       && (location.item.startsWith('embedded:') || location.item.startsWith('installed:'))
       ? <div className={styles.packageDetails}>
@@ -317,7 +311,7 @@ function CardScriptEditor(props: {
       if (!draft || saving) return
       setSaving(true)
       setError('')
-      void api.update({ scriptDocumentId: script.id, expectedVersion: draft.version,
+      void api.update({ scriptDocumentId: script.id,
         fileName: draft.fileName, source: draft.source })
         .then(result => {
           setDraft({ ...draft, version: result.script.version })
@@ -336,7 +330,7 @@ function CardStateDefinitionEditor(props: {
   definition?: Awaited<ReturnType<StudioApi['states']['listDefinitions']>>['definitions'][number]
   onSave(schema: Record<string, import('@loom-studio/shared').JsonValue>,
     initial: Record<string, import('@loom-studio/shared').JsonValue>,
-    label: string | undefined, templateVersion: number, expectedVersion: number, onCommitted: (version: number) => void): Promise<void>
+    label: string | undefined, templateVersion: number, version: number, onCommitted: (version: number) => void): Promise<void>
   t: Translator
 }) {
   const inline = props.id.startsWith('inline:')

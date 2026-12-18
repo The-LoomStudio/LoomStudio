@@ -43,6 +43,8 @@ describe('sqlite data engine', () => {
 
   it('rejects writes inside a snapshot and clears failed and inherited snapshot authority', async () => {
     const engine = createTestEngine()
+    const commits: string[] = []
+    engine.subscribeCommits(commit => commits.push(commit.changesetId))
     const releaseInherited = Promise.withResolvers<void>()
     let inherited: Promise<unknown> | undefined
     const write = () => engine.transact({ actor: { kind: 'system', id: 'test' } }, async tx => {
@@ -55,7 +57,7 @@ describe('sqlite data engine', () => {
       })).rejects.toMatchObject({ code: 'data.read_snapshot_write' })
       releaseInherited.resolve()
       await inherited
-      expect(await engine.readSnapshot(() => engine.read(db => db.prepare('SELECT id FROM changesets').all()))).toHaveLength(1)
+      expect(commits).toHaveLength(1)
     } finally { await engine.close() }
   })
 
@@ -66,7 +68,9 @@ describe('sqlite data engine', () => {
     const write = (id: string) => engine.transact({ actor: { kind: 'system', id: 'test' } }, async tx => {
       tx.recordOperations([{ store: 'test', kind: 'create', entityId: id, entityType: 'test' }])
     })
+    const commits: string[] = []
     engine.subscribeCommits(commit => {
+      commits.push(commit.changesetId)
       if (commit.operations[0]?.entityId !== 'parent') return
       active = false
       followup = write('subscriber')
@@ -74,7 +78,7 @@ describe('sqlite data engine', () => {
     try {
       await engine.withTransactionGuard(async () => { if (!active) throw new Error('Revoked') }, () => write('parent'))
       await followup
-      expect(engine.database.prepare('SELECT id FROM changesets').all()).toHaveLength(2)
+      expect(commits).toHaveLength(2)
     } finally { await engine.close() }
   })
 
@@ -92,7 +96,6 @@ describe('sqlite data engine', () => {
       await expect(engine.withTransactionGuard(guard, () => write('rolled-back', true))).rejects.toThrow('Revoked')
       await write('independent')
       expect(engine.database.prepare('SELECT id FROM guarded_writes').all()).toEqual([{ id: 'independent' }])
-      expect(engine.database.prepare('SELECT id FROM changesets').all()).toHaveLength(1)
     } finally { await engine.close() }
   })
 
@@ -114,17 +117,13 @@ describe('sqlite data engine', () => {
       return 'done'
     })
 
-    const journal = engine.database.prepare('SELECT id, operations_json FROM changesets').get() as {
-      id: string
-      operations_json: string
-    }
     expect(result.value).toBe('done')
     expect(result.commit).toMatchObject({
-      changesetId: journal.id,
+      changesetId: expect.any(String),
       reason: 'test.write',
       operations: [{ store: 'test.notes', entityId: 'note-1' }],
     })
-    expect(journal.operations_json).not.toContain('private body')
+    expect(JSON.stringify(result.commit.operations)).not.toContain('private body')
     expect(observed).toHaveBeenCalledOnce()
     engine.close()
   })
@@ -146,7 +145,6 @@ describe('sqlite data engine', () => {
     })).rejects.toMatchObject({ code: 'data.transaction_empty' })
 
     expect(engine.database.prepare('SELECT id FROM test_notes').all()).toEqual([])
-    expect(engine.database.prepare('SELECT id FROM changesets').all()).toEqual([])
     expect(observed).not.toHaveBeenCalled()
     engine.close()
   })
@@ -165,7 +163,7 @@ describe('sqlite data engine', () => {
     })
 
     expect(delivered).toHaveBeenCalledOnce()
-    expect(engine.database.prepare('SELECT id FROM changesets').all()).toHaveLength(1)
+    expect(engine.database.prepare("SELECT name FROM sqlite_master WHERE name = 'committed_value'").get()).toEqual({ name: 'committed_value' })
     engine.close()
   })
 
@@ -176,7 +174,7 @@ describe('sqlite data engine', () => {
       engine.initializeSchema({ namespace: 'test.current', version: 9, initialize })
       engine.initializeSchema({ namespace: 'test.current', version: 9, initialize })
       expect(initialize).toHaveBeenCalledOnce()
-      expect(() => engine.initializeSchema({ namespace: 'test.current', version: 1, initialize })).toThrow('not supported')
+      expect(() => engine.initializeSchema({ namespace: 'test.current', version: 1, initialize })).toThrow('newer than supported version')
       expect(() => engine.initializeSchema({ namespace: 'test.current', version: 10, initialize })).toThrow('not supported')
       expect(() => engine.initializeSchema({ namespace: 'test.failed', version: 3, initialize: db => {
         db.exec('CREATE TABLE rolled_back (id TEXT)')
@@ -293,7 +291,6 @@ describe('sqlite data engine', () => {
           namespace: 'test.backup',
           version: 1,
         })
-        expect(restored.prepare('SELECT COUNT(*) AS count FROM changesets').get()).toEqual({ count: 1 })
       } finally {
         restored.close()
       }

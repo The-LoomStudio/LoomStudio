@@ -16,12 +16,10 @@ type UserBackgroundsRuntimeContext = Pick<ApplicationRuntimeContext, 'documents'
 
 export function createUserBackgroundsRuntimeMethods(ctx: UserBackgroundsRuntimeContext) {
   async function mutate(
-    expectedVersion: number,
     reason: string,
     update: (content: UserBackgroundsContent) => void,
     context?: RuntimeRequestContext,
   ) {
-    if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) throw new Error('Invalid user backgrounds configuration version')
     const result = await ctx.dataEngine.transact(
       narrativeWriteContext(context, reason),
       dataTx => requireDocumentParticipant(ctx).participateTransaction(dataTx, async documents => {
@@ -32,7 +30,6 @@ export function createUserBackgroundsRuntimeMethods(ctx: UserBackgroundsRuntimeC
           id: userBackgroundsDocumentId,
           type: applicationDocumentTypes.userBackgrounds,
           content,
-          expectedVersion: expectedVersion === 0 ? 'new' : expectedVersion,
         })
       }),
     )
@@ -46,12 +43,12 @@ export function createUserBackgroundsRuntimeMethods(ctx: UserBackgroundsRuntimeC
       const asset = await ctx.mediaAssets?.get(input.assetId)
       if (!asset) throw new Error(`Media Asset not found: ${input.assetId}`)
       if (!asset.mediaType || !backgroundMediaTypes.has(asset.mediaType)) throw new Error('User background must be a supported raster image')
-      return mutate(input.expectedVersion, 'application.addUserBackground', content => {
+      return mutate('application.addUserBackground', content => {
         content.backgrounds.push({ id: ctx.createId('user-background'), name: input.name, assetId: input.assetId })
       }, context)
     },
     removeUserBackground: async (input: RemoveUserBackgroundInput, context?: RuntimeRequestContext) => mutate(
-      input.expectedVersion, 'application.removeUserBackground', content => {
+      'application.removeUserBackground', content => {
         if (!content.backgrounds.some(background => background.id === input.backgroundId)) throw new Error(`User background not found: ${input.backgroundId}`)
         content.backgrounds = content.backgrounds.filter(background => background.id !== input.backgroundId)
       }, context,

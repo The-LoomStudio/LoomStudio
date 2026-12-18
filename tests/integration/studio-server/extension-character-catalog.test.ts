@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { CardBundleArtifact } from '@loom-studio/application-runtime'
 import { describe, expect, it } from 'vitest'
-import { encodeCardBundleZip } from '../../../apps/studio-server/src/codecs/card-bundle-zip.js'
+import { encodeUnifiedCardPackageZip } from '../../../apps/studio-server/src/codecs/unified-package-v3.js'
 import { defaultCardPng } from '../../../apps/studio-server/src/codecs/card-png.js'
 import { authenticatedFetch, callRpc, withStudioServer } from './helpers.js'
 
@@ -56,10 +56,10 @@ describe('extension character catalog', () => {
       const source = join(directory, 'catalog-source')
       await mkdir(source)
       await writeFile(join(source, 'manifest.json'), JSON.stringify({
-        manifestVersion: 2, id: packageId, version: '1.0.0', displayName: 'Characters', engines: { studio: '^0.1.0' },
+        manifestVersion: 3, id: packageId, version: '1.0.0', displayName: 'Characters', engines: { studio: '^0.1.0' },
         contributes: { characters: [{ id: 'nom', name: 'Nom', source: './nom.zip' }] },
       }))
-      await writeFile(join(source, 'nom.zip'), encodeCardBundleZip({
+      await writeFile(join(source, 'nom.zip'), encodeUnifiedCardPackageZip({
         artifact: { schemaVersion: 4, artifactId: 'nom-template', displayName: 'Nom', card: { name: 'Nom', opening: 'Hello' }, contextAssets: [] },
         avatar: { bytes: defaultCardPng, mediaType: 'image/png' },
       }))

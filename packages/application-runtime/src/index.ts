@@ -276,3 +276,35 @@ export type {
   PortableExtensionPayloadArtifact,
   PortableExtensionPayloadContent,
 } from './extensions/portable-payload-types.js'
+
+export type {
+  AgentRunCheckpointGroup,
+  AgentRunCheckpointRecord,
+  AgentRunCheckpointEntitySummary,
+  AgentCheckpointStore,
+  CheckpointEntityKind,
+  CheckpointOperation,
+} from './data/index.js'
+
+export { DEFAULT_TRASH_RETENTION_DAYS } from './runtime/trash-runtime.js'
+export type {
+  TrashEntityKind,
+  TrashItemSummary,
+  ListTrashInput,
+  ListTrashResult,
+  RestoreTrashItemInput,
+  RestoreTrashItemResult,
+  DeleteTrashItemInput,
+  DeleteTrashItemResult,
+  EmptyTrashResult,
+} from './runtime/trash-runtime.js'
+
+export type {
+  ListAgentRunCheckpointsInput,
+  ListAgentRunCheckpointsResult,
+  AgentCheckpointPreviewItem,
+  PreviewAgentRunCheckpointRestoreInput,
+  PreviewAgentRunCheckpointRestoreResult,
+  RestoreAgentRunCheckpointInput,
+  RestoreAgentRunCheckpointResult,
+} from './runtime/agent-checkpoints-runtime.js'

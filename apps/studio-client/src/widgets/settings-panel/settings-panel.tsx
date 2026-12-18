@@ -9,7 +9,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { AlignJustify, Columns3, DatabaseBackup, FileText, Globe, Info, Layers, Network, Palette, RotateCcw, Save, Type, ZoomIn } from 'lucide-react'
 import { Button, Slider } from '@loom-studio/ui'
 import type { ModelProfile, ProviderAccount } from '../../entities/index.js'
-import type { NetworkSettings } from '../../shared/api/studio-api.js'
+import type { NetworkSettings, StudioApi } from '../../shared/api/studio-api.js'
+import { notify } from '../../shared/notifications/index.js'
 import type { Locale, Translator } from '../../shared/i18n/index.js'
 import { localeLabels, supportedLocales } from '../../shared/i18n/index.js'
 import { MasterDetailWorkbench } from '../../shared/ui/master-detail-workbench/master-detail-workbench.js'
@@ -49,6 +50,7 @@ export function SettingsPanel(props: {
   providerAccounts?: ProviderAccount[]
   defaultModel?: { providerProfileId: string; modelId: string } | null
   onChangeDefaultModel?(model: { providerProfileId: string; modelId: string } | null): Promise<void>
+  backupSettingsApi?: Pick<StudioApi['settings'], 'getBackup' | 'updateBackup'>
   onCreateBackup?(): Promise<void>
   onOpenLogs?(): void
   onRerunOnboarding?(): void
@@ -61,9 +63,24 @@ export function SettingsPanel(props: {
   const [category, setCategory] = useWorkbenchView<SettingsCategory>('settings.category', 'general', ['general', 'network', 'appearance', 'about'])
   const [mobilePane, setMobilePane] = useState<'master' | 'detail'>('master')
   const [backingUp, setBackingUp] = useState(false)
+  const [backupSettings, setBackupSettings] = useState<{ enabled: boolean; retentionDays: number; backupDirectory?: string; effectiveBackupDirectory: string }>()
+  const [backupRetentionDraft, setBackupRetentionDraft] = useState('7')
+  const [backupDirDraft, setBackupDirDraft] = useState('')
+  const [backupSaving, setBackupSaving] = useState(false)
   useEffect(() => {
     if (props.requestedCategory) { setCategory(props.requestedCategory); setMobilePane('detail') }
   }, [props.requestedCategory, props.previewBackgroundId])
+  useEffect(() => {
+    if (category !== 'general' || !props.backupSettingsApi) return
+    let cancelled = false
+    void props.backupSettingsApi.getBackup().then(result => {
+      if (cancelled) return
+      setBackupSettings(result)
+      setBackupRetentionDraft(String(result.retentionDays))
+      setBackupDirDraft(result.backupDirectory ?? '')
+    }).catch(() => undefined)
+    return () => { cancelled = true }
+  }, [category, props.backupSettingsApi])
   const [networkError, setNetworkError] = useState<string>()
   const [proxyMode, setProxyMode] = useState(props.networkSettings.proxyMode)
   const [proxyUrl, setProxyUrl] = useState(props.networkSettings.proxyUrl ?? '')
@@ -281,9 +298,85 @@ export function SettingsPanel(props: {
                 ) : null}
               </section>
 
-              {(props.onCreateBackup || props.onOpenLogs || props.onRerunOnboarding) ? (
+              {(props.backupSettingsApi || props.onCreateBackup || props.onOpenLogs || props.onRerunOnboarding) ? (
                 <section className={styles.settingSection}>
                   <h4 className={styles.sectionTitle}>{props.t('settings.maintenance')}</h4>
+                  {backupSettings && props.backupSettingsApi ? (
+                    <>
+                      <label className={styles.settingRow}>
+                        <span className={styles.labelWithHelp}>
+                          <span>每日自动冷备</span>
+                          <HelpPopover label="每日自动冷备">
+                            应用启动时自动备份 SQLite 数据库，每天最多生成一份，超过保留天数的旧自动备份会按天清理。
+                          </HelpPopover>
+                        </span>
+                        <input
+                          type="checkbox"
+                          disabled={backupSaving}
+                          checked={backupSettings.enabled}
+                          onChange={event => {
+                            const nextEnabled = event.currentTarget.checked
+                            setBackupSaving(true)
+                            void props.backupSettingsApi!.updateBackup({ enabled: nextEnabled })
+                              .then(updated => {
+                                setBackupSettings(updated)
+                                notify.success(nextEnabled ? '已开启每日自动冷备' : '已关闭每日自动冷备')
+                              })
+                              .catch(error => notify.failure('保存备份策略失败', error))
+                              .finally(() => setBackupSaving(false))
+                          }}
+                        />
+                      </label>
+                      <label className={styles.settingRow}>
+                        <span>自动备份保留天数</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={365}
+                          step={1}
+                          disabled={backupSaving}
+                          value={backupRetentionDraft}
+                          onChange={event => setBackupRetentionDraft(event.currentTarget.value)}
+                        />
+                      </label>
+                      <label className={styles.settingRow}>
+                        <span>备份存放目录</span>
+                        <input
+                          type="text"
+                          disabled={backupSaving}
+                          placeholder={backupSettings.effectiveBackupDirectory}
+                          value={backupDirDraft}
+                          onChange={event => setBackupDirDraft(event.currentTarget.value)}
+                        />
+                      </label>
+                      {(backupRetentionDraft !== String(backupSettings.retentionDays) || backupDirDraft.trim() !== (backupSettings.backupDirectory ?? '')) ? (
+                        <Button
+                          type="button"
+                          disabled={backupSaving}
+                          onClick={() => {
+                            const parsedDays = Math.max(1, Math.min(365, Math.floor(Number(backupRetentionDraft) || backupSettings.retentionDays)))
+                            const nextDir = backupDirDraft.trim()
+                            setBackupSaving(true)
+                            void props.backupSettingsApi!.updateBackup({
+                              retentionDays: parsedDays,
+                              backupDirectory: nextDir,
+                            })
+                              .then(updated => {
+                                setBackupSettings(updated)
+                                setBackupRetentionDraft(String(updated.retentionDays))
+                                setBackupDirDraft(updated.backupDirectory ?? '')
+                                notify.success('已保存自动冷备策略')
+                              })
+                              .catch(error => notify.failure('保存备份策略失败', error))
+                              .finally(() => setBackupSaving(false))
+                          }}
+                        >
+                          <Save aria-hidden="true" size={15} />
+                          保存备份策略
+                        </Button>
+                      ) : null}
+                    </>
+                  ) : null}
                   <div className={styles.maintenanceActions}>
                     {props.onCreateBackup ? (
                       <Button

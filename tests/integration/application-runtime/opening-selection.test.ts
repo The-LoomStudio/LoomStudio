@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSqliteDataEngine } from '@loom-studio/kernel/data-engine'
 import { createSqliteDocumentStore } from '@loom-studio/kernel/document-store'
-import { encodeCardBundleZip, decodeCardBundleZip, loadCardBundleFiles } from '../../../apps/studio-server/src/codecs/card-bundle-zip.js'
+import { encodeUnifiedCardPackageZip, decodeUnifiedCardPackageBytes } from '../../../apps/studio-server/src/codecs/unified-package-v3.js'
 import { callApplicationRpc as handleTimelineRpc } from '../../support/trpc-caller.js'
 import { callApplicationRpc as handleCardsRpc } from '../../support/trpc-caller.js'
 import { unzipSync } from 'fflate'
@@ -138,26 +138,21 @@ describe('opening selection', () => {
     }
   })
 
-  it('preserves native alternatives through ZIP and directory loading', async () => {
+  it('preserves native alternatives through unified v3 ZIP round trip', async () => {
     const artifact: CardBundleArtifact = { schemaVersion: 4, artifactId: 'opening-test', displayName: 'Hero', contextAssets: [], card: { name: 'Hero', preset: { system: '' }, opening: { content: 'Default' }, lore: { entries: [] } } }
     artifact.card.opening = { id: 'default', title: 'Default title', content: 'Default', alternatives: [
       { id: 'forest', title: 'Forest title', content: 'Forest' },
       { id: 'harbor', title: 'Harbor title', content: 'Harbor' },
     ] }
-    const archive = encodeCardBundleZip({ artifact, avatar: { bytes: Buffer.from('avatar'), mediaType: 'image/png' } })
-    const files = unzipSync(archive)
-    expect(Buffer.from(files['opening/alternatives/1.md']!).toString()).toBe('Harbor')
-    const decoded = await decodeCardBundleZip(archive)
-    const loaded = await loadCardBundleFiles(async path => files[path]!)
-    for (const card of [decoded.artifact.card, loaded.bundle.artifact.card]) {
-      expect(card.opening).toEqual({
-        id: 'default', title: 'Default title', content: 'Default',
-        alternatives: [
-          { id: 'forest', title: 'Forest title', content: 'Forest' },
-          { id: 'harbor', title: 'Harbor title', content: 'Harbor' },
-        ],
-      })
-    }
+    const archive = encodeUnifiedCardPackageZip({ artifact, avatar: { bytes: Buffer.from('avatar'), mediaType: 'image/png' } })
+    const decoded = await decodeUnifiedCardPackageBytes(archive)
+    expect(decoded.artifact.card.opening).toEqual({
+      id: 'default', title: 'Default title', content: 'Default',
+      alternatives: [
+        { id: 'forest', title: 'Forest title', content: 'Forest' },
+        { id: 'harbor', title: 'Harbor title', content: 'Harbor' },
+      ],
+    })
   })
 
   it('initializes only the selected opening, custom text or an explicitly empty opening', async () => {

@@ -15,7 +15,6 @@ export function useTextTransformInspection({ api, scope: inspectionScope, source
   const inspectionScopeRef = useRef(inspectionScope)
   inspectionScopeRef.current = inspectionScope
   const [inspectionResult, setInspection] = useState<TextPipelineInspection>()
-  const [storedOverrideVersion, setOverrideVersion] = useState<number>()
   const [storedDisabledRuleIds, setDisabledRuleIds] = useState<string[]>([])
   const [storedOrderedRuleIds, setOrderedRuleIds] = useState<string[]>([])
   const [traceEntryId, setTraceEntryId] = useState('')
@@ -24,7 +23,6 @@ export function useTextTransformInspection({ api, scope: inspectionScope, source
   const [inspectionTask, setInspectionTask] = useState<typeof inspectionScope>()
   const overrideSaveRef = useRef<typeof inspectionScope | undefined>(undefined)
   const inspection = resultScope === inspectionScope ? inspectionResult : undefined
-  const overrideVersion = resultScope === inspectionScope ? storedOverrideVersion : undefined
   const disabledRuleIds = resultScope === inspectionScope ? storedDisabledRuleIds : []
   const orderedRuleIds = resultScope === inspectionScope ? storedOrderedRuleIds : []
   useEffect(() => {
@@ -67,7 +65,6 @@ export function useTextTransformInspection({ api, scope: inspectionScope, source
         if (!isCurrentInspection(requestId)) return
         setInspection(result)
         setTraceEntryId(requestedTraceEntryId)
-        setOverrideVersion(overrideResult.override?.version)
         setDisabledRuleIds(overrideResult.override?.disabledRuleIds ?? [])
         setOrderedRuleIds(overrideResult.override?.orderedRuleIds ?? result.rules.map(rule => rule.id))
         setResultScope(inspectionScope)
@@ -86,10 +83,9 @@ export function useTextTransformInspection({ api, scope: inspectionScope, source
     const requestId = ++inspectionRequest.current
     try {
       setInspectionTask(inspectionScope)
-      const result = await api.upsertOverride({ source, phase, ...(consumerAgentSessionId ? { consumerAgentSessionId } : {}), ...(overrideVersion !== undefined ? { expectedVersion: overrideVersion } : {}), disabledRuleIds: nextDisabled, orderedRuleIds: nextOrder })
+      const result = await api.upsertOverride({ source, phase, ...(consumerAgentSessionId ? { consumerAgentSessionId } : {}), disabledRuleIds: nextDisabled, orderedRuleIds: nextOrder })
       onRuntimeChanged?.()
       if (!isCurrentInspection(requestId)) return
-      setOverrideVersion(result.override.version)
       setDisabledRuleIds(result.override.disabledRuleIds)
       setOrderedRuleIds(result.override.orderedRuleIds)
       overrideSaveRef.current = undefined

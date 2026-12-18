@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CardBundleArtifact } from '@loom-studio/application-runtime'
 import { createPolyglotCardPng, defaultCardPng, encodeCardBundlePng, isPng, readCardPngArchive, readPngImageBytes, readPolyglotArchive, stripLoomCardPayload, stripPngTextMetadata } from '../../../apps/studio-server/src/codecs/card-png.js'
-import { encodeCardBundleZip, decodeCardBundleZip } from '../../../apps/studio-server/src/codecs/card-bundle-zip.js'
+import { encodeUnifiedCardPackageZip, decodeUnifiedCardPackageBytes } from '../../../apps/studio-server/src/codecs/unified-package-v3.js'
 
 describe('Loom Card PNG', () => {
   it('does not find a bundle in an ordinary PNG', () => {
@@ -9,7 +9,7 @@ describe('Loom Card PNG', () => {
   })
 
   it('rejects a non-V4 Artifact before packaging it in a PNG', () => {
-    expect(() => encodeCardBundlePng(defaultCardPng, encodeCardBundleZip({
+    expect(() => encodeCardBundlePng(defaultCardPng, encodeUnifiedCardPackageZip({
       artifact: { schemaVersion: 1, artifactId: 'legacy', displayName: 'Legacy', card: { name: 'Legacy' }, contextAssets: [] } as never,
       avatar: { bytes: defaultCardPng, mediaType: 'image/png' },
     }))).toThrow('Unsupported card bundle schemaVersion')
@@ -32,7 +32,7 @@ describe('Loom Card PNG', () => {
       }, contextAssets: [],
       extensionPayloads: [{ id: 'style', packageId: 'example.renderer', fileName: 'style.json', format: 'example.style', mediaType: 'application/json', content: '{"主题":"雾港"}' }],
     }
-    const archive = encodeCardBundleZip({
+    const archive = encodeUnifiedCardPackageZip({
       artifact,
       avatar: { bytes: defaultCardPng, mediaType: 'image/png' },
       background: { bytes: Buffer.from('background'), mediaType: 'image/webp' },
@@ -44,7 +44,7 @@ describe('Loom Card PNG', () => {
     expect(Buffer.from(stripLoomCardPayload(png)).equals(defaultCardPng)).toBe(true)
     expect(Buffer.from(stripPngTextMetadata(png)).equals(defaultCardPng)).toBe(true)
     expect(Buffer.from(encodeCardBundlePng(png, archive)).equals(Buffer.from(png))).toBe(true)
-    const decoded = await decodeCardBundleZip(readCardPngArchive(png)!)
+    const decoded = await decodeUnifiedCardPackageBytes(readCardPngArchive(png)!)
     expect(decoded.artifact.card.description).toBe('真实正文')
     expect(decoded.artifact.card.preset).toEqual(artifact.card.preset)
     expect(decoded.artifact.extensionPayloads).toEqual(artifact.extensionPayloads)
@@ -56,6 +56,6 @@ describe('Loom Card PNG', () => {
     const payloadOffset = png.indexOf(Buffer.from('UEsDBA=='))
     expect(payloadOffset).toBeGreaterThan(0)
     png[payloadOffset] = 0x21
-    expect(() => readCardPngArchive(png)).toThrow('Invalid Loom Bundle PNG Base64')
+    expect(() => readCardPngArchive(png)).toThrow('Invalid Loom Package PNG Base64')
   })
 })

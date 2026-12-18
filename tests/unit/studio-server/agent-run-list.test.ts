@@ -228,7 +228,7 @@ describe('Agent task list', () => {
           recovery: {
             version: 1, phase: 'provider', executor: { pid: process.pid, id: 'cold-run' }, request,
             model: { providerProfileId: 'provider', modelId: 'model' }, toolContract: '', messages: [],
-            userEntryId: 'user', nextProviderStep: 1, promptExtensionLeases: [],
+            userEntryId: 'user', nextProviderStep: 1,
           },
         },
       }))

@@ -268,6 +268,9 @@ export function createAgentRunService(runtime: AgentRunRuntime) {
   }
 
   return {
+    hasActiveRuns(): boolean {
+      return [...runs.values()].some(run => run.state === 'running')
+    },
     setListChangeListener(listener: ((sessionId: string) => void) | undefined) {
       runListListener = listener
     },

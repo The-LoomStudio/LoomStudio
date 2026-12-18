@@ -45,7 +45,7 @@ it('reviews a whole batch, preserves revision input during polling, escapes sour
   click('调整'); await flush()
   const count = root.querySelector<HTMLInputElement>('[name=batchFloors]')!; act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(count, '24'); count.dispatchEvent(new Event('input', { bubbles: true })) })
   act(() => { root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })) }); await flush()
-  expect(call).toHaveBeenCalledWith('official.story-memory.configure', expect.objectContaining({ expectedVersion: 1, value: expect.objectContaining({ batchFloors: 24 }) }))
+  expect(call).toHaveBeenCalledWith('official.story-memory.configure', expect.objectContaining({ timelineId: 'timeline', branchId: 'branch', value: expect.objectContaining({ batchFloors: 24 }) }))
   act(() => mounted.dispose()); const calls = call.mock.calls.length
   await vi.advanceTimersByTimeAsync(9000)
   expect(call).toHaveBeenCalledTimes(calls)

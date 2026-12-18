@@ -105,17 +105,11 @@ describe('studio server card bundle rpc integration', () => {
         assetId: 'preset-style-directive',
         body: 'RPC resource edit.',
       })
-      const undo = await callRpc<{ mutation: { changesetId: string } }>(port, 'application.revertPromptResourceChangeset', {
-        changesetId: updated.mutation.changesetId,
-      })
-      const redo = await callRpc<{ mutation: { changesetId: string } }>(port, 'application.revertPromptResourceChangeset', {
-        changesetId: undo.mutation.changesetId,
-      })
       const exported = await callRpc<{ artifact: CardBundleArtifact }>(port, 'application.exportCardBundle', {
         cardId: imported.card.id,
       })
 
-      expect(redo.mutation.changesetId).toEqual(expect.any(String))
+      expect(updated.mutation.changesetId).toEqual(expect.any(String))
       expect(findNode(exported.artifact, 'preset-style-directive')?.body).toBe('RPC resource edit.')
     })
   })

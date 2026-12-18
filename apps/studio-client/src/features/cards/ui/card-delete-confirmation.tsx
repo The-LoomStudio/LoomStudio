@@ -9,10 +9,12 @@ export function CardDeleteConfirmation(props: {
   name?: string
   includePlayData: boolean
   includePromptResources: boolean
+  permanent?: boolean
   onCancel(): void
   onConfirm(): void
   onIncludePlayDataChange(value: boolean): void
   onIncludePromptResourcesChange(value: boolean): void
+  onPermanentChange?(value: boolean): void
   open: boolean
   timelineCount: number
   previewReady: boolean
@@ -54,6 +56,12 @@ export function CardDeleteConfirmation(props: {
         <input checked={props.includePromptResources} disabled={props.busy} type="checkbox" onChange={event => props.onIncludePromptResourcesChange(event.target.checked)} />
         <span>{props.t('character.deletePromptResources')}</span>
       </label>
+      {props.onPermanentChange ? (
+        <label className={styles.deletePlayDataOption}>
+          <input checked={Boolean(props.permanent)} disabled={props.busy} type="checkbox" onChange={event => props.onPermanentChange?.(event.target.checked)} />
+          <span>直接永久删除（跳过回收站，无法恢复）</span>
+        </label>
+      ) : null}
     </Dialog>
   )
 }

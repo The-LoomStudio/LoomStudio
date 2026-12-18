@@ -53,7 +53,7 @@ describe('application Extension Config runtime', () => {
           vi.spyOn(agents, 'getSession').mockRejectedValue(new Error('Outer Session read forbidden')),
           vi.spyOn(narratives, 'getTimeline').mockRejectedValue(new Error('Outer Timeline read forbidden')),
         ]
-        const remove = () => runtime.deleteCard({ cardId: card.id, includePlayData: true })
+        const remove = () => runtime.deleteCard({ cardId: card.id, includePlayData: true, permanent: true })
         try {
           if (writeFirst) {
             const writing = runtime.upsertExtensionConfig(input)
@@ -66,7 +66,7 @@ describe('application Extension Config runtime', () => {
             expect(await documents.get(config.config.id)).not.toBeNull()
             await remove()
             expect(await documents.get(config.config.id)).toBeNull()
-            expect((await documents.get(config.config.id, { includeTombstone: true }))?.meta.tombstone).toBeDefined()
+            expect(await documents.get(config.config.id, { includeTombstone: true })).toBeNull()
           } else {
             const deletion = remove()
             await started
@@ -151,11 +151,10 @@ describe('application Extension Config runtime', () => {
         expect((await runtime.listExtensionConfigs({ packageId, target })).configs).toHaveLength(2)
       }
       const identity = { packageId, target: { kind: 'card' as const, cardId: cardA.id }, scope: { kind: 'card' as const, cardId: cardA.id }, key: 'layout' }
-      const original = (await runtime.getExtensionConfig(identity)).config!
-      const updated = await runtime.upsertExtensionConfig({ ...identity, value: 'updated-A', expectedVersion: original.version })
-      await expect(runtime.upsertExtensionConfig({ ...identity, value: 'stale-A', expectedVersion: original.version })).rejects.toThrow()
-      await expect(runtime.upsertExtensionConfig({ ...identity, value: 'missing-version' })).rejects.toThrow('expectedVersion is required')
-      expect((await runtime.getExtensionConfig(identity)).config).toEqual(updated.config)
+      const updated = await runtime.upsertExtensionConfig({ ...identity, value: 'updated-A' })
+      const overwritten = await runtime.upsertExtensionConfig({ ...identity, value: 'overwritten-A' })
+      expect(overwritten.config).toMatchObject({ value: 'overwritten-A', version: updated.config.version + 1 })
+      expect((await runtime.getExtensionConfig(identity)).config).toEqual(overwritten.config)
       expect((await runtime.getExtensionConfig({ ...identity, target: { kind: 'global' } })).config!.value).toBe('global-A-card')
       expect((await runtime.getExtensionConfig({ ...identity, target: { kind: 'card', cardId: cardB.id }, scope: { kind: 'card', cardId: cardB.id } })).config!.value).toBe('card-B-card')
     } finally { await engine.close() }
@@ -203,10 +202,10 @@ describe('application Extension Config runtime', () => {
       await documents.delete({ id: created.config.id, expectedVersion: created.config.version, actor: { kind: 'system', id: 'test' } })
       expect(await runtime.getExtensionConfig(identity)).toEqual({ config: null })
       expect(await runtime.listExtensionConfigs({ packageId: identity.packageId })).toEqual({ configs: [] })
-      const tombstone = (await documents.get(created.config.id, { includeTombstone: true }))!
+      expect(await documents.get(created.config.id, { includeTombstone: true })).toBeNull()
       const restored = await runtime.upsertExtensionConfig({ ...identity, value: false, expectedVersion: 999 })
       expect(restored.config.id).toBe(created.config.id)
-      expect(restored.config.version).toBe(tombstone.version + 1)
+      expect(restored.config.version).toBe(1)
       expect(restored.config.value).toBe(false)
       expect((await documents.get(restored.config.id))!.meta.tombstone).toBeUndefined()
     } finally { await engine.close() }
@@ -240,28 +239,13 @@ describe('application Extension Config runtime', () => {
     await expect(runtime.getExtensionConfig({ packageId: 'example.settings', scope: { kind: 'global' }, key: 'enabled' })).resolves.toEqual({ config: created.config })
     await expect(runtime.listExtensionConfigs({ packageId: 'example.settings', scope: { kind: 'global' } })).resolves.toEqual({ configs: [created.config] })
 
-    await expect(runtime.upsertExtensionConfig({
-      packageId: 'example.settings',
-      scope: { kind: 'global' },
-      key: 'enabled',
-      value: false,
-    })).rejects.toThrow('expectedVersion is required')
-
     const updated = await runtime.upsertExtensionConfig({
       packageId: 'example.settings',
       scope: { kind: 'global' },
       key: 'enabled',
       value: false,
-      expectedVersion: created.config.version,
     })
     expect(updated.config).toMatchObject({ value: false, version: 2, createdAt: created.config.createdAt })
-    await expect(runtime.upsertExtensionConfig({
-      packageId: 'example.settings',
-      scope: { kind: 'global' },
-      key: 'enabled',
-      value: true,
-      expectedVersion: created.config.version,
-    })).rejects.toThrow()
 
     engine.close()
   })

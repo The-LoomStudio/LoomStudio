@@ -88,18 +88,16 @@ describe('State Definition dangling references', () => {
     } finally { await engine.close() }
   })
 
-  it('rejects deletion with a stale definition version without deleting the current definition', async () => {
+  it('deletes a State Definition without requiring a fresh version', async () => {
     const { engine, runtime } = fixture()
     try {
-      const first = await runtime.upsertStateDefinition({ definitionId, definition: template })
-      const current = await runtime.upsertStateDefinition({
-        definitionId, expectedVersion: first.definition.version, definition: { ...template, label: 'Updated' },
+      await runtime.upsertStateDefinition({ definitionId, definition: template })
+      await runtime.upsertStateDefinition({
+        definitionId, definition: { ...template, label: 'Updated' },
       })
-      await expect(runtime.deleteStateDefinition({ definitionId, expectedVersion: first.definition.version }))
-        .rejects.toThrow(`State Definition version conflict: ${definitionId}`)
-      expect((await runtime.getStateDefinition({ definitionId })).definition).toEqual(current.definition)
-      await expect(runtime.deleteStateDefinition({ definitionId, expectedVersion: current.definition.version }))
+      await expect(runtime.deleteStateDefinition({ definitionId }))
         .resolves.toMatchObject({ deleted: true })
+      await expect(runtime.getStateDefinition({ definitionId })).rejects.toThrow(`Document not found: ${definitionId}`)
     } finally { await engine.close() }
   })
 })

@@ -63,7 +63,7 @@
 
 ### 故事有自己的工作文件
 
-每条时间线有共享文件工作区，可保存笔记与 `MEMORY.md` 等材料。Agent 通过已开放、已授权的工具读写文本；文件版本随故事分支与恢复点关联。文件保存和脚本执行是不同操作，保存脚本不会自动运行。
+每条时间线有共享文件工作区，可保存笔记与 `MEMORY.md` 等材料。Agent 通过已开放、已授权的工具读写文本；文件版本随故事分支与恢复点关联。删除的资源会先进入 30 天回收站，配合自动备份与 Agent 写前检查点保障本地数据安全。文件保存和脚本执行是不同操作，保存脚本不会自动运行。
 
 界面支持中文、英语、日语与韩语，语言与外观可在设置中调整。
 
@@ -177,8 +177,14 @@ pnpm dev:client
 按改动范围选择相关检查，具体见[测试指南](docs/guide/testing.md)。
 
 ```bash
+# 运行静态规范检查（Oxlint）
+pnpm lint
+
 # 运行默认测试集（unit、contract、integration、regression；不含 probes / stress）
 pnpm test
+
+# 运行快速单元测试与契约测试
+pnpm test:fast
 
 # 检查包与测试的类型契约
 pnpm check:types
@@ -224,8 +230,7 @@ LoomStudio/
 - **[`docs/guide/workspace-development.md`](docs/guide/workspace-development.md)** — 全仓开发规范、共同契约与任务路线
 - **[`docs/guide/beta-release.md`](docs/guide/beta-release.md)** — 玩家安装、数据目录、发行命令与 Beta 限制
 - **[`docs/architecture/`](docs/architecture/)** — 核心领域稳定架构合同（PromptBuild、Timeline / Session、Agent、State、Workspace）
-- **[`docs/workbench/`](docs/workbench/)** — 演进中的设计提案与讨论
-- **本地 `docs/archive/`** — 冻结的历史材料，不代表内容全部已实现；该目录被 Git 忽略，不随 GitHub 仓库分发
+- 个人规划、草稿、议题和历史归档存放于仓库外部工作区，不随本仓库分发
 
 ---
 

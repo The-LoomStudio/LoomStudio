@@ -96,7 +96,7 @@ it('freezes the dirty baseline across revision refresh and requires explicit rea
   const reapplied = deferred<Awaited<ReturnType<Props['api']['upsertConfig']>>>()
   api.upsertConfig.mockReturnValueOnce(failed.promise).mockRejectedValueOnce(new Error('conflict two')).mockReturnValueOnce(reapplied.promise)
   await tick()
-  expect(api.upsertConfig.mock.calls[0]![0].expectedVersion).toBe(1)
+  expect(api.upsertConfig.mock.calls[0]![0]).toMatchObject({ value: 'draft' })
   await edit('queued before failure')
   await act(async () => failed.reject(new Error('conflict one')))
   expect(api.upsertConfig).toHaveBeenCalledTimes(1)
@@ -106,18 +106,18 @@ it('freezes the dirty baseline across revision refresh and requires explicit rea
   expect(api.upsertConfig).toHaveBeenCalledTimes(1)
   api.getConfig.mockResolvedValueOnce({ config: entry('latest again', 3) })
   await button('重新应用此草稿')
-  expect(api.upsertConfig.mock.calls[1]![0]).toMatchObject({ value: 'edited during recovery', expectedVersion: 2 })
+  expect(api.upsertConfig.mock.calls[1]![0]).toMatchObject({ value: 'edited during recovery' })
   expect(input().value).toBe('edited during recovery')
   expect(host.textContent).toContain('conflict two')
   await button('重新应用此草稿')
-  expect(api.upsertConfig.mock.calls[2]![0]).toMatchObject({ value: 'edited during recovery', expectedVersion: 3 })
+  expect(api.upsertConfig.mock.calls[2]![0]).toMatchObject({ value: 'edited during recovery' })
   expect(host.textContent).not.toContain('重新应用此草稿')
   await edit('typed while reapplying', false)
   await tick()
   expect(api.upsertConfig).toHaveBeenCalledTimes(3)
   await act(async () => reapplied.resolve({ config: entry('edited during recovery', 4), mutation: { changesetId: 'settings-fixture' } }))
   expect(input().value).toBe('typed while reapplying')
-  expect(api.upsertConfig.mock.calls[3]![0]).toMatchObject({ value: 'typed while reapplying', expectedVersion: 4 })
+  expect(api.upsertConfig.mock.calls[3]![0]).toMatchObject({ value: 'typed while reapplying' })
 })
 
 it('can adopt the latest server value without writing and resumes autosave from its version', async () => {
@@ -129,7 +129,7 @@ it('can adopt the latest server value without writing and resumes autosave from 
   expect(input().value).toBe('latest')
   expect(api.upsertConfig).toHaveBeenCalledTimes(1)
   await edit('after adoption')
-  expect(api.upsertConfig.mock.calls[1]![0]).toMatchObject({ value: 'after adoption', expectedVersion: 2 })
+  expect(api.upsertConfig.mock.calls[1]![0]).toMatchObject({ value: 'after adoption' })
 })
 
 it('retains drafts when latest cannot be read and supports explicit default recovery for a deleted entry', async () => {
@@ -160,13 +160,13 @@ it('confirms only the submitted snapshot, drains a queued edit, and preserves an
   await edit('queued')
   expect(api.upsertConfig).toHaveBeenCalledTimes(1)
   await act(async () => first.resolve({ config: entry('first', 2), mutation: { changesetId: 'settings-fixture' } }))
-  expect(api.upsertConfig.mock.calls[1]![0]).toMatchObject({ value: 'queued', expectedVersion: 2 })
+  expect(api.upsertConfig.mock.calls[1]![0]).toMatchObject({ value: 'queued' })
   await edit('new unsent', false)
   await act(async () => second.resolve({ config: entry('queued', 3), mutation: { changesetId: 'settings-fixture' } }))
   expect(input().value).toBe('new unsent')
   expect(host.textContent).toContain('等待自动保存')
   await tick()
-  expect(api.upsertConfig.mock.calls[2]![0]).toMatchObject({ value: 'new unsent', expectedVersion: 3 })
+  expect(api.upsertConfig.mock.calls[2]![0]).toMatchObject({ value: 'new unsent' })
 })
 
 it('isolates changed API sources and ignores late saves and pending timers after unmount', async () => {
@@ -246,7 +246,7 @@ it.each(['target', 'api'] as const)('ignores a late recovery read after changing
   await edit('new saved')
   const writer = identity === 'target' ? api : replacement
   expect(writer.upsertConfig).toHaveBeenLastCalledWith(expect.objectContaining({
-    value: 'new saved', expectedVersion: 8, target: { kind: 'card', cardId: identity === 'target' ? 'B' : 'A' },
+    value: 'new saved', target: { kind: 'card', cardId: identity === 'target' ? 'B' : 'A' },
   }))
 })
 

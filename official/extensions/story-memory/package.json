@@ -3,11 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "build": "node build.mjs", "check:types": "tsc -p tsconfig.json" },
+  "scripts": {
+    "build": "node build.mjs",
+    "check:types": "tsc -p tsconfig.json"
+  },
   "dependencies": {
     "@loom-studio/ui": "workspace:*",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "lucide-react": "^1.17.0"
   },
   "devDependencies": {

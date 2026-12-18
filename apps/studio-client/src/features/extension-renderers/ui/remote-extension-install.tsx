@@ -132,6 +132,7 @@ export function RemoteExtensionInstall(props: {
               commit: p.commit,
               description: p.description,
             })),
+            ...(previewRes.bundledDependencies ? { bundledDependencies: previewRes.bundledDependencies } : {}),
           } as Preview)
         }
         return
@@ -261,6 +262,18 @@ export function RemoteExtensionInstall(props: {
         <span className={styles.source}>{item.source?.url ?? 'ZIP'}</span>
         {item.commit ? <code>{item.commit.slice(0, 12)}</code> : null}
       </li>)}</ul> : null}
+      {preview?.bundledDependencies && preview.bundledDependencies.length > 0 ? <div className={styles.bundledSection}>
+        <strong>随包依赖 ({preview.bundledDependencies.length})</strong>
+        <ul className={styles.bundledList}>{preview.bundledDependencies.map(dep => (
+          <li key={dep.packageId} className={dep.action === 'conflict' ? styles.bundledConflict : styles.bundledItem}>
+            <span><code>{dep.packageId}</code> · {dep.bundledVersion}</span>
+            <span className={styles.bundledAction}>
+              {dep.action === 'install' ? '将安装' : dep.action === 'skip' ? '已兼容，跳过' : '冲突（保留本地）'}
+            </span>
+            {dep.reason ? <small>{dep.reason}</small> : null}
+          </li>
+        ))}</ul>
+      </div> : null}
       {result && <InstallResultDetails result={result} t={t} />}
       {refreshError && <div role="alert"><p>{t('renderer.flow.refreshFailed')}: {refreshError}</p>
         <Button disabled={busy} onClick={() => { setBusy(true); void refreshInstalled().finally(() => setBusy(false)) }}>{t('renderer.flow.refresh')}</Button>

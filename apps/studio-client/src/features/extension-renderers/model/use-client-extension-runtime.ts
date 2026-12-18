@@ -105,19 +105,15 @@ export function useClientExtensionRuntime(input: {
         if (stale()) return false
         timeline = {
           target: { scope: 'timeline', timelineId: scope.timelineId, branchId: scope.branchId },
-          leases: config.entries.flatMap(entry => {
+          activeInstallationIds: config.entries.flatMap(entry => {
             const installation = result.installations.find(item => item.id === entry.installationId)
             const pkg = catalog.find(item => extensionInstallationId(item.packageId, item.target ?? { kind: 'global' }) === entry.installationId)
             if (!entry.enabled || !installation || !pkg || pkg.participation !== 'timeline'
               || config.timelineId !== scope.timelineId || installation.participation !== 'timeline'
-              || installation.version !== entry.installationVersion || installation.packageId !== entry.packageId
-              || installation.packageVersion !== entry.packageVersion || pkg.version !== entry.packageVersion
+              || installation.packageId !== entry.packageId
               || extensionInstallationId(installation.packageId, installation.target) !== entry.installationId
               || (installation.target.kind === 'card' && installation.target.cardId !== scope.cardId)) return []
-            return [{
-              timelineId: scope.timelineId!, installationId: entry.installationId,
-              installationVersion: entry.installationVersion, generation: entry.generation,
-            }]
+            return [entry.installationId]
           }),
         }
       }
@@ -268,7 +264,6 @@ export function useClientExtensionRuntime(input: {
       unsubscribeEvents = subscribeExtensionEvents({
         onConnected: connected,
         events: {
-          'directories.media.changed': invalidateCardMedia,
           'extensions.changed': () => {
             void queryClient?.invalidateQueries({ queryKey: ['extensions', 'packages'] })
             void refresh()

@@ -40,7 +40,7 @@ async function fixture(kind: 'global' | 'card' = 'global', install = true) {
   const prefix = kind === 'card' ? 'release/' : ''
   const archive = zipSync({
     [`${prefix}manifest.json`]: Buffer.from(JSON.stringify({
-      manifestVersion: 2, id: packageId, version, displayName: 'Scripts', engines: { studio: '^0.1.0' },
+      manifestVersion: 3, id: packageId, version, displayName: 'Scripts', engines: { studio: '^0.1.0' },
       contributes: { loomScripts: [{ id: 'panel', source: './scripts/panel.loom.js' }] },
     })),
     [`${prefix}scripts/panel.loom.js`]: Buffer.from(source),
@@ -75,8 +75,8 @@ describe('saved Extension Script archive export', () => {
       ? Buffer.from((await f.runtime.exportCardBundle({ cardId: f.target.cardId })).artifact.extensionPackages![0]!.archiveBase64, 'base64')
       : await f.exporter(input)
     const files = unzipSync(result)
-    expect(Buffer.from(files[`${f.prefix}scripts/panel.loom.js`]!).toString()).toBe(edited)
-    expect(Buffer.from(files[`${f.prefix}assets/retained.txt`]!).toString()).toBe('unchanged')
+    expect(Buffer.from(files['scripts/panel.loom.js']!).toString()).toBe(edited)
+    expect(Buffer.from(files['assets/retained.txt']!).toString()).toBe('unchanged')
     expect(Buffer.from(unzipSync(f.archive)[`${f.prefix}scripts/panel.loom.js`]!).toString()).toBe(source)
     expect((await f.runtime.getLoomScript({ scriptDocumentId: script.id })).script.owner).toEqual(script.owner)
     expect(Buffer.from(await f.exporter(input))).toEqual(Buffer.from(result))

@@ -5,7 +5,7 @@ import { withStudioServer, callRpc } from './helpers.js'
 const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
 function archive(id: string, icon?: Record<string, unknown>, dependencies?: unknown[]) {
   return Buffer.from(zipSync({
-    'manifest.json': encode({ manifestVersion: 2, id, version: '1.0.0', displayName: id, engines: { studio: '*' }, dependencies,
+    'manifest.json': encode({ manifestVersion: 3, id, version: '1.0.0', displayName: id, engines: { studio: '*' }, dependencies,
       contributes: icon ? { promptResources: [{ id: 'preset', resourceKind: 'preset', source: 'preset.json' }] } : {} }),
     'pixel.png': Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')),
     ...(icon ? { 'preset.json': encode({ format: 'loom.promptResource', schemaVersion: 2, resourceKind: 'preset', metadata: { icon }, rootNode: { id: `${id}.root`, kind: 'module', label: id } }) } : {}),

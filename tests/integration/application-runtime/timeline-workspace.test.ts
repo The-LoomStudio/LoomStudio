@@ -94,7 +94,6 @@ describe('Timeline Workspace foundation', () => {
       const { archive } = await exporting
       await editing
       expect(archive.nodes.map(item => item.body.raw)).toEqual(['Opening'])
-      expect(archive.recoveryPoints?.every(point => archive.nodes.some(item => item.id === point.nodeId))).toBe(true)
       await expect(f.runtime.importTimelineArchive({ source: JSON.stringify(archive) })).resolves.toBeDefined()
       expect((await f.narratives.getPage(f.target)).nodes[0]?.body.raw).toBe('Edited after snapshot')
     } finally { handle.unregister(); await f.close() }
@@ -175,7 +174,6 @@ describe('Timeline Workspace foundation', () => {
       expect([...binary.bytes]).toEqual([0, 255, 128, 42])
       const legacy = JSON.parse(JSON.stringify(archive))
       delete legacy.workspace
-      delete legacy.recoveryPoints
       for (const node of legacy.nodes) { delete node.floor; delete node.workspaceRevisionId }
       for (const branch of legacy.branches) delete branch.workspaceHeadRevisionId
       await expect(f.runtime.importTimelineArchive({ source: JSON.stringify(legacy) })).rejects.toThrow('Workspace block is missing')

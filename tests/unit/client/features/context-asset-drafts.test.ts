@@ -82,8 +82,10 @@ describe('Context Asset editing drafts', () => {
     await expect(pending).resolves.toBe(request.asset.id)
     expect(state.render().nodes).toEqual([saved.rootNode])
     expect(state.onResourceChange).toHaveBeenCalledExactlyOnceWith(saved)
-    expect(state.recordEdit).toHaveBeenCalledWith(expect.objectContaining({ changesetId: kind,
-      anchor: { documentId: 'resource', subjectId: request.asset.id } }))
+    expect(state.recordEdit).toHaveBeenCalledWith(expect.objectContaining({
+      undo: expect.any(Function), redo: expect.any(Function),
+      anchor: { documentId: 'resource', subjectId: request.asset.id },
+    }))
   })
 
   it.each(['message', 'history'] as const)('places a %s beside its containing Message', async kind => {
@@ -174,7 +176,10 @@ describe('Context Asset editing drafts', () => {
     await pendingA
     expect(render('B').nodes[0]?.children?.[0]?.body).toBe('B saved')
     expect(recordEdit).toHaveBeenCalledTimes(1)
-    expect(recordEdit).toHaveBeenCalledWith(expect.objectContaining({ changesetId: 'B' }))
+    expect(recordEdit).toHaveBeenCalledWith(expect.objectContaining({
+      anchor: { documentId: 'resource', subjectId: 'entry' },
+      undo: expect.any(Function), redo: expect.any(Function),
+    }))
     expect(render('A').nodes[0]?.children?.[0]?.body).toBe('A still typing')
     expect(render('A').resources[0]?.version).toBe(2)
   })
@@ -192,7 +197,7 @@ describe('Context Asset editing drafts', () => {
     state.updateAssets.mockResolvedValue({ resource: resource(3, 'Continued draft'), mutation: { changesetId: 'reapply' } })
     await state.render().retryDraft('resource')
     expect(state.get).toHaveBeenCalledExactlyOnceWith('resource')
-    expect(state.updateAssets).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 2 }))
+    expect(state.updateAssets).toHaveBeenCalledWith(expect.objectContaining({ resourceId: 'resource' }))
     expect(state.render().resources[0]?.version).toBe(3)
     expect(state.render().nodes[0]?.children?.[0]?.body).toBe('Continued draft')
   })
@@ -211,7 +216,7 @@ describe('Context Asset editing drafts', () => {
     resolve({ resource: resource(2, 'Remote body') })
     await pending
     expect(state.updateAssets).toHaveBeenCalledWith(expect.objectContaining({
-      expectedVersion: 2,
+      resourceId: 'resource',
       updates: [expect.objectContaining({ label: 'Local label', body: 'Remote body' })],
     }))
     expect(state.render().nodes[0]?.children?.[0]?.label).toBe('Later input')
@@ -250,7 +255,7 @@ describe('Context Asset editing drafts', () => {
     const state = fixture(vi.fn().mockRejectedValue(conflict))
     await expect(state.render().updateContextAsset('entry', { body: 'Unsaved' })).rejects.toBe(conflict)
     expect(state.updateAsset).toHaveBeenCalledWith(expect.objectContaining({
-      expectedVersion: 1, resourceId: 'resource', assetId: 'entry', body: 'Unsaved',
+      resourceId: 'resource', assetId: 'entry', body: 'Unsaved',
     }))
     expect(state.render().nodes[0]?.children?.[0]?.body).toBe('Unsaved')
     await expect(state.render().updateContextAsset('entry', { body: 'Unsaved' })).rejects.toBe(conflict)
@@ -271,7 +276,7 @@ describe('Context Asset editing drafts', () => {
     finishFirst({ resource: resource(2, 'First'), mutation: { changesetId: 'first' } })
     await first
     await vi.waitFor(() => expect(state.updateAsset).toHaveBeenCalledTimes(2))
-    expect(state.updateAsset.mock.calls[1]![0]).toMatchObject({ expectedVersion: 2, body: 'Second' })
+    expect(state.updateAsset.mock.calls[1]![0]).toMatchObject({ body: 'Second' })
     state.render().previewContextAsset('entry', { body: 'Still typing' })
     finishSecond({ resource: resource(3, 'Second'), mutation: { changesetId: 'second' } })
     await second
@@ -295,7 +300,7 @@ describe('Context Asset editing drafts', () => {
     state.updateAssets.mockResolvedValue({ resource: resource(2, 'Batch'), mutation: { changesetId: 'batch' } })
     await state.render().updateContextAssets([{ id: 'entry', partial: { body: 'Batch' } }])
     expect(state.updateAssets).toHaveBeenCalledWith(expect.objectContaining({
-      resourceId: 'resource', expectedVersion: 1, updates: [expect.objectContaining({ assetId: 'entry', body: 'Batch' })],
+      resourceId: 'resource', updates: [expect.objectContaining({ assetId: 'entry', body: 'Batch' })],
     }))
     expect(state.render().draftResourceIds).toEqual([])
     expect(state.render().nodes[0]?.children?.[0]?.body).toBe('Batch')
@@ -308,10 +313,13 @@ describe('Context Asset editing drafts', () => {
     expect(state.recordEdit).not.toHaveBeenCalled()
     state.updateAssets.mockResolvedValue({ resource: resource(2, 'Retained'), mutation: { changesetId: 'retry' } })
     await state.render().retryDraft('resource')
-    expect(state.updateAssets).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 1 }))
+    expect(state.updateAssets).toHaveBeenCalledWith(expect.objectContaining({ resourceId: 'resource' }))
     expect(state.render().draftResourceIds).toEqual([])
     expect(state.render().nodes[0]?.children?.[0]?.body).toBe('Retained')
-    expect(state.recordEdit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ changesetId: 'retry' }))
+    expect(state.recordEdit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      anchor: { documentId: 'resource', subjectId: 'entry' },
+      undo: expect.any(Function), redo: expect.any(Function),
+    }))
   })
 
   it('updates the root node label when renaming a resource root asset', async () => {

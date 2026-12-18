@@ -588,9 +588,9 @@ describe('domain-backed resource VFS', () => {
     const path = '/resources/爱丽丝/人设.md'
     try {
       await f.fs.read([path], signal)
-      await expect(f.fs.write([path, 'Agent的新句'], signal)).rejects.toThrow()
-      expect((await f.fs.read([path], signal)).text).toBe('用户的新句')
-      expect(await f.store.getResource(f.resource.id)).toMatchObject({ version: 2 })
+      await expect(f.fs.write([path, 'Agent的新句'], signal)).resolves.toMatchObject({ version: 3 })
+      expect((await f.fs.read([path], signal)).text).toBe('Agent的新句')
+      expect(await f.store.getResource(f.resource.id)).toMatchObject({ version: 3 })
     } finally { f.engine.close() }
   })
 

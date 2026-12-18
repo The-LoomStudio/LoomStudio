@@ -70,7 +70,7 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
   const refreshProviderAccounts = () => fetchCatalog(accountsKey, readProviderAccounts)
   const refreshAiProviders = () => fetchCatalog(providersKey, () => input.api.aiGateway.listProviders())
   const refreshAiCapabilityProfiles = () => fetchCatalog(capabilitiesKey, readAiCapabilityProfiles)
-  const refreshDefaultModel = () => fetchCatalog(defaultModelKey, () => input.api.providerModels.getDefault())
+  const refreshDefaultModel = () => fetchCatalog(defaultModelKey, () => input.api.providerModels?.getDefault?.() ?? Promise.resolve({ model: null }))
 
   function setProviderAccounts(update: (items: ProviderAccount[]) => ProviderAccount[]) {
     void queryClient.cancelQueries({ queryKey: accountsKey, exact: true })
@@ -244,7 +244,6 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
         if (account.enabledModelIds.includes(model)) return
         await commitAccountUpdate({
           providerProfileId: providerAccountId,
-          expectedVersion: account.version,
           enabledModelIds: [...new Set([...account.enabledModelIds, model])],
         })
         await refreshProviderAccounts()
@@ -325,9 +324,7 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
       const nextModelId = updates.providerModelId?.trim() || current.providerModelId
       await commitAccountUpdate({
         providerProfileId: account.id,
-        expectedVersion: account.version,
         ...(updates.tokenMultiplier !== undefined ? {
-          expectedVersion: current.version,
           tokenMultipliers: { ...account.tokenMultipliers, [current.providerModelId]: updates.tokenMultiplier },
         } : {}),
         enabledModelIds: account.enabledModelIds.map(modelId => modelId === current.providerModelId ? nextModelId : modelId),
@@ -343,7 +340,6 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
       if (!current || !account) return
       await commitAccountUpdate({
         providerProfileId: account.id,
-        expectedVersion: account.version,
         enabledModelIds: account.enabledModelIds.filter(modelId => modelId !== current.providerModelId),
       })
       await refreshProviderAccounts()
@@ -356,13 +352,9 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
     return providerProfile
   }
 
-  async function commitAccountUpdate(request: Omit<Parameters<StudioApi['providerAccounts']['update']>[0], 'expectedVersion'> & { expectedVersion?: number }, nextCredential?: Record<string, string>) {
-    const account = providerAccounts.find(item => item.id === request.providerProfileId)
-    const expectedVersion = request.expectedVersion ?? account?.version
-    if (expectedVersion === undefined) throw new Error(`Provider Profile not found: ${request.providerProfileId}`)
+  async function commitAccountUpdate(request: Parameters<StudioApi['providerAccounts']['update']>[0], nextCredential?: Record<string, string>) {
     const { providerProfile, credentialCleanupFailed } = await input.api.providerAccounts.update({
       ...request,
-      expectedVersion,
       ...(nextCredential && Object.keys(nextCredential).length > 0 ? { credential: nextCredential } : {}),
     })
     publishProviderAccount(providerProfile)

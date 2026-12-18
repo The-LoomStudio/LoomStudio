@@ -63,18 +63,11 @@ describe('Lore tree is the author injection order', () => {
       await store.createResource({ actor, id: 'runtime', resourceKind: 'runtime', rootNode: {
         id: 'runtime-root', kind: 'module', label: 'Runtime', capabilities: { localDepth: 7 },
       } })
-      const edited = await store.mutateResource({ actor, resourceId: 'lore', expectedVersion: 1,
+      await store.mutateResource({ actor, resourceId: 'lore', expectedVersion: 1,
         mutations: [{ kind: 'node.update', nodeId: 'text', patch: { body: 'changed' } }],
       })
-      const historyBefore = engine.database.prepare('SELECT before_json FROM prompt_resource_node_revisions WHERE changeset_id = ? AND node_id = ?')
-        .get(edited.commit.changesetId, 'text')
-      expect(JSON.stringify(historyBefore)).not.toContain('localDepth')
-      await store.revertChangeset({ actor, changesetId: edited.commit.changesetId, expectedVersion: 2 })
-      expect((await store.getResource('lore'))?.rootNode.children?.[0]?.capabilities).toEqual({ targetAnchorId: '@lore.stable' })
       expect((await store.getResource('lore'))?.rootNode.children?.[0]?.capabilities).toEqual({ targetAnchorId: '@lore.stable' })
       expect((await store.getResource('runtime'))?.rootNode.capabilities).toEqual({ localDepth: 7 })
-      expect(engine.database.prepare('SELECT before_json FROM prompt_resource_node_revisions WHERE changeset_id = ? AND node_id = ?')
-        .get(edited.commit.changesetId, 'text')).toEqual(historyBefore)
     } finally { await engine.close() }
   })
 })

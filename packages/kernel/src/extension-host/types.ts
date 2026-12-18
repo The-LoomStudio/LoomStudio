@@ -169,15 +169,22 @@ export type ExtensionHostOptions = {
     update(input: {
       packageId: string
       payloadId: string
-      expectedVersion: number
+      /** @deprecated Optimistic-lock version checks are retired. */
+      expectedVersion?: number
       payload: ExtensionPortablePayloadDraft
     }): Promise<ExtensionPortablePayload>
-    delete(input: { packageId: string; payloadId: string; expectedVersion: number }): Promise<void>
+    delete(input: {
+      packageId: string
+      payloadId: string
+      /** @deprecated Optimistic-lock version checks are retired. */
+      expectedVersion?: number
+    }): Promise<void>
     replaceCardBindings(input: {
       ownerInstallationId?: string
       packageId: string
       cardId: string
-      expectedVersion: number
+      /** @deprecated Optimistic-lock version checks are retired. */
+      expectedVersion?: number
       payloadIds: string[]
     }): Promise<{ cardVersion: number }>
   }
@@ -209,7 +216,7 @@ export type ExtensionHostOptions = {
     init: RequestInit | undefined,
     owner: { packageId: string; moduleId: string; instanceId: string },
   ) => Promise<Response>
-  buildPrompt?: (input: import('@loom-studio/extension-sdk').ExtensionPromptBuildInput, target: ExtensionInstallationTarget, packageId: string, lease?: import('@loom-studio/extension-sdk').ExtensionTimelineLease, observation?: ExtensionObservationContext) =>
+  buildPrompt?: (input: import('@loom-studio/extension-sdk').ExtensionPromptBuildInput, target: ExtensionInstallationTarget, packageId: string, timelineId?: string, observation?: ExtensionObservationContext) =>
     Promise<import('@loom-studio/extension-sdk').ExtensionPromptBuildResult>
   registerPromptProcessor?(processor: import('@loom-studio/extension-sdk').ExtensionPromptProcessor, owner: {
     packageId: string
@@ -250,21 +257,20 @@ export type ExtensionHostOptions = {
     target: ExtensionInstallationTarget
   }, initialize?: import('@loom-studio/extension-sdk').ExtensionStateInitializer): Disposable
   runTimelineWork?<T>(
-    input: { timelineId: string; branchId: string; installationId: string; packageVersion: string; signal?: AbortSignal },
-    work: (execution: { lease: import('@loom-studio/extension-sdk').ExtensionTimelineLease; signal: AbortSignal;
+    input: { timelineId: string; branchId: string; installationId: string; signal?: AbortSignal },
+    work: (execution: { signal: AbortSignal;
       narrativeSource?: import('@loom-studio/extension-sdk').ExtensionTimelineExecution['narrativeSource'] }) => Promise<T>,
   ): Promise<T>
   beginTimelineWork?(
-    input: { timelineId: string; installationId: string; packageVersion: string; signal?: AbortSignal },
-  ): Promise<{ lease: import('@loom-studio/extension-sdk').ExtensionTimelineLease; signal: AbortSignal; dispose(): void; run<T>(work: () => T): T }>
-  assertTimelineWork?(lease: import('@loom-studio/extension-sdk').ExtensionTimelineLease): Promise<void>
+    input: { timelineId: string; installationId: string; signal?: AbortSignal },
+  ): Promise<{ timelineId: string; installationId: string; signal: AbortSignal; dispose(): void; run<T>(work: () => T): T }>
   canRunTimelineWork?(input: { timelineId: string; installationId: string }): Promise<boolean>
   listTimelineTargets?(input: { installationId: string }): Promise<import('@loom-studio/extension-sdk').ExtensionTimelineTarget[]>
   subscribeTimelineTargets?(input: { installationId: string }, listener: () => void): { dispose(): void }
-  readStateDefinitions?(target: Extract<ExtensionStateTarget, { scope: 'timeline' }>, owner: { packageId: string; lease: import('@loom-studio/extension-sdk').ExtensionTimelineLease }): Promise<{ version: number; bindings: Array<{ path: string; schema: import('@loom-studio/shared').JsonObject; installationId?: string }> }>
-  migrateState?(input: import('@loom-studio/extension-sdk').ExtensionStateDefinitionMigration, owner: { packageId: string; lease: import('@loom-studio/extension-sdk').ExtensionTimelineLease }): Promise<ExtensionStateMutationResult>
-  readState?(target: ExtensionStateTarget, owner: { packageId: string; moduleId: string; instanceId: string; lease?: import('@loom-studio/extension-sdk').ExtensionTimelineLease }): Promise<ExtensionStateSnapshot>
-  writeState?(input: ExtensionStateMutationInput, owner: { packageId: string; moduleId: string; instanceId: string; lease?: import('@loom-studio/extension-sdk').ExtensionTimelineLease }): Promise<ExtensionStateMutationResult>
+  readStateDefinitions?(target: Extract<ExtensionStateTarget, { scope: 'timeline' }>, owner: { packageId: string; timelineId: string; installationId: string }): Promise<{ version: number; bindings: Array<{ path: string; schema: import('@loom-studio/shared').JsonObject; installationId?: string }> }>
+  migrateState?(input: import('@loom-studio/extension-sdk').ExtensionStateDefinitionMigration, owner: { packageId: string; timelineId: string; installationId: string }): Promise<ExtensionStateMutationResult>
+  readState?(target: ExtensionStateTarget, owner: { packageId: string; moduleId: string; instanceId: string }): Promise<ExtensionStateSnapshot>
+  writeState?(input: ExtensionStateMutationInput, owner: { packageId: string; moduleId: string; instanceId: string }): Promise<ExtensionStateMutationResult>
   canAccessState?(target: ExtensionStateTarget, installation: ExtensionInstallationTarget): Promise<boolean>
   registerAgentToolHandler?(
     toolId: string,

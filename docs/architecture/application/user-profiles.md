@@ -40,4 +40,4 @@ Card.userName 保留为作者字段，不参与玩家名称回退；旧 Timeline
 
 ## 验证
 
-`tests/integration/application-runtime/user-profiles.test.ts` 验证模板 CRUD、CAS、数据库重开和媒体失败原子性；`default-preset.test.ts` 验证故事副本、State 编辑后的真实 Runtime 到测试 Gateway 消费、分支隔离与撤销、Timeline 归档往返、旧故事、作者组件引用及角色包往返。`tests/unit/client/new-story-extensions.test.ts` 验证启动草稿与取消无写入；`state-panel-source.test.ts` 验证只读内置候选和作者保存边界；`user-profiles.test.ts` 验证模板保存失败及上传重试。不替代真实浏览器、真实 Provider 与人工 UI 验收。
+`tests/integration/application-runtime/user-profiles.test.ts` 验证模板 CRUD、CAS、数据库重开和媒体失败原子性；`default-preset.test.ts` 验证故事副本、State 编辑后的真实 Runtime 到测试 Gateway 消费、分支隔离与撤销、Timeline 归档往返、旧故事、作者组件引用及角色包往返。`tests/unit/client/features/new-story-extensions.test.ts` 验证启动草稿与取消无写入；`state-panel-source.test.ts` 验证只读内置候选和作者保存边界；`user-profiles.test.ts` 验证模板保存失败及上传重试。不替代真实浏览器、真实 Provider 与人工 UI 验收。

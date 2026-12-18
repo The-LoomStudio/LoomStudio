@@ -17,7 +17,7 @@ Client 的跨 Feature 入口。先看 [Workspace README 的 FSD 与状态归属]
 
 改动入口：启动、Provider 或路由前置条件改 `main.tsx`；跨 Feature 组合、导航和面板接线改 `app.tsx` / `use-studio-state.ts`；领域行为回到对应 Feature；展示布局留在 Page/Widget。跨层合同见[系统总览](../../../../docs/architecture/system-overview.md)。
 
-相关验证入口：[启动装配](../../../../tests/unit/client/studio-startup.test.ts)、[useStudioState](../../../../tests/unit/client/use-studio-state.test.ts)、[工作区导航](../../../../tests/unit/client/studio-workspace-navigation.test.ts)。按实际改动选择；这些路径只是定位入口。
+相关验证入口：[启动装配](../../../../tests/unit/client/app/studio-startup.test.ts)、[useStudioState](../../../../tests/unit/client/app/use-studio-state.test.ts)、[工作区导航](../../../../tests/unit/client/shared/studio-workspace-navigation.test.ts)。按实际改动选择；这些路径只是定位入口。
 
 ## 多层浏览状态接线
 

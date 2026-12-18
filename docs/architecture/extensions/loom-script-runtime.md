@@ -134,7 +134,7 @@ Inline Mount 只替换渲染投影中的目标范围，不修改 Canonical Narra
 - 原生 Worker 已接通；持久 QuickJS、独立进程以及通用 iframe 后台执行器尚未接通；Shadow DOM 是 Renderer 适配器，不是代码隔离；
 - Timeline 工作区文件尚无正式 Script 执行入口；现有 `workspace` Owner / Mount 不是 Timeline 树中文件的引用；
 - 安装专属配置、Records、RPC、包文件路径，以及需要 Timeline adoption lease 的 Narrative / Agent Task / VFS 接口尚未完成 Script 适配；
-- 定向测试覆盖版本采用、授权、重复导入、原位编辑导出、Client/Server 生命周期、依赖顺序与取消、RPC 与原 Host 契约；2026-10-23 [Worker 浏览器探针](../../../tests/probes/client/worker-runtime.md)覆盖真实线程执行与清理，不代表完整管理 UI 或所有运行环境均已验收。早期 iframe 探针只证明其当时覆盖的渲染路径；
+- 定向测试覆盖版本采用、授权、重复导入、原位编辑导出、Client/Server 生命周期、依赖顺序与取消、RPC 与原 Host 契约；2026-10-23 的 Worker 浏览器探针覆盖真实线程执行与清理，不代表完整管理 UI 或所有运行环境均已验收。早期 iframe 探针只证明其当时覆盖的渲染路径；
 - Marker selector 尚无正式数据源；Standalone Script inline Renderer 使用 Text Pipeline 的稳定 Match 数据源。
 
 实现入口：

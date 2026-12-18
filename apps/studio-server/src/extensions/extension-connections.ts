@@ -220,7 +220,7 @@ export function createExtensionConnectionService(options: {
         id: profileId,
         type: documentType,
         content: next as unknown as JsonObject,
-        expectedVersion: existing ? existing.version : 'new',
+        ...(existing ? {} : { ifNotExists: true }),
         actor: { kind: 'extension', id: packageId },
         reason: 'extension.connections.save',
         meta: {
@@ -257,7 +257,6 @@ export function createExtensionConnectionService(options: {
     }
     await options.documents.delete({
       id: existing.id,
-      expectedVersion: existing.version,
       actor: { kind: 'extension', id: existing.content.packageId },
       reason: 'extension.connections.delete',
     })

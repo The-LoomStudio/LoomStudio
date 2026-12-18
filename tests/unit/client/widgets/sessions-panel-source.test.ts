@@ -187,9 +187,9 @@ function fixture(kind: 'timeline' | 'session') {
     for (const effect of hooks.effects.splice(0)) effect()
     return tree
   }
-  const allButton = render().find(element => text(element.props.children) === props.t('misc.sessions.scope.showAll') && typeof element.props.onClick === 'function')!
-  ;(allButton.props.onClick as () => void)()
   if (kind === 'session') {
+    const allButton = render().find(element => text(element.props.children) === props.t('misc.sessions.scope.showAll') && typeof element.props.onClick === 'function')
+    if (allButton) (allButton.props.onClick as () => void)()
     const select = render().find(element => element.type === 'button'
       && elements(element.props.children).some(child => child.type === 'strong'
         && (Array.isArray(child.props.children) ? child.props.children.includes(session.title) : child.props.children === session.title)))
@@ -269,18 +269,19 @@ describe('Session panel preview source isolation', () => {
       for (const effect of hooks.effects.splice(0)) effect()
       return result
     }
-    const current = render()
+    const all = render()
     const currentTitle = view === 'timelines' ? 'CURRENT_STORY' : 'CURRENT_SESSION'
     const otherTitle = view === 'timelines' ? 'OTHER_STORY' : 'OTHER_SESSION'
-    const currentText = current.map(element => text(element.props.children)).join(' ')
+    const allText = all.map(element => text(element.props.children)).join(' ')
+    expect(allText).toContain(currentTitle)
+    expect(allText).toContain(otherTitle)
+    if (view === 'sessions') expect(allText).toContain('STANDALONE_SESSION')
+    const toggle = all.find(element => text(element.props.children) === props.t('misc.sessions.scope.currentOnly') && typeof element.props.onClick === 'function')!
+    ;(toggle.props.onClick as () => void)()
+    const currentText = render().map(element => text(element.props.children)).join(' ')
     expect(currentText).toContain(currentTitle)
     expect(currentText).not.toContain(otherTitle)
     expect(currentText).not.toContain('STANDALONE_SESSION')
-    const toggle = current.find(element => text(element.props.children) === props.t('misc.sessions.scope.showAll') && typeof element.props.onClick === 'function')!
-    ;(toggle.props.onClick as () => void)()
-    const allText = render().map(element => text(element.props.children)).join(' ')
-    expect(allText).toContain(otherTitle)
-    if (view === 'sessions') expect(allText).toContain('STANDALONE_SESSION')
   })
 
   it.each(['archive', 'chat'] as const)('retains a committed %s and retries only its post-import completion', async kind => {
@@ -340,7 +341,7 @@ describe('Session panel preview source isolation', () => {
     const detail = () => f.render().find(element => 'onRetryPreview' in element.props)!
     expect(detail().props.previewLoading).toBe(true)
     await flushMicrotasks()
-    expect(detail().props.previewError).toBe('Preview unavailable')
+    await vi.waitFor(() => expect(detail().props.previewError).toBe('Preview unavailable'))
     detail()
     expect(kind === 'timeline' ? f.a.getPage : f.a.getTranscript).toHaveBeenCalledOnce()
     ;(detail().props.onRetryPreview as () => void)()
@@ -394,7 +395,7 @@ describe('Session panel preview source isolation', () => {
     expect(remove).not.toHaveBeenCalled()
     ;(detail.props.onDelete as () => void)()
     confirmDeletion(f)
-    await vi.waitFor(() => expect(remove).toHaveBeenCalledExactlyOnceWith(timeline.id))
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledExactlyOnceWith(timeline.id, { permanent: false }))
   })
 
   it('does not delete a bound Session twice when it and its Timeline are selected together', async () => {
@@ -413,7 +414,7 @@ describe('Session panel preview source isolation', () => {
     click(f.render().find(element => element.type === 'button'
       && elements(element.props.children).some(child => child.props.children === f.props.t('sessions.batchDelete', { count: 3 }))))
     confirmDeletion(f)
-    await vi.waitFor(() => expect(f.props.onDeleteTimeline).toHaveBeenCalledExactlyOnceWith(timeline.id))
+    await vi.waitFor(() => expect(f.props.onDeleteTimeline).toHaveBeenCalledExactlyOnceWith(timeline.id, { permanent: false }))
     expect(f.props.onDeleteAgentSession).toHaveBeenCalledExactlyOnceWith(session.id)
   })
 
