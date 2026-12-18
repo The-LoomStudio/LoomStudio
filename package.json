@@ -66,7 +66,7 @@
     "babel-plugin-react-compiler": "1.0.0",
     "fast-check": "4.10.0",
     "fflate": "0.8.3",
-    "happy-dom": "20.14.6",
+    "happy-dom": "21.0.4",
     "knip": "6.56.2",
     "mitata": "1.0.34",
     "oxlint": "1.98.0",
@@ -79,7 +79,7 @@
     "tsx": "4.23.16",
     "typescript": "7.1.2",
     "vite": "8.4.4",
-    "vitest": "4.1.11"
+    "vitest": "5.1.2"
   },
   "pnpm": {
     "patchedDependencies": {
