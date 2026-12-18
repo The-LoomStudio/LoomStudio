@@ -12,15 +12,15 @@ Application / UI:
   第一方 AIRP 领域体验与交互。
 ```
 
-以下是当前已落地的编辑、提交与渲染合同；页面设计旧稿保留在 历史讨论归档（`docs/archive/discussion/application/ui/README.md`），当前 UI 演进从 Plan 进入。
+以下是当前已落地的编辑、提交与渲染合同；页面设计旧稿已迁出本仓库，保留于上层 LoomProject 工作区归档目录，当前 UI 演进由上层工作区计划承接。
 
 ## 位置、缓存与草稿
 
 - 面板、Timeline/Branch 和明确的资源目标由 Shell 的[导航合同](../../ui/navigation-and-routing.md)持有；关闭面板不等于销毁已访问宿主。导航只保存位置，不保存业务正文或未提交草稿。
 - Prompt Resource、Lore Mount 与 Preset Tool Mount 的正式远端状态由 TanStack Query 管理。资源工作台的输入通过 feature 草稿投影显示，不把未保存文本写进 Query Cache。
 - Context Asset 草稿按 endpoint scope 和 resource ID 隔离，记录首次编辑时实际显示的资源版本与节点字段修改。同一页面内切换资源不静默丢弃失败草稿；浏览器刷新后的草稿恢复没有持久化合同。
-- 远端刷新仍能接收 Agent 的提交，但不覆盖已有草稿。普通失焦保存使用编辑基线版本；过期版本拒绝提交并保留输入，不自动改用最新版本覆盖远端。
-- 用户明确选择重新应用时，先读取最新资源，只合并本次提交的已编辑字段，再做版本检查。未编辑字段沿用最新值，读取/保存期间的新输入继续保留；远端节点已删除时失败，不复活节点。用户也可明确放弃本地修改。
+- 远端刷新仍能接收 Agent 的提交，但不覆盖已有草稿；客户端检测到远端版本变化时提示冲突并保留输入，不自动覆盖远端。服务端常规 CRUD 写入默认采用单机 FIFO 事务内的 last-write-wins（不再依赖 `expectedVersion` 乐观锁拒收），客户端提交成功后通过内存 `useEditHistory` 撤销栈记录 before/after 补丁以支持本地 Undo/Redo。
+- 用户明确选择重新应用时，先读取最新资源，只合并本次提交的已编辑字段后提交。未编辑字段沿用最新值，读取/保存期间的新输入继续保留；远端节点已删除时失败，不复活节点。用户也可明确放弃本地修改。
 
 `useAsyncOperations.run()` 记录错误并继续抛出，依赖成功/失败的保存调用必须保留这一语义。`runReported()` 只用于报告型边界，不能把其正常返回当作 mutation 成功。远端写入成功后的列表刷新失败不撤销真实提交，也不能丢失已创建对象的身份或诱导重复创建。
 
@@ -50,7 +50,7 @@ NarrativeTimeline 使用 TanStack Virtual 动态测量消息高度，消息以�
 
 ## 实现与验证入口
 
-- [草稿与重新应用](../../../../apps/studio-client/src/features/prompt-resources/model/use-context-assets.ts)，[交错与失败测试](../../../../tests/unit/client/features/context-asset-drafts.test.ts)
+- [草稿与重新应用](../../../../apps/studio-client/src/features/prompt-resources/model/use-context-assets.ts)，[编辑撤销栈](../../../../apps/studio-client/src/features/edit-history/model/use-edit-history.ts)，[交错与失败测试](../../../../tests/unit/client/features/context-asset-drafts.test.ts)
 - [异步操作边界](../../../../apps/studio-client/src/shared/hooks/use-async-operations.ts)
 - [Narrative提交与恢复](../../../../apps/studio-client/src/features/narrative-runtime/model/use-narrative-runtime.ts)，[失败与重投递测试](../../../../tests/unit/client/features/narrative-submit-failure.test.ts)
 - [正文窗口与编辑](../../../../apps/studio-client/src/widgets/narrative-timeline/narrative-timeline.tsx)，[缓冲偏好](../../../../apps/studio-client/src/shared/studio-shell/appearance-store.ts)

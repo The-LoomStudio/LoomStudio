@@ -73,8 +73,8 @@ Loom Script 的 mount/update 串行执行；能力响应不进入这条队列，
 
 ## 验证入口
 
-- `tests/unit/client/iframe-channel.test.ts`：超时、隔离端口、卸载和通知预算。
-- `tests/unit/client/loom-script-renderer-runtime.test.ts`：并发投影、实例更新和回收。
-- `tests/unit/client/client-extension-host.test.ts`：声明／授权与旧 ctx 撤销。
+- `tests/unit/client/shared/iframe-channel.test.ts`：超时、隔离端口、卸载和通知预算。
+- `tests/unit/client/features/loom-script-renderer-runtime.test.ts`：并发投影、实例更新和回收。
+- `tests/unit/client/features/client-extension-host.test.ts`：声明／授权与旧 ctx 撤销。
 - `tests/integration/studio-server/extension-ui-grants.test.ts`：RPC 校验、默认拒绝、重启持久化和撤销。
 - 浏览器探针（已移出仓库）：真实 iframe、SDK、异步 mount、导航和尺寸；不读取真实业务数据。

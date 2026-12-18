@@ -14,7 +14,6 @@ tests/
   ├── integration/   # 真实 Runtime、SQLite、Server 和跨端调用
   │   └── client/    # 客户端逻辑与真实 HTTP/SSE 协作
   ├── stress/        # 显式运行的容量与性能阈值门禁
-  ├── probes/        # 测量与手动浏览器诊断，不参与默认 CI
   ├── extensions/    # 独立发布扩展的测试，不属于主应用 CI
   ├── fixtures/      # 静态样本、宿主维护的测试扩展
   └── support/       # 已有多个消费者的共享测试夹具
@@ -30,14 +29,13 @@ tests/
 
 | 命令 | 实际范围 |
 | --- | --- |
-| `pnpm test` | 主应用全部自动化回归，不含独立扩展、stress、probes |
+| `pnpm test` | 主应用全部自动化回归，不含独立扩展、stress |
 | `pnpm test:fast` | Shared 单元测试及 contract；不是所有单元测试的别名 |
 | `pnpm test:runtime` | `unit/application-runtime` 与 `integration/application-runtime` |
 | `pnpm test:client` | `unit/client` 与 `integration/client` |
 | `pnpm test:server` | `unit/studio-server` 与 `integration/studio-server` |
 | `pnpm test:real` | `integration/pipeline`，使用真实本地调用链和 Fake Provider，不访问真实模型 |
 | `pnpm test:stress` | 仅 `stress`，包含显式性能阈值 |
-| `pnpm test:probes` | `probes/**/*.test.ts` 的测量，不包含 `.browser.ts(x)` 手动诊断 |
 | `pnpm benchmark:context-assets` | mitata 纯模型基准，独立于 Vitest 门禁 |
 | `pnpm check:types` | 全仓包复合构建、Client 与测试类型契约硬性门禁（`tsc -b && tsc -p apps/studio-client/tsconfig.json --noEmit && tsc -p tests/tsconfig.json`） |
 | `pnpm check:all` | 综合检查工作区一致性与全仓类型契约 |
@@ -48,7 +46,7 @@ tests/
 
 `pnpm check:types` 统一执行全仓 Project References 复合构建（`tsc -b`）、客户端类型检查（`tsc -p apps/studio-client/tsconfig.json --noEmit`）与测试类型检查（`tsc -p tests/tsconfig.json`），是全仓类型一致性的最高门禁，可防止本地因别名直通而漏报 `packages/` 编译失败。`pnpm test:typecheck` 仅独立检查主应用测试及其引用源码的类型契约；全仓基础编译基线与测试环境均对齐至 ES2024 与 DOM 规范。内部包通过源码映射解析，不以旧构建产物代替。
 
-The World 与 ST Data Compat 独立发布。检出对应扩展源码后，可用 `pnpm test:extensions` 和 `pnpm test:extensions:typecheck` 运行本仓库保留的扩展验证；只运行某个扩展时，在前者后附 `tests/extensions/the-world` 或 `tests/extensions/st-data-compat`。这些命令不是主应用门禁，不会自动下载扩展。主应用仍验证 Extension Host 和扩展安装、重载、卸载契约，使用自身维护的测试夹具。
+The World 与 ST Data Compat 独立发布。检出对应扩展源码后，可用 `pnpm test:extensions` 和 `pnpm test:extensions:typecheck` 运行本仓库保留的扩展验证；只运行某个扩展时，可按仓库内实际目录附 `tests/extensions/the-world` 或 `tests/extensions/story-memory`。这些命令不是主应用门禁，不会自动下载扩展。主应用仍验证 Extension Host 和扩展安装、重载、卸载契约，使用自身维护的测试夹具。
 
 主应用的 [GitHub Actions 配置](../../.github/workflows/ci.yml) 在 push、pull request、手动或可复用工作流触发时，检查 job 依次运行 `check:workspace`、`build`、Client build、`lint`、`test:typecheck` 和 `test`。独立的三平台 release-smoke job 构建主应用、验证静态文件与认证、准备发行目录并执行冒烟检查；它不发布产物，也不运行独立扩展测试。Node 和 pnpm 版本分别来自 `.node-version` 与 `package.json`。
 
@@ -59,7 +57,7 @@ The World 与 ST Data Compat 独立发布。检出对应扩展源码后，可用
    - ✅ `it('emits docs.changed after document commit')`
    - ❌ `it('stage 5 path works')`
 3. **不要为了过测试而写没有断言的测试**:
-   - 不要写只 `console.info` 的 performance 测试。要么给它加上严格阈值放到回归里，要么放到 `probes/`。
+   - 不要写只 `console.info` 的 performance 测试。要么给它加上严格阈值放到回归里，要么在临时脚本中单独测量。
 4. **断言当前合同，不锁定无关细节**：验证消息内容时，不用包括遥测、运行状态的总行数代替；
    但测量记录、失败边界等本身是目标时，应单独断言它们。更新旧预期前先核对实现与正式合同。
 5. **相似场景不一定重复**：Store 原子性、Runtime 业务行为、HTTP 身份边界各有不同风险。
@@ -101,7 +99,7 @@ The World 与 ST Data Compat 独立发布。检出对应扩展源码后，可用
 维护测试时先取得相关基线，保留失败原因；不得以删除断言、宽泛 mock、`.skip` 或增加超时制造通过。
 局部修改跑直接覆盖的文件，公共夹具或运行配置变更扩大到其消费者。
 Vitest 通过、TypeScript 通过、客观浏览器诊断和人工视觉验收是四种不同证据。
-`probes/client/` 的浏览器模块需要单独入口与实际运行；其存在不证明当前版本已验收，
+浏览器探针（已移出本仓库）需要单独入口与实际运行；其存在不证明当前版本已验收，
 更不能因内容与 mock 测试相似就认定冗余。
 会话恢复浏览器探针运行真实 React 生命周期，但使用内存 API，不替代真实后端端到端验证。
 

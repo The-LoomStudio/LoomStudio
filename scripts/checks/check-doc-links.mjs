@@ -288,6 +288,49 @@ for (const markdownFile of markdownFiles) {
       })
     }
   }
+
+  const maskedContent = maskMarkdownBlocks(content)
+  const backtickPattern = /`([^`\n]+)`/gu
+  const isFormalDocsFile = markdownFile.startsWith(`${docsRoot}${path.sep}`)
+
+  for (const match of maskedContent.matchAll(backtickPattern)) {
+    const rawCode = match[1].trim()
+    let reason = null
+
+    if (
+      /^(?:docs\/(?:archive|workbench)\/|(?:\.\.\/)+(?:archive|workbench)\/)/u.test(
+        rawCode,
+      )
+    ) {
+      reason =
+        'migrated archive/workbench path must not be referenced as a repository path'
+    } else if (
+      isFormalDocsFile &&
+      /^(?:docs|tests)\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*(?:#[^\s`]+)?$/u.test(
+        rawCode,
+      ) &&
+      !rawCode.includes('...') &&
+      !rawCode.includes('…')
+    ) {
+      const targetWithoutFragment = rawCode.split('#', 1)[0]
+      const targetPath = path.join(repositoryRoot, targetWithoutFragment)
+
+      if (!existsSync(targetPath)) {
+        reason = 'missing backticked repository path'
+      } else if (!hasExactPathCase(targetPath)) {
+        reason = 'backticked path casing does not match the filesystem'
+      }
+    }
+
+    if (reason) {
+      brokenLinks.push({
+        file: path.relative(repositoryRoot, markdownFile),
+        line: lineNumberAt(content, match.index),
+        target: rawCode,
+        reason,
+      })
+    }
+  }
 }
 
 if (brokenLinks.length > 0) {

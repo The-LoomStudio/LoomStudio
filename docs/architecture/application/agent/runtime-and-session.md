@@ -81,7 +81,7 @@ Agent 主动读取与 ToolResult 的生命周期由 Runtime 管理，不等于 P
 
 `completeAgentSessionHandoff` 保存已生成的工作摘要，不负责生成摘要。计数 CAS 和 Store 内的安全边界校验保证不会在运行 / 暂停的 Run 或未完成工具组中提交交接。提交后旧段退出投影，摘要进入 `@memory.session`，原始记录仍可查询；后续 resume 不复活交接前的失败任务。剧情采用通知与失败收据见 [默认剧情上下文来源](../extension/narrative-context.md)。
 
-`session-summary.ts` 沿当前 Session 的固定上下文执行自我交接，仅任务期间开放提交工具；支持全文替换/patch、5000 Token 默认上限、可配置缓冲及同步/异步。来源与历史压缩边界由宿主确定，结果和共享 MEMORY 在安全边界通过同一事务采用；失败不清理历史。正常游玩在下一条正式正文输入持久化后触发；无楼层 Session 在下一输入前检查上轮 Token 压力。已采用版本持久化，未采用任务重启后丢弃。默认共享文件通过 `@memory.workspace` 注入，摘要通过 `@memory.session` 注入；自定义 Preset 需显式挂载锚点。具体接口、调度默认值和验证边界见 实施记录（`docs/archive/plans/session-summary-implementation-plan.md`）。
+`session-summary.ts` 沿当前 Session 的固定上下文执行自我交接，仅任务期间开放提交工具；支持全文替换/patch、5000 Token 默认上限、可配置缓冲及同步/异步。来源与历史压缩边界由宿主确定，结果和共享 MEMORY 在安全边界通过同一事务采用；失败不清理历史。正常游玩在下一条正式正文输入持久化后触发；无楼层 Session 在下一输入前检查上轮 Token 压力。已采用版本持久化，未采用任务重启后丢弃。默认共享文件通过 `@memory.workspace` 注入，摘要通过 `@memory.session` 注入；自定义 Preset 需显式挂载锚点。具体接口、调度默认值和验证边界已收拢为当前实现（历史实施记录已迁至上层 LoomProject 工作区归档目录）。
 
 
 ## 5. 持久化与恢复边界
@@ -111,11 +111,11 @@ Run 状态记录中的版本化 `recovery` 保存原请求、实际 Branch、Pro
 
 ## 6. Narrative 边界
 
-特殊 Timeline Session 持有唯一内容历史。Narrative Header、分支、楼号、材料版本和 `entryId` 正文索引保留；索引不再保存第二份正文。副 Session 仍独立持有自己的过程，通过正文只读 API 采样不会获得主会话工具记录。
+特殊 Timeline Session 持有主会话工作与运行历史；Narrative Header、分支、楼号、材料版本与正文节点（`narrative_nodes` 直接持有 `body_format`/`body_raw` 正文权威）由 Narrative Store 管理，不再关联 canonical Transcript Entry 读取正文。副 Session 仍独立持有自己的过程，通过正文只读 API 采样不会获得主会话工具记录。
 
-`application.appendNarrativeInput` 原子提交 canonical user message 与正文索引，并开启轮次；随后以 `narrativeTarget.inputNodeId` 启动 Run。Loop 复用已保存 user Entry，投递失败保留输入且不重复追加。讨论直接向同 Session 发消息，归当前轮次；首轮前属于准备阶段。
+`application.appendNarrativeInput` 原子提交 canonical user message 与正文节点，并开启轮次；随后以 `narrativeTarget.inputNodeId` 启动 Run。Loop 复用已保存 user Entry，投递失败保留输入且不重复追加。讨论直接向同 Session 发消息，归当前轮次；首轮前属于准备阶段。
 
-声明式模式提供 `declare_narrative`，只声明下一条完整普通 Assistant 内容为正文，采用后允许继续调用工具，未声明的普通回复结束 Run。自动模式只在扮演执行中采用普通 Assistant 文本；讨论回复、工具 JSON 与 reasoning 不进入正文。partial / length 续段保存逻辑身份，完整消息与正文索引同事务采用，checkpoint 保存声明的消费状态。编辑仍使用已有正文编辑能力，不改写历史工具事实。`application.deleteNarrativeNode` 仅允许删除当前分支的最新末尾节点（校验 `branch.headNodeId === nodeId === expectedHeadNodeId`），通过事务内 `restoreBranch` 将分支 `headNodeId` 回退到父节点并同步恢复父节点的 State / Workspace 版本引用，不物理抹除底层不可变历史节点或 Transcript 记录。
+声明式模式提供 `declare_narrative`，只声明下一条完整普通 Assistant 内容为正文，采用后允许继续调用工具，未声明的普通回复结束 Run。自动模式只在扮演执行中采用普通 Assistant 文本；讨论回复、工具 JSON 与 reasoning 不进入正文。partial / length 续段保存逻辑身份，完整消息与正文节点同事务采用，checkpoint 保存声明的消费状态。编辑仍使用已有正文编辑能力，不改写历史工具事实。`application.deleteNarrativeNode` 仅允许删除当前分支的最新末尾节点（校验 `branch.headNodeId === nodeId === expectedHeadNodeId`），通过事务内 `restoreBranch` 将分支 `headNodeId` 回退到父节点并同步恢复父节点的 State / Workspace 版本引用，不物理抹除底层不可变历史节点或 Transcript 记录。
 
 一轮包含扮演输入及下一次扮演前的所有 Run、指导和修订；Swipe 切换整段采用位置，同时恢复 State / Workspace。旧楼层 Fork 共享既有工作前缀。辅助执行携带固定来源与采用游标；候选或内容版本变化后拒绝过期写入。辅助会话的有效工作历史和工作摘要同样按来源过滤，原始事实保留。
 

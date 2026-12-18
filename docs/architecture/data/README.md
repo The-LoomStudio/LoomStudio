@@ -35,7 +35,7 @@ Prompt Resource 使用当前 schema namespace `application.prompt-resource@9`。
 - Kernel 如何通过 RPC 暴露数据能力记录在 [`../kernel/`](../kernel/)；
 - UI Undo/Redo history 不等同于 Document Store 的持久化历史。
 
-数据层历史设计过程保留在 讨论归档（`docs/archive/discussion/README.md`），当前演进从 Plan 进入。具体专题在与当前实现逐项核对后再晋升，本目录不复制候选设计。
+数据层历史设计过程已迁出本仓库，保留于上层 LoomProject 工作区归档目录，当前演进从上层工作区计划进入。具体专题在与当前实现逐项核对后再晋升，本目录不复制候选设计。
 
 本地路径、Blob、Source Artifact 与 Media Asset 的已实现边界见 [`local-storage-and-assets.md`](local-storage-and-assets.md)。
 
@@ -54,7 +54,7 @@ Studio Server 当前创建一个 `@loom-studio/kernel`（`data-engine`）SQLite 
 当前 namespace 版本记录在 `schema_migrations(namespace, version)`，不再使用单一 `PRAGMA user_version`。当前已注册：
 
 - `platform.data-engine@1`：`schema_migrations` 与通用 `changesets` Commit Journal；
-- `platform.documents@3`：`documents`（含 `deleted_at` 软删除与 30 天回收站支持）及其索引与晋升表（`cards`、`provider_profiles`、`extension_installation_records`、`loom_scripts`），不再维护 `document_revisions`；
+- `platform.documents@3`：`documents` 及其索引与晋升表（`cards`、`provider_profiles`、`extension_installation_records`、`loom_scripts`；其中 `cards` 等独立表含 `deleted_at` 软删除与回收站支持），不再维护 `document_revisions`；
 - `platform.blob-store@1`：`stored_blobs` 与 SHA-256 唯一索引；
 - `platform.asset-store@1`：`source_artifacts`、`media_assets` 及 Blob / owner 索引；
 - `platform.extension-state@1`：`extension_installations`、`extension_official_setup`、`extension_dev_links` 与 `extension_state_migrations`。
@@ -71,8 +71,8 @@ Store 通过 `initializeSchema({ namespace, version, initialize })` 声明当前
 
 Document Store 只拥有 Document 领域表与行为：
 
-- `documents`：当前版本的完整 typed JSON Document，含 `deleted_at` 软删除与 30 天回收站保留字段；
-- 晋升表（`cards`、`provider_profiles`、`extension_installation_records`、`loom_scripts`）：对高频查询领域提供独立关系表存储并由 Document Store 统一事务驱动；
+- `documents`：当前版本的完整 typed JSON Document（不含 `deleted_at` 列）；
+- 晋升表（`cards`、`provider_profiles`、`extension_installation_records`、`loom_scripts`）：对高频查询领域提供独立关系表存储并由 Document Store 统一事务驱动，其中 `cards` 含 `deleted_at` 软删除与回收站保留字段；
 - Document create、update、软删除（`trash`）、还原（`restore`）、到期清理与可选乐观并发校验；不再维护通用的 `document_revisions` 历史表。
 
 Document Store 不再自行打开第二条 SQLite connection，也不再写第二份 Changeset。它把 Document operation 交给 Engine transaction collector，由共享 `changesets` 表记录提交事实。使用 `{ filename }` 创建仍是兼容便利入口；Studio Server 使用 `{ engine }` 共享平台 Engine，外部 Engine 的关闭责任仍属于组合根。
@@ -114,11 +114,12 @@ Application Store 与 Document Store 共用 Engine，但各自拥有领域表。
 | Narrative / `application.narrative` | 11 | `narrative_timelines`、`narrative_branches`、`narrative_nodes`：Timeline 来源、分支、稳定楼号、正文权威（`body_raw`/`body_format`）及 State / Workspace / Transcript 引用 |
 | Workspace / `application.workspace` | 1 | `workspace_revisions`：Timeline 文件树的不可变版本；文本在树中保存，二进制引用 Blob |
 | Agent / `application.agent` | 9 | `agent_sessions`、`agent_transcript_entries`、`agent_tool_invocations`、`agent_summary_tasks`：Session 身份、Transcript、轻量工具配对索引与摘要任务 |
+| Agent Checkpoints / `application.agent-checkpoints` | 1 | `agent_run_checkpoints`：Agent Run 实体变更前快照与恢复基线 |
 | State / `application.state` | 2 | `state_scopes`、`state_revisions`：State 当前 Head 与历史修订 |
 | Prompt Resource / `application.prompt-resource` | 9 | Resource Header / Node、修订、Lore Mount 与 Preset Tool Mount |
 | Statistics / `application.statistics` | 1 | `statistics_metadata`、`usage_requests`、`play_interactions`：Dashboard 模型用量与已接受交互统计 |
 
-精确 namespace 与当前 schema 版本以 [Narrative Store](../../../packages/application-runtime/src/data/narrative/store.ts)、[Workspace Store](../../../packages/application-runtime/src/data/workspace/store.ts)、[Agent Store](../../../packages/application-runtime/src/data/agent/store.ts)、[State Store](../../../packages/application-runtime/src/data/state/store.ts)、[Prompt Resource Store](../../../packages/application-runtime/src/data/prompt-resource/store.ts)和 [Statistics Store](../../../packages/application-runtime/src/data/statistics/store.ts)的声明为准。
+精确 namespace 与当前 schema 版本以 [Narrative Store](../../../packages/application-runtime/src/data/narrative/store.ts)、[Workspace Store](../../../packages/application-runtime/src/data/workspace/store.ts)、[Agent Store](../../../packages/application-runtime/src/data/agent/store.ts)、[Agent Checkpoints](../../../packages/application-runtime/src/data/agent/checkpoints.ts)、[State Store](../../../packages/application-runtime/src/data/state/store.ts)、[Prompt Resource Store](../../../packages/application-runtime/src/data/prompt-resource/store.ts)和 [Statistics Store](../../../packages/application-runtime/src/data/statistics/store.ts)的声明为准。
 
 Narrative v11 以 `narrative_nodes` 直接持有正文权威（`body_format`、`body_raw`、`attachments_json`），不再维护独立的 `narrative_recovery_points` 表，恢复点直接由节点与分支计算；`narrative_node_projection` 仅作为向后兼容视图直接投影 `narrative_nodes`，不再 JOIN `agent_transcript_entries`。Agent v9 增加 Session `kind`、可空预设绑定、Narrative mode，以及 Entry 的 round / candidate 引用；Timeline 主 Session 与普通 Agent Session 的行为由 Runtime 约束。
 

@@ -123,4 +123,4 @@ Studio 的临时异步状态按 `bootstrap`、`cards`、`resources`、`provider-
 - 跨窗口拖动、排序和 suspend；
 - 完整移动端窗口交互。
 
-历史设计依据见 Workspace 与 Motion 旧稿（`docs/archive/discussion/ui/widget-workspace-and-motion-v0.md`），当前演进以 UI Plan 为准。
+历史设计依据已迁至上层 LoomProject 工作区归档目录，当前演进以上层工作区 UI Plan 为准。
