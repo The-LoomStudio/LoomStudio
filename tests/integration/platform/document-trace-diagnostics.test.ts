@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 describe('document and diagnostics integration', () => {
   const actor = { kind: 'system' as const, id: 'document-integration-test' }
 
-  it('preserves document history, tombstones deletes, and emits data.changed', async () => {
+  it('persists document updates, hard-deletes, and emits data.changed', async () => {
     const { kernel, documents } = createKernelHarness()
     const events: StudioEvent[] = []
     await kernel.start()
@@ -32,14 +32,12 @@ describe('document and diagnostics integration', () => {
     })
     const firstRevision = await documents.get('doc-scenario:revision', { version: 1 })
     const current = await documents.get('doc-scenario:revision')
-    await documents.delete({ id: 'doc-scenario:revision', expectedVersion: 2, reason: 'scenario tombstone', actor })
+    await documents.delete({ id: 'doc-scenario:revision', expectedVersion: 2, reason: 'scenario delete', actor })
     const afterDelete = await documents.get('doc-scenario:revision')
-    const tombstone = await documents.get('doc-scenario:revision', { includeTombstone: true })
 
-    expect(firstRevision).toMatchObject({ version: 1, content: { version: 1 } })
+    expect(firstRevision).toBeNull()
     expect(current).toMatchObject({ version: 2, content: { version: 2 } })
     expect(afterDelete).toBeNull()
-    expect(tombstone).toMatchObject({ version: 3, meta: { tombstone: { reason: 'scenario tombstone' } } })
     expect(events.map(event => event.name)).toEqual(['data.changed', 'data.changed', 'data.changed'])
   })
 
@@ -55,7 +53,7 @@ describe('document and diagnostics integration', () => {
     }
   })
 
-  it('rejects stale document writes and preserves the current document', async () => {
+  it('rejects duplicate new-document writes and preserves the current document', async () => {
     const { kernel, documents } = createKernelHarness()
     await kernel.start()
 
@@ -71,15 +69,15 @@ describe('document and diagnostics integration', () => {
       id: 'doc-scenario:conflict',
       type: 'example.documentScenario.note',
       content: { stable: false },
-      expectedVersion: 999,
+      expectedVersion: 'new',
       actor,
-    })).rejects.toThrow('Document version conflict')
+    })).rejects.toMatchObject({ code: 'document.conflict' })
 
     const current = await documents.get('doc-scenario:conflict')
     expect(current).toMatchObject({ version: 1, content: { stable: true } })
   })
 
-  it('queries and reverts changesets and emits data.changed', async () => {
+  it('queries changesets and rejects unsupported document revert', async () => {
     const { kernel, documents } = createKernelHarness()
     const events: StudioEvent[] = []
     await kernel.start()
@@ -93,20 +91,19 @@ describe('document and diagnostics integration', () => {
     })
     const changeset = await documents.getChangeset(created.changesetId)
 
-    const reverted = await documents.revertChangeset({
+    await expect(documents.revertChangeset({
       changesetId: created.changesetId,
       reason: 'integration undo',
       actor,
-    })
+    })).rejects.toMatchObject({ code: 'document.revert_unsupported' })
     const afterUndo = await documents.get('doc-scenario:undo')
 
     expect(changeset).toMatchObject({
       id: created.changesetId,
       operations: [{ kind: 'create', documentId: 'doc-scenario:undo' }],
     })
-    expect(reverted.changesetId).not.toBe(created.changesetId)
-    expect(afterUndo).toBeNull()
-    expect(events.map(event => event.name)).toEqual(['data.changed', 'data.changed'])
+    expect(afterUndo).toMatchObject({ version: 1, content: { value: 'created' } })
+    expect(events.map(event => event.name)).toEqual(['data.changed'])
   })
 
   it('filters documents by ownerExtensionId', async () => {

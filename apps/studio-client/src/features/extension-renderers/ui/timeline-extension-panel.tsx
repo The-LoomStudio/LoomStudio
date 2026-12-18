@@ -4,10 +4,10 @@ import type { CardSummary } from '../../../entities/index.js'
 import { ExtensionIcon } from '../../../shared/ui/extension-icon/extension-icon.js'
 import workspaceStyles from './extension-workspace.module.scss'
 import { useEffect, useRef, useState } from 'react'
-import { Database, Library, Plus, RefreshCw, RotateCcw, Info, ToggleLeft, ToggleRight } from 'lucide-react'
-import { Button, Checkbox, Dialog, IconButton } from '@loom-studio/ui'
+import { Database, Library, Plus, RefreshCw, Info, ToggleLeft, ToggleRight } from 'lucide-react'
+import { Button, Dialog, IconButton } from '@loom-studio/ui'
 import type { ListExtensionInstallationsResult, ManagedExtensionPackage } from '../../../entities/index.js'
-import type { ExtensionInstallationSource, TimelineExtensionAdoptionPreview, TimelineExtensionParticipation, TimelineExtensionRecoveryPreview, TimelineExtensionResourceInspection } from '../../../entities/extension.js'
+import type { ExtensionInstallationSource, TimelineExtensionAdoptionPreview, TimelineExtensionParticipation, TimelineExtensionResourceInspection } from '../../../entities/extension.js'
 import type { StudioApi } from '../../../shared/api/studio-api.js'
 import type { Translator } from '../../../shared/i18n/index.js'
 import styles from './timeline-extension-panel.module.scss'
@@ -25,7 +25,6 @@ export type TimelineExtensionPanelProps = {
 
 type Preview = { kind: 'adopt'; value: TimelineExtensionAdoptionPreview }
   | { kind: 'initialize'; value: TimelineExtensionAdoptionPreview }
-  | { kind: 'recover'; value: TimelineExtensionRecoveryPreview }
 
 export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
   const [config, setConfig] = useState<TimelineExtensionParticipation>()
@@ -35,7 +34,6 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
   const [preview, setPreview] = useState<Preview>()
   const [resources, setResources] = useState<TimelineExtensionResourceInspection>()
   const [sourceInfo, setSourceInfo] = useState<{ packageId: string; source?: ExtensionInstallationSource }>()
-  const [acceptSource, setAcceptSource] = useState(false)
   const mounted = useRef(false)
   const pending = useRef(false)
   const request = useRef(0)
@@ -103,7 +101,6 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
     })
   }
   const hasContext = Boolean(props.timeline)
-  const isSourceChange = preview?.kind === 'recover' && preview.value.sourceChanged
 
   return <section className={styles.panel} aria-busy={busy || loading}>
     <StoryHero character={props.character} label={props.t('participation.timeline')}
@@ -118,9 +115,8 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
         : <ul className={styles.list}>
           {[...rows.values()].map(row => {
             const entry = config?.entries.find(item => item.installationId === row.id)
-            const changed = Boolean(entry && row.installation && entry.installationVersion !== row.installation.version)
             const checked = entry?.enabled === true
-            const status = !row.installation ? 'missing' : changed ? 'recoveryRequired' : checked ? 'adopted' : entry ? 'paused' : 'notAdopted'
+            const status = !row.installation ? 'missing' : checked ? 'adopted' : entry ? 'paused' : 'notAdopted'
             const pkg = props.packages.find(item => item.packageId === row.packageId
               && (item.target?.kind ?? 'global') === row.target
               && (item.target?.kind !== 'card' || item.target.cardId === cardId))
@@ -131,7 +127,7 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
                 <small>{props.t(row.target === 'card'
                   ? 'participation.cardSource' : 'participation.globalSource')} · {row.installation?.packageVersion ?? entry?.packageVersion}</small>
               </div>
-              <span className={styles.status}>{status === 'missing' || status === 'recoveryRequired' || status === 'notAdopted' ? props.t(`participation.${status}`) : null}</span>
+              <span className={styles.status}>{status === 'missing' || status === 'notAdopted' ? props.t(`participation.${status}`) : null}</span>
               <div className={styles.actions}>
               <IconButton size="small" disabled={busy}
                 title={props.t('participation.resources')} aria-label={`${props.t('participation.resources')}: ${row.packageId}`}
@@ -140,7 +136,7 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
                   const result = await props.api.inspectResources({ timelineId: props.timeline!.id, installationId: row.id })
                   if (mounted.current && revision === request.current) setResources(result)
                 })}><Library size={16} aria-hidden="true" /></IconButton>
-              {checked && row.installation && !changed ? <Button size="small" variant="ghost" disabled={busy}
+              {checked && row.installation ? <Button size="small" variant="ghost" disabled={busy}
                 title={props.t('participation.initializeState')} aria-label={`${props.t('participation.initializeState')}: ${row.packageId}`}
                 onClick={() => void run(async () => {
                   const value = await props.api.previewStateInitialization({
@@ -152,18 +148,14 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
                   const value = await props.api.previewAdoption({
                     timelineId: props.timeline!.id, branchId: props.timeline!.branchId, installationId: row.id,
                   })
-                  if (mounted.current) { setAcceptSource(false); setPreview({ kind: 'adopt', value }) }
+                  if (mounted.current) setPreview({ kind: 'adopt', value })
                 })}><Plus size={15} aria-hidden="true" />{props.t('participation.add')}</Button>
-                  : changed ? <Button size="small" disabled={busy} onClick={() => void run(async () => {
-                    const value = await props.api.previewRecovery({ timelineId: props.timeline!.id, installationId: row.id })
-                    if (mounted.current) { setAcceptSource(false); setPreview({ kind: 'recover', value }) }
-                  })}><RotateCcw size={15} aria-hidden="true" />{props.t('participation.recover')}</Button>
-                    : <button type="button" className={workspaceStyles.packageToggle} aria-pressed={checked} disabled={busy || !row.installation}
-                      title={props.t(checked ? 'renderer.disablePackage' : 'renderer.enablePackage')}
-                      aria-label={`${props.t(checked ? 'renderer.disablePackage' : 'renderer.enablePackage')} · ${props.t('participation.timeline')}: ${pkg?.displayName ?? row.packageId}`}
-                      onClick={() => { void run(() => props.api.update({
-                        timelineId: props.timeline!.id, installationId: row.id, expectedVersion: config!.version, enabled: !checked,
-                      }), true) }}>{checked ? <ToggleRight aria-hidden="true" /> : <ToggleLeft aria-hidden="true" />}</button>}
+                  : <button type="button" className={workspaceStyles.packageToggle} aria-pressed={checked} disabled={busy || !row.installation}
+                    title={props.t(checked ? 'renderer.disablePackage' : 'renderer.enablePackage')}
+                    aria-label={`${props.t(checked ? 'renderer.disablePackage' : 'renderer.enablePackage')} · ${props.t('participation.timeline')}: ${pkg?.displayName ?? row.packageId}`}
+                    onClick={() => { void run(() => props.api.update({
+                      timelineId: props.timeline!.id, installationId: row.id, expectedVersion: config!.version, enabled: !checked,
+                    }), true) }}>{checked ? <ToggleRight aria-hidden="true" /> : <ToggleLeft aria-hidden="true" />}</button>}
               </div>
             </li>
           })}
@@ -181,25 +173,20 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
       {!resources.resources.length ? <p>{props.t('participation.none')}</p> : null}
     </Dialog> : null}
     {preview ? <Dialog closeLabel={defaultDialogT('common.close')} open dismissible={!busy} onClose={() => setPreview(undefined)}
-      title={props.t(preview.kind === 'adopt' ? 'participation.confirmAdd'
-        : preview.kind === 'initialize' ? 'participation.initializeState' : 'participation.confirmRecovery')}
+      title={props.t(preview.kind === 'adopt' ? 'participation.confirmAdd' : 'participation.initializeState')}
       actions={<>
         <Button disabled={busy} onClick={() => setPreview(undefined)}>{props.t('participation.cancel')}</Button>
-        <Button disabled={busy || Boolean(isSourceChange && !acceptSource) || (preview.kind === 'initialize' && !preview.value.paths.length)} onClick={() => void run(
-          () => preview.kind === 'adopt' ? props.api.adopt(preview.value)
-            : preview.kind === 'initialize' ? props.api.initializeState(preview.value)
-              : props.api.recover({ ...preview.value, acceptSourceChange: acceptSource }), true,
+        <Button disabled={busy || (preview.kind === 'initialize' && !preview.value.paths.length)} onClick={() => void run(
+          () => preview.kind === 'adopt' ? props.api.adopt(preview.value) : props.api.initializeState(preview.value), true,
         )}>{props.t('participation.confirm')}</Button>
       </>}>
       <p>{preview.value.packageId} · {preview.value.packageVersion}</p>
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       <dl className={styles.preview}>
-        {preview.kind === 'recover' ? <><dt>{props.t('participation.previousSource')}</dt><dd>{sourceLabel(preview.value.previousSource, props.t)}</dd></> : null}
         <dt>{props.t('participation.source')}</dt><dd>{sourceLabel(preview.value.source, props.t)}</dd>
-        {preview.kind !== 'recover' ? <><dt>{props.t('participation.statePaths')}</dt><dd>{preview.value.paths.length
-          ? preview.value.paths.join('\n') : props.t(preview.kind === 'initialize' ? 'participation.stateComplete' : 'participation.none')}</dd></> : null}
+        <dt>{props.t('participation.statePaths')}</dt><dd>{preview.value.paths.length
+          ? preview.value.paths.join('\n') : props.t(preview.kind === 'initialize' ? 'participation.stateComplete' : 'participation.none')}</dd>
       </dl>
-      {isSourceChange ? <label><Checkbox checked={acceptSource} disabled={busy} onChange={event => setAcceptSource(event.target.checked)} />{props.t('participation.acceptSource')}</label> : null}
     </Dialog> : null}
   </section>
 }

@@ -241,7 +241,9 @@ describe('studio server media asset data plane', () => {
         await mkdir(dirname(join(root, path)), { recursive: true })
         await writeFile(join(root, path), bytes)
       }
-      await writeFile(join(root, 'card/description.md'), 'Edited in a real Markdown file.\n')
+      const character = JSON.parse(Buffer.from(files['character.json']!).toString('utf8')) as { card: { description: string } }
+      character.card.description = 'Edited in a real Markdown file.\n'
+      await writeFile(join(root, 'character.json'), JSON.stringify(character, null, 2))
       const editedFiles = Object.fromEntries(await Promise.all(Object.keys(files).map(async path =>
         [path, await readFile(join(root, path))] as const)))
       const editedArchive = zipSync(editedFiles)

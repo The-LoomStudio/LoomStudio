@@ -1090,12 +1090,18 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     return request
   }
 
-  async function editNarrativeNode(nodeId: string, raw: string): Promise<void> {
+  async function inspectNarrativeNodeBranches(nodeId: string) {
+    if (!timeline) return { timelineId: '', nodeId, sharedBranchCount: 0, branches: [] as Array<{ id: string; title?: string }> }
+    return input.api.narratives.inspectNodeBranches({ timelineId: timeline.id, nodeId })
+  }
+
+  async function editNarrativeNode(nodeId: string, raw: string, editScope?: 'branch-only' | 'all-branches'): Promise<void> {
     const original = nodes.find(node => node.id === nodeId)
     if (!timeline || !branch?.headNodeId || !original) throw new Error('Narrative editing target is unavailable')
     const result = await input.api.narratives.editNode({
       timelineId: timeline.id, branchId: branch.id, nodeId,
       expectedHeadNodeId: branch.headNodeId, expectedRaw: original.body.raw, raw,
+      ...(editScope ? { editScope } : {}),
     })
     const displayed = displayedNarrativeRef.current
     if (displayed.api !== input.api || displayed.timelineId !== timeline.id || displayed.branchId !== branch.id) return
@@ -1471,6 +1477,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     branches,
     cardTimelines,
     composerInput,
+    inspectNarrativeNodeBranches,
     editNarrativeNode,
     deleteNarrativeNode,
     hasOlderNarrativeNodes: Boolean(olderCursor),

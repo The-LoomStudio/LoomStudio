@@ -175,7 +175,6 @@ function failureData(
 }
 
 const knownApplicationOperationReasons = new Set([
-  'application.applyCardDirectoryState',
   'application.applyStateMutation',
   'application.appendAgentTranscriptEntries',
   'application.codeact.configure',

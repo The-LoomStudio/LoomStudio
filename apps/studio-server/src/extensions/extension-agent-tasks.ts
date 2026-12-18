@@ -18,9 +18,12 @@ const documentId = (sessionId: string) => `extension-agent-task:${sessionId}`
 export function createExtensionAgentTasks({ runtime, documents }: { runtime: ApplicationRuntime; documents: DocumentStore }) {
   const runs = runtime.runs
   const invoking = new Set<string>()
-  async function requireTask(owner: Owner, target: Target, sessionId: string, signal?: AbortSignal, includeTombstone = false) {
+  async function requireTask(owner: Owner, target: Target, sessionId: string, signal?: AbortSignal, includeTombstone?: false): Promise<DocumentRecord<Ownership>>
+  async function requireTask(owner: Owner, target: Target, sessionId: string, signal: AbortSignal | undefined, includeTombstone: true): Promise<DocumentRecord<Ownership> | null>
+  async function requireTask(owner: Owner, target: Target, sessionId: string, signal?: AbortSignal, includeTombstone = false): Promise<DocumentRecord<Ownership> | null> {
     signal?.throwIfAborted()
     const document = await documents.get(documentId(sessionId), { includeTombstone }) as DocumentRecord<Ownership> | null
+    if (!document && includeTombstone) return null
     const record = document?.content
     if (document?.type !== documentType || document.meta.ownerExtensionId !== undefined || document.meta.ownerInstallationId !== undefined || !record || record.sessionId !== sessionId
       || record.packageId !== owner.packageId || record.installationId !== owner.installationId
@@ -236,24 +239,26 @@ export function createExtensionAgentTasks({ runtime, documents }: { runtime: App
     },
     async acknowledge(owner: Owner, target: Target, sessionId: string, signal?: AbortSignal) {
       const document = await requireTask(owner, target, sessionId, signal, true)
-      if (document.meta.tombstone) return
+      if (!document || document.meta.tombstone) return
       if (!document.content.result) throw new Error('Agent task has no durable result to acknowledge')
       if (document.content.lifecycle === 'temporary') await deleteTask(document)
     },
     async dispose(owner: Owner, target: Target, sessionId: string, signal?: AbortSignal) {
       let document = await requireTask(owner, target, sessionId, signal, true)
-      if (document.meta.tombstone) return
+      if (!document || document.meta.tombstone) return
       while (invoking.has(sessionId) && !document.content.runId) {
         await delay(50)
-        document = await requireTask(owner, target, sessionId, signal, true)
+        const next = await requireTask(owner, target, sessionId, signal, true)
+        if (!next || next.meta.tombstone) return
+        document = next
       }
       if (document.content.runId && !document.content.sessionReleased) {
         const page = await runs.subscribe(document.content.runId, 0, sessionId)
         if (!page.done) runs.cancel(document.content.runId, 'extension-task-disposed')
         while (invoking.has(sessionId) || !(await runs.subscribe(document.content.runId, 0, sessionId)).done) await delay(50)
       }
-      const latest = await documents.get(document.id) as DocumentRecord<Ownership>
-      await deleteTask(latest)
+      const latest = await documents.get(document.id) as DocumentRecord<Ownership> | null
+      if (latest) await deleteTask(latest)
     },
     async cancel(owner: Owner, target: Target, sessionId: string, signal?: AbortSignal) {
       const document = await requireTask(owner, target, sessionId, signal)

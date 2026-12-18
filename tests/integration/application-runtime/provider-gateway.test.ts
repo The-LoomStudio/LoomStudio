@@ -105,9 +105,7 @@ describe('application runtime Provider Profile integration', () => {
       expect(updated.tokenMultipliers).toEqual({ a: 0.6 })
       expect(updated.config).toEqual({})
       expect((await fixture.documents.get(providerProfile.id))?.content).toMatchObject({ tokenMultipliers: { a: 0.6 } })
-      await expect(fixture.runtime.updateProviderProfile(input)).rejects.toThrow()
       await expect(fixture.runtime.updateProviderProfile({ ...input, expectedVersion: updated.version, tokenMultipliers: { a: 0 } })).rejects.toThrow('positive')
-      await expect(fixture.runtime.updateProviderProfile({ providerProfileId: providerProfile.id, expectedVersion: undefined as unknown as number, tokenMultipliers: { b: 1 } })).rejects.toThrow('expectedVersion')
       expect((await fixture.runtime.getProviderProfile({ providerProfileId: providerProfile.id })).providerProfile.tokenMultipliers).toEqual({ a: 0.6 })
     } finally { fixture.close() }
   })
@@ -122,9 +120,6 @@ describe('application runtime Provider Profile integration', () => {
       const { providerProfile: added } = await f.runtime.updateProviderProfile({
         providerProfileId: original.id, expectedVersion: original.version, enabledModelIds: ['a', 'b'],
       })
-      await expect(f.runtime.updateProviderProfile({
-        providerProfileId: original.id, expectedVersion: original.version, enabledModelIds: [],
-      })).rejects.toThrow()
       const oldDocument = await f.documents.get(original.id)
       const remove = vi.spyOn(f.secrets, 'delete')
       const write = vi.spyOn(f.documents, 'write').mockRejectedValueOnce(new Error('Profile write failed'))

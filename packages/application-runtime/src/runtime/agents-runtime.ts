@@ -30,8 +30,6 @@ import {
   type AgentRunProgress,
 } from '../agents/tool-loop.js'
 import { composeAgentTurnPrompt } from '../agents/agent-turn.js'
-import { collectPromptExtensionDependencies } from '../extensions/prompt-dependencies.js'
-import { assertTimelineExtensionLease } from '../extensions/timeline-participation.js'
 import { getSessionSummaryCoordinator, defaultSessionSummaryPolicy, planSessionSummary, summaryInstruction, type SummaryPlan } from '../agents/session-summary.js'
 import { readSessionHistory } from '../agents/session-history.js'
 import { projectTimelinePositions } from '../agents/timeline-position.js'
@@ -117,6 +115,7 @@ type AgentsRuntimeContext = Pick<ApplicationRuntimeContext,
   | 'extensionReadonlyFiles'
   | 'narrativeActivity'
   | 'workspaces'
+  | 'agentCheckpoints'
   | 'agentTools'
   | 'agents'
   | 'createId'
@@ -137,6 +136,7 @@ type AgentsRuntimeContext = Pick<ApplicationRuntimeContext,
   | 'mediaAssets'
   | 'states'
   | 'swipes'
+  | 'trash'
   | 'onStateChanged'
 >
 
@@ -594,7 +594,7 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
     },
 
     previewAgentTurn: async (input: PreviewAgentTurnInput, requestContext?: RuntimeRequestContext): Promise<PreviewAgentTurnResult> => {
-      const prepared = await collectPromptExtensionDependencies(ctx, () => prepareAgentTurn(ctx, input, 'preview', requestContext))
+      const prepared = await prepareAgentTurn(ctx, input, 'preview', requestContext)
       return {
         runId: prepared.runId,
         tokenEstimate: estimateRequestTokens({
@@ -677,9 +677,6 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
               data: { ...references, interruptedRunIds: stale.interrupted },
             })
           }
-          for (const lease of requestContext?.agentRun?.continuation?.recovery?.promptExtensionLeases ?? []) {
-            await assertTimelineExtensionLease(ctx, ctx.documents, lease)
-          }
           await summaries.wait(input.agentSessionId)
           requestContext?.abortSignal?.throwIfAborted()
           const discussionRetry = await readDiscussionRetry(ctx, input, requestContext)
@@ -725,7 +722,7 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
           }
           if (input.contextMode === 'isolated' && input.narrativeTarget) throw new Error('Isolated Agent turns cannot target Narrative')
           swipeExecution = await beginNarrativeSwipeRun(ctx, input, runId, requestContext, discussionRetry)
-          const prepared = await collectPromptExtensionDependencies(ctx, () => prepareAgentTurn(ctx, input, 'runtime', requestContext, runId))
+          const prepared = await prepareAgentTurn(ctx, input, 'runtime', requestContext, runId)
           const {
             model,
             narrativePage,
@@ -775,7 +772,6 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
             compiledToolSet,
             toolExecutionScope: prompt.toolExecutionScope,
             processedPrompt: prompt.processingSnapshot,
-            promptExtensionLeases: requestContext?.agentRun?.continuation?.recovery?.promptExtensionLeases ?? prepared.promptExtensionLeases,
             branchId: narrativePage?.branch.id ?? 'agent-only',
             purpose: input.narrativeTarget?.inputNodeId ? 'narrative' : 'agent',
             classificationRules: prepared.classificationRules,

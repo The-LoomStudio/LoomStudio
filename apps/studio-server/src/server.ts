@@ -33,16 +33,17 @@ import { queryExtensionLogs, readLogFailure, type Logger, type LogReader, type L
 import { createKeyringSecretBackend, createSecretStore, type SecretBackend } from '@loom-studio/kernel/secret-store'
 import { createId, nowIso } from '@loom-studio/shared'
 import { existsSync } from 'node:fs'
-import { mkdir, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   acquireProcessLock,
+  createBackupSettingsStore,
   createNetworkSettingsStore,
   resolveLoomStudioLocalPaths,
   resolveSystemProxyUrl,
   type LoomStudioLocalPaths,
 } from '@loom-studio/kernel/platform'
+import { createStudioBackupService } from './backup/backup-service.js'
 import { createApplicationSessionAuth } from './http/application-session-auth.js'
 import { withDocumentStoreLogging } from './logging/document-store-logging.js'
 import { createStudioHttpServer } from './http/http-server.js'
@@ -197,29 +198,18 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           const backupRoot = !options.localPaths && options.sqlitePath && options.sqlitePath !== ':memory:'
             ? join(dirname(resolve(options.sqlitePath)), 'backups')
             : join(localPaths.dataRoot, 'backups')
-          let backupSequence = 0
-          let backupQueue = Promise.resolve()
-          const createSqliteBackup = (prefix: string): Promise<{ filename: string; path: string; sizeBytes: number }> => {
-            const run = backupQueue.then(async () => {
-              if (databaseFile === ':memory:') {
-                throw Object.assign(new Error('In-memory SQLite databases cannot be backed up'), { code: 'data.backup_unsupported' })
-              }
-              await mkdir(backupRoot, { recursive: true })
-              const stamp = nowIso().replace(/[:.]/g, '-')
-              let filename: string
-              let path: string
-              do {
-                backupSequence += 1
-                filename = `${prefix}-${stamp}-${backupSequence}.sqlite`
-                path = join(backupRoot, filename)
-              } while (existsSync(path))
-              await dataEngine.backup(path)
-              const info = await stat(path)
-              return { filename, path, sizeBytes: info.size }
-            })
-            backupQueue = run.then(() => undefined, () => undefined)
-            return run
-          }
+          const backupSettings = createBackupSettingsStore({
+            filename: join(localPaths.configRoot, 'backup.json'),
+            defaultBackupDirectory: backupRoot,
+          })
+          const backupService = createStudioBackupService({
+            databaseFile,
+            dataEngine,
+            settings: backupSettings,
+            now: nowIso,
+            logger,
+          })
+          const createSqliteBackup = (prefix: string) => backupService.createBackup(prefix)
 
           const extensionStateDirectory = resolve(options.extensionStateDirectory ?? localPaths.extensionRoot)
           const extensionDevLinksFile = options.extensionStateDirectory ? join(extensionStateDirectory, 'dev-links.json') : localPaths.extensionDevLinksFile
@@ -238,6 +228,20 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
           await extensionStateStore.load()
 
           const diagnostics = createInMemoryDiagnosticsRegistry()
+          if (databaseExistedBeforeOpen && dataEngine.readSchemaVersion('platform.documents') === 2) {
+            logger?.info('Upgrading platform.documents schema from v2 to v3; creating pre-migration SQLite backup', {
+              event: 'migration.pre_backup',
+              data: { namespace: 'platform.documents', fromVersion: 2, toVersion: 3 },
+            })
+            await createSqliteBackup('pre-stage-b-v3')
+          }
+          if (databaseExistedBeforeOpen && dataEngine.readSchemaVersion('application.narrative') === 9) {
+            logger?.info('Upgrading application.narrative schema from v9 to v10; creating pre-migration SQLite backup', {
+              event: 'migration.pre_backup',
+              data: { namespace: 'application.narrative', fromVersion: 9, toVersion: 10 },
+            })
+            await createSqliteBackup('pre-stage-c-v10')
+          }
           const rawDocuments = createSqliteDocumentStore({ engine: dataEngine })
           const documents = options.documentLogger ? withDocumentStoreLogging(rawDocuments, options.documentLogger) : rawDocuments
           const networkSettings = createNetworkSettingsStore({
@@ -436,6 +440,14 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             bundledEnabledModules: { 'official.story-memory': ['server', 'client'] },
             readCardPackage: input => applicationRuntime.getCardExtensionPackage(input),
             listInstallations: () => applicationRuntime.listExtensionInstallations(),
+            assertNoActiveWork: () => {
+              if (applicationRuntime.hasActiveWork()) {
+                throw Object.assign(
+                  new Error('Cannot modify, reload, or uninstall extensions while a turn or extension task is actively running'),
+                  { code: 'extension.active_work_in_progress' },
+                )
+              }
+            },
             assertDependencyConsumers: (packageId, target, nextVersion) => applicationRuntime.checkExtensionDependencyConsumers({ packageId, target, nextVersion }),
             onModuleBatchCompleted: result => {
               kernel.getEventBus().emit('extensions.changed', {
@@ -515,7 +527,9 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
               storage: createStorageSnapshot(localPaths, databaseFile),
               database: () => readSqliteSpaceUsage(dataEngine),
               createBackup: () => createSqliteBackup('studio-backup'),
+              listBackups: () => backupService.listBackups(),
             },
+            backupService,
             scripts,
             batchImporter: createExtensionBatchImporter({ kernel, runtime: applicationRuntime, assets }),
             convertPromptResource: importConversions.promptResource,
@@ -546,7 +560,15 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             },
           }
 
-          // Stage 4: Run recovery, start Kernel/Extensions/Scripts, and attach watchers.
+          // Stage 4: Run recovery, auto daily backup, start Kernel/Extensions/Scripts, and attach watchers.
+          try {
+            await backupService.runDailyAutoBackupIfNeeded(databaseExistedBeforeOpen)
+          } catch (error) {
+            logger?.warn('Automatic daily SQLite backup failed on startup', {
+              event: 'backup.auto_failed',
+              data: { message: error instanceof Error ? error.message : String(error) },
+            })
+          }
           await secrets.retryPendingCleanup({ actor: { kind: 'system', id: 'studio-server' }, reason: 'server.start.secret-cleanup' })
           await resourceDownloads.initialize()
           await observations.ready()

@@ -1019,7 +1019,7 @@ export type ExtensionDependency = {
   source?: ExtensionDownloadSource
 }
 
-export type { ExtensionTimelineLease, ExtensionTimelineTarget, ExtensionTimelineExecution } from './timeline.js'
+export type { ExtensionTimelineTarget, ExtensionTimelineExecution } from './timeline.js'
 
 export type PackageKind = 'card' | 'preset' | 'extension'
 

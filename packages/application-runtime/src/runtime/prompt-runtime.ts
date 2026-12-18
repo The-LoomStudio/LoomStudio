@@ -59,7 +59,7 @@ import { normalizeMacros } from '../cards/card.js'
 import { normalizeMacroOptions, canPlacePromptNode, promptAnchorOutput } from '@loom-studio/shared'
 import { parseLoomScriptSource } from '../scripts/loom-script-codec.js'
 import type { LoomScriptAttachmentArtifact, LoomScriptContent, LoomScriptMountContent } from '../scripts/loom-script-contracts.js'
-import { allocateImportedTextResourceIds, exportScriptTextResourceIds, importedTextResourceReferences, prepareTextTransformScript, rebaseScriptTextResourceReferences, remapImportedTextUses, writePreparedTextTransformScript } from '../scripts/script-text-resources.js'
+import { allocateImportedTextResourceIds, importedTextResourceReferences, prepareTextTransformScript, rebaseScriptTextResourceReferences, remapImportedTextUses, writePreparedTextTransformScript } from '../scripts/script-text-resources.js'
 
 type PromptRuntimeContext = Pick<ApplicationRuntimeContext,
   | 'agentTools'
@@ -71,6 +71,7 @@ type PromptRuntimeContext = Pick<ApplicationRuntimeContext,
   | 'now'
   | 'promptResources'
   | 'states'
+  | 'trash'
 >
 
 export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
@@ -195,6 +196,28 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
 
     deletePromptResource: async (input: DeletePromptResourceInput, requestContext?: RuntimeRequestContext): Promise<DeletePromptResourceResult> => {
       const resource = await readMappedResource(ctx.promptResources, input.resourceId)
+      const trashPayload = !input.permanent && (resource.resourceKind === 'preset' || resource.resourceKind === 'lore')
+        ? {
+            entityKind: resource.resourceKind as 'preset' | 'lore',
+            entityId: resource.id,
+            displayName: resource.rootNode.label || (resource.resourceKind === 'preset' ? '未命名预设' : '未命名 Lore'),
+            payloadJson: JSON.stringify({
+              format: 'loom.promptResource',
+              schemaVersion: 2,
+              resourceKind: resource.resourceKind,
+              rootNode: resource.rootNode,
+              ...(resource.metadata ? { metadata: structuredClone(resource.metadata) } : {}),
+              ...(resource.macros !== undefined ? { macros: structuredClone(resource.macros) } : {}),
+              ...(resource.macroOptions !== undefined ? { macroOptions: structuredClone(resource.macroOptions) } : {}),
+              ...(resource.useCardLore !== undefined ? { useCardLore: resource.useCardLore } : {}),
+              ...(resource.useCardText !== undefined ? { useCardText: resource.useCardText } : {}),
+              ...(resource.useGlobalLore !== undefined ? { useGlobalLore: resource.useGlobalLore } : {}),
+              ...(resource.useGlobalText !== undefined ? { useGlobalText: resource.useGlobalText } : {}),
+              ...(resource.textUses !== undefined ? { textUses: structuredClone(resource.textUses) } : {}),
+            }),
+            metadata: { resourceKind: resource.resourceKind },
+          }
+        : null
       if (resource.resourceKind === 'lore') {
         const result = await ctx.promptResources.deleteResource({
           ...promptResourceWriteContext(requestContext),
@@ -202,6 +225,7 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
           resourceId: resource.id,
           expectedVersion: resource.version,
         })
+        if (trashPayload) await ctx.trash.put(trashPayload)
         return {
           deleted: true as const,
           detachedReferences: { presets: 0, cards: 0, timelines: 0 },
@@ -228,6 +252,7 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
           return { deleted: resourceTx.deleteResource({ resourceId: input.resourceId, expectedVersion: resource.version }) }
         }, { allowEmpty: true })
       })
+      if (trashPayload) await ctx.trash.put(trashPayload)
       return {
         deleted: true as const,
         detachedReferences: {

@@ -66,18 +66,6 @@ export type TimelineExtensionAdoptionPreview = {
   paths: string[]
 }
 
-export type TimelineExtensionRecoveryPreview = {
-  timelineId: string
-  installationId: string
-  packageId: string
-  packageVersion: string
-  expectedVersion: number
-  expectedInstallationVersion: number
-  source: ExtensionInstallationSource
-  previousSource: ExtensionInstallationSource
-  sourceChanged: boolean
-}
-
 export type ExtensionPackageResourceOrigin = {
   kind: 'extension-package'
   packageId: string

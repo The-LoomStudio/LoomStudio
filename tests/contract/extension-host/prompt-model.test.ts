@@ -4,11 +4,10 @@ import { createPromptProcessorRegistry } from '@loom-studio/application-runtime'
 import type { ExtensionHostOptions } from '@loom-studio/kernel/extension-host'
 
 describe('extension prompt and model entrypoints', () => {
-  it('holds one Timeline lease through prepare/render and rejects late results after pause', async () => {
+  it('holds one Timeline work scope through prepare/render and rejects late results after pause', async () => {
     const registry = createPromptProcessorRegistry()
     const controllers: AbortController[] = []
     const releases: ReturnType<typeof vi.fn>[] = []
-    let generation = 'g1'
     const snapshot = {
       scopeId: 'scope', target: { scope: 'timeline' as const, timelineId: 'story', branchId: 'checkpoint' },
       revisionId: 'r1', value: {}, createdAt: 'now',
@@ -24,13 +23,10 @@ describe('extension prompt and model entrypoints', () => {
         const dispose = vi.fn(() => controller.abort(new Error('Finished')))
         releases.push(dispose)
         return {
-          lease: { timelineId: input.timelineId, installationId: input.installationId, installationVersion: 1, generation },
+          timelineId: input.timelineId, installationId: input.installationId,
           signal: AbortSignal.any([input.signal!, controller.signal]), dispose,
           run: work => work(),
         }
-      },
-      assertTimelineWork: async lease => {
-        if (lease.generation !== generation) throw new Error('Old generation')
       },
     })
     await extensionHost.discover(createExtensionFixture('timeline-processor-lifetime', {
@@ -74,13 +70,12 @@ describe('extension prompt and model entrypoints', () => {
       expect(releases[0]).not.toHaveBeenCalled()
       for (const [target, owner] of readState.mock.calls) {
         expect(target).toEqual(snapshot.target)
-        expect(owner.lease).toMatchObject({ generation: 'g1', timelineId: 'story' })
+        expect(owner).toMatchObject({ packageId: 'example.scoped-processor', moduleId: 'server' })
       }
       const pending = Promise.withResolvers<typeof snapshot>()
       readState.mockImplementationOnce(() => pending.promise)
       const late = session.render(entry)
       await vi.waitFor(() => expect(readState).toHaveBeenCalledTimes(4))
-      generation = 'g2'
       controllers[0]!.abort(new Error('Paused'))
       pending.resolve(snapshot)
       await expect(late).rejects.toThrow('Paused')

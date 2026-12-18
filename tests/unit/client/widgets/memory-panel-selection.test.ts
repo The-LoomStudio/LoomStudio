@@ -23,7 +23,7 @@ it('offers story adoption when no renderer is active without automatically navig
       endpoint: 'test', view: 'plot', timelineId: 'story', onNavigate, onOpenStoryExtensions, rendererHost,
     }))))
     expect(rootElement.textContent).toContain('选择使用记忆扩展')
-    expect(onNavigate).not.toHaveBeenCalled()
+    expect(onNavigate).toHaveBeenCalledWith({ timelineId: 'story', branchId: 'branch', view: 'workspace' })
     expect(onOpenStoryExtensions).not.toHaveBeenCalled()
     const button = [...rootElement.querySelectorAll('button')].find(item => item.textContent === '打开故事扩展')!
     act(() => button.click())

@@ -151,15 +151,15 @@ export function createStatisticsStore(engine: SqliteDataEngine, now: () => strin
     async resources() {
       return engine.read(db => {
         const count = (sql: string) => Number(db.prepare(sql).get()!.n)
-        const documents = db.prepare('SELECT type, COUNT(*) AS n FROM documents WHERE tombstoned = 0 GROUP BY type').all() as Array<{ type: string; n: number }>
+        const documents = db.prepare('SELECT type, COUNT(*) AS n FROM documents GROUP BY type').all() as Array<{ type: string; n: number }>
         const byType = new Map(documents.map(row => [row.type, row.n]))
         const resource = (kind: string) => Number(db.prepare('SELECT COUNT(*) AS n FROM prompt_resources WHERE tombstoned = 0 AND resource_kind = ?').get(kind)!.n)
         return { asOf: now(), items: [
-          { id: 'character', label: '角色', count: byType.get('airp.cardSource') ?? 0, unit: '个' },
+          { id: 'character', label: '角色', count: count('SELECT COUNT(*) AS n FROM cards'), unit: '个' },
           { id: 'resource', label: 'Lore', count: resource('lore'), unit: '本', detail: `${count("SELECT COUNT(*) AS n FROM prompt_resource_nodes n JOIN prompt_resources r ON r.id = n.resource_id WHERE r.tombstoned = 0 AND r.resource_kind = 'lore' AND n.kind = 'entry'")} 条目` },
           { id: 'preset', label: '预设', count: resource('preset'), unit: '个' },
-          { id: 'extensions', label: '扩展 Package', count: count("SELECT COUNT(DISTINCT json_extract(content_json, '$.packageId')) AS n FROM documents WHERE tombstoned = 0 AND type = 'airp.extensionInstallation'"), unit: '个', detail: `${byType.get('airp.extensionInstallation') ?? 0} 个安装目标` },
-          { id: 'scripts', label: 'Loom Script', count: byType.get('airp.loomScript') ?? 0, unit: '份' },
+          { id: 'extensions', label: '扩展 Package', count: count('SELECT COUNT(DISTINCT package_id) AS n FROM extension_installation_records'), unit: '个', detail: `${count('SELECT COUNT(*) AS n FROM extension_installation_records')} 个安装目标` },
+          { id: 'scripts', label: 'Loom Script', count: count('SELECT COUNT(*) AS n FROM loom_scripts'), unit: '份' },
           { id: 'text-transform', label: '正则规则', count: byType.get('airp.textTransformRule') ?? 0, unit: '条' },
           { id: 'extractors', label: '提取器', count: byType.get('airp.textExtractor') ?? 0, unit: '个' },
           { id: 'media', label: '媒体素材', count: count('SELECT COUNT(*) AS n FROM media_assets'), unit: '份' },
@@ -172,8 +172,8 @@ export function createStatisticsStore(engine: SqliteDataEngine, now: () => strin
       return engine.read(db => {
         const startedAt = String(db.prepare('SELECT started_at FROM statistics_metadata WHERE id = 1').get()!.started_at)
         const rows = db.prepare(`SELECT p.card_id AS id, COUNT(*) AS sends, COUNT(DISTINCT statistics_date(p.created_at, ?)) AS days,
-          MAX(p.created_at) AS lastSent, COALESCE(json_extract(d.content_json, '$.name'), '已删除角色 / 未关联角色') AS name, d.id IS NOT NULL AS available
-          FROM play_interactions p LEFT JOIN documents d ON d.id = p.card_id AND d.tombstoned = 0
+          MAX(p.created_at) AS lastSent, COALESCE(c.name, '已删除角色 / 未关联角色') AS name, c.id IS NOT NULL AS available
+          FROM play_interactions p LEFT JOIN cards c ON c.id = p.card_id
           WHERE p.created_at >= ? AND p.created_at < ? GROUP BY p.card_id ORDER BY sends DESC`).all(input.timeZone, input.from ?? startedAt, input.to) as unknown as Array<{ id: string | null; sends: number; days: number; lastSent: string; name: string; available: number }>
         const stories = db.prepare(`SELECT t.id, t.title AS name, t.created_from_card_id AS cardId, t.updated_at AS updated,
           COUNT(p.id) AS sends FROM narrative_timelines t LEFT JOIN play_interactions p ON p.timeline_id = t.id AND p.created_at >= ? AND p.created_at < ?

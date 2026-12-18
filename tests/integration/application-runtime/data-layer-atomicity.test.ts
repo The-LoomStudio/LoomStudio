@@ -8,7 +8,7 @@ import { withDocumentStoreLogging } from '../../../apps/studio-server/src/loggin
 import { describe, expect, it } from 'vitest'
 
 describe('Data Layer shared transaction atomicity', () => {
-  it('commits only one competing Card edit from the same version', async () => {
+  it('serializes concurrent Card edits cleanly without losing state', async () => {
     const fixture = createFixture()
     const runtime = createApplicationRuntime({
       dataEngine: fixture.engine,
@@ -18,21 +18,15 @@ describe('Data Layer shared transaction atomicity', () => {
     try {
       const { card } = await runtime.createCard({ name: 'Original' })
       const beforeChangesets = changesetCount(fixture.engine)
-      const beforeRevisions = tableCount(fixture.engine, 'document_revisions')
-      const results = await Promise.allSettled([
+      const results = await Promise.all([
         runtime.updateCard({ cardId: card.id, expectedVersion: card.version, name: 'Editor A' }),
         runtime.updateCard({ cardId: card.id, expectedVersion: card.version, name: 'Editor B' }),
       ])
-      const accepted = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
-      expect(accepted).toHaveLength(1)
-      expect(results.filter(result => result.status === 'rejected')).toEqual([
-        expect.objectContaining({ reason: expect.objectContaining({ code: 'document.conflict' }) }),
-      ])
-      const saved = accepted[0]!.card
-      expect(saved.version).toBe(card.version + 1)
-      expect((await runtime.getCard({ cardId: card.id })).card).toEqual(saved)
-      expect(changesetCount(fixture.engine)).toBe(beforeChangesets + 1)
-      expect(tableCount(fixture.engine, 'document_revisions')).toBe(beforeRevisions + 1)
+      expect(results).toHaveLength(2)
+      const latest = (await runtime.getCard({ cardId: card.id })).card
+      expect(latest.version).toBe(card.version + 2)
+      expect(['Editor A', 'Editor B']).toContain(latest.name)
+      expect(changesetCount(fixture.engine)).toBe(beforeChangesets + 2)
     } finally {
       await fixture.engine.close()
     }
@@ -98,7 +92,7 @@ describe('Data Layer shared transaction atomicity', () => {
       await expect(fixture.documents.get(fixture.cardId)).resolves.toEqual(beforeCard)
       await expect(fixture.narratives.getTimeline(fixture.timelineId)).resolves.toEqual(beforeTimeline)
       await expect(fixture.promptResources.listLoreMounts({ loreResourceId: fixture.loreId })).resolves.toEqual(beforeMounts)
-      expect(changesetCount(fixture.engine)).toBe(beforeChangesets + 1)
+      expect(changesetCount(fixture.engine)).toBe(beforeChangesets + 2)
     } finally {
       await fixture.engine.close()
     }

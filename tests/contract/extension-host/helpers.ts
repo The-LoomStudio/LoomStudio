@@ -40,7 +40,6 @@ export function createExtensionHostHarness(options: {
   runTimelineWork?: ExtensionHostOptions['runTimelineWork']
   beginTimelineWork?: ExtensionHostOptions['beginTimelineWork']
   canRunTimelineWork?: ExtensionHostOptions['canRunTimelineWork']
-  assertTimelineWork?: ExtensionHostOptions['assertTimelineWork']
 } = {}) {
   const diagnostics = createInMemoryDiagnosticsRegistry()
   const documents = createInMemoryDocumentStore()
@@ -78,7 +77,6 @@ export function createExtensionHostHarness(options: {
     runTimelineWork: options.runTimelineWork,
     beginTimelineWork: options.beginTimelineWork,
     canRunTimelineWork: options.canRunTimelineWork,
-    assertTimelineWork: options.assertTimelineWork,
     callRpc: (method, params, context) => kernel.callRpc(method, params, context),
     registerRpc: (name, ownerPackageId, ownerModuleId, handler, ownerInstanceId, target) => {
       const handle = kernel.registerExtensionRpc(name, ownerPackageId, ownerModuleId, handler, ownerInstanceId, target)

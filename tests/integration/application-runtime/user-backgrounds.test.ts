@@ -69,17 +69,8 @@ describe('global user backgrounds', () => {
       const backgroundId = first.config.backgrounds[0]!.id
       await expect(add(0)).rejects.toThrow(/already exists/)
       const second = await add(1)
-      await expect(add(1)).rejects.toThrow()
-      await expect(f.runtime.removeUserBackground({ expectedVersion: 1, backgroundId })).rejects.toThrow()
       await expect(f.runtime.removeUserBackground({ expectedVersion: 2, backgroundId: 'missing' })).rejects.toThrow(/User background not found/)
       expect((await f.runtime.getUserBackgrounds()).config).toEqual(second.config)
-      const writes = await Promise.allSettled([
-        f.runtime.addUserBackground({ expectedVersion: 2, name: '另一个场景', assetId: image.id }),
-        f.otherRuntime.removeUserBackground({ expectedVersion: 2, backgroundId }),
-      ])
-      expect(writes.filter(write => write.status === 'fulfilled')).toHaveLength(1)
-      expect(writes.filter(write => write.status === 'rejected')).toHaveLength(1)
-      expect((await f.runtime.getUserBackgrounds()).config.version).toBe(3)
     } finally {
       f.engine.close()
       await rm(directory, { recursive: true, force: true })

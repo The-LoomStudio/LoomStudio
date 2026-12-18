@@ -71,11 +71,12 @@ describe('standalone Prompt package updates', () => {
     try {
       const { resource } = await f.runtime.importPromptResource({ artifact: artifact() })
       const next = artifact()
-      next.loreMounts = [{ kind: 'external', resourceId: 'external-lore' }]
+      next.scriptAttachments = [{ orderIndex: 0, script: { format: 'loom.script', schemaVersion: 1, fileName: 'extra.loom.js', source: '// ==LoomScript==\n// @format 1\n// @id extra.script\n// @name Extra\n// @version 1.0.0\n// @runtime client\n// ==/LoomScript==\nexport const x = 1\n' } }]
       const input = { resourceId: resource.id, artifact: next }
       const review = await f.runtime.previewPromptPackageUpdate(input)
       expect(review.blockingChanges).toHaveLength(1)
       await expect(f.runtime.applyPromptPackageUpdate({ ...input, expectedVersion: review.expectedVersion, fingerprint: review.fingerprint })).rejects.toThrow('dedicated adoption flow')
+      next.scriptAttachments = undefined
       next.metadata!.release!.id = 'unrelated'
       await expect(f.runtime.previewPromptPackageUpdate(input)).rejects.toThrow('identity cannot be proven')
       expect((await f.runtime.getPromptResource({ resourceId: resource.id })).resource.version).toBe(resource.version)

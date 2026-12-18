@@ -176,7 +176,7 @@ describe('sqlite data engine', () => {
       engine.initializeSchema({ namespace: 'test.current', version: 9, initialize })
       engine.initializeSchema({ namespace: 'test.current', version: 9, initialize })
       expect(initialize).toHaveBeenCalledOnce()
-      expect(() => engine.initializeSchema({ namespace: 'test.current', version: 1, initialize })).toThrow('not supported')
+      expect(() => engine.initializeSchema({ namespace: 'test.current', version: 1, initialize })).toThrow('newer than supported version')
       expect(() => engine.initializeSchema({ namespace: 'test.current', version: 10, initialize })).toThrow('not supported')
       expect(() => engine.initializeSchema({ namespace: 'test.failed', version: 3, initialize: db => {
         db.exec('CREATE TABLE rolled_back (id TEXT)')

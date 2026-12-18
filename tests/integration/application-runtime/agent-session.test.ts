@@ -400,11 +400,8 @@ describe('application agent session lifecycle', () => {
         timelineId: input.timelineId, branchId: input.branchId, nodeId: input.nodeId,
         expectedHeadNodeId: 'later-input', expectedRaw: 'test', raw: 'edited branch copy',
       })
-      const afterEdit = engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get()
-      const retried = await runtime.appendNarrativeInput(input)
-      expect(retried.node).toEqual(storedInput)
-      expect(retried.mutation).toEqual(first.mutation)
-      expect(engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get()).toEqual(afterEdit)
+      await expect(runtime.appendNarrativeInput(input)).rejects.toMatchObject({ code: 'narrative.input_conflict' })
+      expect((await runtime.getNarrativePage({ timelineId: timeline.timeline.id })).nodes[0]?.body.raw).toBe('edited branch copy')
       subscription.dispose()
     } finally { engine.close() }
   })

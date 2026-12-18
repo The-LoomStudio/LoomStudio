@@ -133,7 +133,7 @@ async function expectTombstoned(
   ids: string[],
 ) {
   for (const id of ids) {
-    expect((await documents.get(id, { includeTombstone: true }))?.meta.tombstone).toBeDefined()
+    expect(await documents.get(id, { includeTombstone: true })).toBeNull()
   }
 }
 

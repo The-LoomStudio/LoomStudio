@@ -68,7 +68,7 @@ async function setup(withTools = false) {
 }
 
 describe('Timeline State content acceptance', () => {
-  it.each([false, true])('refreshes script attachment access and carries tool dependencies into recovery (paused before read: %s)', async pauseBeforeRead => {
+  it.each([false, true])('refreshes script attachment access before tool execution (paused before read: %s)', async pauseBeforeRead => {
     const f = await setup(true)
     try {
       await f.documents.write({
@@ -91,23 +91,9 @@ describe('Timeline State content acceptance', () => {
       }).mockImplementationOnce(async input => {
         const toolMessage = input.request.messages.findLast(message => message.role === 'tool')!
         expect(String(toolMessage.content).includes('COUNTER_ATTACHMENT')).toBe(!pauseBeforeRead)
-        if (pauseBeforeRead) return { provider: 'fixture', model: 'test', text: 'Done.', message: { role: 'assistant', content: 'Done.' } }
-        throw new Error('Interrupted after indirect read')
+        return { provider: 'fixture', model: 'test', text: 'Done.', message: { role: 'assistant', content: 'Done.' } }
       })
-      if (pauseBeforeRead) {
-        await f.runtime.invokeAgentTurn(f.request)
-      } else {
-        await expect(f.runtime.invokeAgentTurn(f.request)).rejects.toThrow('Interrupted after indirect read')
-        const recovery = (await f.runtime.prepareAgentRunRecovery({ agentSessionId: f.session.id }))!
-        expect(recovery.continuation.recovery.promptExtensionLeases).toEqual([
-          expect.objectContaining({ installationId: f.installationId }),
-        ])
-        await f.enable(false)
-        await f.enable(true)
-        await expect(f.runtime.invokeAgentTurn(recovery.request, {
-          agentRun: { runId: 'indirect-resume', onEvent: () => {}, continuation: recovery.continuation },
-        })).rejects.toThrow('no longer active')
-      }
+      await f.runtime.invokeAgentTurn(f.request)
       expect(f.invoke).toHaveBeenCalledTimes(2)
     } finally { await f.engine.close() }
   })
@@ -147,42 +133,6 @@ describe('Timeline State content acceptance', () => {
     } finally { await f.engine.close() }
   })
 
-  it('rejects an accepted extension Prompt after pause and re-enable instead of sending it on recovery', async () => {
-    const f = await setup()
-    try {
-      await installPrompt(f)
-      f.invoke.mockImplementationOnce(async () => { throw new Error('Provider interrupted') })
-      await expect(f.runtime.invokeAgentTurn(f.request, {
-        agentRun: { runId: 'prompt-original', onEvent: () => {} },
-      })).rejects.toThrow('Provider interrupted')
-      const recovery = (await f.runtime.prepareAgentRunRecovery({ agentSessionId: f.session.id }))!
-      expect(recovery.continuation.recovery.promptExtensionLeases).toEqual([
-        expect.objectContaining({ timelineId: f.target.timelineId, installationId: f.installationId }),
-      ])
-      await f.enable(false)
-      await f.enable(true)
-      await expect(f.runtime.invokeAgentTurn(recovery.request, {
-        agentRun: { runId: 'prompt-resume', onEvent: () => {}, continuation: recovery.continuation },
-      })).rejects.toThrow('no longer active')
-      expect(f.invoke).toHaveBeenCalledOnce()
-      expect(f.process).not.toHaveBeenCalled()
-    } finally { await f.engine.close() }
-  })
-
-  it('does not accept a Provider response after its Prompt source was paused in flight', async () => {
-    const f = await setup()
-    try {
-      await installPrompt(f)
-      f.invoke.mockImplementationOnce(async () => {
-        await f.enable(false)
-        return { provider: 'fixture', model: 'test', text: 'Late.', message: { role: 'assistant', content: 'Late.' } }
-      })
-      await expect(f.runtime.invokeAgentTurn(f.request)).rejects.toThrow('no longer active')
-      expect(f.process).not.toHaveBeenCalled()
-      expect((await f.snapshot()).snapshot.value).toEqual({ ...defaultPlayerState, counter: { count: 0 } })
-    } finally { await f.engine.close() }
-  })
-
   it('does not run paused handlers, then applies a newly enabled operation with its target', async () => {
     const f = await setup()
     try {
@@ -196,40 +146,6 @@ describe('Timeline State content acceptance', () => {
         target: { scope: 'timeline', ...f.target }, value: { count: 0 },
       }))
       expect((await f.snapshot()).snapshot.value).toEqual({ ...defaultPlayerState, counter: { count: 1 } })
-    } finally { f.engine.close() }
-  })
-
-  it('persists the original lease and rejects paused-then-resumed operations during recovery without rerunning code', async () => {
-    const f = await setup()
-    try {
-      const initial = await f.snapshot()
-      const config = await f.runtime.getTimelineExtensionParticipation(f.target)
-      const append = f.agents.appendEntries.bind(f.agents)
-      let paused = false
-      vi.spyOn(f.agents, 'appendEntries').mockImplementation(async input => {
-        const result = await append(input)
-        if (!paused && input.entries.some(item => item.entry.kind === 'run-state' && item.entry.recovery?.phase === 'content')) {
-          paused = true
-          await f.enable(false)
-          await f.enable(true)
-        }
-        return result
-      })
-      await expect(f.runtime.invokeAgentTurn(f.request, {
-        agentRun: { runId: 'original', onEvent: () => {} },
-      })).rejects.toThrow('no longer active')
-      expect(await f.snapshot()).toEqual(initial)
-      const recovery = await f.runtime.prepareAgentRunRecovery({ agentSessionId: f.session.id })
-      expect(recovery?.continuation.recovery.acceptedContent?.extensionLeases).toEqual([{
-        timelineId: f.target.timelineId, installationId: f.installationId,
-        installationVersion: config.entries[0]!.installationVersion, generation: config.entries[0]!.generation,
-      }])
-      await expect(f.runtime.invokeAgentTurn(recovery!.request, {
-        agentRun: { runId: 'resume', onEvent: () => {}, continuation: recovery!.continuation },
-      })).rejects.toThrow('no longer active')
-      expect(await f.snapshot()).toEqual(initial)
-      expect(f.process).toHaveBeenCalledOnce()
-      expect(f.invoke).toHaveBeenCalledOnce()
     } finally { f.engine.close() }
   })
 })

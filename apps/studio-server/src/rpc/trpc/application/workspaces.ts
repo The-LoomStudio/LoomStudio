@@ -61,6 +61,7 @@ export const workspacesProcedures = {
   'deletePromptResource': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['deletePromptResource']>[0] => {
     return {
       resourceId: readString(params, 'resourceId'),
+      permanent: readOptionalBoolean(params, 'permanent'),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.deletePromptResource(input, ctx.request)),
   'revertPromptResourceChangeset': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['revertPromptResourceChangeset']>[0] => {

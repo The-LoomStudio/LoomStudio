@@ -182,7 +182,7 @@ export type {
   TimelineStateBinding,
 } from '@loom-studio/shared'
 
-export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-authoring-runtime.js').createResourceAuthoringRuntimeMethods> & ReturnType<typeof import('./runtime/observability-runtime.js').createObservabilityRuntimeMethods> & ReturnType<typeof import('./runtime/workspace-runtime.js').createWorkspaceRuntimeMethods> & {
+export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-authoring-runtime.js').createResourceAuthoringRuntimeMethods> & ReturnType<typeof import('./runtime/observability-runtime.js').createObservabilityRuntimeMethods> & ReturnType<typeof import('./runtime/workspace-runtime.js').createWorkspaceRuntimeMethods> & ReturnType<typeof import('./runtime/trash-runtime.js').createTrashRuntimeMethods> & ReturnType<typeof import('./runtime/agent-checkpoints-runtime.js').createAgentCheckpointsRuntimeMethods> & {
   validateCardFramework(input: { card: CardFrameworkFields }): Promise<{ presetId?: string }>
   checkExtensionDependencyConsumers(input: { packageId: string; target?: ExtensionInstallationTarget; nextVersion?: string }): Promise<void>
   getUserBackgrounds(): Promise<{ config: UserBackgroundsConfig }>
@@ -282,21 +282,20 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   deleteCards(input: DeleteCardsInput, context?: RuntimeRequestContext): Promise<DeleteCardsResult>
   listExtensionInstallations(): Promise<ListExtensionInstallationsResult>
   inspectTimelineExtensionResources(input: { timelineId: string; installationId: string }): Promise<TimelineExtensionResourceInspection>
+  hasActiveWork(): boolean
   beginTimelineExtensionWork(
-    input: { timelineId: string; installationId: string; packageVersion?: string; signal?: AbortSignal },
-  ): Promise<{ lease: TimelineExtensionLease; signal: AbortSignal; dispose(): void; run<T>(work: () => T): T }>
+    input: { timelineId: string; installationId: string; signal?: AbortSignal },
+  ): Promise<{ timelineId: string; installationId: string; signal: AbortSignal; dispose(): void; run<T>(work: () => T): T }>
   runTimelineExtensionWork<T>(
-    input: { timelineId: string; branchId?: string; installationId: string; packageVersion?: string; signal?: AbortSignal },
-    work: (execution: { lease: TimelineExtensionLease; signal: AbortSignal;
+    input: { timelineId: string; branchId?: string; installationId: string; signal?: AbortSignal },
+    work: (execution: { signal: AbortSignal;
       narrativeSource: NonNullable<import('@loom-studio/extension-sdk').ExtensionTimelineExecution['narrativeSource']>;
       assertNarrativeSource(): Promise<void>; withNarrativeWrite<TValue>(work: () => TValue): TValue }) => Promise<T>,
   ): Promise<T>
-  assertTimelineExtensionWork(lease: TimelineExtensionLease): Promise<void>
   isTimelineExtensionActive(input: { timelineId: string; installationId: string }): Promise<boolean>
   listTimelineExtensionTargets(input: { installationId: string }): Promise<import('@loom-studio/extension-sdk').ExtensionTimelineTarget[]>
   subscribeTimelineExtensionTargets(input: { installationId: string }, listener: () => void): { dispose(): void }
   getTimelineExtensionParticipation(input: { timelineId: string }): Promise<TimelineExtensionParticipation>
-  previewTimelineExtensionRecovery(input: { timelineId: string; installationId: string }): Promise<TimelineExtensionRecoveryPreview>
   previewTimelineExtensionAdoption(input: PreviewTimelineExtensionAdoptionInput): Promise<TimelineExtensionAdoptionPreview>
   previewTimelineExtensionStateInitialization(input: PreviewTimelineExtensionAdoptionInput): Promise<TimelineExtensionAdoptionPreview>
   initializeTimelineExtensionState(input: AdoptTimelineExtensionInput, context?: RuntimeRequestContext): Promise<{
@@ -306,10 +305,6 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   adoptTimelineExtension(input: AdoptTimelineExtensionInput, context?: RuntimeRequestContext): Promise<{
     participation: TimelineExtensionParticipation
     revisionId: string
-    mutation: MutationReceipt
-  }>
-  recoverTimelineExtension(input: RecoverTimelineExtensionInput, context?: RuntimeRequestContext): Promise<{
-    participation: TimelineExtensionParticipation
     mutation: MutationReceipt
   }>
   updateTimelineExtensionParticipation(input: UpdateTimelineExtensionParticipationInput, context?: RuntimeRequestContext): Promise<{
@@ -384,7 +379,7 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   inspectAgentRunState(input: { agentSessionId: string; runId: string }): Promise<{ runId: string; state: 'running' | 'suspended' | 'completed' | 'failed' | 'cancelled'; entryCount: number; reason?: string }>
   prepareAgentRunRecovery(input: { agentSessionId: string; runId?: string }): Promise<import('./agents/run-recovery.js').AgentRunRecovery | undefined>
   previewAgentTurn(input: PreviewAgentTurnInput, context?: RuntimeRequestContext): Promise<PreviewAgentTurnResult>
-  buildExtensionPrompt(input: import('@loom-studio/extension-sdk').ExtensionPromptBuildInput, target: import('@loom-studio/extension-sdk').ExtensionInstallationTarget, packageId: string, lease?: TimelineExtensionLease, context?: RuntimeRequestContext): Promise<import('@loom-studio/extension-sdk').ExtensionPromptBuildResult>
+  buildExtensionPrompt(input: import('@loom-studio/extension-sdk').ExtensionPromptBuildInput, target: import('@loom-studio/extension-sdk').ExtensionInstallationTarget, packageId: string, timelineId?: string, context?: RuntimeRequestContext): Promise<import('@loom-studio/extension-sdk').ExtensionPromptBuildResult>
   inspectMacros(input: InspectMacrosInput): Promise<InspectMacrosResult>
   createNarrativeTimeline(input: CreateNarrativeTimelineInput, context?: RuntimeRequestContext): Promise<CreateNarrativeTimelineResult>
   importNarrativeHistory(input: ImportNarrativeHistoryInput, context?: RuntimeRequestContext): Promise<CreateNarrativeTimelineResult>
@@ -398,7 +393,8 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
   selectNarrativeSwipe(input: { timelineId: string; branchId: string; groupId: string; candidateId: string; expectedRevision: number; expectedHeadNodeId: string | null }, context?: RuntimeRequestContext): Promise<{ page: NarrativePage; swipe: NarrativeSwipeView }>
   appendNarrativeSwipeCandidate(input: { timelineId: string; branchId: string; expectedHeadNodeId: string; content: string; select?: boolean }, context?: RuntimeRequestContext): Promise<{ candidateId: string; nodeId: string; selected: boolean }>
   appendNarrativeInput(input: AppendNarrativeInput, context?: RuntimeRequestContext): Promise<AppendNarrativeInputResult>
-  editNarrativeNode(input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string; expectedRaw: string; raw: string }, context?: RuntimeRequestContext): Promise<{ timeline: NarrativeTimeline; branch: NarrativeBranch; replacements: Array<{ previousNodeId: string; node: NarrativeNode }>; mutation: MutationReceipt }>
+  inspectNarrativeNodeBranches(input: { timelineId: string; nodeId: string }): Promise<{ timelineId: string; nodeId: string; sharedBranchCount: number; branches: Array<{ id: string; title?: string }> }>
+  editNarrativeNode(input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string; expectedRaw: string; raw: string; editScope?: 'branch-only' | 'all-branches' }, context?: RuntimeRequestContext): Promise<{ timeline: NarrativeTimeline; branch: NarrativeBranch; replacements: Array<{ previousNodeId: string; node: NarrativeNode }>; mode: 'in-place' | 'copy-on-write'; sharedBranchCount: number; mutation: MutationReceipt }>
   deleteNarrativeNode(input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string }, context?: RuntimeRequestContext): Promise<{ timeline: NarrativeTimeline; branch: NarrativeBranch; deletedNodeId: string; mutation: MutationReceipt }>
   forkNarrativeBranch(input: ForkNarrativeBranchInput, context?: RuntimeRequestContext): Promise<ForkNarrativeBranchResult>
   switchNarrativeBranch(input: SwitchNarrativeBranchInput, context?: RuntimeRequestContext): Promise<SwitchNarrativeBranchResult>
@@ -430,7 +426,6 @@ export type ApplicationRuntime = ReturnType<typeof import('./runtime/resource-au
 export type RuntimeRequestContext = {
   /** Host-owned provenance; never accepted from extension or RPC payloads. */
   observationOrigin?: Omit<ObservationOrigin, 'actor' | 'sourceRunId'>
-  extensionLeases?: TimelineExtensionLease[]
   actor?: DataActorRef
   clientId?: string
   correlationId?: string
@@ -818,6 +813,7 @@ export type SwitchNarrativeBranchResult = {
 
 export type DeleteNarrativeTimelineInput = {
   timelineId: string
+  permanent?: boolean
 }
 
 export type DeleteNarrativeTimelineResult = {
@@ -1294,12 +1290,14 @@ export type DeleteCardInput = {
   cardId: string
   includePlayData?: boolean
   includePromptResources?: boolean
+  permanent?: boolean
 }
 
 export type DeleteCardsInput = {
   cardIds: string[]
   includePlayData?: boolean
   includePromptResources?: boolean
+  permanent?: boolean
 }
 
 export type PreviewCardDeletionInput = {
@@ -1684,6 +1682,7 @@ export type DuplicatePromptResourceInput = {
 
 export type DeletePromptResourceInput = {
   resourceId: string
+  permanent?: boolean
 }
 
 export type DeletePromptResourceResult = {
@@ -1896,18 +1895,6 @@ export type TimelineExtensionResourceInspection = {
   resources: Array<{ id: string; kind: string; label: string; contributionId: string; packageId: string; eligible: boolean }>
 }
 
-export type TimelineExtensionRecoveryPreview = {
-  timelineId: string
-  installationId: string
-  expectedVersion: number
-  expectedInstallationVersion: number
-  packageId: string
-  packageVersion: string
-  previousSource: ExtensionInstallationSource
-  source: ExtensionInstallationSource
-  sourceChanged: boolean
-}
-
 export type PreviewTimelineExtensionAdoptionInput = {
   timelineId: string
   branchId: string
@@ -1929,22 +1916,12 @@ export type TimelineExtensionAdoptionPreview = AdoptTimelineExtensionInput & {
   paths: string[]
 }
 
-export type RecoverTimelineExtensionInput = {
-  timelineId: string
-  installationId: string
-  expectedVersion: number
-  expectedInstallationVersion: number
-  acceptSourceChange?: boolean
-}
-
 export type UpdateTimelineExtensionParticipationInput = {
   timelineId: string
   installationId: string
   expectedVersion: number
   enabled: boolean
 }
-
-export type TimelineExtensionLease = import('@loom-studio/extension-sdk').ExtensionTimelineLease
 
 export type ListExtensionInstallationsResult = {
   installations: Array<ExtensionInstallationContent & { id: string; version: number }>

@@ -86,15 +86,12 @@ describe('application state runtime', () => {
         operations: [{ op: 'set', path: '/counter', value: 1 }],
       })
       const count = countChangesets(engine)
-      await expect(runtime.revertChangeset({ changesetId: relaxed.mutation.changesetId })).rejects.toMatchObject({ code: 'state.schema_maximum' })
+      await expect(runtime.revertChangeset({ changesetId: relaxed.mutation.changesetId })).rejects.toMatchObject({ code: 'document.revert_unsupported' })
       expect(countChangesets(engine)).toBe(count)
       expect((await runtime.getStateDefinition({ definitionId: 'state.counter' })).definition).toEqual(relaxed.definition)
       expect((await runtime.getStateSnapshot({ target: { scope: 'global' } })).snapshot).toEqual(changed.snapshot)
       const undoneState = await runtime.revertChangeset({ changesetId: changed.mutation.changesetId })
-      const undoneDefinition = await runtime.revertChangeset({ changesetId: relaxed.mutation.changesetId })
-      expect((await runtime.getStateDefinition({ definitionId: 'state.counter' })).definition.schema.maximum).toBe(0)
-      await runtime.revertChangeset({ changesetId: undoneDefinition.mutation.changesetId })
-      expect((await runtime.getStateDefinition({ definitionId: 'state.counter' })).definition.schema).toEqual({ type: 'number' })
+      await expect(runtime.revertChangeset({ changesetId: relaxed.mutation.changesetId })).rejects.toMatchObject({ code: 'document.revert_unsupported' })
       await runtime.revertChangeset({ changesetId: undoneState.mutation.changesetId })
       expect((await runtime.getStateSnapshot({ target: { scope: 'global' } })).snapshot.value.counter).toBe(1)
     } finally { engine.close() }
@@ -293,10 +290,9 @@ describe('application state runtime', () => {
       definition: { kind: 'global', path: 'global.mixed', schema: { type: 'number' }, default: 3 },
     })
 
-    await runtime.revertChangeset({ changesetId: created.mutation.changesetId })
-
-    await expect(runtime.getStateDefinition({ definitionId: 'state.mixed' })).rejects.toThrow('Document not found')
-    await expect(runtime.getStateSnapshot({ target: { scope: 'global' } })).resolves.toMatchObject({ snapshot: { value: {} } })
+    await expect(runtime.revertChangeset({ changesetId: created.mutation.changesetId })).rejects.toMatchObject({ code: 'document.revert_unsupported' })
+    await expect(runtime.getStateDefinition({ definitionId: 'state.mixed' })).resolves.toBeDefined()
+    await expect(runtime.getStateSnapshot({ target: { scope: 'global' } })).resolves.toMatchObject({ snapshot: { value: { mixed: 3 } } })
     engine.close()
   })
 

@@ -7,7 +7,6 @@ import { applicationDocumentTypes } from '../foundation/document-types.js'
 import { listDocuments } from '../foundation/document-store.js'
 import { validateStateValue } from './state-definition.js'
 import { readTimelineRuntimeContext } from '../narrative/timeline-runtime-context.js'
-import { assertTimelineExtensionLease } from '../extensions/timeline-participation.js'
 import { narrativeWriteContext, requireDocumentParticipant } from '../runtime/context.js'
 import type {
   ApplyStateMutationInput,
@@ -74,13 +73,6 @@ export async function applyApplicationStateMutation(
   requestContext?: RuntimeRequestContext,
 ): Promise<ApplyStateMutationResult> {
   validateMutationInput(input)
-  const extensionLeases = requestContext?.extensionLeases ?? []
-  for (const extensionLease of extensionLeases) {
-    if (input.target.scope !== 'timeline' || input.target.timelineId !== extensionLease.timelineId) {
-      throw new Error('State target is outside the extension execution Timeline')
-    }
-    await assertTimelineExtensionLease(ctx, ctx.documents, extensionLease)
-  }
   const current = await readTargetSnapshot(ctx, input.target)
   if (input.idempotencyKey) {
     const replay = await ctx.states.getRevisionByIdempotencyKey(current.scope.id, input.idempotencyKey)
@@ -120,13 +112,6 @@ export async function applyApplicationStateMutation(
     callId: requestContext?.callId,
     parentCallId: requestContext?.parentCallId,
   }, async dataTx => {
-    if (extensionLeases.length) {
-      await requireDocumentParticipant(ctx).participateTransaction(dataTx, async documents => {
-        for (const lease of extensionLeases) {
-          await assertTimelineExtensionLease({ narratives: ctx.narratives!.transaction(dataTx) }, documents, lease)
-        }
-      }, { allowEmpty: true })
-    }
     const stateTx = ctx.states.transaction(dataTx)
     const created = stateTx.createRevision({
       scopeId: current.scope.id,
@@ -320,33 +305,14 @@ export function notifyStateChange(ctx: Pick<ApplicationStateContext, 'onStateCha
 }
 
 async function revertDocumentsInTransaction(
-  documents: SqliteDocumentStore,
-  dataTx: SqliteDataTransaction,
-  changeset: Changeset,
+  _documents: SqliteDocumentStore,
+  _dataTx: SqliteDataTransaction,
+  _changeset: Changeset,
 ): Promise<void> {
-  await documents.participateTransaction(dataTx, async tx => {
-    for (const operation of changeset.operations) {
-      const current = await tx.get(operation.documentId, { includeTombstone: true })
-      if (!current || current.version !== operation.toVersion) {
-        throw new ApplicationStateError('document.conflict', `Document version conflict: ${operation.documentId}`)
-      }
-      if (operation.fromVersion === undefined) {
-        await tx.delete({ id: current.id, expectedVersion: current.version })
-        continue
-      }
-      const previous = await tx.get(operation.documentId, { includeTombstone: true, version: operation.fromVersion })
-      if (!previous) {
-        throw new ApplicationStateError('document.revision_not_found', `Document revision not found: ${operation.documentId}@${operation.fromVersion}`)
-      }
-      await tx.write({
-        id: previous.id,
-        type: previous.type,
-        content: structuredClone(previous.content),
-        meta: structuredClone(previous.meta),
-        expectedVersion: current.version,
-      })
-    }
-  })
+  throw new ApplicationStateError(
+    'document.revert_unsupported',
+    'Document revision history has been removed; use Trash or Agent Run Checkpoints instead.',
+  )
 }
 
 export function applyStateOperations(

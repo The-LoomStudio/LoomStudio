@@ -83,6 +83,7 @@ export function createAssetStore(options: {
     },
     getSourceArtifact: artifactId => options.engine.read(database => readSourceArtifact(database, artifactId)),
     createMediaAsset: async input => {
+      input.signal?.throwIfAborted()
       if ((input.source === undefined) === (input.blobId === undefined)) {
         throw new AssetStoreError('asset.invalid_source', 'Media Asset requires exactly one of source or blobId')
       }
@@ -104,6 +105,7 @@ export function createAssetStore(options: {
         mediaType: input.mediaType,
         maxBytes: input.maxBytes,
       })
+      input.signal?.throwIfAborted()
       const blob = existingBlob ?? prepared!.blob
       if (!blob) throw new AssetStoreError('asset.blob_not_found', `Blob not found: ${input.blobId}`)
       if (input.mediaType && blob.mediaType && input.mediaType.trim().toLowerCase() !== blob.mediaType) {

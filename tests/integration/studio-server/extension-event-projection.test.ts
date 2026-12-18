@@ -246,14 +246,6 @@ describe('Card extension platform event projection', () => {
       expect((await projectExtensionEvent({ documents }, deletion, b))!.payload).toMatchObject({
         operations: [expect.objectContaining({ kind: 'delete', entityId: 'A-owned', fromVersion: 2, toVersion: 3 })],
       })
-      const restored = await documents.revertChangeset({
-        changesetId: deleted.changesetId, actor: { kind: 'system', id: 'test' },
-      })
-      const revertedEvent = event('data.changed', summarizeDataCommit(restored.commit))
-      expect(await projectExtensionEvent({ documents }, revertedEvent, a)).toBeUndefined()
-      expect((await projectExtensionEvent({ documents }, revertedEvent, b))!.payload).toMatchObject({
-        operations: [expect.objectContaining({ kind: 'restore', entityId: 'A-owned', fromVersion: 3, toVersion: 4 })],
-      })
       expect(await projectExtensionEvent({ documents }, event('data.changed', {
         changesetId: 'non-document-commit',
         operations: [{ store: 'state', kind: 'create', entityId: 'foreign-state', entityType: 'revision', toVersion: 1 }],

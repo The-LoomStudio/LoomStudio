@@ -76,7 +76,7 @@ describe('Client Extension Host', () => {
     } finally { await host.dispose() }
   })
 
-  it('binds Timeline modules to adoption and replaces them on Branch or generation changes', async () => {
+  it('binds Timeline modules to adoption and replaces them on Branch or pause/resume changes', async () => {
     const pkg = { ...extensionPackage(), participation: 'timeline' as const }
     const rendererHost = createClientRendererHost()
     const target = { scope: 'timeline' as const, timelineId: 'story', branchId: 'main' }
@@ -91,7 +91,7 @@ describe('Client Extension Host', () => {
     const host = createClientExtensionHost({ data: createUnavailableClientExtensionDataApi(), rendererHost, loadModule })
     const timeline: ClientTimelineParticipation = {
       target,
-      leases: [{ timelineId: 'story', installationId: extensionInstallationId(pkg.packageId, { kind: 'global' }), installationVersion: 1, generation: 'a' }],
+      activeInstallationIds: [extensionInstallationId(pkg.packageId, { kind: 'global' })],
     }
     try {
       await host.reconcile([pkg])
@@ -104,12 +104,11 @@ describe('Client Extension Host', () => {
       await host.reconcile([pkg], { timeline })
       expect(loadModule).toHaveBeenCalledOnce()
       const pausedContext = context
-      const paused = host.reconcile([pkg], { timeline: { ...timeline, leases: [] } })
+      const paused = host.reconcile([pkg], { timeline: { ...timeline, activeInstallationIds: [] } })
       expect(pausedContext.signal.aborted).toBe(true)
       expect(rendererHost.list('narrative.timeline.tail')).toEqual([])
       await paused
       expect(cleanup).toHaveBeenCalledOnce()
-      timeline.leases[0]!.generation = 'b'
       await host.reconcile([pkg], { timeline })
       expect(loadModule).toHaveBeenCalledTimes(2)
       const oldBranch = context
@@ -146,7 +145,7 @@ describe('Client Extension Host', () => {
     })
     try {
       await host.reconcile([pkg], { timeline: {
-        target, leases: [{ timelineId: 'story', installationId: extensionInstallationId(pkg.packageId, { kind: 'global' }), installationVersion: 1, generation: 'a' }],
+        target, activeInstallationIds: [extensionInstallationId(pkg.packageId, { kind: 'global' })],
       } })
       await host.notifyStateChanged()
       initial.resolve(snapshot('r1'))

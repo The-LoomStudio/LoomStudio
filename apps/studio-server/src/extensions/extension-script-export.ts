@@ -84,10 +84,9 @@ export function createExtensionScriptArchiveExporter(options: {
     for (const contribution of manifest.contributes?.loomScripts ?? []) {
       const scriptId = installedExtensionContributionId(input.packageId, installed.target, `${input.packageId}/script/${contribution.id}`)
       const document = allScripts.find(item => item.id === scriptId)
-      if (!document) throw new Error(`Installed Extension Script is missing: ${scriptId}`)
+      if (!document) { removedScripts.add(contribution.id); continue }
       if (document.content.owner.kind !== 'extension' || document.content.owner.packageId !== input.packageId || document.content.owner.installationId !== input.installationId) throw new Error(`Installed Extension Script owner does not match its archive: ${scriptId}`)
       represented.add(document.id)
-      if (document.meta.tombstone) { removedScripts.add(contribution.id); continue }
       const script = document.content
       // The saved filename can change when converting a JS rule to Markdown.
       const relative = posix.normalize(contribution.source)

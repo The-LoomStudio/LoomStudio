@@ -81,7 +81,7 @@ async function prepareAdoption(ctx: Context, input: PreviewTimelineExtensionAdop
   if (!installation.content.source) throw new Error('Extension adoption requires an installation source')
   const config = await readTimelineExtensionParticipation(ctx.documents, input.timelineId)
   if (config.entries.some(entry => entry.installationId === input.installationId)) {
-    throw new Error('Extension has already been adopted; use resume or recovery')
+    throw new Error('Extension has already been adopted by this Timeline')
   }
   const runtime = await readDocument<TimelineRuntimeContextContent>(
     ctx.documents, timelineRuntimeContextId(input.timelineId), applicationDocumentTypes.timelineRuntimeContext,

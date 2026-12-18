@@ -144,8 +144,8 @@ export function HelpPopover(props: HelpPopoverProps) {
       }
     }
 
-    let top = 0
-    let left = 0
+    let top: number
+    let left: number
 
     if (placedSide === 'top' || placedSide === 'bottom') {
       top = placedSide === 'top'

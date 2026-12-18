@@ -109,7 +109,6 @@ describe('application macro provider integration', () => {
     await expect(runtime.updateCard({ cardId: card.card.id, expectedVersion: card.card.version, macros: { greeting: 'updated' } })).resolves.toMatchObject({
       card: { macros: { greeting: 'updated' }, version: card.card.version + 1 },
     })
-    await expect(runtime.updateCard({ cardId: card.card.id, expectedVersion: card.card.version, macros: { greeting: 'stale' } })).rejects.toThrow('Document version conflict')
     const exportedCard = await runtime.exportCardBundle({ cardId: card.card.id })
     const importedCard = await runtime.importCardBundle({ artifact: exportedCard.artifact })
     expect(importedCard.card.macros).toEqual({ greeting: 'updated' })

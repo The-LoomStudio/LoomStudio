@@ -160,7 +160,7 @@ describe('Client Extension Runtime Effect lifecycle', () => {
     } finally { cleanup(); await runtime.host.dispose(); vi.useRealTimers() }
   })
 
-  it('follows adoption and State through SSE, rejects changed installations and stops on disconnect', async () => {
+  it('follows adoption and State through SSE, stays active on upgrades and stops on uninstall or disconnect', async () => {
     class TestEvents extends EventTarget {
       static OPEN = 1
       readyState = 0
@@ -234,6 +234,11 @@ describe('Client Extension Runtime Effect lifecycle', () => {
       expect(hooks.loadModule).toHaveBeenCalledTimes(3)
       const installations = await listInstallations()
       listInstallations.mockResolvedValue({ installations: installations.installations.map(item => ({ ...item, version: 2 })) })
+      TestEvents.instance.dispatchEvent(new Event('extensions.data.changed'))
+      await drainTasks()
+      expect(contexts[2]!.signal.aborted).toBe(false)
+      expect(runtime.host.isPackageAvailable(pkg)).toBe(true)
+      listInstallations.mockResolvedValue({ installations: [] })
       TestEvents.instance.dispatchEvent(new Event('extensions.data.changed'))
       await drainTasks()
       expect(contexts[2]!.signal.aborted).toBe(true)

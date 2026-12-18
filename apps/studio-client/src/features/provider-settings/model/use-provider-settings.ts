@@ -70,7 +70,7 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
   const refreshProviderAccounts = () => fetchCatalog(accountsKey, readProviderAccounts)
   const refreshAiProviders = () => fetchCatalog(providersKey, () => input.api.aiGateway.listProviders())
   const refreshAiCapabilityProfiles = () => fetchCatalog(capabilitiesKey, readAiCapabilityProfiles)
-  const refreshDefaultModel = () => fetchCatalog(defaultModelKey, () => input.api.providerModels.getDefault())
+  const refreshDefaultModel = () => fetchCatalog(defaultModelKey, () => input.api.providerModels?.getDefault?.() ?? Promise.resolve({ model: null }))
 
   function setProviderAccounts(update: (items: ProviderAccount[]) => ProviderAccount[]) {
     void queryClient.cancelQueries({ queryKey: accountsKey, exact: true })

@@ -35,7 +35,7 @@ async function fixture(mode: 'declared' | 'automatic' = 'automatic', openingCont
   const { providerProfile } = await runtime.createProviderProfile({ providerExtensionId: 'official.openai-compatible', displayName: 'Test', config: {}, enabledModelIds: ['test'] })
   await runtime.updateAgentPreset({ agentPresetId: preset.id, expectedVersion: preset.version,
     model: { providerProfileId: providerProfile.id, modelId: 'test' } })
-  await runtime.replacePresetToolMounts({ expectedMountIds: (await runtime.listPresetToolMounts({ presetId: preset.id })).mounts.map(mount => mount.id), presetId: preset.id, mounts: [{ toolId: 'official/read_state', orderIndex: 0, defaultEnabled: true }] })
+  await runtime.replacePresetToolMounts({ expectedMountIds: (await runtime.listPresetToolMounts({ presetId: preset.id })).mounts.map(mount => mount.id), presetId: preset.id, mounts: ['official/read_state', ...(mode === 'declared' ? ['official/declare_narrative'] : [])].map((toolId, orderIndex) => ({ toolId, orderIndex, defaultEnabled: true })) })
   await callApplicationRpc(runtime, 'application.updateAgentSession', { agentSessionId: timeline.id, agentPresetId: preset.id, narrativeMode: mode })
   const append = async (content: string) => {
     const current = (await narratives.getBranch(target.branchId))!

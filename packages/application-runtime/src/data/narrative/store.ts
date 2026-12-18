@@ -50,7 +50,12 @@ export function createNarrativeStore(options: CreateNarrativeStoreOptions): Narr
   const workspaces = createWorkspaceStore(options)
   const agents = createAgentStore(options)
 
-  engine.initializeSchema({ namespace: migrationNamespace, version: 9, initialize: initializeNarrativeSchema })
+  engine.initializeSchema({
+    namespace: migrationNamespace,
+    version: 10,
+    initialize: initializeNarrativeSchema,
+    migrate: migrateNarrativeSchema,
+  })
   assertNarrativeSchema(engine.database)
   const swipes = createNarrativeSwipeStore(options)
 
@@ -60,6 +65,7 @@ export function createNarrativeStore(options: CreateNarrativeStoreOptions): Narr
     return {
       getRecoveryPoint: (branchId, nodeId) => readRecoveryPoint(database, branchId, nodeId),
       getBranch: id => readBranch(database, id),
+      listBranchesSharingNode: (timelineId, nodeId) => readBranchesSharingNode(database, timelineId, nodeId),
       getNode: id => readNode(database, id),
       restoreBranch: input => {
         const timeline = requireTimeline(database, input.timelineId)
@@ -211,13 +217,45 @@ export function createNarrativeStore(options: CreateNarrativeStoreOptions): Narr
           throw new NarrativeStoreError('narrative.body_conflict', 'Narrative text changed while editing')
         }
         const opening = readEditableOpening(database, timeline, branch)
+        const sharingBranches = readBranchesSharingNode(database, timeline.id, target.id)
+        const sharedBranchCount = sharingBranches.length
+        const editScope = input.editScope ?? 'branch-only'
+        const scope = timelineOperationScope(timeline.id, timeline.createdFrom?.cardId)
+
+        if (sharedBranchCount <= 1 || editScope === 'all-branches') {
+          const timestamp = now()
+          database.prepare('UPDATE narrative_nodes SET body_format = ?, body_raw = ? WHERE id = ?')
+            .run(input.body.format, input.body.raw, target.id)
+          if (target.entryId) {
+            database.prepare(`UPDATE agent_transcript_entries SET entry_json = json_set(entry_json, '$.content', ?) WHERE id = ?`)
+              .run(input.body.raw, target.entryId)
+          }
+          database.prepare('UPDATE narrative_branches SET updated_at = ? WHERE id = ?').run(timestamp, branch.id)
+          const updatedOpening = opening ? { ...opening, custom: true } : timeline.opening
+          database.prepare('UPDATE narrative_timelines SET opening_json = ?, updated_at = ? WHERE id = ?')
+            .run(updatedOpening ? JSON.stringify(updatedOpening) : null, timestamp, timeline.id)
+          tx.recordOperations([
+            operation('update', target.id, 'narrative.node', scope),
+            operation('update', branch.id, 'narrative.branch', scope),
+            timelineOperation('update', timeline.id, timeline.createdFrom?.cardId),
+          ])
+          const updatedNode = requireNode(database, target.id)
+          return {
+            timeline: requireTimeline(database, timeline.id),
+            branch: requireBranch(database, branch.id),
+            replacements: [{ previousNodeId: target.id, node: updatedNode }],
+            mode: 'in-place' as const,
+            sharedBranchCount,
+          }
+        }
+
+        // Shared ancestor with branch-only scope: on-demand copy-on-write suffix isolation.
         captureBranchRecovery(database, branch)
         const adoptedHead = agents.transaction(tx).getSession(timeline.id)!.headEntryId
         if (timeline.activeBranchId !== branch.id)
           database.prepare('UPDATE agent_sessions SET head_entry_id = ? WHERE id = ?').run(branch.headEntryId ?? null, timeline.id)
         const replacements: Array<{ previousNodeId: string; node: NarrativeNode }> = []
         let parentNodeId = target.parentNodeId
-        // ponytail: Copying the suffix is linear in later messages; keeps branch isolation without mutable shared text.
         for (const previous of suffix.reverse()) {
           const node = insertNode(database, agents.transaction(tx), tx, branch.id, {
             ...previous,
@@ -247,14 +285,19 @@ export function createNarrativeStore(options: CreateNarrativeStoreOptions): Narr
         }
         database.prepare('UPDATE narrative_timelines SET opening_json = ?, updated_at = ? WHERE id = ?')
           .run(updatedOpening ? JSON.stringify(updatedOpening) : null, timestamp, timeline.id)
-        const scope = timelineOperationScope(timeline.id, timeline.createdFrom?.cardId)
         tx.recordOperations([
           ...replacements.map(({ node }) => operation('create', node.id, 'narrative.node', scope)),
           ...(opening ? replacements.map(({ previousNodeId }) => operation('delete', previousNodeId, 'narrative.node', scope)) : []),
           operation('update', branch.id, 'narrative.branch', scope),
           timelineOperation('update', timeline.id, timeline.createdFrom?.cardId),
         ])
-        return { timeline: requireTimeline(database, timeline.id), branch: requireBranch(database, branch.id), replacements }
+        return {
+          timeline: requireTimeline(database, timeline.id),
+          branch: requireBranch(database, branch.id),
+          replacements,
+          mode: 'copy-on-write' as const,
+          sharedBranchCount,
+        }
       },
       createTimeline: input => {
         const timestamp = now()
@@ -404,7 +447,8 @@ export function createNarrativeStore(options: CreateNarrativeStoreOptions): Narr
         const saved = agents.transaction(tx).appendEntries({ agentSessionId: timeline.id, expectedEntryCount: session.entryCount,
           entries: [{ entry: { kind: 'message', role: existingNode.kind === 'user-input' ? 'user' : 'assistant',
             content: input.body.raw, attachments: nodeAttachments(agents.transaction(tx), existingNode), purpose: 'narrative', narrativeId: existingNode.id } }] }).entries[0]!
-        database.prepare('UPDATE narrative_nodes SET entry_id = ? WHERE id = ?').run(saved.id, existingNode.id)
+        database.prepare('UPDATE narrative_nodes SET entry_id = ?, body_format = ?, body_raw = ? WHERE id = ?')
+          .run(saved.id, input.body.format, input.body.raw, existingNode.id)
         const updatedAt = now()
         database.prepare('UPDATE narrative_timelines SET opening_json = ?, updated_at = ? WHERE id = ?')
           .run(timeline.opening ? JSON.stringify(opening ? { ...opening, custom: true } : timeline.opening) : null, updatedAt, timeline.id)
@@ -445,12 +489,8 @@ export function createNarrativeStore(options: CreateNarrativeStoreOptions): Narr
           updatedAt: timestamp,
         }
         insertBranch(database, branch)
-        let cursor: string | undefined = fromNode.id
-        while (cursor) {
-          const node = requireNode(database, cursor)
-          writeRecoveryPoint(database, { ...recoveryAtNode(database, sourceBranch, node), branchId: branch.id })
-          cursor = node.parentNodeId
-        }
+        // Zero-cost fork: only anchor the fork point recovery row; ancestors fall back to node columns on demand.
+        writeRecoveryPoint(database, { ...recovery, branchId: branch.id })
         database.prepare('UPDATE narrative_timelines SET opening_json = ?, updated_at = ? WHERE id = ?')
           .run(timeline.opening ? JSON.stringify({ ...timeline.opening, locked: true }) : null, timestamp, timeline.id)
         const scope = timelineOperationScope(timeline.id, timeline.createdFrom?.cardId)
@@ -570,6 +610,7 @@ export function createNarrativeStore(options: CreateNarrativeStoreOptions): Narr
     getRecoveryPoint: (branchId, nodeId) => engine.read(database => readRecoveryPoint(database, branchId, nodeId)),
     getBranch: (id, options) => engine.read(database => readBranch(database, id, options?.includeDeleted)),
     listBranches: timelineId => engine.read(database => readBranches(database, timelineId)),
+    listBranchesSharingNode: (timelineId, nodeId) => engine.read(database => readBranchesSharingNode(database, timelineId, nodeId)),
     getNode: (id, options) => engine.read(database => readNode(database, id, options?.includeDeleted)),
     listNodes: timelineId => engine.read(database => {
       const rows = database.prepare(`SELECT id, timeline_id, parent_node_id, state_revision_id, workspace_revision_id, floor, body_format, body_raw,
@@ -795,8 +836,9 @@ function insertNode(database: DatabaseSync, agent: AgentTransaction, tx: SqliteD
   database.prepare(`
     INSERT INTO narrative_nodes (
       id, timeline_id, parent_node_id, state_revision_id, workspace_revision_id, floor, entry_id,
+      body_format, body_raw,
       source_agent_session_id, source_agent_message_id, source_run_id, source_changeset_id, created_at, kind
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     node.id,
     node.timelineId,
@@ -805,6 +847,8 @@ function insertNode(database: DatabaseSync, agent: AgentTransaction, tx: SqliteD
     node.workspaceRevisionId,
     node.floor,
     node.entryId,
+    node.body.format,
+    node.body.raw,
     node.source?.agentSessionId ?? null,
     node.source?.agentMessageId ?? null,
     node.source?.runId ?? null,
@@ -1074,6 +1118,16 @@ function isNodeInBranchPath(database: DatabaseSync, branch: NarrativeBranch, nod
   return Boolean(row)
 }
 
+function readBranchesSharingNode(database: DatabaseSync, timelineId: string, nodeId: string): NarrativeBranch[] {
+  validateId(timelineId, 'timelineId')
+  validateId(nodeId, 'nodeId')
+  const node = requireNode(database, nodeId)
+  if (node.timelineId !== timelineId) {
+    throw new NarrativeStoreError('narrative.node_not_found', `Narrative node ${nodeId} does not belong to timeline ${timelineId}`)
+  }
+  return readBranches(database, timelineId).filter(branch => isNodeInBranchPath(database, branch, nodeId))
+}
+
 function assertBranchTimeline(branch: NarrativeBranch, timelineId: string): void {
   if (branch.timelineId !== timelineId) {
     throw new NarrativeStoreError('narrative.branch_timeline_mismatch', `Narrative branch does not belong to timeline: ${branch.id}`)
@@ -1211,7 +1265,14 @@ CREATE TABLE narrative_nodes (
       source_agent_message_id TEXT,
       source_run_id TEXT,
       source_changeset_id TEXT,
-      created_at TEXT NOT NULL, state_revision_id TEXT, floor INTEGER, workspace_revision_id TEXT, kind TEXT NOT NULL DEFAULT 'narrative' CHECK (kind IN ('user-input', 'narrative')), entry_id TEXT REFERENCES agent_transcript_entries(id),
+      created_at TEXT NOT NULL,
+      state_revision_id TEXT,
+      floor INTEGER,
+      workspace_revision_id TEXT,
+      kind TEXT NOT NULL DEFAULT 'narrative' CHECK (kind IN ('user-input', 'narrative')),
+      entry_id TEXT REFERENCES agent_transcript_entries(id),
+      body_format TEXT NOT NULL DEFAULT 'loom-markdown.v1',
+      body_raw TEXT NOT NULL DEFAULT '',
       UNIQUE(timeline_id, id),
       FOREIGN KEY(timeline_id, parent_node_id)
         REFERENCES narrative_nodes(timeline_id, id)
@@ -1238,7 +1299,35 @@ CREATE TABLE narrative_recovery_points (
             PRIMARY KEY(branch_id, node_id)
           );
 
-CREATE VIEW narrative_node_projection AS SELECT n.*, 'loom-markdown.v1' AS body_format,
-      json_extract(e.entry_json, '$.content') AS body_raw FROM narrative_nodes n JOIN agent_transcript_entries e ON e.id = n.entry_id;
+CREATE VIEW narrative_node_projection AS SELECT n.* FROM narrative_nodes n;
   `)
+}
+
+function migrateNarrativeSchema(database: DatabaseSync, fromVersion: number): void {
+  if (fromVersion !== 9) {
+    throw new NarrativeStoreError(
+      'narrative.sqlite_schema_unsupported',
+      `SQLite schema application.narrative@${fromVersion} is not supported; expected 10`,
+    )
+  }
+  {
+    const columns = database.prepare("PRAGMA table_info('narrative_nodes')").all() as Array<{ name?: string }>
+    const names = new Set(columns.map(column => String(column.name ?? '')))
+    if (!names.has('body_format')) {
+      database.exec("ALTER TABLE narrative_nodes ADD COLUMN body_format TEXT NOT NULL DEFAULT 'loom-markdown.v1'")
+    }
+    if (!names.has('body_raw')) {
+      database.exec("ALTER TABLE narrative_nodes ADD COLUMN body_raw TEXT NOT NULL DEFAULT ''")
+    }
+    database.exec(`
+      UPDATE narrative_nodes
+      SET body_raw = COALESCE(
+        (SELECT json_extract(e.entry_json, '$.content') FROM agent_transcript_entries e WHERE e.id = narrative_nodes.entry_id),
+        body_raw
+      )
+      WHERE entry_id IS NOT NULL;
+      DROP VIEW IF EXISTS narrative_node_projection;
+      CREATE VIEW narrative_node_projection AS SELECT n.* FROM narrative_nodes n;
+    `)
+  }
 }

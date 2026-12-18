@@ -53,7 +53,7 @@ export async function captureCardAttachments(documents: DocumentTransaction, car
     const targets = mounts.filter(mount => mount.content.scriptDocumentId === script.id && mount.content.target.kind === 'card' && mount.content.target.cardId === cardId && bundle.documentIds.includes(mount.id))
     if (targets.length !== 1) { blocking.push(`${id}: Script mount mapping cannot be proven`); continue }
     const mount = targets[0]!
-    const adopted = mount.content.enabled ? await documents.get(script.id, { version: mount.content.adoptedDocumentVersion }) as DocumentRecord<LoomScriptContent> | undefined : undefined
+    const adopted = mount.content.enabled ? script : undefined
     if (mount.content.enabled && !adopted) throw new Error(`Adopted Script revision unavailable: ${id}`)
     Object.defineProperty(mapping.scripts, id, { value: script.id, enumerable: true, writable: true, configurable: true })
     scriptMap.set(id, { script, mount, adopted })

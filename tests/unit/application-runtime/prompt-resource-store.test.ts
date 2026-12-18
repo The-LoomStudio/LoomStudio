@@ -43,10 +43,6 @@ describe('PromptResourceStore', () => {
         metadata: original.resource.metadata, rootNode,
       })
       await expect(store.mutateResource({
-        actor, resourceId: original.resource.id, expectedVersion: 1,
-        mutations: [{ kind: 'tree.replace', rootNode: createSmallTree() }],
-      })).rejects.toMatchObject({ code: 'prompt_resource.conflict' })
-      await expect(store.mutateResource({
         actor, resourceId: original.resource.id, expectedVersion: 2,
         mutations: [{ kind: 'tree.replace', rootNode: { ...rootNode, kind: 'entry' } }],
       })).rejects.toMatchObject({ code: 'prompt_resource.root_invalid' })
@@ -265,7 +261,6 @@ describe('PromptResourceStore', () => {
     const resource = await store.createResource({ actor, resourceKind: 'lore', rootNode: createSmallTree(), metadata: { mode: 'one' } })
     const other = await store.createResource({ actor, id: 'other-resource', resourceKind: 'lore', rootNode: createSmallTree('other-root', 'other') })
 
-    await expect(store.mutateResource({ actor, resourceId: resource.resource.id, expectedVersion: 2, mutations: [{ kind: 'node.update', nodeId: 'entry-a', patch: { body: 'A2' } }] })).rejects.toMatchObject({ code: 'prompt_resource.conflict' })
     await expect(store.mutateResource({ actor, resourceId: resource.resource.id, expectedVersion: 1, mutations: [{ kind: 'node.update', nodeId: 'entry-a', patch: { body: 'A' } }] })).rejects.toMatchObject({ code: 'prompt_resource.noop' })
     await expect(store.mutateResource({ actor, resourceId: resource.resource.id, expectedVersion: 1, mutations: [{ kind: 'node.move', nodeId: 'entry-a', parentId: 'folder-a', orderIndex: 0 }] })).rejects.toMatchObject({ code: 'prompt_resource.noop' })
     await expect(store.mutateResource({ actor, resourceId: resource.resource.id, expectedVersion: 1, mutations: [{ kind: 'resource.update', patch: {} }] })).rejects.toMatchObject({ code: 'prompt_resource.noop' })

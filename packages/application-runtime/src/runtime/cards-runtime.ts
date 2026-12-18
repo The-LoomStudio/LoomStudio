@@ -78,7 +78,7 @@ import {
 
 type CardsRuntimeContext = Pick<ApplicationRuntimeContext,
   | 'agents' | 'blobs' | 'createId' | 'dataEngine' | 'documents' | 'exportExtensionArchive' | 'mediaAssets' | 'narratives'
-  | 'now' | 'promptResources' | 'sourceArtifacts' | 'states' | 'withCardDeletion' | 'withCardDeletions'
+  | 'now' | 'promptResources' | 'sourceArtifacts' | 'states' | 'trash' | 'withCardDeletion' | 'withCardDeletions'
 >
 
 async function deleteCardDocuments(
@@ -129,6 +129,28 @@ async function deleteCards(
       const cards = await Promise.all(cardIds.map(cardId =>
         readDocument<CardSourceContent>(ctx.documents, cardId, applicationDocumentTypes.cardSource),
       ))
+      const trashSnapshots: Array<{ cardId: string; displayName: string; payloadJson: string; metadata: Record<string, unknown> }> = []
+      if (!input.permanent) {
+        for (const card of cards) {
+          try {
+            const artifact = await exportCardArtifact({
+              cardId: card.id,
+              documents: ctx.documents,
+              promptResources: ctx.promptResources,
+              blobs: ctx.blobs,
+              exportExtensionArchive: ctx.exportExtensionArchive,
+            })
+            trashSnapshots.push({
+              cardId: card.id,
+              displayName: artifact.card.name || '未命名角色',
+              payloadJson: JSON.stringify(artifact),
+              metadata: { artifactId: artifact.artifactId, promptResourceCount: artifact.contextAssets?.length ?? 0 },
+            })
+          } catch {
+            // Do not block deletion if a broken card cannot be exported to Trash
+          }
+        }
+      }
       const timelinesByCard = new Map<string, NarrativeTimeline[]>()
       for (const card of cards) {
         timelinesByCard.set(card.id, ctx.narratives ? await listAllCardTimelines(ctx, card.id) : [])
@@ -278,6 +300,15 @@ async function deleteCards(
         }, { allowEmpty: true }),
       )
       forgetDeletedSessionSummaries(ctx.agents, deletedSessionIds)
+      for (const snapshot of trashSnapshots) {
+        await ctx.trash.put({
+          entityKind: 'card',
+          entityId: snapshot.cardId,
+          displayName: snapshot.displayName,
+          payloadJson: snapshot.payloadJson,
+          metadata: snapshot.metadata,
+        })
+      }
       return { cardIds, deleted: true, mutation: { changesetId: result.commit.changesetId } }
     } finally {
       subscription.dispose()
@@ -596,6 +627,7 @@ export function createCardsRuntimeMethods(ctx: CardsRuntimeContext) {
         cardIds: [input.cardId],
         ...(input.includePlayData ? { includePlayData: true } : {}),
         ...(input.includePromptResources ? { includePromptResources: true } : {}),
+        ...(input.permanent ? { permanent: true } : {}),
       }, requestContext)
       return { deleted: result.deleted, mutation: result.mutation }
     },

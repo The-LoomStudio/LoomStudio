@@ -94,7 +94,8 @@ export function createResourceAuthoringRuntimeMethods(ctx: Context) {
       if (item.resource.resourceKind === 'lore' && (item.resource.loreMounts?.length || item.resource.toolMounts?.length)) throw new Error('Only presets can own mounts')
       const resource: AuthoringResource = { ...item.resource, ...(item.resource.resourceKind === 'preset' ? { loreMounts: item.resource.loreMounts ?? [], toolMounts: item.resource.toolMounts ?? [] } : {}) }
       if (resource.macros !== undefined) resource.macros = normalizeMacros(resource.macros, 'Preset')
-      const artifact = normalizePromptResourceArtifact({ ...resource, format: 'loom.promptResource', schemaVersion: 2 })
+      const { loreMounts: _loreMounts, toolMounts: _toolMounts, ...artifactBody } = resource
+      const artifact = normalizePromptResourceArtifact({ ...artifactBody, format: 'loom.promptResource', schemaVersion: 2 })
       toStoredNode(artifact.rootNode) // Reuse domain validation without rewriting legacy extra metadata.
       resource.rootNode = canonicalAuthorNode(resource.rootNode)
       if (!resource.metadata?.icon) delete resource.metadata

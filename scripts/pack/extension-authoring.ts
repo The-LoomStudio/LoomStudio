@@ -2,10 +2,11 @@ import { copyFile, lstat, mkdir, readFile, readdir, realpath, rm, writeFile } fr
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseExtensionManifest } from '../../packages/kernel/src/extension-host/manifest.js'
 import { authoringResourceSchema } from '../../packages/shared/src/resource-authoring-contracts.js'
-import { isPromptResourceArtifact } from '../../packages/application-runtime/src/cards/card-bundle-codec.js'
+import { isPromptResourceArtifact, normalizeCardBundleArtifact } from '../../packages/application-runtime/src/cards/card-bundle-codec.js'
+import type { CardBundleArtifact } from '../../packages/application-runtime/src/cards/card-bundle-types.js'
 import { loadResourceAuthoring } from '../../apps/studio-server/src/codecs/resource-authoring.js'
-import { encodeCardBundleZip, loadCardBundleFiles } from '../../apps/studio-server/src/codecs/card-bundle-zip.js'
-import { loadPromptResourceFiles } from '../../apps/studio-server/src/codecs/prompt-resource-files.js'
+import { encodeUnifiedCardPackageZip, readCardMediaType } from '../../apps/studio-server/src/codecs/unified-package-v3.js'
+import { defaultCardPng } from '../../apps/studio-server/src/codecs/card-png.js'
 import { exportExtensionPackageZip } from '../../packages/kernel/src/extension-manager/extension-package-installer.js'
 
 export type ExtensionAuthoringBuildInput = {
@@ -91,13 +92,26 @@ export async function buildExtensionAuthoring(input: ExtensionAuthoringBuildInpu
     const directory = await realpath(resolve(source, item.directory))
     if (directory === source) throw new Error('Character authoring directory cannot be the extension root')
     if (inside(source, directory)) excluded.add(directory)
-    const { bundle } = await loadCardBundleFiles(async path => {
+    const readSafe = async (path: string): Promise<Uint8Array> => {
       const filename = await realpath(join(directory, packagePath(path)))
       if (!inside(directory, filename)) throw new Error(`Character file escapes authoring directory: ${path}`)
       return readFile(filename)
-    })
+    }
+    type AuthoringCardMedia = { avatar?: { path?: string; mediaType?: string }; background?: { path?: string; mediaType?: string } }
+    const rawCharacter = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await readSafe('character.json'))) as CardBundleArtifact & { card?: { media?: AuthoringCardMedia } }
+    const rawMedia = rawCharacter.card?.media
+    const artifact = normalizeCardBundleArtifact(rawCharacter)
+    const avatarPath = rawMedia?.avatar?.path
+    const avatar = avatarPath
+      ? { bytes: await readSafe(avatarPath), mediaType: readCardMediaType(avatarPath, rawMedia?.avatar?.mediaType) }
+      : { bytes: defaultCardPng, mediaType: 'image/png' }
+    const backgroundPath = rawMedia?.background?.path
+    const background = backgroundPath
+      ? { bytes: await readSafe(backgroundPath), mediaType: readCardMediaType(backgroundPath, rawMedia?.background?.mediaType) }
+      : undefined
+    const bundle = { artifact, avatar, ...(background ? { background } : {}) }
     for (const [path, bytes] of [
-      [contribution.source, encodeCardBundleZip(bundle)],
+      [contribution.source, encodeUnifiedCardPackageZip(bundle)],
       ...(contribution.preview ? [[contribution.preview, bundle.avatar.bytes] as const] : []),
     ] as Array<readonly [string, Uint8Array]>) {
       const outputPath = packagePath(path)
@@ -143,7 +157,7 @@ export async function buildExtensionAuthoring(input: ExtensionAuthoringBuildInpu
       if (!(await lstat(join(output, packagePath(script.source)))).isFile()) throw new Error(`Missing script source: ${script.source}`)
     }
     // Reuse the existing package export validation without emitting a separate archive.
-    await exportExtensionPackageZip(output, manifest, { loadPromptResourceFiles })
+    await exportExtensionPackageZip(output, manifest)
     return { directory: output, packageId: manifest.id, version: manifest.version, contributions: [...mapped], characters: [...characterMappings] }
   } catch (error) {
     await rm(output, { recursive: true, force: true })

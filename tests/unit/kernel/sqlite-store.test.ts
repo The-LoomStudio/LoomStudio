@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
 
 describe('sqlite document store', () => {
-  it('creates schema version 2 with the expected tables, indexes, and WAL mode', async () => {
+  it('creates schema version 3 with promoted entity tables, indexes, and WAL mode', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'loom-docstore-'))
     const filename = join(dir, 'store.sqlite')
 
@@ -24,18 +24,25 @@ describe('sqlite document store', () => {
 
       expect(migrations).toEqual([
         { namespace: 'platform.data-engine', version: 1 },
-        { namespace: 'platform.documents', version: 2 },
+        { namespace: 'platform.documents', version: 3 },
       ])
       expect(journal.journal_mode).toBe('wal')
       expect(changesetColumns.map(column => column.name)).toContain('committed_at')
       expect(objects).toEqual([
+        { type: 'index', name: 'idx_cards_artifact_id' },
+        { type: 'index', name: 'idx_cards_updated_at' },
         { type: 'index', name: 'idx_documents_owner' },
-        { type: 'index', name: 'idx_documents_tombstoned' },
         { type: 'index', name: 'idx_documents_type' },
-        { type: 'index', name: 'idx_revisions_document' },
+        { type: 'index', name: 'idx_ext_installation_records_package' },
+        { type: 'index', name: 'idx_ext_installation_records_target' },
+        { type: 'index', name: 'idx_loom_scripts_owner' },
+        { type: 'index', name: 'idx_provider_profiles_ext' },
+        { type: 'table', name: 'cards' },
         { type: 'table', name: 'changesets' },
-        { type: 'table', name: 'document_revisions' },
         { type: 'table', name: 'documents' },
+        { type: 'table', name: 'extension_installation_records' },
+        { type: 'table', name: 'loom_scripts' },
+        { type: 'table', name: 'provider_profiles' },
         { type: 'table', name: 'schema_migrations' },
       ])
     } finally {
@@ -56,8 +63,8 @@ describe('sqlite document store', () => {
       legacy.close()
 
       expect(() => createSqliteDocumentStore({ filename })).toThrow(expect.objectContaining({
-        code: 'data.sqlite_schema_unsupported',
-        message: 'SQLite schema platform.documents@1 is not supported; expected 2',
+        code: 'document.sqlite_schema_unsupported',
+        message: 'Unsupported platform.documents migration from version 1 to 3',
       }))
     } finally {
       await rm(dir, { recursive: true, force: true })
@@ -147,13 +154,13 @@ describe('sqlite document store', () => {
       const newer = new DatabaseSync(filename)
       newer.exec(`
         CREATE TABLE schema_migrations (namespace TEXT PRIMARY KEY, version INTEGER NOT NULL);
-        INSERT INTO schema_migrations (namespace, version) VALUES ('platform.documents', 3);
+        INSERT INTO schema_migrations (namespace, version) VALUES ('platform.documents', 4);
       `)
       newer.close()
 
       expect(() => createSqliteDocumentStore({ filename })).toThrow(expect.objectContaining({
-        code: 'data.sqlite_schema_unsupported',
-        message: 'SQLite schema platform.documents@3 is not supported; expected 2',
+        code: 'data.sqlite_schema_newer',
+        message: 'SQLite schema platform.documents@4 is newer than supported version 3',
       }))
 
       const inspected = new DatabaseSync(filename)
@@ -161,36 +168,14 @@ describe('sqlite document store', () => {
       const journal = inspected.prepare('PRAGMA journal_mode').get() as { journal_mode: string }
       inspected.close()
 
-      expect(version.version).toBe(3)
+      expect(version.version).toBe(4)
       expect(journal.journal_mode).toBe('wal')
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
   })
 
-  it('enforces the document revision owner foreign key in SQLite', async () => {
-    const engine = createSqliteDataEngine({ filename: ':memory:', createId, now: nowIso })
-    const store = createSqliteDocumentStore({ engine })
-    expect(() => engine.database.prepare(`
-      INSERT INTO document_revisions (
-        document_id, version, type, content_json, meta_json,
-        changeset_id, created_at, created_by_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      'missing-document',
-      1,
-      'example.note',
-      '{}',
-      '{}',
-      'changeset',
-      '2026-08-12T00:00:00.000Z',
-      '{}',
-    )).toThrow(/FOREIGN KEY constraint failed/)
-    await store.close()
-    await engine.close()
-  })
-
-  it('persists current documents and revisions across store instances', async () => {
+  it('persists current documents across store instances without historical revisions', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'loom-docstore-'))
     const filename = join(dir, 'store.sqlite')
 
@@ -208,19 +193,21 @@ describe('sqlite document store', () => {
         content: { text: 'v2' },
         expectedVersion: 1,
       })
-      first.close()
+      await first.close()
 
       const second = createSqliteDocumentStore({ filename })
       const current = await second.get('doc-1')
-      const revision = await second.get('doc-1', { version: 1 })
+      const oldRevision = await second.get('doc-1', { version: 1 })
+      const currentRevision = await second.get('doc-1', { version: 2 })
       const changeset = await second.getChangeset(updated.changesetId)
       const listed = await second.list({ type: 'example.note' })
-      second.close()
+      await second.close()
 
       expect(created.operations[0]).toMatchObject({ kind: 'create', toVersion: 1 })
       expect(updated.operations[0]).toMatchObject({ kind: 'update', fromVersion: 1, toVersion: 2 })
       expect(current).toMatchObject({ id: 'doc-1', version: 2, content: { text: 'v2' } })
-      expect(revision).toMatchObject({ id: 'doc-1', version: 1, content: { text: 'v1' } })
+      expect(oldRevision).toBeNull()
+      expect(currentRevision).toEqual(current)
       expect(changeset).toMatchObject({ id: updated.changesetId, operations: updated.operations })
       expect(listed.items).toHaveLength(1)
     } finally {
@@ -273,7 +260,7 @@ describe('sqlite document store', () => {
     await expect(store.revertChangeset({
       changesetId: mixed.commit.changesetId,
       actor: { kind: 'system', id: 'test' },
-    })).rejects.toMatchObject({ code: 'document.changeset_not_revertible' })
+    })).rejects.toMatchObject({ code: 'document.revert_unsupported' })
 
     await store.close()
     await expect(engine.read(database => database.prepare('SELECT 1 AS ok').get())).resolves.toEqual({ ok: 1 })
@@ -357,7 +344,7 @@ describe('sqlite document store', () => {
     await expect(store.get('after-close')).rejects.toMatchObject({ code: 'data.engine_closed' })
   })
 
-  it('keeps tombstoned documents out of default reads while preserving history', async () => {
+  it('hard-deletes documents out of reads and lists', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'loom-docstore-'))
     const filename = join(dir, 'store.sqlite')
 
@@ -378,12 +365,12 @@ describe('sqlite document store', () => {
       const included = await store.get('doc-delete', { includeTombstone: true })
       const revision = await store.get('doc-delete', { version: 1 })
       const listed = await store.list({ type: 'example.note' })
-      store.close()
+      await store.close()
 
       expect(deleted.operations[0]).toMatchObject({ kind: 'delete', fromVersion: 1, toVersion: 2 })
       expect(hidden).toBeNull()
-      expect(included?.meta.tombstone?.reason).toBe('test delete')
-      expect(revision).toMatchObject({ version: 1, content: { ok: true } })
+      expect(included).toBeNull()
+      expect(revision).toBeNull()
       expect(listed.items).toHaveLength(0)
     } finally {
       await rm(dir, { recursive: true, force: true })
@@ -446,7 +433,7 @@ describe('sqlite document store', () => {
     }
   })
 
-  it('attaches upfront DataCommitOperation.scope tags on document writes, deletes, and restores', async () => {
+  it('attaches upfront DataCommitOperation.scope tags on document writes and deletes', async () => {
     let sequence = 0
     const engine = createSqliteDataEngine({
       filename: ':memory:',
@@ -500,13 +487,9 @@ describe('sqlite document store', () => {
         })
       })
 
-      const deleted = await store.delete({
+      await store.delete({
         id: 'card-1',
         expectedVersion: 1,
-        actor: { kind: 'system', id: 'test' },
-      })
-      await store.revertChangeset({
-        changesetId: deleted.commit.changesetId,
         actor: { kind: 'system', id: 'test' },
       })
 
@@ -531,7 +514,6 @@ describe('sqlite document store', () => {
         },
         undefined,
         { store: 'documents', entityId: 'card-1', entityType: 'airp.cardSource', version: 2, cardId: 'card-1' },
-        { store: 'documents', entityId: 'card-1', entityType: 'airp.cardSource', version: 3, cardId: 'card-1' },
       ])
     } finally {
       subscription.dispose()

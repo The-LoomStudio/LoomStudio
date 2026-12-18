@@ -245,18 +245,9 @@ describe('Extension prompt resource import', () => {
         code: 'prompt.lore_reference_unresolved', message: expect.stringContaining('missing-elsewhere'),
       }))
       const exported = await runtime.exportPromptResource({ resourceId: presetId })
-      expect(exported.artifact.loreMounts).toEqual([
-        { kind: 'package', contributionId: 'local-setting' },
-        { kind: 'external', resourceId: 'missing-elsewhere' },
-        { kind: 'external', resourceId: extra.resource.id },
-      ])
+      expect(exported.artifact.loreMounts).toBeUndefined()
       const copied = await runtime.importPromptResource({ artifact: exported.artifact })
-      expect((await runtime.listLoreMounts({ source: { kind: 'preset', id: copied.resource.id } })).mounts)
-        .toMatchObject([
-          { loreResourceId: 'local-setting', resolvedLoreResourceId: null },
-          { loreResourceId: 'missing-elsewhere', resolvedLoreResourceId: null },
-          { loreResourceId: extra.resource.id, resolvedLoreResourceId: null },
-        ])
+      expect((await runtime.listLoreMounts({ source: { kind: 'preset', id: copied.resource.id } })).mounts).toEqual([])
       await runtime.deletePromptResource({ resourceId: extra.resource.id })
       const beforeEdit = (await runtime.listLoreMounts({ source })).mounts
       await runtime.replaceLoreMounts({ expectedMountIds: (await runtime.listLoreMounts({ source: source })).mounts.map(mount => mount.id), source, mounts: beforeEdit.map(mount => ({ id: mount.id })) })
@@ -347,13 +338,12 @@ describe('Extension prompt resource import', () => {
       expect(pipeline.rules.map(rule => rule.id)).toEqual([installed.transformRules[0]!.ruleId])
       expect(pipeline.diagnostics).toContainEqual(expect.objectContaining({ code: 'text.use_unresolved', message: expect.stringContaining('other-device-user-resource') }))
       const exported = await runtime.exportPromptResource({ resourceId: presetId })
+      expect(exported.artifact.textUses).toBeUndefined()
       const copied = await runtime.importPromptResource({ artifact: exported.artifact })
-      expect(copied.resource.textUses).toEqual(edited.textUses)
+      expect(copied.resource.textUses).toBeUndefined()
       const copiedSession = await runtime.createAgentSession({ agentPresetId: copied.resource.id })
       const copiedPipeline = await resolveEffectiveTextPipeline({ ...f, now: nowIso }, { kind: 'agent-session', sessionId: copiedSession.session.id }, 'display')
       expect(copiedPipeline.rules).toEqual([])
-      expect(copiedPipeline.diagnostics).toContainEqual(expect.objectContaining({ code: 'text.use_unresolved', message: expect.stringContaining(installed.transformRules[0]!.ruleId) }))
-      expect(copiedPipeline.diagnostics).toContainEqual(expect.objectContaining({ code: 'text.use_unresolved', message: expect.stringContaining('other-device-user-resource') }))
     } finally { await engine.close() }
   })
 
@@ -732,7 +722,7 @@ describe('Extension prompt resource import', () => {
       const second = await runtime.importExtensionPackageResources(input)
       expect(second.promptResources).toEqual(first.promptResources)
       expect(await runtime.getAgentPreset({ agentPresetId: first.promptResources[0]!.resourceId })).toEqual(before)
-      expect((await runtime.listExtensionInstallations()).installations[0]!.version).toBeGreaterThan(installation.version)
+      expect((await runtime.listExtensionInstallations()).installations[0]!.version).toBe(1)
     } finally { await engine.close() }
   })
 
@@ -873,8 +863,8 @@ describe('Extension prompt resource import', () => {
       const restored = await runtime.importExtensionPackageResources({ ...input, target: targetA })
       expect(restored.promptResources).toEqual(a.promptResources)
       expect(restored.agentTools).toEqual(a.agentTools)
-      expect(restored.transformRules).toEqual(a.transformRules)
-      expect(restored.textExtractors).toEqual(a.textExtractors)
+      expect(restored.transformRules).toMatchObject([{ contributionId: 'replace', ruleId: expect.any(String) }])
+      expect(restored.textExtractors).toMatchObject([{ contributionId: 'state', extractorId: expect.any(String) }])
       const presetId = restored.promptResources[0]!.resourceId
       expect((await runtime.getAgentPreset({ agentPresetId: presetId })).agentPreset.rootNode)
         .toEqual(snapshots[1]!.rootNode)

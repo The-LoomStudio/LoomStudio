@@ -29,7 +29,21 @@ export const settingsRouter = t.router({
       if (!ctx.services.networkSettings) throw new Error('Network settings unavailable')
       return ctx.services.networkSettings.update(input)
     }),
-  })
+  }),
+  backup: t.router({
+    get: procedure.query(({ ctx }) => {
+      if (!ctx.services.backupService) throw new Error('Backup settings unavailable')
+      return ctx.services.backupService.getSettings()
+    }),
+    update: procedure.input(z.object({
+      enabled: z.boolean().optional(),
+      retentionDays: z.number().int().min(1).max(365).optional(),
+      backupDirectory: z.string().optional(),
+    })).mutation(({ ctx, input }) => {
+      if (!ctx.services.backupService) throw new Error('Backup settings unavailable')
+      return ctx.services.backupService.updateSettings(input)
+    }),
+  }),
 })
 export const logsRouter = t.router({
   list: procedure.input(jsonInput((params): Omit<LogQuery, 'limit'> & { limit?: number } => readLogQuery(params))).query(({ ctx, input }) => {

@@ -13,14 +13,15 @@ import { listPresetScriptAttachments } from '../vfs/script-attachments.js'
 import { createNarrativeReader } from '../narrative/access.js'
 import { projectNarrativeSample } from '../narrative/projection.js'
 import { isExtensionResourceAvailable, readAvailableExtensionInstallations } from '../runtime/extension-resource-access.js'
+import { fromStoredResource } from '../prompt/prompt-resource-mapper.js'
 import { createPromptRuntimeMethods } from '../runtime/prompt-runtime.js'
 import { narrativeWriteContext, promptResourceWriteContext } from '../runtime/context.js'
 import { getApplicationStateSnapshot, applyApplicationStateMutation } from '../state/state.js'
 import { assertNarrativeExecutionSource, guardNarrativeWrite, type NarrativeExecutionSource } from '../runtime/swipe-runtime.js'
 
 type AgentToolScopeContext = Pick<ApplicationRuntimeContext,
-  'agentTools' | 'blobs' | 'createId' | 'dataEngine' | 'documents' | 'narratives'
-  | 'extensionReadonlyFiles' | 'workspaces' | 'narrativeContext' | 'now' | 'promptResources' | 'states' | 'swipes'
+  'agentCheckpoints' | 'agentTools' | 'blobs' | 'createId' | 'dataEngine' | 'documents' | 'narratives'
+  | 'extensionReadonlyFiles' | 'workspaces' | 'narrativeContext' | 'now' | 'promptResources' | 'states' | 'swipes' | 'trash'
 >
 
 /** Bind tool I/O to the prepared turn without making PromptBuild own mutation implementations. */
@@ -150,17 +151,42 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       }
     },
   }
+  const recordBeforePromptMutation = async (resource: NonNullable<Awaited<ReturnType<typeof ctx.promptResources.getResource>>>) => {
+    if (resource.resourceKind !== 'preset' && resource.resourceKind !== 'lore') return
+    const entityKind = resource.resourceKind === 'preset' ? 'preset' : 'lore'
+    await ctx.agentCheckpoints.recordBeforeMutation({
+      sessionId,
+      runId,
+      entityKind,
+      entityId: resource.id,
+      entityName: resource.rootNode.label,
+      operation: 'update',
+      beforeSnapshotJson: JSON.stringify(fromStoredResource(resource)),
+      beforeUpdatedAt: resource.updatedAt,
+    })
+  }
+  const markAfterPromptMutation = async (resource: { id: string; resourceKind: string; updatedAt: string }) => {
+    if (resource.resourceKind !== 'preset' && resource.resourceKind !== 'lore') return
+    await ctx.agentCheckpoints.markAfterMutation({
+      runId,
+      entityKind: resource.resourceKind,
+      entityId: resource.id,
+      afterUpdatedAt: resource.updatedAt,
+    })
+  }
   scope.mutatePromptResource = async resourceInput => {
     const resource = await ctx.promptResources.getResource(resourceInput.resourceId)
     if (!resource) throw new Error(`Prompt Resource not found: ${resourceInput.resourceId}`)
     if (!isExtensionResourceAvailable(resource.metadata.origin, scope.availableExtensionInstallations)) {
       throw new Error(`Prompt Resource is not available in this context: ${resourceInput.resourceId}`)
     }
+    await recordBeforePromptMutation(resource)
     const result = await ctx.promptResources.mutateResource({
       ...resourceInput,
       ...promptResourceWriteContext(requestContext),
       reason: 'application.tool.updatePromptResource',
     })
+    await markAfterPromptMutation(result.resource)
     scope.observeToolEvent?.({ kind: 'prompt-resource-commit', resourceId: result.resource.id, version: result.resource.version, changesetId: result.commit.changesetId })
     return {
       id: result.resource.id,
@@ -174,6 +200,7 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       throw Object.assign(new Error(`Prompt Resource not found: ${input.resourceId}`), { code: 'vfs.not_found' })
     if (resource.version !== input.expectedVersion)
       throw Object.assign(new Error('Prompt Resource changed after it was read. Read it again before writing.'), { code: 'vfs.baseline_changed' })
+    await recordBeforePromptMutation(resource)
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
       expectedVersion: input.expectedVersion,
@@ -185,6 +212,7 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       ...promptResourceWriteContext(requestContext),
       reason: 'application.codeact.write',
     })
+    await markAfterPromptMutation(result.resource)
     scope.observeToolEvent?.({ kind: 'prompt-resource-commit', resourceId: result.resource.id, version: result.resource.version, changesetId: result.commit.changesetId })
     return { version: result.resource.version, changesetId: result.commit.changesetId }
   }
@@ -194,6 +222,7 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       throw Object.assign(new Error(`Prompt Resource not found: ${input.resourceId}`), { code: 'vfs.not_found' })
     if (resource.version !== input.expectedVersion)
       throw Object.assign(new Error('Prompt Resource changed after it was read. Read it again before writing Metadata.'), { code: 'vfs.baseline_changed' })
+    await recordBeforePromptMutation(resource)
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
       expectedVersion: input.expectedVersion,
@@ -205,6 +234,7 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       ...promptResourceWriteContext(requestContext),
       reason: 'application.codeact.configure',
     })
+    await markAfterPromptMutation(result.resource)
     scope.observeToolEvent?.({ kind: 'prompt-resource-commit', resourceId: result.resource.id, version: result.resource.version, changesetId: result.commit.changesetId })
     return { version: result.resource.version, changesetId: result.commit.changesetId }
   }
@@ -214,6 +244,7 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       throw Object.assign(new Error(`Prompt Resource not found: ${input.resourceId}`), { code: 'vfs.not_found' })
     if (resource.version !== input.expectedVersion)
       throw Object.assign(new Error('Prompt Resource changed after it was read. Read it again before moving the node.'), { code: 'vfs.baseline_changed' })
+    await recordBeforePromptMutation(resource)
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
       expectedVersion: input.expectedVersion,
@@ -226,6 +257,7 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       ...promptResourceWriteContext(requestContext),
       reason: 'application.codeact.move',
     })
+    await markAfterPromptMutation(result.resource)
     scope.observeToolEvent?.({ kind: 'prompt-resource-commit', resourceId: result.resource.id, version: result.resource.version, changesetId: result.commit.changesetId })
     return { version: result.resource.version, changesetId: result.commit.changesetId }
   }
@@ -235,6 +267,7 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       throw Object.assign(new Error(`Prompt Resource not found: ${input.resourceId}`), { code: 'vfs.not_found' })
     if (resource.version !== input.expectedVersion)
       throw Object.assign(new Error('Prompt Resource changed after it was read. Read it again before deleting the node.'), { code: 'vfs.baseline_changed' })
+    await recordBeforePromptMutation(resource)
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
       expectedVersion: input.expectedVersion,
@@ -245,6 +278,7 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       ...promptResourceWriteContext(requestContext),
       reason: 'application.codeact.delete',
     })
+    await markAfterPromptMutation(result.resource)
     scope.observeToolEvent?.({ kind: 'prompt-resource-commit', resourceId: result.resource.id, version: result.resource.version, changesetId: result.commit.changesetId })
     return { version: result.resource.version, changesetId: result.commit.changesetId }
   }
@@ -254,6 +288,7 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       throw Object.assign(new Error(`Prompt Resource not found: ${input.resourceId}`), { code: 'vfs.not_found' })
     if (resource.version !== input.expectedVersion)
       throw Object.assign(new Error('Prompt Resource changed after it was read. Read it again before creating a node.'), { code: 'vfs.baseline_changed' })
+    await recordBeforePromptMutation(resource)
     const nodeId = ctx.createId('prompt-node')
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
@@ -266,6 +301,7 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       ...promptResourceWriteContext(requestContext),
       reason: 'application.codeact.create',
     })
+    await markAfterPromptMutation(result.resource)
     scope.observeToolEvent?.({ kind: 'prompt-resource-commit', nodeId, version: result.resource.version, changesetId: result.commit.changesetId })
     return { nodeId, version: result.resource.version, changesetId: result.commit.changesetId }
   }
@@ -280,6 +316,7 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
     const source = findPromptResourceTreeNode(resource.rootNode, input.sourceNodeId)
     if (!source)
       throw Object.assign(new Error(`Prompt Resource node not found: ${input.sourceNodeId}`), { code: 'vfs.not_found' })
+    await recordBeforePromptMutation(resource)
     const mutations: Array<{
       kind: 'node.create'
       parentId: string
@@ -316,6 +353,7 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       ...promptResourceWriteContext(requestContext),
       reason: 'application.codeact.copy',
     })
+    await markAfterPromptMutation(result.resource)
     scope.observeToolEvent?.({ kind: 'prompt-resource-commit', nodeId, version: result.resource.version, changesetId: result.commit.changesetId })
     return { nodeId, nodeCount, version: result.resource.version, changesetId: result.commit.changesetId }
   }
@@ -329,6 +367,25 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       resourceId: input.resourceId,
       ...(input.name === undefined ? {} : { name: input.name }),
     }, requestContext)
+    if (duplicate.resource.resourceKind === 'preset' || duplicate.resource.resourceKind === 'lore') {
+      const entityKind = duplicate.resource.resourceKind === 'preset' ? 'preset' : 'lore'
+      await ctx.agentCheckpoints.recordBeforeMutation({
+        sessionId,
+        runId,
+        entityKind,
+        entityId: duplicate.resource.id,
+        entityName: duplicate.resource.rootNode.label,
+        operation: 'create',
+        beforeSnapshotJson: null,
+        beforeUpdatedAt: null,
+      })
+      await ctx.agentCheckpoints.markAfterMutation({
+        runId,
+        entityKind,
+        entityId: duplicate.resource.id,
+        afterUpdatedAt: duplicate.resource.updatedAt,
+      })
+    }
     scope.observeToolEvent?.({ kind: 'prompt-resource-commit', resourceId: duplicate.resource.id, version: duplicate.resource.version, changesetId: duplicate.mutation.changesetId })
     return {
       resourceId: duplicate.resource.id,

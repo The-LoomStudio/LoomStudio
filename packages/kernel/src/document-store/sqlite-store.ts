@@ -15,10 +15,8 @@ import {
   createPendingChangeset,
   finalizeChangeset,
   recordPendingChange,
-  restoredDocument,
   transactionInputFromWrite,
   writeResult,
-  writeResultFromChangeset,
   type PendingChangeset,
 } from './changeset.js'
 import type {
@@ -39,13 +37,25 @@ import type {
 } from './types.js'
 import { DocumentStoreError as StoreError } from './types.js'
 import { readDocumentPage } from './pagination.js'
+import {
+  createPromotedTablesSchema,
+  deletePromotedDocumentById,
+  getPromotedDocumentById,
+  isPromotedDocumentType,
+  listAllTablesDocuments,
+  listCardBindingsFromCardsTable,
+  listPromotedDocuments,
+  migrateDocumentsToPromotedTables,
+  upsertPromotedDocument,
+} from './promoted-tables.js'
 
 const requiredSqliteColumns = {
-  documents: ['id', 'type', 'version', 'content_json', 'meta_json', 'owner_extension_id', 'tombstoned', 'updated_at'],
-  document_revisions: ['document_id', 'version', 'type', 'content_json', 'meta_json', 'changeset_id', 'created_at', 'created_by_json'],
+  documents: ['id', 'type', 'version', 'content_json', 'meta_json', 'owner_extension_id', 'updated_at'],
+  cards: ['id', 'artifact_id', 'name', 'version', 'content_json', 'meta_json', 'updated_at'],
+  provider_profiles: ['id', 'provider_extension_id', 'display_name', 'version', 'content_json', 'meta_json', 'updated_at'],
+  extension_installation_records: ['id', 'package_id', 'package_version', 'target_kind', 'version', 'content_json', 'meta_json', 'updated_at'],
+  loom_scripts: ['id', 'owner_kind', 'file_name', 'version', 'content_json', 'meta_json', 'updated_at'],
 } as const
-
-
 
 const pendingOperationScopes = new WeakMap<PendingChangeset, Map<string, DataCommitOperationScope | undefined>>()
 
@@ -72,55 +82,57 @@ export function createSqliteDocumentStore(options: SqliteDocumentStoreOptions): 
   const database = engine.database
 
   const transactionRead: Pick<DocumentTransaction, 'get' | 'list' | 'listCardBindings'> = {
-    listCardBindings: async input => database.prepare(`
-      SELECT id, json_extract(content_json, '$.name') AS name
-      FROM documents
-      WHERE type = ? AND tombstoned = 0
-        AND EXISTS (
-          SELECT 1 FROM json_each(documents.content_json, '$.promptResourceIds')
-          WHERE json_each.type = 'text' AND json_each.value = ?
-        )
-      ORDER BY rowid
-    `).all(input.type, input.resourceId) as Array<{ id: string; name: string }>,
+    listCardBindings: async input => {
+      if (input.type === 'airp.cardSource') {
+        return listCardBindingsFromCardsTable(database, input.resourceId)
+      }
+      return database.prepare(`
+        SELECT id, json_extract(content_json, '$.name') AS name
+        FROM documents
+        WHERE type = ?
+          AND EXISTS (
+            SELECT 1 FROM json_each(documents.content_json, '$.promptResourceIds')
+            WHERE json_each.type = 'text' AND json_each.value = ?
+          )
+        ORDER BY rowid
+      `).all(input.type, input.resourceId) as Array<{ id: string; name: string }>
+    },
+
     get: async (id, options) => {
-      const row = options?.version
-        ? database.prepare('SELECT document_id AS id, type, version, content_json, meta_json FROM document_revisions WHERE document_id = ? AND version = ?').get(id, options.version)
-        : database.prepare('SELECT id, type, version, content_json, meta_json FROM documents WHERE id = ?').get(id)
-
-      if (!row) return null
-
-      const document = rowToDocument(row)
-      if (document.meta.tombstone && !options?.includeTombstone) return null
-
-      return document
+      if (options?.version !== undefined) {
+        const current = getCurrent(database, id)
+        return current && current.version === options.version ? current : null
+      }
+      return getCurrent(database, id) ?? null
     },
 
     list: async input => {
+      if (input?.type && isPromotedDocumentType(input.type)) {
+        return listPromotedDocuments(database, input.type, input)
+      }
+      if (!input?.type) {
+        return listAllTablesDocuments(database, input)
+      }
+
       const page = readDocumentPage(input)
       const clauses: string[] = ['rowid > ?']
       const values: Array<string | number> = [page.after]
 
-      if (input?.type) {
-        clauses.push('type = ?')
-        values.push(input.type)
-      }
+      clauses.push('type = ?')
+      values.push(input.type)
 
-      if (!input?.includeTombstone) {
-        clauses.push('tombstoned = 0')
-      }
-
-      if (input?.ownerExtensionId) {
+      if (input.ownerExtensionId) {
         clauses.push('owner_extension_id = ?')
         values.push(input.ownerExtensionId)
       }
-      if (input?.ownerInstallationId === null) {
+      if (input.ownerInstallationId === null) {
         clauses.push("json_extract(meta_json, '$.ownerInstallationId') IS NULL")
-      } else if (input?.ownerInstallationId !== undefined) {
+      } else if (input.ownerInstallationId !== undefined) {
         clauses.push("json_extract(meta_json, '$.ownerInstallationId') = ?")
         values.push(input.ownerInstallationId)
       }
 
-      const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : ''
+      const where = `WHERE ${clauses.join(' AND ')}`
       const rows = database
         .prepare(`SELECT rowid AS position, id, type, version, content_json, meta_json FROM documents ${where} ORDER BY rowid LIMIT ?`)
         .all(...values, page.limit + 1)
@@ -156,14 +168,14 @@ export function createSqliteDocumentStore(options: SqliteDocumentStoreOptions): 
       },
     }
     const operation: ChangesetOperation = {
-      kind: existing?.meta.tombstone ? 'restore' : existing ? 'update' : 'create',
+      kind: existing ? 'update' : 'create',
       documentId: document.id,
       type: document.type,
       fromVersion: existing?.version,
       toVersion: document.version,
     }
 
-    writeDocumentRevision(database, document, pending.id)
+    writeCurrentDocument(database, document)
     recordPendingChange(pending, operation, document)
     recordPendingDocumentScope(pending, document)
 
@@ -180,7 +192,7 @@ export function createSqliteDocumentStore(options: SqliteDocumentStoreOptions): 
     assertExpectedVersion(input.id, existing, input.expectedVersion)
 
     const timestamp = nowIso()
-    const document: DocumentRecord = {
+    const deletedRecord: DocumentRecord = {
       ...cloneDocument(existing),
       version: existing.version + 1,
       meta: {
@@ -196,37 +208,17 @@ export function createSqliteDocumentStore(options: SqliteDocumentStoreOptions): 
     }
     const operation: ChangesetOperation = {
       kind: 'delete',
-      documentId: document.id,
-      type: document.type,
+      documentId: deletedRecord.id,
+      type: deletedRecord.type,
       fromVersion: existing.version,
-      toVersion: document.version,
+      toVersion: deletedRecord.version,
     }
 
-    writeDocumentRevision(database, document, pending.id)
-    recordPendingChange(pending, operation, document)
-    recordPendingDocumentScope(pending, document)
+    hardDeleteCurrentDocument(database, existing)
+    recordPendingChange(pending, operation, deletedRecord)
+    recordPendingDocumentScope(pending, deletedRecord)
 
-    return writeResult(pending, [document], [operation])
-  }
-
-  function applyRestore(target: DocumentRecord, pending: PendingChangeset): DocumentRecord {
-    const existing = getCurrent(database, target.id)
-    if (!existing) throw new StoreError('document.not_found', `Document not found: ${target.id}`)
-
-    const document = restoredDocument(existing, target, pending.createdBy)
-    const operation: ChangesetOperation = {
-      kind: 'restore',
-      documentId: document.id,
-      type: document.type,
-      fromVersion: existing.version,
-      toVersion: document.version,
-    }
-
-    writeDocumentRevision(database, document, pending.id)
-    recordPendingChange(pending, operation, document)
-    recordPendingDocumentScope(pending, document)
-
-    return document
+    return writeResult(pending, [deletedRecord], [operation])
   }
 
   function createTransaction(pending: PendingChangeset): DocumentTransaction {
@@ -318,37 +310,11 @@ export function createSqliteDocumentStore(options: SqliteDocumentStoreOptions): 
       return row ? rowToChangeset(row) : null
     }),
 
-    revertChangeset: async input => {
-      const result = await runTransaction(input, async pending => {
-        const row = database
-          .prepare('SELECT id, created_at, created_by_json, reason, correlation_id, call_id, parent_call_id, operations_json FROM changesets WHERE id = ?')
-          .get(input.changesetId)
-        if (!row) throw new StoreError('document.changeset_not_found', `Changeset not found: ${input.changesetId}`)
-        const storedOperations = readStoredChangesetOperations(row)
-        assertDocumentOnlyChangeset(storedOperations)
-        const target = rowToChangeset(row, storedOperations)
-        const restoreTargets = target.operations.map(operation => {
-          const existing = getCurrent(database, operation.documentId)
-          if (!existing || existing.version !== operation.toVersion) {
-            throw new StoreError('document.conflict', `Document version conflict: ${operation.documentId}`)
-          }
-
-          if (operation.fromVersion === undefined) return { operation }
-
-          const revision = getRevision(database, operation.documentId, operation.fromVersion)
-          if (!revision) {
-            throw new StoreError('document.revision_not_found', `Document revision not found: ${operation.documentId}@${operation.fromVersion}`)
-          }
-
-          return { operation, revision }
-        })
-
-        return restoreTargets.map(item => item.revision
-          ? applyRestore(item.revision, pending)
-          : applyDelete({ id: item.operation.documentId, expectedVersion: item.operation.toVersion }, pending).documents[0]!)
-      })
-
-      return { ...writeResultFromChangeset(result.changeset, result.value), commit: result.commit }
+    revertChangeset: async () => {
+      throw new StoreError(
+        'document.revert_unsupported',
+        'Document revision history has been removed; use Trash or Agent Run Checkpoints instead.',
+      )
     },
 
     close: () => {
@@ -366,8 +332,11 @@ export function createSqliteDocumentStore(options: SqliteDocumentStoreOptions): 
 }
 
 function initializeDocumentSchema(engine: SqliteDataEngine): void {
-  engine.initializeSchema({ namespace: 'platform.documents', version: 2, initialize: database => {
-    database.exec(`
+  engine.initializeSchema({
+    namespace: 'platform.documents',
+    version: 3,
+    initialize: database => {
+      database.exec(`
 CREATE TABLE documents (
         id TEXT PRIMARY KEY,
         type TEXT NOT NULL,
@@ -375,32 +344,27 @@ CREATE TABLE documents (
         content_json TEXT NOT NULL,
         meta_json TEXT NOT NULL,
         owner_extension_id TEXT,
-        tombstoned INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL
       );
 
-CREATE TABLE document_revisions (
-        document_id TEXT NOT NULL,
-        version INTEGER NOT NULL,
-        type TEXT NOT NULL,
-        content_json TEXT NOT NULL,
-        meta_json TEXT NOT NULL,
-        changeset_id TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        created_by_json TEXT NOT NULL,
-        PRIMARY KEY (document_id, version),
-        FOREIGN KEY (document_id) REFERENCES documents(id)
-      );
-
 CREATE INDEX idx_documents_type ON documents(type);
-
 CREATE INDEX idx_documents_owner ON documents(owner_extension_id);
-
-CREATE INDEX idx_documents_tombstoned ON documents(tombstoned);
-
-CREATE INDEX idx_revisions_document ON document_revisions(document_id, version);
-    `)
-  } })
+      `)
+      createPromotedTablesSchema(database)
+    },
+    migrate: (database, fromVersion) => {
+      if (fromVersion === 2) {
+        database.exec('DROP TABLE IF EXISTS document_revisions;')
+        database.exec('DROP INDEX IF EXISTS idx_documents_tombstoned;')
+        migrateDocumentsToPromotedTables(database)
+        return
+      }
+      throw new StoreError(
+        'document.sqlite_schema_unsupported',
+        `Unsupported platform.documents migration from version ${fromVersion} to 3`,
+      )
+    },
+  })
   assertSqliteSchema(engine.database)
 }
 
@@ -413,29 +377,25 @@ function assertSqliteSchema(database: DatabaseSync): void {
       throw new StoreError('document.sqlite_schema_invalid', `SQLite table ${table} is missing required columns: ${missing.join(', ')}`)
     }
   }
-  const foreignKeys = database.prepare("PRAGMA foreign_key_list('document_revisions')").all() as Array<{ table?: string; from?: string; to?: string }>
-  const hasDocumentForeignKey = foreignKeys.some(foreignKey =>
-    foreignKey.table === 'documents'
-    && foreignKey.from === 'document_id'
-    && foreignKey.to === 'id')
-  if (!hasDocumentForeignKey) {
-    throw new StoreError('document.sqlite_schema_invalid', 'SQLite table document_revisions is missing its document foreign key')
-  }
   const violations = database.prepare('PRAGMA foreign_key_check').all()
   if (violations.length > 0) {
     throw new StoreError('document.sqlite_schema_invalid', `SQLite schema contains ${violations.length} foreign key violations`)
   }
 }
 
-function writeDocumentRevision(database: DatabaseSync, document: DocumentRecord, changesetId: string): void {
+function writeCurrentDocument(database: DatabaseSync, document: DocumentRecord): void {
+  if (isPromotedDocumentType(document.type)) {
+    upsertPromotedDocument(database, document)
+    return
+  }
   database
     .prepare(`
-      INSERT INTO documents (id, type, version, content_json, meta_json, owner_extension_id, tombstoned, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO documents (id, type, version, content_json, meta_json, owner_extension_id, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         type = excluded.type, version = excluded.version, content_json = excluded.content_json,
         meta_json = excluded.meta_json, owner_extension_id = excluded.owner_extension_id,
-        tombstoned = excluded.tombstoned, updated_at = excluded.updated_at
+        updated_at = excluded.updated_at
     `)
     .run(
       document.id,
@@ -444,32 +404,22 @@ function writeDocumentRevision(database: DatabaseSync, document: DocumentRecord,
       JSON.stringify(document.content),
       JSON.stringify(document.meta),
       document.meta.ownerExtensionId ?? null,
-      document.meta.tombstone ? 1 : 0,
       document.meta.updatedAt,
     )
-  database
-    .prepare('INSERT INTO document_revisions (document_id, version, type, content_json, meta_json, changeset_id, created_at, created_by_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(
-      document.id,
-      document.version,
-      document.type,
-      JSON.stringify(document.content),
-      JSON.stringify(document.meta),
-      changesetId,
-      document.meta.updatedAt,
-      JSON.stringify(document.meta.updatedBy),
-    )
+}
+
+function hardDeleteCurrentDocument(database: DatabaseSync, document: DocumentRecord): void {
+  if (isPromotedDocumentType(document.type)) {
+    deletePromotedDocumentById(database, document.id, document.type)
+    return
+  }
+  database.prepare('DELETE FROM documents WHERE id = ?').run(document.id)
 }
 
 function getCurrent(database: DatabaseSync, id: string): DocumentRecord | undefined {
+  const promoted = getPromotedDocumentById(database, id)
+  if (promoted) return promoted
   const row = database.prepare('SELECT id, type, version, content_json, meta_json FROM documents WHERE id = ?').get(id)
-  return row ? rowToDocument(row) : undefined
-}
-
-function getRevision(database: DatabaseSync, documentId: string, version: number): DocumentRecord | undefined {
-  const row = database
-    .prepare('SELECT document_id AS id, type, version, content_json, meta_json FROM document_revisions WHERE document_id = ? AND version = ?')
-    .get(documentId, version)
   return row ? rowToDocument(row) : undefined
 }
 
@@ -692,10 +642,4 @@ function requireDocumentVersion(operation: DataCommitOperation): number {
 function readStoredChangesetOperations(row: unknown): Array<ChangesetOperation | DataCommitOperation> {
   const value = row as { operations_json: string }
   return JSON.parse(value.operations_json) as Array<ChangesetOperation | DataCommitOperation>
-}
-
-function assertDocumentOnlyChangeset(operations: Array<ChangesetOperation | DataCommitOperation>): void {
-  if (operations.some(operation => 'store' in operation && operation.store !== 'documents')) {
-    throw new StoreError('document.changeset_not_revertible', 'Changeset contains non-document operations')
-  }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { createApplicationRuntime, createStateContributionRegistry, applicationDocumentTypes, type RuntimeRequestContext } from '@loom-studio/application-runtime'
+import { createApplicationRuntime, createStateContributionRegistry, applicationDocumentTypes } from '@loom-studio/application-runtime'
 import { extensionInstallationId } from '@loom-studio/extension-sdk'
 import { createNarrativeStore, createPromptResourceStore } from '@loom-studio/application-runtime/data'
 import { createSqliteDataEngine } from '@loom-studio/kernel/data-engine'
@@ -21,10 +21,10 @@ function setup(legacy = false) {
   const rpcs = new Map<string, (...args: any[]) => Promise<any>>()
   const packageId = 'official.the-world'
   const installationId = extensionInstallationId(packageId, { kind: 'global' })
-  const execution = new AsyncLocalStorage<NonNullable<RuntimeRequestContext['extensionLeases']>[number]>()
+  const execution = new AsyncLocalStorage<{ timelineId: string }>()
   const run = (target: any, work: (execution: any) => Promise<any>, signal?: AbortSignal) =>
-    runtime.runTimelineExtensionWork({ timelineId: target.timelineId, installationId, packageVersion: '0.1.4', signal },
-      scope => execution.run(scope.lease, () => work({ target, signal: scope.signal })))
+    runtime.runTimelineExtensionWork({ timelineId: target.timelineId, installationId, signal },
+      scope => execution.run({ timelineId: target.timelineId }, () => work({ target, signal: scope.signal })))
   activate({
     timeline: { run },
     state: {
@@ -45,7 +45,7 @@ function setup(legacy = false) {
       },
       async write(input: any) {
         if (!execution.getStore()) throw new Error('State write requires managed Timeline work')
-        const result = await runtime.applyStateMutation(input, { extensionLeases: [execution.getStore()!] })
+        const result = await runtime.applyStateMutation(input)
         return { snapshot: result.snapshot, changesetId: result.mutation.changesetId }
       },
     },

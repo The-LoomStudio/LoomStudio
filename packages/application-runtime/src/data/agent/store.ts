@@ -1034,6 +1034,24 @@ function validateTranscriptEntry(
       )
     return
   }
+  if (value.kind === 'timeline-notice') {
+    validateId(value.timelineId, 'timelineId')
+    validateId(value.branchId, 'branchId')
+    if (value.event !== 'branch-switched' && value.event !== 'node-deleted') {
+      throw new AgentStoreError('agent.timeline_notice_invalid', 'Invalid timeline notice event')
+    }
+    if (value.branchTitle !== undefined && typeof value.branchTitle !== 'string') {
+      throw new AgentStoreError('agent.timeline_notice_invalid', 'Invalid timeline notice branchTitle')
+    }
+    if (value.floor !== undefined && (!Number.isSafeInteger(value.floor) || Number(value.floor) < 0)) {
+      throw new AgentStoreError('agent.timeline_notice_invalid', 'Invalid timeline notice floor')
+    }
+    if (value.nodeId !== undefined && value.nodeId !== null) {
+      validateId(value.nodeId, 'nodeId')
+    }
+    validateContent(value.message)
+    return
+  }
   throw new AgentStoreError(
     'agent.entry_kind_invalid',
     `Unsupported Agent transcript entry kind: ${value.kind}`,

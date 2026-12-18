@@ -21,4 +21,8 @@ export const dashboardRouter = t.router({
     if (!ctx.dashboard.createBackup) throw new Error('Database backup unavailable')
     return ctx.dashboard.createBackup()
   }),
+  listBackups: dashboard.query(({ ctx }) => {
+    if (!ctx.dashboard.listBackups) throw new Error('Database backup listing unavailable')
+    return ctx.dashboard.listBackups()
+  }),
 })

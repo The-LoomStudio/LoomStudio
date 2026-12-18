@@ -95,6 +95,7 @@ export const cardsProcedures = {
       cardId: readString(params, 'cardId'),
       includePlayData: readOptionalBoolean(params, 'includePlayData'),
       includePromptResources: readOptionalBoolean(params, 'includePromptResources'),
+      permanent: readOptionalBoolean(params, 'permanent'),
     }
   })).mutation(async ({ ctx, input }) => {
     const previews = ctx.services?.emitEvent
@@ -116,6 +117,7 @@ export const cardsProcedures = {
       cardIds: readStringArray(params, 'cardIds'),
       includePlayData: readOptionalBoolean(params, 'includePlayData'),
       includePromptResources: readOptionalBoolean(params, 'includePromptResources'),
+      permanent: readOptionalBoolean(params, 'permanent'),
     }
   })).mutation(async ({ ctx, input }) => {
     const previews = ctx.services?.emitEvent

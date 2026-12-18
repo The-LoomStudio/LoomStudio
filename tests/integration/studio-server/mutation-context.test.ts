@@ -100,7 +100,7 @@ describe('Application mutation request context', () => {
         'application.replaceProviderCredential', 'application.replaceProviderCredential', 'application.replaceProviderCredential',
       ])
       await checked('application.replaceProviderCredential', { providerProfileId: credentialId, credential: { apiKey: 'replacement-test-key' } }, [
-        'application.replaceProviderCredential', 'application.replaceProviderCredential', 'application.replaceProviderCredential',
+        'application.replaceProviderCredential', 'application.replaceProviderCredential', 'application.replaceProviderCredential', 'application.replaceProviderCredential',
       ])
       await checked('application.deleteProviderProfile', { providerProfileId: credentialId }, [
         'application.deleteProviderProfile', 'application.deleteProviderProfile.credential',
@@ -111,7 +111,7 @@ describe('Application mutation request context', () => {
         config: { baseUrl: 'https://example.test/v1' }, credential: { apiKey: 'creation-test-key' },
       }, ['application.createProviderProfile.credential', 'application.createProviderProfile.credential', 'application.createProviderProfile'])
       database.exec(`
-        CREATE TRIGGER reject_context_provider BEFORE INSERT ON documents
+        CREATE TRIGGER reject_context_provider BEFORE INSERT ON provider_profiles
         WHEN json_extract(NEW.content_json, '$.displayName') = 'Reject create'
         BEGIN SELECT RAISE(ABORT, 'injected document failure'); END;
       `)

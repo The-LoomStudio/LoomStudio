@@ -79,7 +79,8 @@ describe('API history and directory subsets', () => {
         expectedBody: { format: 'loom-markdown.v1', raw: 'edited' },
         body: { format: 'loom-markdown.v1', raw: 'replacement raw' },
       })
-      expect((await f.runtime.projectHistory({ source, phase: 'display', entryIds: ['node-217'] })).snapshot.entries).toEqual([])
+      expect((await f.runtime.projectHistory({ source, phase: 'display', entryIds: ['node-217'] })).snapshot.entries)
+        .toMatchObject([{ id: 'node-217', originalText: 'replacement raw', text: 'replacement display', depth: 2 }])
       const replacementIds = replaced.replacements.map(item => item.node.id)
       const replacementFull = (await f.runtime.projectHistory({ source, phase: 'display' })).snapshot
       const replacementSubset = (await f.runtime.projectHistory({ source, phase: 'display', entryIds: replacementIds })).snapshot

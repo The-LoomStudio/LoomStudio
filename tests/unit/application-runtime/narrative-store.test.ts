@@ -110,7 +110,7 @@ describe('narrative store', () => {
         stateRevisionId: 'initial', body: { format: 'loom-markdown.v1', raw: 'Shared text' }, source: { agentSessionId: story.timeline.id, agentMessageId: saved.entries[0]!.id } })
       expect(node.node.entryId).toBe(saved.entries[0]!.id)
       expect((await agents.getSession(story.timeline.id))!.entryCount).toBe(1)
-      expect(engine.database.prepare("PRAGMA table_info('narrative_nodes')").all().map(column => column.name)).not.toContain('body_raw')
+      expect(engine.database.prepare("PRAGMA table_info('narrative_nodes')").all().map(column => column.name)).toContain('body_raw')
       const work = await agents.appendEntries({ actor, agentSessionId: story.timeline.id, expectedEntryCount: 1,
         entries: [{ entry: { kind: 'message', role: 'user', content: 'Discuss', purpose: 'discussion' } }] })
       expect((await store.getRecoveryPoint(story.branch.id, node.node.id)).headEntryId).toBe(work.entries[0]!.id)
@@ -138,7 +138,7 @@ describe('narrative store', () => {
       const edited = await store.editBranchNode({ actor, timelineId: story.timeline.id, branchId: story.branch.id,
         nodeId: original.node.id, expectedHeadNodeId: original.node.id, expectedBody: original.node.body,
         body: { format: 'loom-markdown.v1', raw: 'Edited' } })
-      expect(edited.branch.headNodeId).not.toBe(original.node.id)
+      expect(edited.branch.headNodeId).toBe(original.node.id)
       expect((await store.getTimeline(story.timeline.id))?.latestPreview).toBe('Edited')
       expect((await store.listTimelines()).timelines[0]?.latestPreview).toBe('Edited')
     } finally { await engine.close() }
@@ -153,8 +153,8 @@ describe('narrative store', () => {
     try {
       engine.database.prepare('INSERT INTO schema_migrations (namespace, version) VALUES (?, ?)').run('application.narrative', 4)
       expect(() => createNarrativeStore({ engine })).toThrow(expect.objectContaining({
-        code: 'data.sqlite_schema_unsupported',
-        message: 'SQLite schema application.narrative@4 is not supported; expected 9',
+        code: 'narrative.sqlite_schema_unsupported',
+        message: 'SQLite schema application.narrative@4 is not supported; expected 10',
       }))
     } finally { engine.close() }
   })
@@ -168,8 +168,8 @@ describe('narrative store', () => {
     try {
       engine.database.prepare('INSERT INTO schema_migrations (namespace, version) VALUES (?, ?)').run('application.narrative', 6)
       expect(() => createNarrativeStore({ engine })).toThrow(expect.objectContaining({
-        code: 'data.sqlite_schema_unsupported',
-        message: 'SQLite schema application.narrative@6 is not supported; expected 9',
+        code: 'narrative.sqlite_schema_unsupported',
+        message: 'SQLite schema application.narrative@6 is not supported; expected 10',
       }))
     } finally { engine.close() }
   })
@@ -194,7 +194,7 @@ describe('narrative store', () => {
       expect(reply.node.kind).toBe('narrative')
       const edited = await reopened.editBranchNode({ actor, timelineId: story.timeline.id, branchId: story.branch.id,
         nodeId: 'user-input', expectedHeadNodeId: reply.node.id, expectedBody: { format: 'loom-markdown.v1', raw: 'Hide' }, body: { format: 'loom-markdown.v1', raw: 'Hide again' } })
-      expect(edited.replacements.map(item => item.node.kind)).toEqual(['user-input', 'narrative'])
+      expect(edited.replacements.map(item => item.node.kind)).toEqual(['user-input'])
     } finally { engine.close() }
   })
 
@@ -207,8 +207,8 @@ describe('narrative store', () => {
     try {
       engine.database.prepare('INSERT INTO schema_migrations (namespace, version) VALUES (?, ?)').run('application.narrative', 7)
       expect(() => createNarrativeStore({ engine })).toThrow(expect.objectContaining({
-        code: 'data.sqlite_schema_unsupported',
-        message: 'SQLite schema application.narrative@7 is not supported; expected 9',
+        code: 'narrative.sqlite_schema_unsupported',
+        message: 'SQLite schema application.narrative@7 is not supported; expected 10',
       }))
     } finally { engine.close() }
   })
@@ -288,11 +288,11 @@ describe('narrative store', () => {
       expect(edited.branch.stateHeadRevisionId).toBe('configured')
       expect(edited.replacements.every(item => item.node.stateRevisionId === 'initial')).toBe(true)
       expect((await store.getPage(target)).nodes.map(node => node.body.raw)).toEqual(['Edited again'])
-      expect(await store.getNode(created.nodes[0]!.id)).toBeNull()
+      expect((await store.getNode(created.nodes[0]!.id))?.body).toEqual({ format: 'loom-markdown.v1', raw: 'Edited again' })
       await expect(store.editBranchNode({
         ...target, actor, nodeId, expectedHeadNodeId: created.branch.headNodeId!,
         expectedBody: body, body,
-      })).rejects.toMatchObject({ code: 'narrative.head_conflict' })
+      })).rejects.toMatchObject({ code: 'narrative.body_conflict' })
       const replaced = await engine.transact({ actor }, async tx => store.transaction(tx).replaceOpening({
         ...target, expectedHeadNodeId: edited.branch.headNodeId!, expectedStateHeadRevisionId: 'configured', openingNode: undefined,
       }))
@@ -629,7 +629,7 @@ describe('narrative store', () => {
         .get('application.narrative')
       const changesets = database.prepare('SELECT COUNT(*) AS count FROM changesets').get()
       database.close()
-      expect(migration).toEqual({ version: 9 })
+      expect(migration).toEqual({ version: 10 })
       expect(changesets).toEqual({ count: 1 })
     } finally {
       await rm(directory, { recursive: true, force: true })

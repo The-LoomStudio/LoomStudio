@@ -8,7 +8,7 @@ function snapshotPersistence(home: string) {
   const database = new DatabaseSync(resolveLoomStudioLocalPaths({ home, environment: {} }).databaseFile, { readOnly: true })
   try {
     return {
-      documents: database.prepare('SELECT id, type, version, tombstoned, content_json FROM documents ORDER BY id').all(),
+      documents: database.prepare('SELECT id, type, version, content_json FROM documents ORDER BY id').all(),
       changesets: database.prepare('SELECT id, reason FROM changesets ORDER BY rowid').all(),
     }
   } finally {

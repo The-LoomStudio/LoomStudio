@@ -5,6 +5,16 @@ export {
   type ResolveLoomStudioLocalPathsOptions,
 } from './local-paths.js'
 export {
+  createBackupSettingsStore,
+  DEFAULT_BACKUP_RETENTION_DAYS,
+  MAX_BACKUP_RETENTION_DAYS,
+  MIN_BACKUP_RETENTION_DAYS,
+  type BackupSettings,
+  type BackupSettingsStore,
+  type BackupSettingsUpdateInput,
+  type BackupSettingsView,
+} from './backup-settings.js'
+export {
   createNetworkSettingsStore,
   type NetworkProxyMode,
   type NetworkSettingsStore,

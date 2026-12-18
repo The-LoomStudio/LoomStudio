@@ -174,9 +174,8 @@ describe('Studio Server Extension Package install lifecycle', () => {
     await expect(readFile(join(root, 'app/extensions/example.installed/manifest.json'))).rejects.toMatchObject({ code: 'ENOENT' })
     const secondDatabase = new DatabaseSync(localPaths.databaseFile, { readOnly: true })
     try {
-      const doc = secondDatabase.prepare('SELECT content_json, tombstoned FROM documents WHERE id = ?').get('example.installed:data') as { content_json: string; tombstoned: number } | undefined
+      const doc = secondDatabase.prepare('SELECT content_json FROM documents WHERE id = ?').get('example.installed:data') as { content_json: string } | undefined
       expect(doc).toBeDefined()
-      expect(doc!.tombstoned).toBe(0)
       expect(JSON.parse(doc!.content_json)).toEqual({ retained: true })
       const remaining = secondDatabase.prepare('SELECT installation_id FROM extension_installations WHERE installation_id LIKE ?').all('%example.installed%')
       expect(remaining).toEqual([])

@@ -6,7 +6,7 @@ export function listStateDefinitionDocuments<Content>(
 ): Promise<Array<{ id: string; version: number; content: Content }>> {
   if (input.ids?.length === 0) return Promise.resolve([])
   return engine.read(database => {
-    const clauses = ["type = 'airp.stateDefinition'", 'tombstoned = 0']
+    const clauses = ["type = 'airp.stateDefinition'"]
     const values: string[] = []
     if (input.ids !== undefined) {
       clauses.push('id IN (SELECT value FROM json_each(?))')

@@ -77,12 +77,12 @@ describe('Narrative edits across HTTP and SSE', () => {
         expect(oldPage.nodes[0]?.body.raw).toBe('Original')
         await settle(() => f.render().editNarrativeNode(created.nodes[0]!.id, 'Edited'))
         const editedHead = f.render().branch?.headNodeId
-        expect(editedHead).not.toBe(oldPage.branch.headNodeId)
+        expect(editedHead).toBe(oldPage.branch.headNodeId)
         expect(f.render().nodes[0]?.body.raw).toBe('Edited')
         const actualEvent = await readEditEvent()
         expect(actualEvent.payload.changesetId).toBe(editResult?.mutation.changesetId)
         expect(actualEvent.payload.operations).toContainEqual(expect.objectContaining({
-          entityType: 'narrative.branch', entityId: created.branch.id, kind: 'update',
+          entityType: 'narrative.node', entityId: created.nodes[0]!.id, kind: 'update',
         }))
         releaseOldRead.resolve()
         await Promise.all(reads)

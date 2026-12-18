@@ -142,6 +142,11 @@ export function projectSessionHistory(
         role: 'assistant',
         content: `[Recorded tool result: ${data.toolId}; status: ${data.status}; invocation not in supplied history]\n${renderToolResult(data)}`,
       }])
+    } else if (data.kind === 'timeline-notice' && data.message.trim()) {
+      add(record, [{
+        role: 'system',
+        content: `[Timeline notice] ${data.message}`,
+      }])
     }
   }
   return blocks

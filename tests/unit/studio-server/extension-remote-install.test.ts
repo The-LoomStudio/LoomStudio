@@ -436,7 +436,7 @@ it('loads bundled packages in place, imports presets once and preserves explicit
     await writeFile(join(directory, 'manifest.json'), JSON.stringify({
       manifestVersion: 3, id: packageId, version: '1.0.0', displayName: 'Story Memory', engines: { studio: '*' },
       modules: [{ id: 'server', runtime: 'server', entry: './server.js' }, { id: 'client', runtime: 'client', entry: './client.js' }],
-      contributes: { promptResources: [{ id: 'official.story-memory.summary', resourceKind: 'preset', source: './resources/summary/index.json' }] },
+      contributes: { promptResources: [{ id: 'official.story-memory.summary', resourceKind: 'preset', source: './resources/summary.json' }] },
     }))
     await writeFile(join(directory, 'server.js'), 'export function activate() {}')
     await writeFile(join(directory, 'client.js'), 'export function activate() {}')

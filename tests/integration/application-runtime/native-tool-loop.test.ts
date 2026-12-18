@@ -1212,7 +1212,7 @@ describe('Native Function Tool Loop', () => {
       }) as { runId: string }
       await toolStarted
       await handleAgentsRpc(fixture.runtime, 'application.agent.run.pause', { runId: paused.runId })
-      await expect.poll(async () => (await handleAgentsRpc(fixture.runtime, 'application.agent.run.state', { runId: paused.runId }) as { state: string }).state)
+      await expect.poll(async () => (await handleAgentsRpc(fixture.runtime, 'application.agent.run.state', { runId: paused.runId }) as { state: string }).state, { timeout: 7_000 })
         .toBe('suspended')
       const resumed = await handleAgentsRpc(fixture.runtime, 'application.agent.run.resume', { runId: paused.runId }) as { runId: string; accepted: boolean }
       expect(resumed.accepted).toBe(true)

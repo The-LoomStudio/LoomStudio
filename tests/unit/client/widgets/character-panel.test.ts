@@ -33,11 +33,9 @@ describe('CharacterPanel MasterDetail', () => {
     expect(html).toContain('data-loom-slot="master"')
     expect(html).toContain('data-loom-slot="detail"')
 
-    // Master 区域包含角色卡片与网格/列表切换
+    // Master 区域包含角色卡片
     expect(html).toContain('爱丽丝')
     expect(html).toContain('鲍勃')
-    expect(html).toContain('character.grid')
-    expect(html).toContain('character.list')
 
     // 编辑草稿由 effect 填充；静态渲染仅检查编辑入口。
     expect(html).toContain('character.opening')

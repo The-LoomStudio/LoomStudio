@@ -9,7 +9,7 @@ import type {
 } from '@loom-studio/extension-sdk'
 import type { LogHistoryQuery, LogQuery } from '@loom-studio/logging'
 import type { ReplaceLoreMountsInput } from '@loom-studio/shared'
-import type { TimelineExtensionAdoptionPreview, TimelineExtensionRecoveryPreview } from '../../entities/extension.js'
+import type { TimelineExtensionAdoptionPreview } from '../../entities/extension.js'
 import type {
   AiGatewayInvokeInput,
   ApplyStateMutationInput,
@@ -159,6 +159,7 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
       storage: (refresh = false) => trpc.dashboard.storage.query({ refresh }),
       database: () => trpc.dashboard.database.query(),
       createBackup: () => trpc.dashboard.createBackup.mutate(),
+      listBackups: () => trpc.dashboard.listBackups.query(),
     },
     observations: {
       references: (input: StudioRpcInputs['application']['observations.references']) => trpc.application['observations.references'].query(input),
@@ -234,6 +235,19 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
     settings: {
       getNetwork: () => trpc.settings.network.get.query(undefined),
       updateNetwork: (input: { proxyMode: NetworkProxyMode; proxyUrl?: string }) => trpc.settings.network.update.mutate(input),
+      getBackup: () => trpc.settings.backup.get.query(undefined),
+      updateBackup: (input: StudioRpcInputs['settings']['backup']['update']) => trpc.settings.backup.update.mutate(input),
+    },
+    trash: {
+      list: (input?: StudioRpcInputs['application']['trash.list']) => trpc.application['trash.list'].query(input),
+      restore: (id: string) => trpc.application['trash.restore'].mutate({ id }),
+      delete: (id: string) => trpc.application['trash.delete'].mutate({ id }),
+      empty: () => trpc.application['trash.empty'].mutate(),
+    },
+    agentCheckpoints: {
+      list: (input: StudioRpcInputs['application']['agentCheckpoints.list']) => trpc.application['agentCheckpoints.list'].query(input),
+      previewRestore: (runId: string) => trpc.application['agentCheckpoints.previewRestore'].query({ runId }),
+      restore: (input: StudioRpcInputs['application']['agentCheckpoints.restore']) => trpc.application['agentCheckpoints.restore'].mutate(input),
     },
     logs: {
       list: (input?: LogsListInput) => trpc.logs.list.query((input ?? {})),
@@ -327,15 +341,17 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
       attachExtensionPackage: (input: { cardId: string; expectedVersion: number; archive: { packageId: string; version: string; archiveBase64: string } }) => trpc.application['attachCardExtensionPackage'].mutate(input),
       detachExtensionPackage: (input: { cardId: string; expectedVersion: number; packageId: string }) => trpc.application['detachCardExtensionPackage'].mutate(input),
       previewDeletion: (cardId: string) => trpc.application['previewCardDeletion'].query({ cardId }),
-      delete: (cardId: string, options?: { includePlayData?: boolean; includePromptResources?: boolean }) => trpc.application['deleteCard'].mutate({
+      delete: (cardId: string, options?: { includePlayData?: boolean; includePromptResources?: boolean; permanent?: boolean }) => trpc.application['deleteCard'].mutate({
         cardId,
         ...(options?.includePlayData ? { includePlayData: true } : {}),
         ...(options?.includePromptResources ? { includePromptResources: true } : {}),
+        ...(options?.permanent ? { permanent: true } : {}),
       }),
-      deleteMany: (cardIds: string[], options?: { includePlayData?: boolean; includePromptResources?: boolean }) => trpc.application['deleteCards'].mutate({
+      deleteMany: (cardIds: string[], options?: { includePlayData?: boolean; includePromptResources?: boolean; permanent?: boolean }) => trpc.application['deleteCards'].mutate({
         cardIds,
         ...(options?.includePlayData ? { includePlayData: true } : {}),
         ...(options?.includePromptResources ? { includePromptResources: true } : {}),
+        ...(options?.permanent ? { permanent: true } : {}),
       }),
       export: (cardId: string) => trpc.application['exportCardBundle'].query({ cardId }),
     },
@@ -433,7 +449,8 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
       selectSwipe: (input: StudioRpcInputs['application']['selectNarrativeSwipe']) => trpc.application['selectNarrativeSwipe'].mutate(input),
       getEffectivePreview: (input: { timelineId: string; branchId: string }) => trpc.application['getEffectiveNarrativePreview'].query(input),
       appendInput: (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string | null; content: string; attachments?: import('@loom-studio/shared').ChatAttachment[] }) => trpc.application['appendNarrativeInput'].mutate(input),
-      editNode: (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string; expectedRaw: string; raw: string }) => trpc.application['editNarrativeNode'].mutate(input),
+      inspectNodeBranches: (input: { timelineId: string; nodeId: string }) => trpc.application['inspectNarrativeNodeBranches'].query(input),
+      editNode: (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string; expectedRaw: string; raw: string; editScope?: 'branch-only' | 'all-branches' }) => trpc.application['editNarrativeNode'].mutate(input),
       deleteNode: (input: { timelineId: string; branchId: string; nodeId: string; expectedHeadNodeId: string }) => trpc.application['deleteNarrativeNode'].mutate(input),
       create: (input: CreateNarrativeTimelineInput) => trpc.application['createNarrativeTimeline'].mutate({
         ...input, title: input.title ?? createDefaultTitle('timeline'),
@@ -447,7 +464,7 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
       importArchive: (source: string) => trpc.application['importTimelineArchive'].mutate({ source }),
       fork: (input: ForkNarrativeBranchInput) => trpc.application['forkNarrativeBranch'].mutate(input),
       switch: (input: SwitchNarrativeBranchInput) => trpc.application['switchNarrativeBranch'].mutate(input),
-      delete: (timelineId: string) => trpc.application['deleteNarrativeTimeline'].mutate({ timelineId }),
+      delete: (timelineId: string, options?: { permanent?: boolean }) => trpc.application['deleteNarrativeTimeline'].mutate({ timelineId, ...(options?.permanent ? { permanent: true } : {}) }),
       update: (input: { timelineId: string; title?: string }) => trpc.application['updateNarrativeTimeline'].mutate(input),
     },
     promptResources: {
@@ -457,7 +474,7 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
       list: (resourceKind?: 'preset' | 'lore', signal?: AbortSignal) => trpc.application['listPromptResources'].query(resourceKind ? { resourceKind } : {}, { signal }),
       create: (input: CreatePromptResourceInput) => trpc.application['createPromptResource'].mutate(input),
       duplicate: (input: DuplicatePromptResourceInput) => trpc.application['duplicatePromptResource'].mutate(input),
-      delete: (resourceId: string) => trpc.application['deletePromptResource'].mutate({ resourceId }),
+      delete: (resourceId: string, options?: { permanent?: boolean }) => trpc.application['deletePromptResource'].mutate({ resourceId, ...(options?.permanent ? { permanent: true } : {}) }),
       import: (artifact: PromptResourceArtifact, name?: string) => trpc.application['importPromptResource'].mutate({
         artifact: artifact,
         ...(name ? { name } : {}),
@@ -516,8 +533,6 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
       previewStateInitialization: (input: { timelineId: string; branchId: string; installationId: string }) => trpc.application['previewTimelineExtensionStateInitialization'].query(input),
       initializeState: (input: TimelineExtensionAdoptionPreview) => trpc.application['initializeTimelineExtensionState'].mutate(input),
       adopt: (input: TimelineExtensionAdoptionPreview) => trpc.application['adoptTimelineExtension'].mutate(input),
-      previewRecovery: (input: { timelineId: string; installationId: string }) => trpc.application['previewTimelineExtensionRecovery'].query(input),
-      recover: (input: TimelineExtensionRecoveryPreview & { acceptSourceChange?: boolean }) => trpc.application['recoverTimelineExtension'].mutate(input),
     },
     portableExtensionPayloads: {
       list: (packageId?: string) => trpc.application['listPortableExtensionPayloads'].query(packageId ? { packageId } : {}),

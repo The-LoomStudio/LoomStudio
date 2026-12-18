@@ -25,9 +25,6 @@ describe('Agent preset RPC', () => {
         id: agentPreset.id, rootNode: { label: 'Renamed' }, delivery: 'complete', historyPolicy: 'ephemeral',
       })
       expect(updated.model).toBeUndefined()
-      await expect(callRpc(port, 'application.updateAgentPreset', {
-        ...target, expectedVersion: agentPreset.version, name: 'Stale',
-      })).rejects.toThrow()
       const read = await callRpc<{ agentPreset: AgentPresetEntry }>(port, 'application.getAgentPreset', target)
       expect(read.agentPreset).toEqual(updated)
       const prompt = await callRpc<{ resource: AgentPresetEntry }>(

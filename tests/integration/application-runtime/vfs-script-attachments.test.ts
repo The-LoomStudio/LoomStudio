@@ -49,8 +49,8 @@ describe('VFS SQL index and Blob bytes', () => {
       expect(await fs.ls(['/attachments'], signal)).toBe('/attachments\n  作者.js')
       expect(reads).toBe(0)
       const result = await fs.read(['/attachments/作者.js'], signal)
-      expect(result.text).toBe(original)
-      expect(result.observation.binding).toMatchObject({ kind: 'script', documentId: 'script', version: 1, blobId: first.blob.id })
+      expect(result.text).toBe('new-source')
+      expect(result.observation.binding).toMatchObject({ kind: 'script', documentId: 'script', version: 2, blobId: next.blob.id })
       expect(reads).toBe(1)
     } finally {
       engine.close()

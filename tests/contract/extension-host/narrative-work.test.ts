@@ -1,13 +1,12 @@
 import { expect, it } from 'vitest'
 import { createExtensionFixture, createExtensionHostHarness } from './helpers.js'
 
-it('requires Timeline scope and capability, then rechecks revoked leases after async reads', async () => {
-  let active = true
+it('requires Timeline scope and capability, then respects aborted work signal after async reads', async () => {
+  const controller = new AbortController()
   const harness = createExtensionHostHarness({
-    runTimelineWork: async (input, work) => work({ lease: { ...input, installationVersion: 1, generation: 'g' }, signal: new AbortController().signal }),
-    assertTimelineWork: async () => { if (!active) throw new Error('revoked') },
+    runTimelineWork: async (_input, work) => work({ signal: controller.signal }),
     readExtensionNarrative: async target => {
-      active = false
+      controller.abort(new Error('aborted'))
       return { source: { ...target, throughNodeId: null, nodeIds: [], digest: 'empty' }, nodes: [], complete: true }
     },
   })
@@ -29,6 +28,6 @@ it('requires Timeline scope and capability, then rechecks revoked leases after a
   try {
     await expect(harness.kernel.callRpc('example.denied.read', { managed: true })).rejects.toThrow('narrative.read')
     await expect(harness.kernel.callRpc('example.reader.read', {})).rejects.toThrow('ctx.timeline.run')
-    await expect(harness.kernel.callRpc('example.reader.read', { managed: true })).rejects.toThrow('revoked')
+    await expect(harness.kernel.callRpc('example.reader.read', { managed: true })).rejects.toThrow('aborted')
   } finally { await harness.extensionHost.disposeAll() }
 })

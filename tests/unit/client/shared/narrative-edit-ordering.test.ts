@@ -31,6 +31,7 @@ describe('Narrative edit and read ordering', () => {
     f.input.api.narratives.editNode = async () => ({
       timeline: page.timeline, branch: { ...page.branch, headNodeId: edited.id },
       replacements: [{ previousNodeId: target.id, node: edited }], mutation: { changesetId: 'edit' },
+      mode: 'in-place' as const, sharedBranchCount: 1,
     })
     await settle(() => f.render().editNarrativeNode(target.id, 'Edited'))
     readResult.resolve({ ...page, nodes: [{ ...original, id: 'stale' }] })

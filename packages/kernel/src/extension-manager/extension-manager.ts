@@ -185,6 +185,7 @@ export type ServerExtensionManagerOptions = {
   exportExtensionArchive?(input: { archive: Uint8Array; packageId: string; version: string; installationId: string }): Promise<Uint8Array>
   readCardPackage(input: { cardId: string; packageId: string; source?: 'installed' }): Promise<{ cardVersion: number; archive: { packageId: string; version: string; archiveBase64: string } }>
   listInstallations(): Promise<ListExtensionInstallationsResult>
+  assertNoActiveWork?(action: string, packageId?: string): void | Promise<void>
   assertDependencyConsumers?(packageId: string, target: ExtensionInstallationTarget, nextVersion?: string): Promise<void>
   importPackageResources(input: ExtensionPackageResourceImportInput): Promise<ExtensionPackageResourceImportOutput>
   previewPackageResources(input: ExtensionPackageResourcePreviewInput): Promise<ExtensionPackageResourcesPreview>
@@ -778,6 +779,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
   }
   async function disableModule(packageId: string, moduleId: string, target?: ExtensionInstallationTarget): Promise<ManagedExtensionModule> {
     assertInitialized(initialized)
+    await options.assertNoActiveWork?.('disableModule', packageId)
     const record = packageRecord(packageId, target)
     const moduleManifest = requireModule(record.manifest, moduleId)
     const previous = readDesiredState(options.stateStore, packageId, moduleId, target)
@@ -966,6 +968,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
       return prepareSources([source], value.packageId)
     }),
     commitRemoteInstall: token => serialize(async (): Promise<RemoteInstallResult> => {
+      await options.assertNoActiveWork?.('commitRemoteInstall')
       const batch = prepared.get(token)
       if (!batch) throw new Error('Install preview expired. Prepare the download again.')
       prepared.delete(token)
@@ -1190,6 +1193,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
 
     updateCardPackage: input => serialize(async () => {
       assertInitialized(initialized)
+      await options.assertNoActiveWork?.('updateCardPackage', input.packageId)
       const target = { kind: 'card' as const, cardId: input.cardId }
       const previous = packageRecord(input.packageId, target)
       const installations = (await options.listInstallations()).installations
@@ -1228,6 +1232,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
 
     uninstallCardPackage: input => serialize(async () => {
       assertInitialized(initialized)
+      await options.assertNoActiveWork?.('uninstallCardPackage', input.packageId)
       const target = { kind: 'card' as const, cardId: input.cardId }
       const record = packageRecord(input.packageId, target)
       const installations = (await options.listInstallations()).installations
@@ -1269,6 +1274,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
 
     uninstallPackage: (packageId, version, deleteData) => serialize(async () => {
       assertInitialized(initialized)
+      await options.assertNoActiveWork?.('uninstallPackage', packageId)
       const record = requirePackage(catalog, packageId)
       if (deleteData && !options.deleteData) throw new Error('Extension data deletion is unavailable')
       await options.assertDependencyConsumers?.(packageId, { kind: 'global' })
@@ -1335,6 +1341,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
 
     reloadModule: (packageId, moduleId, target) => serialize(async () => {
       assertInitialized(initialized)
+      await options.assertNoActiveWork?.('reloadModule', packageId)
       const record = packageRecord(packageId, target)
       if (!record.available) throw new Error(`Extension package is unavailable: ${packageId}`)
       const moduleManifest = requireModule(record.manifest, moduleId)

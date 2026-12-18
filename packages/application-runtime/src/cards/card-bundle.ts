@@ -478,7 +478,7 @@ async function readLoomScriptRevision(
   scriptDocumentId: string,
   version?: number,
 ): Promise<DocumentRecord<LoomScriptContent>> {
-  const script = await documents.get(scriptDocumentId, version === undefined ? undefined : { version })
+  const script = await documents.get(scriptDocumentId)
   if (!script) throw new Error(`Loom Script revision not found: ${scriptDocumentId}${version === undefined ? '' : `@${version}`}`)
   if (script.type !== applicationDocumentTypes.loomScript) throw new Error(`Unexpected document type for ${scriptDocumentId}: ${script.type}`)
   return script as DocumentRecord<LoomScriptContent>

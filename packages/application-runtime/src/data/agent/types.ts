@@ -169,6 +169,16 @@ export type AgentTranscriptEntryData = { streamId?: string } & (
       reason?: string
       measurementId?: string
     }
+  | {
+      kind: 'timeline-notice'
+      timelineId: string
+      event: 'branch-switched' | 'node-deleted'
+      branchId: string
+      branchTitle?: string
+      floor?: number
+      nodeId?: string | null
+      message: string
+    }
 
 )
 

@@ -33,6 +33,7 @@ export type SqliteSchema = {
   namespace: string
   version: number
   initialize(database: DatabaseSync): void
+  migrate?(database: DatabaseSync, fromVersion: number): void
 }
 
 export type DataTransactionInput = {
@@ -57,6 +58,7 @@ export type SqliteDataTransaction = {
 
 export type SqliteDataEngine = {
   readonly database: DatabaseSync
+  readSchemaVersion(namespace: string): number
   initializeSchema(schema: SqliteSchema): void
   read<T>(operation: (database: DatabaseSync) => Promise<T> | T): Promise<T>
   /** Runs nested store reads on one SQLite snapshot; writes inside the callback are forbidden. */
@@ -123,6 +125,10 @@ export function createSqliteDataEngine(options: SqliteDataEngineOptions): Sqlite
 
   return {
     database,
+    readSchemaVersion: namespace => {
+      assertOpen()
+      return readMigrationVersion(database, namespace)
+    },
     initializeSchema: schema => {
       assertOpen()
       assertNonReentrant()
@@ -275,7 +281,13 @@ function initializeCoreSchema(database: DatabaseSync): void {
 function initializeNamespace(database: DatabaseSync, schema: SqliteSchema): void {
   const currentVersion = readMigrationVersion(database, schema.namespace)
   if (currentVersion === schema.version) return
-  if (currentVersion !== 0) {
+  if (currentVersion > schema.version) {
+    throw new DataEngineError(
+      'data.sqlite_schema_newer',
+      `SQLite schema ${schema.namespace}@${currentVersion} is newer than supported version ${schema.version}`,
+    )
+  }
+  if (currentVersion !== 0 && !schema.migrate) {
     throw new DataEngineError(
       'data.sqlite_schema_unsupported',
       `SQLite schema ${schema.namespace}@${currentVersion} is not supported; expected ${schema.version}`,
@@ -283,7 +295,11 @@ function initializeNamespace(database: DatabaseSync, schema: SqliteSchema): void
   }
   database.exec('BEGIN IMMEDIATE')
   try {
-    schema.initialize(database)
+    if (currentVersion === 0) {
+      schema.initialize(database)
+    } else {
+      schema.migrate!(database, currentVersion)
+    }
     writeMigrationVersion(database, schema.namespace, schema.version)
     database.exec('COMMIT')
   } catch (error) {

@@ -21,6 +21,11 @@ vi.mock('react', async importOriginal => ({
   useEffect: () => undefined,
   useLayoutEffect: () => undefined,
   useMemo: (factory: () => unknown) => factory(),
+  useCallback: (fn: unknown) => fn,
+}))
+
+vi.mock('../../../../apps/studio-client/src/shared/studio-shell/appearance-store.js', () => ({
+  useAppearanceStore: (selector: (state: { sendShortcut: string }) => unknown) => selector({ sendShortcut: 'enter' }),
 }))
 
 type Element = ReactElement<Record<string, unknown>>
@@ -219,18 +224,18 @@ describe('Agent composer controls', () => {
   it('deletes only the current session after confirmation and disables deletion while busy', async () => {
     const props = panelProps()
     confirmMock.mockReset().mockResolvedValue(false)
-    const findDelete = (input: AgentChatPanelProps) => elements(AgentChatPanel(input))
-      .find(element => element.type === 'button' && element.props['aria-label'] === 'Delete')!
-    const button = findDelete(props)
-    ;(button.props.onClick as () => void)()
+    const findDeleteItem = (input: AgentChatPanelProps) => elements(AgentChatPanel(input))
+      .find(element => typeof element.props.onSelect === 'function' && element.props.tone === 'danger')!
+    const deleteItem = findDeleteItem(props)
+    ;(deleteItem.props.onSelect as () => void)()
     await vi.waitFor(() => expect(confirmMock).toHaveBeenCalledOnce())
     expect(props.onDeleteSession).not.toHaveBeenCalled()
     confirmMock.mockResolvedValue(true)
-    ;(button.props.onClick as () => void)()
+    ;(deleteItem.props.onSelect as () => void)()
     await vi.waitFor(() => expect(props.onDeleteSession).toHaveBeenCalledWith('session'))
     expect(confirmMock).toHaveBeenLastCalledWith(expect.objectContaining({ message: expect.stringContaining('Example') }))
-    expect(findDelete({ ...props, busy: true }).props.disabled).toBe(true)
-    expect(findDelete({ ...props, session: undefined }).props.disabled).toBe(true)
+    expect(findDeleteItem({ ...props, busy: true }).props.disabled).toBe(true)
+    expect(findDeleteItem({ ...props, session: undefined }).props.disabled).toBe(true)
   })
 
   it('keeps Narrative visibility independent of the Agent panel, retaining pin behavior', () => {

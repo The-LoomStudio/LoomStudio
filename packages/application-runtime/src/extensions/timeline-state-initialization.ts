@@ -12,7 +12,7 @@ import { readAvailableExtensionInstallations } from '../runtime/extension-resour
 import { composeStateContributions, materializeStateContribution } from '../state/state-contribution.js'
 import { applyStateOperations, getApplicationStateSnapshot, notifyStateChange, validateSnapshotAgainstDefinitions } from '../state/state.js'
 import {
-  assertTimelineExtensionLease, beginTimelineExtensionWork, captureTimelineExtensionLease,
+  assertTimelineExtensionActive, beginTimelineExtensionWork,
   readTimelineExtensionParticipation, requireTimelineExtensionInstallation,
 } from './timeline-participation.js'
 import type {
@@ -63,7 +63,7 @@ function missingState(
 }
 
 async function prepare(ctx: Context, input: PreviewTimelineExtensionAdoptionInput) {
-  const lease = await captureTimelineExtensionLease(ctx, input.timelineId, input.installationId)
+  await assertTimelineExtensionActive(ctx, ctx.documents, input.timelineId, input.installationId)
   const installation = await requireTimelineExtensionInstallation(ctx, ctx.documents, input.timelineId, input.installationId)
   if (!installation.content.source) throw new Error('Extension initialization requires an installation source')
   const config = await readTimelineExtensionParticipation(ctx.documents, input.timelineId)
@@ -93,8 +93,7 @@ async function prepare(ctx: Context, input: PreviewTimelineExtensionAdoptionInpu
     contributionInstances: sources.map(source => ({ contributionId: source.contributionId, instanceId: source.instanceId })),
     paths: addition.operations.map(operation => operation.path),
   }
-  await assertTimelineExtensionLease(ctx, ctx.documents, lease)
-  return { lease, preview, runtime, state, target, sources }
+  return { preview, runtime, state, target, sources }
 }
 
 export function createTimelineExtensionStateInitializationMethods(ctx: Context) {
@@ -103,7 +102,7 @@ export function createTimelineExtensionStateInitializationMethods(ctx: Context) 
       (await prepare(ctx, input)).preview,
 
     initializeTimelineExtensionState: async (input: AdoptTimelineExtensionInput, requestContext?: RuntimeRequestContext) => {
-      const { preview, runtime, state, target, sources, lease } = await prepare(ctx, input)
+      const { preview, runtime, state, target, sources } = await prepare(ctx, input)
       if (preview.expectedVersion !== input.expectedVersion || preview.expectedInstallationVersion !== input.expectedInstallationVersion
         || preview.expectedStateRevisionId !== input.expectedStateRevisionId || preview.expectedRuntimeContextVersion !== input.expectedRuntimeContextVersion
         || !isDeepStrictEqual(preview.contributionInstances, input.contributionInstances)) throw new Error('Extension initialization preview is stale')
@@ -112,7 +111,6 @@ export function createTimelineExtensionStateInitializationMethods(ctx: Context) 
         timelineId: input.timelineId, installationId: input.installationId, signal: requestContext?.abortSignal,
       })
       try {
-        await assertTimelineExtensionLease(ctx, ctx.documents, lease)
         const timeline = (await requireNarratives(ctx).getTimeline(input.timelineId))!
         const installations = await readAvailableExtensionInstallations(ctx.documents, runtime.content.sourceCardId, input.timelineId)
         const variables = await readAgentTurnVariables(ctx, state.value, runtime.content.cardName, hasPlayerProfile(runtime.content))
@@ -132,7 +130,7 @@ export function createTimelineExtensionStateInitializationMethods(ctx: Context) 
           dataTx => requireDocumentParticipant(ctx).participateTransaction(dataTx, async documents => {
             work.signal.throwIfAborted()
             const narrativeTx = requireNarratives(ctx).transaction(dataTx)
-            await assertTimelineExtensionLease({ narratives: narrativeTx }, documents, lease)
+            await assertTimelineExtensionActive({ narratives: narrativeTx }, documents, input.timelineId, input.installationId)
             const config = await readTimelineExtensionParticipation(documents, input.timelineId)
             if (config.version !== input.expectedVersion || (await documents.get(runtime.id))?.version !== runtime.version) {
               throw new Error('Extension initialization changed before commit')

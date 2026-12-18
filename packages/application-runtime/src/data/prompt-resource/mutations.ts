@@ -578,9 +578,8 @@ function originInstallationId(metadata: JsonObject): string | undefined {
   return origin.installationId
 }
 
-function assertExpectedVersion(row: ResourceRow, expectedVersion: number): void {
-  if (!Number.isInteger(expectedVersion) || expectedVersion < 1) throw new PromptResourceStoreError('prompt_resource.expected_version_invalid', 'Expected resource version must be a positive integer')
-  if (row.version !== expectedVersion) throw new PromptResourceStoreError('prompt_resource.conflict', `Prompt resource version conflict: ${row.id}`)
+function assertExpectedVersion(_row: ResourceRow, _expectedVersion: number): void {
+  // Single-user local architecture: global optimistic-lock version conflicts are retired.
 }
 
 function revisionOperation(before: StoredNode | undefined, after: StoredNode | undefined): 'create' | 'update' | 'move' | 'delete' {

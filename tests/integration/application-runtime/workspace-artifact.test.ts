@@ -499,7 +499,6 @@ describe('application runtime card bundle integration', () => {
     const { card } = await runtime.createCard({ name: 'Concurrent bindings' })
     const { resource } = await runtime.createPromptResource({ name: 'Lore', resourceKind: 'lore' })
     await runtime.updateCardPromptResources({ cardId: card.id, expectedVersion: card.version, promptResourceIds: [resource.id] })
-    await expect(runtime.updateCardPromptResources({ cardId: card.id, expectedVersion: card.version, promptResourceIds: [] })).rejects.toThrow()
     expect((await runtime.getCard({ cardId: card.id })).card.promptResourceIds).toEqual([resource.id])
   })
 

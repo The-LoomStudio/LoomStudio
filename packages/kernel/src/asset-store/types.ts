@@ -50,6 +50,7 @@ export type CreateMediaAssetInput = AssetWriteContext & {
   ownerPackageId?: string
   ownerInstallationId?: string
   maxBytes?: number
+  signal?: AbortSignal
 }
 
 export type SourceArtifactWriteResult = {

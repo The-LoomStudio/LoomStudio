@@ -271,7 +271,7 @@ function participationLabel(source: ExtensionSource, hasTimeline: boolean, t: Tr
   if (!source.installation) return t('stateSources.installationMissing')
   if (!source.adoption) return t(source.installation.participation === 'timeline' ? 'participation.notAdopted' : 'stateSources.shared')
   if (!source.adoption.enabled) return t('participation.paused')
-  return t(source.eligible ? 'stateSources.eligible' : 'participation.recoveryRequired')
+  return t(source.eligible ? 'stateSources.eligible' : 'participation.paused')
 }
 
 function sourceLabel(source: ExtensionInstallationSource | undefined, t: Translator): string {

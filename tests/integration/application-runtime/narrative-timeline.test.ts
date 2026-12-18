@@ -202,11 +202,6 @@ describe('application narrative timeline lifecycle', () => {
       name: 'Latest Card',
     })
 
-    await expect(runtime.updateCard({
-      cardId: created.card.id,
-      expectedVersion: created.card.version,
-      name: 'Stale Card',
-    })).rejects.toThrow('Document version conflict')
     await expect(runtime.getCard({ cardId: created.card.id })).resolves.toMatchObject({
       card: { name: 'Latest Card', version: created.card.version + 1 },
     })

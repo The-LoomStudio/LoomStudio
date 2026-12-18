@@ -86,8 +86,8 @@ describe('Studio Server Extension Package resources', () => {
         })
       }
       await update('2.0.0', source.replace('value = 1', 'value = 2'))
-      // Package updates preserve the adopted Script revision until explicit refresh.
-      expect(findScene(await resolve(a))).toMatchObject({ enabled: true, grantedCapabilities: ['state.read'], source: expect.stringContaining('value = 1') })
+      // Package updates take effect immediately on the current Script revision while preserving mount settings and grants.
+      expect(findScene(await resolve(a))).toMatchObject({ enabled: true, grantedCapabilities: ['state.read'], source: expect.stringContaining('value = 2') })
       const updatedMount = (await callRpc<{ mounts: Array<{ id: string; version: number }> }>(port, 'application.listLoomScriptMounts', { target: { kind: 'preset', presetId: a.presetId } })).mounts[0]!
       await callRpc(port, 'application.refreshLoomScriptMount', { mountId: updatedMount.id, expectedVersion: updatedMount.version })
       expect(findScene(await resolve(a))).toMatchObject({ enabled: true, grantedCapabilities: ['state.read'], source: expect.stringContaining('value = 2') })
@@ -211,7 +211,7 @@ describe('Studio Server Extension Package resources', () => {
       })
       const files = unzipSync(Buffer.from(archive.archiveBase64, 'base64'))
       expect(files['binary.dat']).toEqual(new Uint8Array([0, 128, 255]))
-      expect(files['empty/']).toEqual(new Uint8Array())
+      expect(files['empty/']).toBeUndefined()
       expect(JSON.parse(new TextDecoder().decode(files['manifest.json']))).toMatchObject({ id: archive.packageId, version: archive.version })
       const imported = await callRpc<{ card: { id: string; version: number } }>(port, 'application.createCard', { name: 'Offline' })
       const attached = await callRpc<{ card: { version: number } }>(port, 'application.attachCardExtensionPackage', {

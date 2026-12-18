@@ -198,10 +198,13 @@ export type EditNarrativeNodeResult = {
   commit: DataCommitFact
 }
 
+export type NarrativeEditScope = 'branch-only' | 'all-branches'
+
 export type NarrativeTransaction = {
   getRecoveryPoint(branchId: string, nodeId: string): NarrativeRecoveryPoint
 
   getBranch(id: string): NarrativeBranch | null
+  listBranchesSharingNode(timelineId: string, nodeId: string): NarrativeBranch[]
   getNode(id: string): NarrativeNode | null
   restoreBranch(input: { timelineId: string; branchId: string; expectedHeadNodeId: string | null; expectedStateHeadRevisionId: string; headNodeId: string | null; headEntryId?: string | null; stateRevisionId: string; workspaceRevisionId?: string; expectedWorkspaceHeadRevisionId?: string }): NarrativeBranch
   setBranchWorkspaceHead(input: { timelineId: string; branchId: string; expectedRevisionId: string; revisionId: string }): NarrativeBranch
@@ -285,6 +288,7 @@ export type NarrativeStore = {
   listSearchTimelines(): Promise<NarrativeSearchTimeline[]>
   getBranch(id: string, options?: { includeDeleted?: boolean }): Promise<NarrativeBranch | null>
   listBranches(timelineId: string): Promise<NarrativeBranch[]>
+  listBranchesSharingNode(timelineId: string, nodeId: string): Promise<NarrativeBranch[]>
   getNode(id: string, options?: { includeDeleted?: boolean }): Promise<NarrativeNode | null>
   listNodes(timelineId: string): Promise<NarrativeNode[]>
   getPage(input: { timelineId: string; branchId?: string; cursor?: string; limit?: number }): Promise<NarrativePage>
@@ -309,10 +313,13 @@ export type EditBranchNodeInput = NarrativeWriteContext & {
   expectedHeadNodeId: string
   expectedBody: NarrativeBody
   body: NarrativeBody
+  editScope?: NarrativeEditScope
 }
 
 export type EditBranchNodeValue = {
   timeline: NarrativeTimeline
   branch: NarrativeBranch
   replacements: Array<{ previousNodeId: string; node: NarrativeNode }>
+  mode: 'in-place' | 'copy-on-write'
+  sharedBranchCount: number
 }

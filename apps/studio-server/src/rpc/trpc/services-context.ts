@@ -24,7 +24,9 @@ export type StudioRpcServices = {
     storage: ReturnType<typeof import('../../statistics/storage-snapshot.js').createStorageSnapshot>
     database: () => ReturnType<typeof import('@loom-studio/kernel/data-engine').readSqliteSpaceUsage>
     createBackup?: () => Promise<{ filename: string; path: string; sizeBytes: number }>
+    listBackups?: () => Promise<import('../../backup/backup-service.js').BackupEntry[]>
   }
+  backupService?: import('../../backup/backup-service.js').StudioBackupService
   scripts?: ReturnType<typeof import('../../scripts/script-service.js').createScriptService>
   batchImporter?: ReturnType<typeof import('../../extensions/import-batch.js').createExtensionBatchImporter>
   applicationRuntime: ApplicationRuntime

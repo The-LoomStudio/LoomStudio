@@ -48,7 +48,7 @@ describe('Phase 3: bundledDependencies pragmatic policy (Contract 4)', () => {
     const dir = await mkdtemp(join(tmpdir(), 'loom-bundled-test-'))
     try {
       const depA = makeDepZip('dep.alpha', '1.2.0')
-      const depB = encodePackagePng(defaultCardPng, makeDepZip('dep.beta', '2.0.0'), 'itxt')
+      const depB = encodePackagePng(defaultCardPng, makeDepZip('dep.beta', '2.0.0'), { mode: 'itxt' })
       const depC = makeDepZip('dep.gamma', '3.0.0')
 
       const pkgDir = join(dir, 'parent')
@@ -177,7 +177,7 @@ describe('Phase 3: Unified v3 package & pure single-file JSON routing', () => {
       { artifact: cardArtifact, avatar: { bytes: defaultCardPng, mediaType: 'image/png' } },
       { id: 'author.luna', version: '1.0.0', displayName: 'Luna' },
     )
-    const unifiedCardPng = encodePackagePng(defaultCardPng, unifiedCardZip, 'itxt')
+    const unifiedCardPng = encodePackagePng(defaultCardPng, unifiedCardZip, { mode: 'itxt' })
 
     const payloads = new Map<string, Uint8Array>([
       ['https://cdn.example/pure.json', barePresetJson],

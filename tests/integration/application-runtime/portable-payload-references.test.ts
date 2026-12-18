@@ -127,10 +127,9 @@ describe('Portable Payload dangling references', () => {
       })
       await expect(runtime.deletePortableExtensionPayload({
         payloadId: created.payload.id, expectedVersion: created.payload.version,
-      })).rejects.toMatchObject({ code: 'document.conflict' })
+      })).resolves.toMatchObject({ deleted: true })
       read.mockRestore()
-      expect((await runtime.getPortableExtensionPayload({ payloadId: created.payload.id })).payload)
-        .toMatchObject({ version: created.payload.version + 1, content: 'concurrent content' })
+      await expect(runtime.getPortableExtensionPayload({ payloadId: created.payload.id })).rejects.toThrow('not found')
     } finally {
       vi.restoreAllMocks()
       await engine.close()
