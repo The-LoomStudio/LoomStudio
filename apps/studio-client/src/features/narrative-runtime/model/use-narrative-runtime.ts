@@ -17,7 +17,7 @@ import type {
 import type { StudioApi } from '../../../shared/api/studio-api.js'
 import { subscribeDataCommits } from '../../../shared/api/data-commit-events.js'
 import {
-  loadTranscript, resolveSessionRun,
+  loadTranscriptPage, resolveSessionRun,
   type ObservedRun, type RunRecovery,
   retainRunPresentation,
 } from './agent-run-observer.js'
@@ -125,6 +125,13 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
   const [agentSessionReady, setAgentSessionReady] = useState(true)
   const [agentSessionLoading, setAgentSessionLoading] = useState(false)
   const [agentMessages, setAgentTranscriptEntries] = useState<AgentTranscriptEntry[]>([])
+  const [agentOlderCursor, setAgentOlderCursor] = useState<string>()
+  const agentOlderCursorRef = useRef(agentOlderCursor)
+  agentOlderCursorRef.current = agentOlderCursor
+  const olderAgentPageRequestRef = useRef<{
+    api: StudioApi; sessionId: string; cursor: string; request: Promise<void>
+  } | undefined>(undefined)
+  const agentOlderWindowRef = useRef(false)
   const [agentComposerInput, setAgentComposerInput] = useState('')
   const [lastRun, setLastRun] = useState<InvokeAgentTurnResult>()
   const [promptPreview, setPromptPreview] = useState<PreviewAgentTurnResult>()
@@ -236,18 +243,30 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     }, () => { void input.runAction(refreshDisplayedTranscript) })
   }, [input.api, agentSession?.id])
 
+  function mergeLatestTranscriptPage(current: AgentTranscriptEntry[], latest: AgentTranscriptEntry[], preserveOlder: boolean): AgentTranscriptEntry[] {
+    if (!preserveOlder || current.length === 0) return retainRunPresentation(current, latest)
+    const latestIds = new Set(latest.map(item => item.id))
+    const earliestLatestSeq = latest.reduce((min, item) => Math.min(min, item.sequence || Infinity), Infinity)
+    const preservedOlder = current.filter(item => !latestIds.has(item.id) && item.sequence > 0 && item.sequence < earliestLatestSeq)
+    return [...preservedOlder, ...retainRunPresentation(current, latest)]
+  }
+
   async function refreshDisplayedTranscript() {
     const sessionId = agentSessionRef.current?.id
     if (!sessionId) return
     const selection = agentSelectionRef.current
     const request = ++transcriptReadRef.current
-    const transcript = await loadTranscript(input.api, sessionId, true)
+    const transcript = await loadTranscriptPage(input.api, sessionId, { selectedCandidates: true })
     if (request !== transcriptReadRef.current || selection !== agentSelectionRef.current
       || input.api !== cardSourceRef.current.api || cardSourceRef.current.disposed
       || sessionId !== agentSessionRef.current?.id) return
+    if (!agentOlderWindowRef.current) {
+      agentOlderCursorRef.current = transcript.olderCursor
+      setAgentOlderCursor(transcript.olderCursor)
+    }
     const live = observedRunRef.current
     if (!live?.observing || live.status !== 'running' || live.sessionId !== sessionId)
-      setAgentTranscriptEntries(current => retainRunPresentation(current, transcript.entries))
+      setAgentTranscriptEntries(current => mergeLatestTranscriptPage(current, transcript.entries, agentOlderWindowRef.current))
       else setAgentTranscriptEntries(current => {
         const ids = new Set(current.map(item => item.id))
         return [...current, ...transcript.entries.filter(item => !ids.has(item.id) && (item.entry.kind === 'user-interjection' || item.entry.kind === 'interjection-applied' || item.entry.kind === 'interjection-discarded'))]
@@ -854,10 +873,14 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
       await refreshRootNarrative()
     }
     else {
-      const transcript = await loadTranscript(input.api, sessionId, true)
+      const transcript = await loadTranscriptPage(input.api, sessionId, { selectedCandidates: true })
       if (agentSessionRef.current?.id === sessionId) {
         publishAgentSession(transcript.session)
-        setAgentTranscriptEntries(transcript.entries)
+        if (!agentOlderWindowRef.current) {
+          agentOlderCursorRef.current = transcript.olderCursor
+          setAgentOlderCursor(transcript.olderCursor)
+        }
+        setAgentTranscriptEntries(current => mergeLatestTranscriptPage(current, transcript.entries, agentOlderWindowRef.current))
         if (deletedAppliedInput) { setActiveAgentRun(undefined); setRunRecovery(undefined); observedRunRef.current = undefined }
       }
     }
@@ -914,13 +937,17 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     if (!ownsRun(run)) return
     const writeRevision = narrativeWriteRevisionRef.current
     const [transcript, page] = await Promise.all([
-      loadTranscript(run.api, run.sessionId, true),
+      loadTranscriptPage(run.api, run.sessionId, { selectedCandidates: true }),
       run.narrativeTarget ? run.api.narratives.getPage({ ...run.narrativeTarget, limit: 100 }) : undefined,
     ])
     if (!ownsRun(run)) return
     if (agentSessionRef.current?.id === run.sessionId) {
       publishAgentSession(transcript.session)
-      setAgentTranscriptEntries(current => retainRunPresentation(current, transcript.entries))
+      if (!agentOlderWindowRef.current) {
+        agentOlderCursorRef.current = transcript.olderCursor
+        setAgentOlderCursor(transcript.olderCursor)
+      }
+      setAgentTranscriptEntries(current => mergeLatestTranscriptPage(current, transcript.entries, agentOlderWindowRef.current))
     } else {
       setAllAgentSessions(current => current.map(item => item.id === run.sessionId ? transcript.session : item))
     }
@@ -1246,6 +1273,9 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
       agentSessionRef.current = undefined
       setAgentSession(undefined)
       setAgentTranscriptEntries([])
+      agentOlderWindowRef.current = false
+      agentOlderCursorRef.current = undefined
+      setAgentOlderCursor(undefined)
     }
     setAgentComposerInput('')
     setAgentSessionLoading(false)
@@ -1299,11 +1329,14 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     setAgentSessions(sessions)
     const selected = sessions.find(item => item.id === selectedId) ?? sessions[0]
     if (selected) {
-      const transcript = await loadTranscript(input.api, selected.id, true)
+      const transcript = await loadTranscriptPage(input.api, selected.id, { selectedCandidates: true })
       if (!isCurrent()) return
       const restoredRun = await resolveSessionRun(input.api, selected.id, transcript.entries)
       if (!isCurrent()) return
       publishAgentSession(transcript.session)
+      agentOlderWindowRef.current = false
+      agentOlderCursorRef.current = transcript.olderCursor
+      setAgentOlderCursor(transcript.olderCursor)
       setAgentTranscriptEntries(current => retainRunPresentation(current, transcript.entries))
       setActiveAgentRun(restoredRun)
       if (restoredRun?.status === 'running') followSessionRun(selected.id, restoredRun.runId)
@@ -1331,7 +1364,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     let activated: { session: AgentSession; branchId?: string } | undefined
     await input.runAgentAction(async () => {
       try {
-        const transcript = await loadTranscript(input.api, sessionId, true)
+        const transcript = await loadTranscriptPage(input.api, sessionId, { selectedCandidates: true })
         if (transcript.session.kind === 'timeline') { markAgentSessionReady(true); return }
         const timelineId = transcript.session.timelineId
         const sameNarrative = timelineId === timeline?.id && (!timelineId || Boolean(branch))
@@ -1353,6 +1386,9 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
         }
         setAgentSessions(sessions)
         publishAgentSession(transcript.session)
+        agentOlderWindowRef.current = false
+        agentOlderCursorRef.current = transcript.olderCursor
+        setAgentOlderCursor(transcript.olderCursor)
         setAgentTranscriptEntries(current => retainRunPresentation(current, transcript.entries))
         setActiveAgentRun(restoredRun)
         if (restoredRun?.status === 'running') followSessionRun(sessionId, restoredRun.runId)
@@ -1459,6 +1495,34 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
   const latestRootInput = root.entries.findLast(item => item.entry.kind === 'message' && item.entry.role === 'user')
   const canRetryDiscussion = latestRootInput?.entry.kind === 'message' && latestRootInput.entry.purpose !== 'narrative'
 
+  function loadOlderAgentMessages(): Promise<void> {
+    const sessionId = agentSessionRef.current?.id
+    const cursor = agentOlderCursorRef.current
+    if (!sessionId || !cursor) return Promise.resolve()
+    const pending = olderAgentPageRequestRef.current
+    if (pending?.api === input.api && pending.sessionId === sessionId && pending.cursor === cursor) {
+      return pending.request
+    }
+    const selection = agentSelectionRef.current
+    const request = input.runAgentAction(async () => {
+      const page = await loadTranscriptPage(input.api, sessionId, { cursor, limit: 100, selectedCandidates: true })
+      if (selection !== agentSelectionRef.current || input.api !== cardSourceRef.current.api
+        || agentSessionRef.current?.id !== sessionId || agentOlderCursorRef.current !== cursor) return
+      agentOlderWindowRef.current = true
+      agentOlderCursorRef.current = page.olderCursor
+      setAgentOlderCursor(page.olderCursor)
+      setAgentTranscriptEntries(current => {
+        const existingIds = new Set(current.map(item => item.id))
+        const older = page.entries.filter(item => !existingIds.has(item.id))
+        return older.length > 0 ? [...older, ...current] : current
+      })
+    }).then(() => undefined).finally(() => {
+      if (olderAgentPageRequestRef.current?.request === request) olderAgentPageRequestRef.current = undefined
+    })
+    olderAgentPageRequestRef.current = { api: input.api, sessionId, cursor, request }
+    return request
+  }
+
   return {
     swipe,
     swipeBusy: swipeBusy || root.activeRun?.status === 'running' || Boolean(observedRunRef.current?.sessionId === primarySession?.id
@@ -1487,6 +1551,8 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     agentAttachments, narrativeAttachments,
     agentInput: agentComposerInput,
     agentMessages,
+    hasOlderAgentMessages: Boolean(agentOlderCursor),
+    loadOlderAgentMessages,
     agentSession,
     agentSessions,
     allAgentSessions,

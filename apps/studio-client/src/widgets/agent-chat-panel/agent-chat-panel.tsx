@@ -20,7 +20,7 @@ import { DisplayProjectionStatus } from '../../features/message-content/ui/displ
 import { messageCodeBlockLabels } from '../../features/message-content/ui/message-code-block-labels.js'
 import { useConversationViewport } from '../../shared/ui/conversation-viewport/use-conversation-viewport.js'
 import type { MarkdownCodeBlockLabels } from '../../shared/ui/markdown-content/markdown-code-block.js'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, SkeletonText } from '@loom-studio/ui'
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, SkeletonText } from '@loom-studio/ui'
 import { confirm } from '../../shared/ui/confirm-dialog/index.js'
 import { ConversationMessageAction, ConversationMessageChrome } from '../../shared/ui/conversation-message-chrome/conversation-message-chrome.js'
 import { ChatComposer } from '../chat-composer/chat-composer.js'
@@ -54,6 +54,8 @@ export type AgentChatPanelProps = RunRecoveryControlsProps & AttachmentComposerP
   activeRun?: ActiveAgentRun
   input: string
   messages: AgentTranscriptEntryEntity[]
+  hasOlderMessages?: boolean
+  onLoadOlderMessages?(): Promise<void> | void
   profiles: AgentPreset[]
   providerAccounts: ProviderAccount[]
   rendererHost?: ClientRendererHost
@@ -180,6 +182,18 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
     active: props.active,
     scopeId: props.session?.id,
   })
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const triggerLoadOlder = () => {
+    if (!props.hasOlderMessages || !props.onLoadOlderMessages || loadingOlder) return
+    setLoadingOlder(true)
+    void Promise.resolve(props.onLoadOlderMessages()).finally(() => setLoadingOlder(false))
+  }
+  const handleConversationScroll = () => {
+    onScroll()
+    if (conversationRef.current && conversationRef.current.scrollTop <= 80) {
+      triggerLoadOlder()
+    }
+  }
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({})
   const liveExpandedRows = useRef(new Set<string>())
   const expansionKey = (id: string) => JSON.stringify([props.session?.id, id])
@@ -277,10 +291,17 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
 
       {!smooth.following && <button type="button" className={styles.followLatest} onClick={smooth.resume}><ChevronDown aria-hidden="true" />{props.t('narrative.agentChat.backToLatest')}</button>}
       <div className={styles.conversation} ref={conversationRef} aria-busy={props.displayProjection?.refreshing}
-        onScroll={onScroll}>
+        onScroll={handleConversationScroll}>
         <div className={styles.conversationContent} ref={contentRef}>
         <div ref={headerRef}>
         <DisplayProjectionStatus projection={props.displayProjection} retryLabel={props.t('textTransform.refresh')} />
+          {props.hasOlderMessages && props.onLoadOlderMessages ? (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0' }}>
+              <Button type="button" size="small" variant="ghost" disabled={loadingOlder} onClick={triggerLoadOlder}>
+                {loadingOlder ? '…' : '↑'}
+              </Button>
+            </div>
+          ) : null}
           {!props.busy && props.sessionReady === false ? (
             <p className={styles.empty} role="alert">{props.t('agent.sessionLoadFailed')}</p>
           ) : effectiveMessages.length === 0 && !props.busy ? (

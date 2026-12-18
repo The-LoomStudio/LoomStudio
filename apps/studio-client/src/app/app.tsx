@@ -705,6 +705,8 @@ export function App(props: {
       input={state.agentChatInput}
       onReviseInput={state.agentChatSession ? (entryId, expected, originalAttachments, content, attachments) => state.reviseUserInput(state.agentChatSession!.id, entryId, expected, originalAttachments, content, attachments) : undefined}
       messages={state.agentChatMessages}
+      hasOlderMessages={state.hasOlderAgentMessages}
+      onLoadOlderMessages={state.loadOlderAgentMessages}
       displayProjection={agentDisplay}
       onOpenMemory={() => { if (state.agentChatSession) void navigation.openSessionSummary(state.agentChatSession.id) }}
       session={state.agentChatSession}

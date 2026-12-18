@@ -71,6 +71,21 @@ export async function resolveSessionRun(api: StudioApi, sessionId: string, entri
     ? { runId: state.runId, status: state.state, error: state.state === 'suspended' && state.reason !== 'user-pause' ? state.reason : undefined } : undefined
 }
 
+export async function loadTranscriptPage(
+  api: StudioApi,
+  agentSessionId: string,
+  options: { cursor?: string; limit?: number; selectedCandidates?: boolean } = {},
+) {
+  const page = await api.agentSessions.getTranscript({
+    agentSessionId,
+    cursor: options.cursor,
+    limit: options.limit ?? 100,
+    ...(options.selectedCandidates ? { selectedCandidates: true } : {}),
+  })
+  if (!page.session) throw new Error(`Agent session not found: ${agentSessionId}`)
+  return { entries: page.entries, session: page.session, olderCursor: page.nextCursor }
+}
+
 export async function loadTranscript(api: StudioApi, agentSessionId: string, selectedCandidates = false) {
   const entries: AgentTranscriptEntry[] = []
   let cursor: string | undefined
@@ -86,7 +101,7 @@ export async function loadTranscript(api: StudioApi, agentSessionId: string, sel
 }
 
 export async function releasePrimaryRun(api: StudioApi, sessionId: string): Promise<void> {
-  const transcript = await loadTranscript(api, sessionId)
+  const transcript = await loadTranscriptPage(api, sessionId)
   const inspected = inspectSessionRunStatus(transcript.entries)
   if (!inspected.runId) return
   const run = await api.agentSessions.runState(inspected.runId)
