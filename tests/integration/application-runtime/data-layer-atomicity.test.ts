@@ -63,7 +63,7 @@ describe('Data Layer shared transaction atomicity', () => {
       BEGIN SELECT RAISE(ABORT, 'injected resource revision failure'); END;
     `)
     try {
-      await expect(runtime.deletePromptResource({ resourceId: fixture.loreId })).rejects.toThrow('injected resource revision failure')
+      await expect(runtime.deletePromptResource({ resourceId: fixture.loreId, permanent: true })).rejects.toThrow('injected resource revision failure')
       await assertDeleteState(fixture)
       expect(changesetCount(fixture.engine)).toBe(beforeChangesets)
       expect(tableCount(fixture.engine, 'prompt_resource_header_revisions')).toBe(beforeRevisions)
@@ -85,14 +85,14 @@ describe('Data Layer shared transaction atomicity', () => {
     const beforeTimeline = await fixture.narratives.getTimeline(fixture.timelineId)
     const beforeMounts = await fixture.promptResources.listLoreMounts({ loreResourceId: fixture.loreId })
     try {
-      await expect(runtime.deletePromptResource({ resourceId: fixture.loreId })).resolves.toMatchObject({
+      await expect(runtime.deletePromptResource({ resourceId: fixture.loreId, permanent: true })).resolves.toMatchObject({
         deleted: true, detachedReferences: { cards: 0, timelines: 0, presets: 0 },
       })
       await expect(fixture.promptResources.getResource(fixture.loreId)).resolves.toBeNull()
       await expect(fixture.documents.get(fixture.cardId)).resolves.toEqual(beforeCard)
       await expect(fixture.narratives.getTimeline(fixture.timelineId)).resolves.toEqual(beforeTimeline)
       await expect(fixture.promptResources.listLoreMounts({ loreResourceId: fixture.loreId })).resolves.toEqual(beforeMounts)
-      expect(changesetCount(fixture.engine)).toBe(beforeChangesets + 2)
+      expect(changesetCount(fixture.engine)).toBe(beforeChangesets + 1)
     } finally {
       await fixture.engine.close()
     }

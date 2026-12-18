@@ -83,8 +83,8 @@ describe('Session summary lifecycle', () => {
       await f.turn('SECOND')
       await vi.waitFor(() => expect(f.summarySignal()).toBeDefined())
       const remove = () => kind === 'timeline'
-        ? f.runtime.deleteNarrativeTimeline({ timelineId: f.target!.timelineId })
-        : f.runtime.deleteCard({ cardId: f.card.id, includePlayData: true })
+        ? f.runtime.deleteNarrativeTimeline({ timelineId: f.target!.timelineId, permanent: true })
+        : f.runtime.deleteCard({ cardId: f.card.id, includePlayData: true, permanent: true })
       const failure = vi.spyOn(f.engine, 'transact').mockImplementationOnce(async () => { throw new Error('Deletion blocked') })
       await expect(remove()).rejects.toThrow('Deletion blocked')
       failure.mockRestore()

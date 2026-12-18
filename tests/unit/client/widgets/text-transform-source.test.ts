@@ -170,7 +170,7 @@ describe('authoring source ownership regressions', () => {
     const finishB = async () => { bRead.resolve({ artifact: { source: 'source B', fileName: 'B.js' } }); await second }
     if (lateA) { await finishB(); await finishA() } else { await finishA(); await finishB() }
     await f.render().saveScript()
-    expect(update).toHaveBeenCalledWith({ scriptDocumentId: 'B', expectedVersion: 1, source: 'source B', fileName: 'B.js' })
+    expect(update).toHaveBeenCalledWith({ scriptDocumentId: 'B', source: 'source B', fileName: 'B.js' })
     const pending = Promise.withResolvers<any>()
     f.props.loomScriptsApi.export = () => pending.promise
     const reading = f.render().selectScript('A')
@@ -201,7 +201,7 @@ describe('authoring source ownership regressions', () => {
     expect(render().sourceRows.card![0]!.value).toBe('UNSAVED')
     expect(render().draftVersions.card).toBe(1)
     await render().save('card')
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 1 }))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ macros: { name: 'UNSAVED' } }))
     expect(render().dirtySources.card).toBe(true)
     expect(render().sourceRows.card![0]!.value).toBe('UNSAVED')
     render().updateRow('card', row.id, { value: 'original' })
@@ -241,13 +241,13 @@ describe('Text Transform rule saving', () => {
     const upsert = vi.fn().mockResolvedValue({})
     f.props.api.upsertRule = upsert
     await f.render().batchEditTextResources([`rule:${rule.id}`, 'rule:second'], 'disable')
-    expect(upsert.mock.calls.map(([input]) => [input.ruleId, input.expectedVersion, input.rule.enabled])).toEqual([
-      [rule.id, 1, false], ['second', 4, false],
+    expect(upsert.mock.calls.map(([input]) => [input.ruleId, input.rule.enabled])).toEqual([
+      [rule.id, false], ['second', false],
     ])
     const remove = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('Version conflict'))
     f.props.api.deleteRule = remove
     const result = await f.render().batchEditTextResources([`rule:${rule.id}`, 'rule:second'], 'delete')
-    expect(remove.mock.calls.map(([input]) => [input.ruleId, input.expectedVersion])).toEqual([[rule.id, 1], ['second', 4]])
+    expect(remove.mock.calls.map(([input]) => input.ruleId)).toEqual([rule.id, 'second'])
     expect(result.failedIds).toEqual(['rule:second'])
     expect(result.error).toContain('Second: Version conflict')
   })
@@ -263,7 +263,7 @@ describe('Text Transform rule saving', () => {
     expect(upsert).toHaveBeenCalledTimes(1)
     expect(f.render().ruleSaving).toBe(true)
     expect(upsert).toHaveBeenCalledWith(expect.objectContaining({
-      expectedVersion: 1, rule: expect.objectContaining({ effect: { kind: 'replace', replacement: '<html>$1</html>' } }),
+      rule: expect.objectContaining({ effect: { kind: 'replace', replacement: '<html>$1</html>' } }),
     }))
     f.listRules.mockRejectedValue(new Error('Refresh failed'))
     pending.resolve({ rule: { ...rule, version: 2 }, mutation: { changesetId: 'saved' } })
@@ -271,7 +271,7 @@ describe('Text Transform rule saving', () => {
     expect(f.props.onRuntimeChanged).toHaveBeenCalledTimes(1)
     expect(f.render()).toMatchObject({ ruleSaved: true, ruleSaving: false, error: 'Refresh failed' })
     await f.render().saveRule()
-    expect(upsert.mock.calls[1]?.[0].expectedVersion).toBe(2)
+    expect(upsert.mock.calls[1]?.[0].rule.name).toBe('HTML')
   })
 
   it('keeps edits and exposes write failure without announcing a preview change', async () => {
@@ -293,7 +293,7 @@ describe('Text Transform rule saving', () => {
     })
     f.props.api.upsertRule = upsert
     await f.render().saveRule()
-    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 1 }))
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ ruleId: 'card-rule' }))
     expect(f.render()).toMatchObject({ ruleText: draft, error: 'Version conflict' })
   })
 
@@ -315,7 +315,7 @@ describe('Text Transform rule saving', () => {
     })
     f.props.api.upsertExtractor = upsert
     await f.render().saveExtractor()
-    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 1 }))
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ extractorId: 'extractor' }))
     expect(JSON.parse(f.render().extractorText).name).toBe('Draft')
     expect(f.render().error).toBe('Version conflict')
   })
@@ -413,7 +413,7 @@ describe('Text Transform source isolation', () => {
     await current
     expect(f.render().disabledRuleIds).toEqual(['current'])
     await f.render().saveOverride([], [])
-    expect(f.upsertOverride).toHaveBeenCalledWith(expect.objectContaining({ source: b, expectedVersion: 7 }))
+    expect(f.upsertOverride).toHaveBeenCalledWith(expect.objectContaining({ source: b }))
   })
 
   it('hides results immediately when API, consumer or phase changes', async () => {

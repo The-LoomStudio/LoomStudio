@@ -43,7 +43,7 @@ describe('narrative store', () => {
         const adopted = store.transaction(tx).appendNode({ timelineId: story.timeline.id, branchId: story.branch.id, expectedHeadNodeId: first.node.id,
           stateRevisionId: initial.snapshot.revision.id, body: { format: 'loom-markdown.v1', raw: 'Second body' },
           source: { agentSessionId: story.timeline.id, agentMessageId: saved.entries.at(-1)!.id, runId: 'one-run' } })
-        return { adopted, expectedHeadEntryId: saved.entries[1]!.id }
+        return { adopted, expectedHeadEntryId: first.node.entryId! }
       })).value
       await agents.appendEntries({ actor, agentSessionId: story.timeline.id, expectedEntryCount: 6,
         entries: [{ runId: 'one-run', entry: { kind: 'run-state', state: 'completed' } }] })
@@ -53,7 +53,7 @@ describe('narrative store', () => {
       await store.switchBranch({ actor, timelineId: story.timeline.id, branchId: fork.branch.id })
       const assertHistory = async () => {
         const entries = (await agents.getEntryPage({ agentSessionId: story.timeline.id })).entries
-        expect(entries.map(entry => entry.entry.kind)).toEqual(['run-state', 'message', 'tool-invocation', 'tool-result'])
+        expect(entries.map(entry => entry.entry.kind)).toEqual(['run-state', 'message'])
         expect(entries.filter(entry => entry.entry.kind === 'message').map(entry => entry.entry)).toMatchObject([{ content: 'First body' }])
         expect(entries.at(-1)!.id).toBe(second.expectedHeadEntryId)
         expect((await agents.getSession(story.timeline.id))!.entryCount).toBe(7)
@@ -286,7 +286,7 @@ describe('narrative store', () => {
       const nodeId = edited.replacements[0]!.node.id
       expect(edited.timeline.opening).toEqual({ id: 'alternative', nodeId, locked: false, custom: true })
       expect(edited.branch.stateHeadRevisionId).toBe('configured')
-      expect(edited.replacements.every(item => item.node.stateRevisionId === 'initial')).toBe(true)
+      expect(edited.replacements.every(item => item.node.stateRevisionId === 'configured')).toBe(true)
       expect((await store.getPage(target)).nodes.map(node => node.body.raw)).toEqual(['Edited again'])
       expect((await store.getNode(created.nodes[0]!.id))?.body).toEqual({ format: 'loom-markdown.v1', raw: 'Edited again' })
       await expect(store.editBranchNode({

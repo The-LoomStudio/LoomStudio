@@ -619,7 +619,7 @@ describe('application narrative timeline lifecycle', () => {
 
     expect(switched.timeline.activeBranchId).toBe(fork.branch.id)
     expect((await runtime.getNarrativePage({ timelineId: created.timeline.id })).nodes.map(node => node.body.raw)).toEqual(['root'])
-    const deleted = await runtime.deleteNarrativeTimeline({ timelineId: created.timeline.id })
+    const deleted = await runtime.deleteNarrativeTimeline({ timelineId: created.timeline.id, permanent: true })
     expect(deleted.deleted).toBe(true)
     await expect(runtime.getNarrativeTimeline({ timelineId: created.timeline.id })).rejects.toThrow('Narrative timeline not found')
     await expect(runtime.getStateSnapshot({
@@ -653,7 +653,7 @@ describe('application narrative timeline lifecycle', () => {
       await expect(runtime.listLoreMounts({ source: { kind: 'manual', id: 'global' } })).resolves.toEqual(manualMounts)
       expect(engine.database.prepare('PRAGMA foreign_key_check').all()).toEqual([])
 
-      await runtime.deletePromptResource({ resourceId: preset.resource.id })
+      await runtime.deletePromptResource({ resourceId: preset.resource.id, permanent: true })
       expect((await runtime.listLoreMounts()).mounts.filter(mount =>
         mount.source.kind === 'preset' && mount.source.id === preset.resource.id)).toEqual([])
       await expect(runtime.listLoreMounts({ source: { kind: 'manual', id: 'global' } })).resolves.toEqual(manualMounts)

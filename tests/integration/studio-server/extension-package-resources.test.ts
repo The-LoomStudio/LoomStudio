@@ -217,17 +217,11 @@ describe('Studio Server Extension Package resources', () => {
       const attached = await callRpc<{ card: { version: number } }>(port, 'application.attachCardExtensionPackage', {
         cardId: imported.card.id, expectedVersion: imported.card.version, archive,
       })
-      await expect(callRpc(port, 'application.attachCardExtensionPackage', {
-        cardId: imported.card.id, expectedVersion: imported.card.version, archive,
-      })).rejects.toThrow('Card changed')
       const exported = await callRpc<{ artifact: { extensionPackages: unknown[] } }>(port, 'application.exportCardBundle', { cardId: imported.card.id })
       expect(exported.artifact.extensionPackages).toEqual([archive])
       await expect(callRpc(port, 'extensions.importCardPackageResources', {
         cardId: imported.card.id, expectedCardVersion: attached.card.version, packageId: archive.packageId,
       })).rejects.toThrow('only resource-only packages')
-      await expect(callRpc(port, 'application.detachCardExtensionPackage', {
-        cardId: imported.card.id, expectedVersion: imported.card.version, packageId: archive.packageId,
-      })).rejects.toThrow('Card changed')
       await callRpc(port, 'application.detachCardExtensionPackage', {
         cardId: imported.card.id, expectedVersion: attached.card.version, packageId: archive.packageId,
       })

@@ -102,6 +102,10 @@ function cutoffIsoForRetention(nowIsoStr: string): string {
   return new Date((Number.isNaN(nowMs) ? Date.now() : nowMs) - DEFAULT_TRASH_RETENTION_DAYS * MS_PER_DAY).toISOString()
 }
 
+function hasTable(db: import('node:sqlite').DatabaseSync, tableName: string): boolean {
+  return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName))
+}
+
 function queryNativeTrashItems(
   ctx: TrashRuntimeContext,
   options: { entityKind?: TrashEntityKind; expiredOnly?: boolean; includeExpired?: boolean; limit?: number } = {},
@@ -119,7 +123,7 @@ function queryNativeTrashItems(
         : 'deleted_at IS NOT NULL AND deleted_at > ?'
     const dateParams = options.includeExpired ? [] : [cutoff]
 
-    if (!kindFilter || kindFilter === 'card') {
+    if ((!kindFilter || kindFilter === 'card') && hasTable(db, 'cards')) {
       const rows = db.prepare(`
         SELECT id, name, artifact_id, deleted_at
         FROM cards
@@ -138,7 +142,7 @@ function queryNativeTrashItems(
       }
     }
 
-    if (!kindFilter || kindFilter === 'preset' || kindFilter === 'lore') {
+    if ((!kindFilter || kindFilter === 'preset' || kindFilter === 'lore') && hasTable(db, 'prompt_resources')) {
       const kinds = kindFilter ? [kindFilter] : ['preset', 'lore']
       const placeholders = kinds.map(() => '?').join(', ')
       const rows = db.prepare(`
@@ -160,7 +164,7 @@ function queryNativeTrashItems(
       }
     }
 
-    if (!kindFilter || kindFilter === 'timeline') {
+    if ((!kindFilter || kindFilter === 'timeline') && hasTable(db, 'narrative_timelines')) {
       const rows = db.prepare(`
         SELECT id, title, created_from_card_id, deleted_at
         FROM narrative_timelines
@@ -193,9 +197,9 @@ async function purgeSingleEntity(
   const documentParticipant = requireDocumentParticipant(ctx)
 
   if (entityKind === 'card') {
-    const exists = await ctx.dataEngine.read(db =>
-      Boolean(db.prepare('SELECT 1 FROM cards WHERE id = ? AND deleted_at IS NOT NULL').get(entityId)))
-    if (!exists) return false
+    const existing = await ctx.dataEngine.read(db =>
+      db.prepare('SELECT version FROM cards WHERE id = ? AND deleted_at IS NOT NULL').get(entityId) as { version: number } | undefined)
+    if (!existing) return false
 
     const allRules = await listDocuments<TextTransformRuleContent>(ctx.documents, applicationDocumentTypes.textTransformRule)
     const ownedRules = allRules.filter(rule => rule.content.owner.kind === 'card' && rule.content.owner.cardId === entityId)
@@ -220,7 +224,7 @@ async function purgeSingleEntity(
           }
         }
         dataTx.database.prepare('DELETE FROM cards WHERE id = ?').run(entityId)
-        dataTx.recordOperations([{ store: 'documents', kind: 'delete', entityId, entityType: applicationDocumentTypes.cardSource }])
+        dataTx.recordOperations([{ store: 'documents', kind: 'delete', entityId, entityType: applicationDocumentTypes.cardSource, fromVersion: existing.version, toVersion: existing.version + 1 }])
       }, { allowEmpty: true }),
     )
     return true
@@ -320,14 +324,14 @@ export function createTrashRuntimeMethods(ctx: TrashRuntimeContext) {
 
       if (entityKind === 'card') {
         const row = await ctx.dataEngine.read(db =>
-          db.prepare('SELECT id, name FROM cards WHERE id = ? AND deleted_at IS NOT NULL')
-            .get(entityId) as { id: string; name: string } | undefined)
+          db.prepare('SELECT id, name, version FROM cards WHERE id = ? AND deleted_at IS NOT NULL')
+            .get(entityId) as { id: string; name: string; version: number } | undefined)
         if (!row) throw new Error(`Trash item not found: ${input.id}`)
 
         await ctx.dataEngine.transact({ actor: requestContext?.actor ?? TRASH_ACTOR, reason: 'application.trash.restoreCard' }, async tx => {
           tx.database.prepare('UPDATE cards SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL')
             .run(timestamp, entityId)
-          tx.recordOperations([{ store: 'documents', kind: 'restore', entityId, entityType: applicationDocumentTypes.cardSource }])
+          tx.recordOperations([{ store: 'documents', kind: 'restore', entityId, entityType: applicationDocumentTypes.cardSource, fromVersion: row.version, toVersion: row.version }])
         })
 
         return {

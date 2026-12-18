@@ -242,7 +242,7 @@ describe('Studio Server Extension data capabilities', () => {
         }),
       ])
 
-      await callRpc(port, 'application.deleteNarrativeTimeline', { timelineId: timeline.timeline.id })
+      await callRpc(port, 'application.deleteNarrativeTimeline', { timelineId: timeline.timeline.id, permanent: true })
       await expect(invoke('listConfigs')).resolves.toEqual([])
       await expect(invoke('listRecords')).resolves.toEqual([])
       expect((await authenticatedFetch(port, `/assets/${media.assetId}`)).status).toBe(200)

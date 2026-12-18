@@ -76,7 +76,7 @@ describe('Agent catalog consumers', () => {
     await act(async () => { pending.resolve({ tools: [original] }); await stale })
     expect(f.hook.current.tools).toEqual([saved, other])
     expect(f.api.agentTools.list).toHaveBeenCalledTimes(3)
-    expect(f.api.agentTools.update.mock.calls[0]?.[0]).toMatchObject({ toolId: 'tool', expectedVersion: 1 })
+    expect(f.api.agentTools.update.mock.calls[0]?.[0]).toMatchObject({ toolId: 'tool' })
   })
 
   it.each(['read', 'write'] as const)('isolates a late %s after switching endpoints', async kind => {

@@ -29,7 +29,7 @@ export const loomScriptsProcedures = {
     .mutation(({ ctx, input }) => ctx.runtime.upsertLoomScriptConfig(input, ctx.request)),
   getLoomScriptSettings: procedure.input(jsonInput(params => ({ mountId: readString(params, 'mountId') })))
     .query(({ ctx, input }) => ctx.runtime.getLoomScriptSettings(input)),
-  deleteLoomScriptMount: procedure.input(jsonInput(params => ({ mountId: readString(params, 'mountId'), expectedVersion: readOptionalNumber(params, 'expectedVersion') })))
+  deleteLoomScriptMount: procedure.input(jsonInput((params): Parameters<ApplicationRuntime['deleteLoomScriptMount']>[0] => ({ mountId: readString(params, 'mountId'), expectedVersion: readOptionalNumber(params, 'expectedVersion') })))
     .mutation(async ({ ctx, input }) => {
       const result = await ctx.runtime.deleteLoomScriptMount(input, ctx.request)
       await ctx.services?.scripts?.resolve()
@@ -66,7 +66,7 @@ export const loomScriptsProcedures = {
   'listLoomScriptMounts': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['listLoomScriptMounts']>[0] => {
     return listLoomScriptMountsInputSchema.parse(params ?? {})
   })).query(({ ctx, input }) => ctx.runtime.listLoomScriptMounts(input)),
-  'refreshLoomScriptMount': procedure.input(jsonInput((params: JsonValue | undefined) => ({
+  'refreshLoomScriptMount': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['refreshLoomScriptMount']>[0] => ({
     mountId: readString(params, 'mountId'), expectedVersion: readOptionalNumber(params, 'expectedVersion'),
   }))).mutation(async ({ ctx, input }) => {
     const result = await ctx.runtime.refreshLoomScriptMount(input, ctx.request)

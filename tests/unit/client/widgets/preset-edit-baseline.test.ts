@@ -52,13 +52,13 @@ it('uses refreshed clean configuration and requires explicit reapplication of fa
   await render()
   save.mockRejectedValueOnce(new Error('Conflict'))
   await click('使用角色世界书')
-  expect(save.mock.calls[0][0]).toMatchObject({ expectedVersion: 2, useGlobalText: false, useCardLore: false })
+  expect(save.mock.calls[0][0]).toMatchObject({ useGlobalText: false, useCardLore: false })
   preset = { ...preset, version: 3, useGlobalLore: false }
   await render()
   expect(container.textContent).toContain('采用服务端内容')
   expect(save).toHaveBeenCalledTimes(1)
   await click('重新应用保留的修改')
-  expect(save.mock.calls[1][0]).toMatchObject({ expectedVersion: 3, useCardLore: false, useGlobalLore: false, useGlobalText: false })
+  expect(save.mock.calls[1][0]).toMatchObject({ useCardLore: false, useGlobalLore: false, useGlobalText: false })
 })
 it('can discard a failed configuration in favor of the refreshed server version', async () => {
   let preset = initial

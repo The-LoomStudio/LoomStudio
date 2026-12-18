@@ -62,7 +62,7 @@ describe('StateVariablesPanel', () => {
       },
       onSaveCard: async (input): Promise<Card> => ({
         id: input.cardId, artifactId: 'fixture-artifact',
-        version: input.expectedVersion + 1,
+        version: (input.expectedVersion ?? 1) + 1,
         name: 'Alice',
         opening: { id: 'root-opening', content: '' },
         lore: { entries: [] },

@@ -650,7 +650,7 @@ describe('Timeline extension participation', () => {
   it('serializes concurrent configuration changes and never implicitly adopts a missing extension', async () => {
     const { engine, runtime, a, installationId } = await setup()
     try {
-      const results = await Promise.allSettled([false, false].map(enabled => runtime.updateTimelineExtensionParticipation({
+      const results = await Promise.allSettled([false, true].map(enabled => runtime.updateTimelineExtensionParticipation({
         timelineId: a.timeline.id, installationId, enabled,
       })))
       expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(2)

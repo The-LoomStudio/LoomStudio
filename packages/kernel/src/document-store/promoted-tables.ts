@@ -77,6 +77,9 @@ CREATE TABLE IF NOT EXISTS loom_scripts (
 );
 CREATE INDEX IF NOT EXISTS idx_loom_scripts_owner ON loom_scripts(owner_kind, owner_id);
   `)
+  ensurePromotedTablesColumns(database)
+}
+export function ensurePromotedTablesColumns(database: DatabaseSync): void {
   const cardCols = new Set(
     (database.prepare('PRAGMA table_info(cards)').all() as Array<{ name?: string }>)
       .map(row => row.name)

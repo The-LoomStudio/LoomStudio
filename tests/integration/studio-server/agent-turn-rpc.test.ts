@@ -101,7 +101,7 @@ describe('studio server Agent Turn RPC', () => {
         },
       })
 
-      const deletePresetResult = await callRpc<{ deleted: boolean; detachedReferences: Record<string, number> }>(port, 'application.deletePromptResource', { resourceId: preset.id })
+      const deletePresetResult = await callRpc<{ deleted: boolean; detachedReferences: Record<string, number> }>(port, 'application.deletePromptResource', { resourceId: preset.id, permanent: true })
       expect(deletePresetResult.deleted).toBe(true)
       expect(deletePresetResult.detachedReferences).toEqual({ presets: 0, cards: 0, timelines: 0 })
       await expect(callRpc(port, 'application.getPromptResource', { resourceId: preset.id })).rejects.toThrow('Prompt resource not found')
@@ -121,7 +121,7 @@ describe('studio server Agent Turn RPC', () => {
 
       // 创建一个纯空预设并立即删除，验证在没有任何关联引用/规则时，Document 参与者不会因 0 变更报 Document transaction produced no changes
       const standalonePreset = await createPreset(port, 'Standalone Preset', 'Standalone prompt.')
-      const deleteStandaloneResult = await callRpc<{ deleted: boolean }>(port, 'application.deletePromptResource', { resourceId: standalonePreset.id })
+      const deleteStandaloneResult = await callRpc<{ deleted: boolean }>(port, 'application.deletePromptResource', { resourceId: standalonePreset.id, permanent: true })
       expect(deleteStandaloneResult.deleted).toBe(true)
 
       await expect(callRpc(port, 'application.getAgentPreset', { agentPresetId: agentPreset.agentPreset.id })).rejects.toThrow('Prompt resource not found')

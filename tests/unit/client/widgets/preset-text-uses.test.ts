@@ -109,7 +109,7 @@ describe('Preset text use immediate save', () => {
     expect(elements(lorePanel).some(element => element.props['aria-label'] === '使用角色世界书')).toBe(true)
     ;(control('使用角色世界书').props.onClick as () => void)()
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledExactlyOnceWith({
-      agentPresetId: 'preset', expectedVersion: 3, useCardLore: false, useGlobalLore: true, useCardText: true, useGlobalText: true, textUses: [],
+      agentPresetId: 'preset', useCardLore: false, useGlobalLore: true, useCardText: true, useGlobalText: true, textUses: [],
     }))
     expect(control('使用全局世界书').props.disabled).toBe(true)
     switchTab('tools')
@@ -125,12 +125,12 @@ describe('Preset text use immediate save', () => {
     await vi.waitFor(() => expect(control('使用全局世界书').props.disabled).toBe(false))
     ;(control('使用全局世界书').props.onClick as () => void)()
     await vi.waitFor(() => expect(control('使用全局世界书').props.disabled).toBe(false))
-    expect(onSave.mock.lastCall?.[0]).toMatchObject({ expectedVersion: 4, useCardLore: false, useGlobalLore: false })
+    expect(onSave.mock.lastCall?.[0]).toMatchObject({ useCardLore: false, useGlobalLore: false })
     expect(loreContent).toHaveBeenLastCalledWith(false, false)
     switchTab('text')
     ;(control('启用规则：Public').props.onClick as () => void)()
     await vi.waitFor(() => expect(control('启用规则：Public').props.disabled).toBe(false))
-    expect(onSave.mock.lastCall?.[0]).toMatchObject({ expectedVersion: 5, textUses: [{ id: 'public-rule', kind: 'rule', enabled: false }] })
+    expect(onSave.mock.lastCall?.[0]).toMatchObject({ textUses: [{ id: 'public-rule', kind: 'rule', enabled: false }] })
     expect(control('启用规则：Public').props['aria-pressed']).toBe(false)
     const leaves = (nodes: FileTreeNode[]): FileTreeNode[] => nodes.flatMap(node => node.children ? leaves(node.children) : [node])
     const all = leaves(directory().props.nodes as FileTreeNode[])

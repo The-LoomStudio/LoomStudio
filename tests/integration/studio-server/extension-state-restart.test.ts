@@ -165,7 +165,7 @@ export function activate(ctx) {
       })
       await expect(status(port, cards[0]!.id)).rejects.toThrow()
       await expect(status(port, cards[1]!.id)).resolves.toEqual({ grants: [] })
-      await callRpc(port, 'application.deleteCard', { cardId: cards[1]!.id })
+      await callRpc(port, 'application.deleteCard', { cardId: cards[1]!.id, permanent: true })
       await expect(status(port, cards[1]!.id)).rejects.toThrow()
       await expect(callRpc(port, 'application.listExtensionInstallations', {})).resolves.toEqual({ installations: [] })
     } finally {

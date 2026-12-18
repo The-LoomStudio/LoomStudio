@@ -30,6 +30,7 @@ describe('sqlite document store', () => {
       expect(changesetColumns.map(column => column.name)).toContain('committed_at')
       expect(objects).toEqual([
         { type: 'index', name: 'idx_cards_artifact_id' },
+        { type: 'index', name: 'idx_cards_deleted_at' },
         { type: 'index', name: 'idx_cards_updated_at' },
         { type: 'index', name: 'idx_documents_owner' },
         { type: 'index', name: 'idx_documents_type' },

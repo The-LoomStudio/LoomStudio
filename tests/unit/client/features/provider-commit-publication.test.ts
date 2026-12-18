@@ -191,7 +191,7 @@ describe('Provider committed result publication', () => {
       displayName: 'Saved', baseUrl: 'https://example.test/v1', apiKey: 'secret',
     }))).rejects.toBe(f.failure)
     expect(f.render().providerAccounts).toEqual(original)
-    expect(f.api.providerAccounts.update).toHaveBeenCalledWith({ providerProfileId: 'provider', expectedVersion: 1, displayName: 'Saved', config: { baseUrl: 'https://example.test/v1' }, credential: { apiKey: 'secret' } })
+    expect(f.api.providerAccounts.update).toHaveBeenCalledWith({ providerProfileId: 'provider', displayName: 'Saved', config: { baseUrl: 'https://example.test/v1' }, credential: { apiKey: 'secret' } })
     expect(f.credential).not.toHaveBeenCalled()
     expect(f.list).toHaveBeenCalledOnce()
   })
@@ -238,7 +238,7 @@ describe('Provider committed result publication', () => {
     const settings = mountSettings(api).render()
     await expect(run(() => settings.createModelProfile('provider', 'first'))).rejects.toBe(failure)
     await expect(run(() => settings.createModelProfile('provider', 'second'))).resolves.toBeUndefined()
-    expect(update).toHaveBeenNthCalledWith(2, { providerProfileId: 'provider', expectedVersion: 1, enabledModelIds: ['second'] })
+    expect(update).toHaveBeenNthCalledWith(2, { providerProfileId: 'provider', enabledModelIds: ['second'] })
   })
 
   it.each(['provider', 'capability'] as const)('loads all 101 %s profiles into the consuming Hook', async kind => {

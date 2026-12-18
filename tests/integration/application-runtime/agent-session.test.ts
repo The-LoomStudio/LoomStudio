@@ -91,8 +91,8 @@ describe('application agent session lifecycle', () => {
     const signal = await entered.promise
     expect(signal.aborted).toBe(false)
     if (mode === 'session') await runtime.deleteAgentSession({ agentSessionId: session.id })
-    else if (mode === 'timeline') await runtime.deleteNarrativeTimeline({ timelineId: timeline!.id })
-    else await runtime.deleteCard({ cardId: card!.id, includePlayData: true })
+    else if (mode === 'timeline') await runtime.deleteNarrativeTimeline({ timelineId: timeline!.id, permanent: true })
+    else await runtime.deleteCard({ cardId: card!.id, includePlayData: true, permanent: true })
     expect(signal.aborted).toBe(true)
     await rejected
     expect(disposals.length).toBeGreaterThan(0)
@@ -126,7 +126,7 @@ describe('application agent session lifecycle', () => {
     const run = runtime.invokeAgentTurn({ agentSessionId: session.id, input: 'Wait.' }, { abortSignal: controller.signal })
     const rejected = expect(run).rejects.toThrow()
     const signal = await entered.promise
-    await expect(runtime.deleteNarrativeTimeline({ timelineId: timeline.id })).rejects.toThrow('owner deletion refused')
+    await expect(runtime.deleteNarrativeTimeline({ timelineId: timeline.id, permanent: true })).rejects.toThrow('owner deletion refused')
     expect(signal.aborted).toBe(false)
     expect((await runtime.getAgentSession({ agentSessionId: session.id })).session.id).toBe(session.id)
     controller.abort(new DOMException('External cancellation', 'AbortError'))
@@ -165,10 +165,10 @@ describe('application agent session lifecycle', () => {
         })
       }
       const removed = mode === 'timeline'
-        ? await runtime.deleteNarrativeTimeline({ timelineId: first.timeline.id })
+        ? await runtime.deleteNarrativeTimeline({ timelineId: first.timeline.id, permanent: true })
         : mode === 'card'
-          ? await runtime.deleteCard({ cardId: card.id, includePlayData: true })
-          : await runtime.deleteCards({ cardIds: [card.id, secondCard!.card.id], includePlayData: true })
+          ? await runtime.deleteCard({ cardId: card.id, includePlayData: true, permanent: true })
+          : await runtime.deleteCards({ cardIds: [card.id, secondCard!.card.id], includePlayData: true, permanent: true })
       if (secondSession) await expect(runtime.getAgentSession({ agentSessionId: secondSession.session.id })).rejects.toThrow('Agent session not found')
       expect((await runtime.listAgentSessions({ timelineId: first.timeline.id })).sessions).toEqual([])
       expect((await runtime.listAgentSessions()).sessions.map(session => session.id).sort())
@@ -209,10 +209,10 @@ describe('application agent session lifecycle', () => {
         BEGIN SELECT RAISE(ABORT, 'session deletion refused'); END;
       `))
       const deletion = mode === 'timeline'
-        ? runtime.deleteNarrativeTimeline({ timelineId: timeline.id })
+        ? runtime.deleteNarrativeTimeline({ timelineId: timeline.id, permanent: true })
         : mode === 'card'
-          ? runtime.deleteCard({ cardId: card.id, includePlayData: true })
-          : runtime.deleteCards({ cardIds: [card.id, secondCard!.card.id], includePlayData: true })
+          ? runtime.deleteCard({ cardId: card.id, includePlayData: true, permanent: true })
+          : runtime.deleteCards({ cardIds: [card.id, secondCard!.card.id], includePlayData: true, permanent: true })
       await expect(deletion).rejects.toThrow('session deletion refused')
       expect(await documents.get(card.id)).not.toBeNull()
       if (secondCard) expect(await documents.get(secondCard.card.id)).not.toBeNull()

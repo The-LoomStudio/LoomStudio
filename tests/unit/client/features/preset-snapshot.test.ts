@@ -17,18 +17,19 @@ it('publishes macro, node and model edits to the Preset projection and uses thei
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   let saved: PromptResource = { id: 'preset', version: 1, resourceKind: 'preset', rootNode: { id: 'root', kind: 'module', label: 'Original' }, createdAt: '', updatedAt: '' }
   const versions: number[] = []
-  const update = (version: number, patch: Partial<PromptResource>) => {
-    expect(version).toBe(saved.version)
-    versions.push(version)
-    saved = { ...saved, ...patch, version: version + 1 }
+  const update = (version: number | undefined, patch: Partial<PromptResource>) => {
+    const nextVersion = saved.version + 1
+    if (version !== undefined) expect(version).toBe(saved.version)
+    versions.push(saved.version)
+    saved = { ...saved, ...patch, version: nextVersion }
     return { resource: saved, mutation: { changesetId: `change-${saved.version}` } }
   }
   const api = {
     promptResources: {
-      updateMacros: async (input: { expectedVersion: number; macros: Record<string, string> }) => update(input.expectedVersion, { macros: input.macros }),
-      updateAsset: async (input: { expectedVersion: number; label: string }) => update(input.expectedVersion, { rootNode: { ...saved.rootNode, label: input.label } }),
+      updateMacros: async (input: { expectedVersion?: number; macros: Record<string, string> }) => update(input.expectedVersion, { macros: input.macros }),
+      updateAsset: async (input: { expectedVersion?: number; label: string }) => update(input.expectedVersion, { rootNode: { ...saved.rootNode, label: input.label } }),
     },
-    agentPresets: { update: vi.fn(async (input: { expectedVersion: number; name?: string }) => {
+    agentPresets: { update: vi.fn(async (input: { expectedVersion?: number; name?: string }) => {
       const result = update(input.expectedVersion, { rootNode: { ...saved.rootNode, label: input.name ?? saved.rootNode.label } })
       return { agentPreset: result.resource, mutation: result.mutation }
     }) },

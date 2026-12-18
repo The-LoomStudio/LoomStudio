@@ -156,7 +156,7 @@ describe('Timeline + Preset macro configuration', () => {
       expect((await f.runtime.getTimelinePresetConfig({ ...s.target, timelineId: restored.timelineId })).config.macroSelections).toEqual(selection)
       const { session } = await f.runtime.createAgentSession({ agentPresetId: s.agentPreset.id, timelineId: restored.timelineId })
       expect(JSON.stringify((await f.runtime.previewAgentTurn({ agentSessionId: session.id, input: 'Restored' })).messages)).toContain('TONE=GENTLE_TEXT')
-      await f.runtime.deleteNarrativeTimeline({ timelineId: s.target.timelineId })
+      await f.runtime.deleteNarrativeTimeline({ timelineId: s.target.timelineId, permanent: true })
       const records = await f.documents.list({ type: 'airp.timelinePresetConfig' })
       expect(records.items).toHaveLength(1)
       expect(records.items[0]?.content).toMatchObject({ timelineId: restored.timelineId })
@@ -184,7 +184,7 @@ describe('Timeline + Preset macro configuration', () => {
       })
       const failure = expect(pending).rejects.toThrow(/timeline not found/)
       await entered
-      await f.runtime.deleteNarrativeTimeline({ timelineId: s.target.timelineId })
+      await f.runtime.deleteNarrativeTimeline({ timelineId: s.target.timelineId, permanent: true })
       release()
       await failure
       expect((await f.documents.list({ type: 'airp.timelinePresetConfig' })).items).toEqual([])

@@ -40,6 +40,7 @@ import { readDocumentPage } from './pagination.js'
 import {
   createPromotedTablesSchema,
   deletePromotedDocumentById,
+  ensurePromotedTablesColumns,
   getPromotedDocumentById,
   isPromotedDocumentType,
   listAllTablesDocuments,
@@ -364,6 +365,7 @@ CREATE INDEX idx_documents_owner ON documents(owner_extension_id);
       )
     },
   })
+  ensurePromotedTablesColumns(engine.database)
   assertSqliteSchema(engine.database)
 }
 

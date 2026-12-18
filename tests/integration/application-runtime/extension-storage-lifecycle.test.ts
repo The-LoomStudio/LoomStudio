@@ -82,7 +82,7 @@ describe('application Extension Storage lifecycle', () => {
       timelines: [{ id: timeline.timeline.id }],
     })
 
-    const cardDelete = await runtime.deleteCard({ cardId: card.card.id, includePlayData: true })
+    const cardDelete = await runtime.deleteCard({ cardId: card.card.id, includePlayData: true, permanent: true })
     const cardChangeset = await documents.getChangeset(cardDelete.mutation.changesetId)
     expect(cardChangeset?.operations).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'delete', documentId: 'card-config' }),

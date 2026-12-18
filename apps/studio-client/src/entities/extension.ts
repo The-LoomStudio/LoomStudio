@@ -58,7 +58,7 @@ export type TimelineExtensionAdoptionPreview = {
   packageId: string
   packageVersion: string
   source: ExtensionInstallationSource
-  expectedVersion: number
+  expectedVersion?: number
   expectedInstallationVersion: number
   expectedStateRevisionId: string
   expectedRuntimeContextVersion: number

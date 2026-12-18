@@ -145,7 +145,7 @@ describe('Timeline extension participation panel', () => {
     expect(toggle.props.disabled).toBe(false)
     click(toggle)
     await f.settle()
-    expect(f.api.update).toHaveBeenCalledExactlyOnceWith({ timelineId: 'story', installationId, expectedVersion: 4, enabled: false })
+    expect(f.api.update).toHaveBeenCalledExactlyOnceWith({ timelineId: 'story', installationId, enabled: false })
   })
 
   it('pauses only the current story without changing other stories', async () => {
@@ -154,7 +154,7 @@ describe('Timeline extension participation panel', () => {
     await f.settle()
     click(f.render().find(element => element.type === 'button' && element.props['aria-pressed'] === true)!)
     await f.settle()
-    expect(f.api.update).toHaveBeenCalledExactlyOnceWith({ timelineId: 'story', installationId, expectedVersion: 4, enabled: false })
+    expect(f.api.update).toHaveBeenCalledExactlyOnceWith({ timelineId: 'story', installationId, enabled: false })
     expect(f.api.adopt).not.toHaveBeenCalled()
   })
 

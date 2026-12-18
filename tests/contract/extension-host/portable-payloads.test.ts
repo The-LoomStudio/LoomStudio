@@ -75,14 +75,14 @@ describe('extension host Portable Payload contract', () => {
         },
         update: async input => {
           calls.push({ method: 'update', input })
-          return { ...ownPayload, ...input.payload, version: input.expectedVersion + 1 }
+          return { ...ownPayload, ...input.payload, version: (input.expectedVersion ?? ownPayload.version) + 1 }
         },
         delete: async input => {
           calls.push({ method: 'delete', input })
         },
         replaceCardBindings: async input => {
           calls.push({ method: 'bind', input })
-          return { cardVersion: input.expectedVersion + 1 }
+          return { cardVersion: (input.expectedVersion ?? 1) + 1 }
         },
       },
     })
@@ -126,7 +126,7 @@ export function activate(ctx) {
     }))
     expect(calls).toContainEqual({
       method: 'bind',
-      input: { packageId: 'example.payloads', cardId: 'card-1', expectedVersion: 3, payloadIds: ['payload-own'] },
+      input: { packageId: 'example.payloads', cardId: 'card-1', ownerInstallationId: undefined, payloadIds: ['payload-own'] },
     })
     await expect(kernel.callRpc('example.payloads.readOther')).rejects.toThrow('owned by another package')
     await expect(kernel.callRpc('example.payloads.updateOther')).rejects.toThrow('owned by another package')

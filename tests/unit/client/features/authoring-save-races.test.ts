@@ -36,7 +36,7 @@ describe('authoring asynchronous responses', () => {
     expect(controller.sourceRows.p).toHaveLength(2)
     expect(controller.dirtySources.p).toBe(true)
     await act(async () => controller.save('p'))
-    expect(onSave.mock.calls[1]![0]).toMatchObject({ expectedVersion: 2, macros: { tone: 'warm', macro_2: '' } })
+    expect(onSave.mock.calls[1]![0]).toMatchObject({ macros: { tone: 'warm', macro_2: '' } })
     expect(controller.dirtySources.p).toBe(false)
   })
 

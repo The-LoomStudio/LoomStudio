@@ -298,7 +298,7 @@ describe('Loom Script codec and store', () => {
           expectedInstallationVersion: (await fixture.documents.get(installation.installationId))!.version,
         })
       } else {
-        await runtime.deleteCard({ cardId: card.id, includePlayData: mode === 'delete-play-data', includePromptResources: true })
+        await runtime.deleteCard({ cardId: card.id, includePlayData: mode === 'delete-play-data', includePromptResources: true, permanent: true })
       }
       for (const context of [undefined, { timelineId: timeline.id }]) {
         const result = await runtime.resolveLoomScriptRendererMounts(context)

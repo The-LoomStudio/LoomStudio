@@ -438,7 +438,7 @@ describe('application runtime card bundle integration', () => {
       payloadIds: [payload.payload.id],
     })
 
-    await expect(runtime.deleteCard({ cardId: card.card.id, includePromptResources: true }))
+    await expect(runtime.deleteCard({ cardId: card.card.id, includePromptResources: true, permanent: true }))
       .resolves.toMatchObject({ deleted: true })
 
     await expect(runtime.getPromptResource({ resourceId: resource.resource.id }))
@@ -464,8 +464,8 @@ describe('application runtime card bundle integration', () => {
     await runtime.upsertTextTransformRule({ ruleId: 'card-owned-rule', rule: rule({ kind: 'card', cardId: card.card.id }) })
     await runtime.upsertTextTransformRule({ ruleId: 'preset-owned-rule', rule: rule({ kind: 'preset', presetId: preset.resource.id }) })
 
-    await runtime.deleteCard({ cardId: card.card.id })
-    await runtime.deletePromptResource({ resourceId: preset.resource.id })
+    await runtime.deleteCard({ cardId: card.card.id, permanent: true })
+    await runtime.deletePromptResource({ resourceId: preset.resource.id, permanent: true })
 
     await expect(runtime.listTextTransformRules()).resolves.toEqual({ rules: [] })
   })

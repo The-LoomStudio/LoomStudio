@@ -204,7 +204,7 @@ async function deleteCards(
           async dataTx => {
             assertSnapshot()
             const actorJson = JSON.stringify(dataTx.actor)
-            const ops: Array<{ store: string; kind: 'delete'; entityId: string; entityType: string }> = []
+            const ops: Array<{ store: string; kind: 'delete'; entityId: string; entityType: string; fromVersion?: number; toVersion?: number }> = []
             if (input.includePlayData) {
               for (const timelines of timelinesByCard.values()) {
                 for (const timeline of timelines) {
@@ -233,7 +233,7 @@ async function deleteCards(
             for (const card of cards) {
               dataTx.database.prepare('UPDATE cards SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL')
                 .run(deletedAt, deletedAt, card.id)
-              ops.push({ store: 'documents', kind: 'delete', entityId: card.id, entityType: applicationDocumentTypes.cardSource })
+              ops.push({ store: 'documents', kind: 'delete', entityId: card.id, entityType: applicationDocumentTypes.cardSource, fromVersion: card.version, toVersion: card.version })
             }
             dataTx.recordOperations(ops)
             return true as const

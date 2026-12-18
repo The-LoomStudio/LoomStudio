@@ -53,7 +53,7 @@ describe('application Extension Config runtime', () => {
           vi.spyOn(agents, 'getSession').mockRejectedValue(new Error('Outer Session read forbidden')),
           vi.spyOn(narratives, 'getTimeline').mockRejectedValue(new Error('Outer Timeline read forbidden')),
         ]
-        const remove = () => runtime.deleteCard({ cardId: card.id, includePlayData: true })
+        const remove = () => runtime.deleteCard({ cardId: card.id, includePlayData: true, permanent: true })
         try {
           if (writeFirst) {
             const writing = runtime.upsertExtensionConfig(input)

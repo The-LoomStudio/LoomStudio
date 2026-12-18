@@ -185,7 +185,7 @@ describe('Card extension platform event projection', () => {
         expect(await projectExtensionEvent(stores, input, foreign)).toBeUndefined()
       }
       expect(await projectExtensionEvent(stores, event('data.changed', summarizeDataCommit(standalone.commit)), own)).toBeUndefined()
-      const deletion = await runtime.deleteNarrativeTimeline({ timelineId: timeline.timeline.id })
+      const deletion = await runtime.deleteNarrativeTimeline({ timelineId: timeline.timeline.id, permanent: true })
       expect(await narratives.getTimeline(timeline.timeline.id)).toBeNull()
       expect(await narratives.getNode(timeline.nodes[0]!.id)).toBeNull()
       expect(await narratives.getBranch(timeline.branch.id)).toBeNull()

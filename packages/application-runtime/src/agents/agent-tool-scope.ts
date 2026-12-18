@@ -21,7 +21,7 @@ import { assertNarrativeExecutionSource, guardNarrativeWrite, type NarrativeExec
 
 type AgentToolScopeContext = Pick<ApplicationRuntimeContext,
   'agentCheckpoints' | 'agentTools' | 'blobs' | 'createId' | 'dataEngine' | 'documents' | 'narratives'
-  | 'extensionReadonlyFiles' | 'workspaces' | 'narrativeContext' | 'now' | 'promptResources' | 'states' | 'swipes' | 'trash'
+  | 'extensionReadonlyFiles' | 'workspaces' | 'narrativeContext' | 'now' | 'promptResources' | 'states' | 'swipes'
 >
 
 /** Bind tool I/O to the prepared turn without making PromptBuild own mutation implementations. */

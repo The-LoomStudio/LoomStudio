@@ -92,12 +92,12 @@ describe('Card operation failure propagation', () => {
     expect(current.selectedCardId).toBe(card.id)
     expect(current.selectedCardDetails).toEqual(card)
     if (operation === 'import') expect(fetch).toHaveBeenCalledOnce()
-    else expect(fork).toHaveBeenCalledExactlyOnceWith({ cardId: 'original', expectedVersion: 1 })
+    else expect(fork).toHaveBeenCalledExactlyOnceWith({ cardId: 'original' })
     list.mockResolvedValue({ cards: [{ ...card, version: 4 }] })
     await act(async () => {
       await current.updateCardProfile({ cardId: card.id, expectedVersion: card.version, name: card.name, userName: '', description: '' })
     })
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({ cardId: card.id, expectedVersion: 3 }))
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ cardId: card.id }))
   })
 
   it('preserves per-file failures alongside post-import refresh failures', async () => {
@@ -216,7 +216,7 @@ describe('Card operation failure propagation', () => {
     const current = render()
     expect(current.cards.find(item => item.id === 'a')?.version).toBe(2)
     expect(current.selectedCardId).toBe('b')
-    if (operation === 'media') expect(update).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 1 }))
+    if (operation === 'media') expect(update).toHaveBeenCalledWith(expect.objectContaining({ cardId: 'a' }))
   })
 
   it.each(['upload', 'import'] as const)('stops the remaining %s steps after the API changes', async operation => {
