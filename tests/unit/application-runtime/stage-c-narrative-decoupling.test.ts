@@ -121,14 +121,16 @@ describe('Stage C: Narrative decoupling, zero-cost fork, on-demand CoW, and seco
         COMMIT;
       `)
 
-      // Opening createNarrativeStore triggers v9 -> v10 migration.
+      // Opening createNarrativeStore triggers v9 -> v11 migration (drops narrative_recovery_points and adds attachments_json).
       const narratives = createNarrativeStore({ engine })
-      expect(engine.readSchemaVersion('application.narrative')).toBe(10)
+      expect(engine.readSchemaVersion('application.narrative')).toBe(11)
 
       const loaded = await narratives.getNode('node_1')
       expect(loaded?.body).toEqual({ format: 'loom-markdown.v1', raw: 'Legacy opening text' })
 
-      // Verify projection view no longer joins agent_transcript_entries.
+      // Verify narrative_recovery_points table is removed and projection view no longer joins agent_transcript_entries.
+      const recoveryTable = engine.database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'narrative_recovery_points'").get()
+      expect(recoveryTable).toBeUndefined()
       const viewRow = engine.database.prepare("SELECT sql FROM sqlite_master WHERE type = 'view' AND name = 'narrative_node_projection'").get() as { sql: string }
       expect(viewRow.sql).not.toContain('agent_transcript_entries')
     } finally {
@@ -172,7 +174,7 @@ describe('Stage C: Narrative decoupling, zero-cost fork, on-demand CoW, and seco
       expect(unsharedEdit.replacements[0]?.node.id).toBe(node2Id)
       expect(unsharedEdit.replacements[0]?.node.body.raw).toBe('Floor 2 user action (edited in-place)')
 
-      // 2. Zero-cost fork from node2 -> only 1 recovery point row created for the new branch
+      // 2. Zero-cost fork from node2 -> recovery point computed directly from node/branch without a separate table
       const forked = await h.runtime.forkNarrativeBranch({
         timelineId,
         fromBranchId: mainBranchId,
@@ -180,10 +182,9 @@ describe('Stage C: Narrative decoupling, zero-cost fork, on-demand CoW, and seco
         title: 'Alt Branch',
       })
       const altBranchId = forked.branch.id
-      const recoveryPoints = await h.narratives.listRecoveryPoints(timelineId)
-      const altPoints = recoveryPoints.filter(p => p.branchId === altBranchId)
-      expect(altPoints).toHaveLength(1)
-      expect(altPoints[0]?.nodeId).toBe(node2Id)
+      const recoveryPoint = await h.narratives.getRecoveryPoint(altBranchId, node2Id)
+      expect(recoveryPoint.nodeId).toBe(node2Id)
+      expect(recoveryPoint.branchId).toBe(altBranchId)
 
       // 3. Shared node inspection reports both branches
       const sharedInfo = await h.runtime.inspectNarrativeNodeBranches({ timelineId, nodeId: node1Id })

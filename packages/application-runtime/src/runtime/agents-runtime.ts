@@ -1196,7 +1196,7 @@ async function prepareAgentTurnContent(
   }
   const userInput = inputPage ? inputPage.nodes[0]!.body.raw : input.input
   const savedInputEntry = inputPage?.nodes[0]?.entryId ? await requireAgents(ctx).getEntry(inputPage.nodes[0].entryId!) : undefined
-  const attachments = await validateMessageAttachments(ctx.mediaAssets, savedInputEntry?.entry.kind === 'message' ? savedInputEntry.entry.attachments : input.attachments)
+  const attachments = await validateMessageAttachments(ctx.mediaAssets, inputPage?.nodes[0]?.attachments ?? (savedInputEntry?.entry.kind === 'message' ? savedInputEntry.entry.attachments : input.attachments))
   if (userInput.trim().length === 0 && !attachments.length && !requestContext?.agentRun?.continuation) throw new Error('Agent turn input cannot be empty')
   const narrativeContext = narrativePage
     ? await ctx.narrativeContext.resolve({
@@ -1250,11 +1250,25 @@ async function prepareAgentTurnContent(
       const boundary = narrativeNodes.findIndex(node => node.id === summaryThroughNodeId)
       narrativeNodes = summaryThroughNodeId === null ? [] : narrativeNodes.slice(0, boundary + 1)
     }
-    const storyEntries = await Promise.all(narrativeNodes.map(async node => {
-      if (!node.entryId) throw new Error(`Narrative node has no canonical message: ${node.id}`)
-      const entry = await requireAgents(ctx).getEntry(node.entryId)
-      if (!entry || entry.entry.kind !== 'message') throw new Error(`Narrative message is missing: ${node.entryId}`)
-      return entry
+    const storyEntries = await Promise.all(narrativeNodes.map(async (node, index) => {
+      if (node.entryId) {
+        const entry = await requireAgents(ctx).getEntry(node.entryId)
+        if (entry && entry.entry.kind === 'message') return entry
+      }
+      return {
+        id: node.entryId ?? `narrative-node:${node.id}`,
+        agentSessionId: session.id,
+        sequence: index + 1,
+        entry: {
+          kind: 'message' as const,
+          role: node.kind === 'user-input' ? 'user' as const : 'assistant' as const,
+          content: node.body.raw,
+          ...(node.attachments?.length ? { attachments: node.attachments } : {}),
+          purpose: 'narrative' as const,
+          narrativeId: node.id,
+        },
+        createdAt: node.createdAt,
+      }
     }))
     const selected = new Set(storyEntries.map(entry => entry.id))
     promptEntries = [...new Map([...promptEntries.filter(entry => entry.id !== inputPage?.nodes[0]?.entryId

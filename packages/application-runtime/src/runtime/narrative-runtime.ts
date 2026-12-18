@@ -164,7 +164,6 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
         timeline,
         branches,
         nodes,
-        recoveryPoints: await narratives.listRecoveryPoints(timeline.id),
         state: { scope, revisions },
         workspace: { revisions: workspaceRevisions, blobs: workspaceBlobs },
         participants,
@@ -293,10 +292,10 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
           }
           narrativeTx.restoreArchivePaths({
             timelineId,
-            recoveryPoints: archive.recoveryPoints?.map(point => ({ headEntryId: point.headEntryId ? entryIds[point.headEntryId] : undefined, branchId: idMap.branchIds[point.branchId]!, nodeId: idMap.nodeIds[point.nodeId]!, stateRevisionId: idMap.stateRevisionIds[point.stateRevisionId]!, workspaceRevisionId: workspaceIds[point.workspaceRevisionId]! })),
             nodes: nodes.map(node => ({
               id: idMap.nodeIds[node.id]!, timelineId,
               entryId: node.entryId ? entryIds[node.entryId] : undefined,
+              attachments: node.attachments,
               source: node.source ? { ...remap(node.source), changesetId: dataTx.changesetId } : undefined,
               parentNodeId: node.parentNodeId ? idMap.nodeIds[node.parentNodeId] : undefined,
               kind: node.kind, floor: node.floor, workspaceRevisionId: workspaceIds[node.workspaceRevisionId]!, body: node.body, stateRevisionId: idMap.stateRevisionIds[node.stateRevisionId]!,

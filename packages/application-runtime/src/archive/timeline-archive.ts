@@ -1,6 +1,6 @@
 import { validateWorkspaceEntries, type WorkspaceRevision } from '../data/index.js'
 import { isRecord, normalizeMacroSelections, type JsonValue, type MacroSelectionMap } from '@loom-studio/shared'
-import type { AgentSession, AgentTranscriptEntry, NarrativeSwipeGroup, NarrativeBranch, NarrativeNode, NarrativeTimeline, NarrativeRecoveryPoint } from '../data/index.js'
+import type { AgentSession, AgentTranscriptEntry, NarrativeSwipeGroup, NarrativeBranch, NarrativeNode, NarrativeTimeline } from '../data/index.js'
 import type { StateRevision, StateScope } from '../data/index.js'
 import type { TimelineRuntimeContextContent } from '../types.js'
 import { playerProfilePath } from '@loom-studio/shared'
@@ -17,7 +17,6 @@ export type TimelineArchive = {
   timeline: NarrativeTimeline
   branches: NarrativeBranch[]
   nodes: NarrativeNode[]
-  recoveryPoints?: NarrativeRecoveryPoint[]
   state: {
     scope: StateScope
     revisions: StateRevision[]
@@ -154,7 +153,6 @@ function validateTimelineArchive(value: unknown): asserts value is TimelineArchi
     if (before === remaining.size) throw new Error('Timeline archive contains a Narrative cycle')
   }
   if (!archive.workspace && (archive.nodes.some(node => node.workspaceRevisionId !== undefined) || archive.branches.some(branch => branch.workspaceHeadRevisionId !== undefined))) throw new Error('Timeline archive Workspace block is missing')
-  if (archive.recoveryPoints !== undefined && !archive.workspace) throw new Error('Recovery points require archived Workspace revisions')
   if (archive.workspace) {
     if (!Array.isArray(archive.workspace.revisions) || !Array.isArray(archive.workspace.blobs)) throw new Error('Invalid Workspace archive')
     const ids = new Set<string>()
@@ -166,9 +164,6 @@ function validateTimelineArchive(value: unknown): asserts value is TimelineArchi
     for (const revision of archive.workspace.revisions) if (revision.parentRevisionId && !ids.has(revision.parentRevisionId)) throw new Error('Workspace parent is missing')
     for (const branch of archive.branches) if (!ids.has(branch.workspaceHeadRevisionId)) throw new Error('Workspace branch revision is missing')
     for (const node of archive.nodes) if (!ids.has(node.workspaceRevisionId)) throw new Error('Workspace node revision is missing')
-    if (archive.recoveryPoints !== undefined && !Array.isArray(archive.recoveryPoints)) throw new Error('Invalid recovery points')
-    for (const point of archive.recoveryPoints ?? []) if (!point || !branchIds.has(point.branchId) || !nodeIds.has(point.nodeId)
-      || !ids.has(point.workspaceRevisionId) || !archive.state.revisions.some(revision => revision.id === point.stateRevisionId)) throw new Error('Invalid recovery point reference')
     const blobs = new Set<string>()
     for (const blob of archive.workspace.blobs) {
       identifier(blob.id); textValue(blob.base64)
@@ -453,13 +448,14 @@ function validateAgentArchive(archive: TimelineArchive) {
     }
   }
   for (const node of archive.nodes) {
-    reference(node.entryId)
-    const entry = node.entryId ? entries.get(node.entryId)?.entry : undefined
-    if (!entry || entry.kind !== 'message' || entry.content !== node.body.raw) throw new Error('Timeline archive Narrative projection differs from its message')
+    if (node.entryId !== undefined) {
+      reference(node.entryId)
+      const entry = entries.get(node.entryId)?.entry
+      if (!entry || entry.kind !== 'message' || entry.content !== node.body.raw) throw new Error('Timeline archive Narrative projection differs from its message')
+    }
     if (node.source?.agentSessionId === session.id && node.source.agentMessageId) reference(node.source.agentMessageId)
   }
   for (const branch of archive.branches) reference(branch.headEntryId)
-  for (const point of archive.recoveryPoints ?? []) reference(point.headEntryId)
   const active = archive.branches.find(branch => branch.id === archive.timeline.activeBranchId)
   if (active?.headEntryId !== session.headEntryId) throw new Error('Timeline archive active Entry head differs from its root Session')
   const groups = new Set<string>()
