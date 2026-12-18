@@ -111,7 +111,7 @@ Application Store 与 Document Store 共用 Engine，但各自拥有领域表。
 
 | Store / schema namespace | 当前版本 | 权威数据 |
 | --- | --- | --- |
-| Narrative / `application.narrative` | 9 | `narrative_timelines`、`narrative_branches`、`narrative_nodes`、`narrative_recovery_points`：Timeline 来源、分支、稳定楼号及 State / Workspace / Transcript 引用 |
+| Narrative / `application.narrative` | 11 | `narrative_timelines`、`narrative_branches`、`narrative_nodes`：Timeline 来源、分支、稳定楼号、正文权威（`body_raw`/`body_format`）及 State / Workspace / Transcript 引用 |
 | Workspace / `application.workspace` | 1 | `workspace_revisions`：Timeline 文件树的不可变版本；文本在树中保存，二进制引用 Blob |
 | Agent / `application.agent` | 9 | `agent_sessions`、`agent_transcript_entries`、`agent_tool_invocations`、`agent_summary_tasks`：Session 身份、Transcript、轻量工具配对索引与摘要任务 |
 | State / `application.state` | 2 | `state_scopes`、`state_revisions`：State 当前 Head 与历史修订 |
@@ -120,7 +120,7 @@ Application Store 与 Document Store 共用 Engine，但各自拥有领域表。
 
 精确 namespace 与当前 schema 版本以 [Narrative Store](../../../packages/application-runtime/src/data/narrative/store.ts)、[Workspace Store](../../../packages/application-runtime/src/data/workspace/store.ts)、[Agent Store](../../../packages/application-runtime/src/data/agent/store.ts)、[State Store](../../../packages/application-runtime/src/data/state/store.ts)、[Prompt Resource Store](../../../packages/application-runtime/src/data/prompt-resource/store.ts)和 [Statistics Store](../../../packages/application-runtime/src/data/statistics/store.ts)的声明为准。
 
-Narrative v9 将正文权威放在 `agent_transcript_entries`，`narrative_nodes.entry_id` 引用正文 Entry；`narrative_node_projection` 将其投影为 Node body 读取形状。Branch 与恢复点分别保存 `head_entry_id`。Agent v9 增加 Session `kind`、可空预设绑定、Narrative mode，以及 Entry 的 round / candidate 引用；Timeline 主 Session 与普通 Agent Session 的行为由 Runtime 约束。Store 不提供从其他 namespace 版本升级到这些 schema 的路径。
+Narrative v11 以 `narrative_nodes` 直接持有正文权威（`body_format`、`body_raw`、`attachments_json`），不再维护独立的 `narrative_recovery_points` 表，恢复点直接由节点与分支计算；`narrative_node_projection` 仅作为向后兼容视图直接投影 `narrative_nodes`，不再 JOIN `agent_transcript_entries`。Agent v9 增加 Session `kind`、可空预设绑定、Narrative mode，以及 Entry 的 round / candidate 引用；Timeline 主 Session 与普通 Agent Session 的行为由 Runtime 约束。
 
 摘要任务的持久化不表示重启后可以继续原 Provider 请求。
 
@@ -140,7 +140,7 @@ Prompt Resource 不使用 `airp.promptResource` Document 作为权威存储。`P
 
 Lore Mount 的 `resolvedLoreResourceId: null` 表示引用暂不可解析，不等于删除。替换列表二选一：资源 ID 列表，或可保留原 Mount ID 的 Mount 列表；Mount ID 必须属于指定来源。资源可消费性与包内引用映射由 Runtime 处理。
 
-资源编辑携带读取时的 `expectedVersion`，Store 在写入事务内检查。失败草稿和重新应用策略属于 [Application UI](../application/ui/README.md)，不是 Store 自动合并。包图标等展示 metadata 仍随 Header 存储，不改变资源身份、归属或消费配置。
+单机常规 CRUD 资源编辑默认采用 last-write-wins（`expectedVersion` 在 API 边界保留为可选兼容字段，仅离线导入导出、VFS CodeAct 读写基线与更新预览→应用保留显式基线检查）。包图标等展示 metadata 仍随 Header 存储，不改变资源身份、归属或消费配置。
 
 其他小型低频配置与资源采用既有 Document 类型，例如 Card Source、Provider 配置、Import Bundle、Loom Script 和 Script Mount。旧 `airp.agentPreset` / `airp.agentProfile` 不再是 Agent Preset 权威，Preset CRUD 操作 PromptResourceStore。Script 的源码字节与 Document/Mount 分工见 [Script Runtime](../extensions/loom-script-runtime.md)。
 
