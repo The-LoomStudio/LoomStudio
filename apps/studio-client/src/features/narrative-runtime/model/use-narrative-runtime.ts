@@ -452,9 +452,26 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     return () => { disposed = true; sequence++; unsubscribe() }
   }, [input.api, timeline?.id])
 
-  useEffect(() => () => {
-    agentSelectionRef.current++
-    cardSourceRef.current.disposed = true
+  const pendingDraftPersistRef = useRef<{ storageKey: string; value: string; timer: ReturnType<typeof setTimeout> } | undefined>(undefined)
+
+  function flushPendingDraftPersist() {
+    const pending = pendingDraftPersistRef.current
+    if (!pending) return
+    clearTimeout(pending.timer)
+    pendingDraftPersistRef.current = undefined
+    if (pending.value) safeLocalStorage.setItem(pending.storageKey, pending.value)
+    else safeLocalStorage.removeItem(pending.storageKey)
+  }
+
+  useEffect(() => {
+    const onBeforeUnload = () => { flushPendingDraftPersist() }
+    if (typeof window !== 'undefined') window.addEventListener('beforeunload', onBeforeUnload)
+    return () => {
+      if (typeof window !== 'undefined') window.removeEventListener('beforeunload', onBeforeUnload)
+      flushPendingDraftPersist()
+      agentSelectionRef.current++
+      cardSourceRef.current.disposed = true
+    }
   }, [])
 
   useEffect(() => {
@@ -474,15 +491,40 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     return composerDraftsRef.current.get(key) ?? safeLocalStorage.getItem(storedDraftKey(key)) ?? undefined
   }
 
-  function saveDraft(key: string, value: string) {
+  function saveDraft(key: string, value: string, immediate = false) {
     composerDraftsRef.current.set(key, value)
-    if (value) safeLocalStorage.setItem(storedDraftKey(key), value)
-    else safeLocalStorage.removeItem(storedDraftKey(key))
+    const storageKey = storedDraftKey(key)
+    const pending = pendingDraftPersistRef.current
+    if (pending && pending.storageKey !== storageKey) {
+      flushPendingDraftPersist()
+    } else if (pending) {
+      clearTimeout(pending.timer)
+      pendingDraftPersistRef.current = undefined
+    }
+    if (immediate || !value) {
+      if (value) safeLocalStorage.setItem(storageKey, value)
+      else safeLocalStorage.removeItem(storageKey)
+      return
+    }
+    pendingDraftPersistRef.current = {
+      storageKey,
+      value,
+      timer: setTimeout(() => {
+        if (pendingDraftPersistRef.current?.storageKey !== storageKey) return
+        pendingDraftPersistRef.current = undefined
+        safeLocalStorage.setItem(storageKey, value)
+      }, 300),
+    }
   }
 
   function clearDraft(key: string) {
     composerDraftsRef.current.delete(key)
-    safeLocalStorage.removeItem(storedDraftKey(key))
+    const storageKey = storedDraftKey(key)
+    if (pendingDraftPersistRef.current?.storageKey === storageKey) {
+      clearTimeout(pendingDraftPersistRef.current.timer)
+      pendingDraftPersistRef.current = undefined
+    }
+    safeLocalStorage.removeItem(storageKey)
   }
 
   function modeDraftKey(key: string, mode = inputModeRef.current) {
@@ -491,7 +533,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
 
   function setInputMode(mode: 'roleplay' | 'discussion') {
     if (mode === inputModeRef.current) return
-    saveDraft(modeDraftKey(readComposerDraftKey(timeline, branch, input.selectedCardId)), composerInputsRef.current.narrative)
+    saveDraft(modeDraftKey(readComposerDraftKey(timeline, branch, input.selectedCardId)), composerInputsRef.current.narrative, true)
     inputModeRef.current = mode
     setInputModeState(mode)
     const key = modeDraftKey(readComposerDraftKey(timeline, branch, input.selectedCardId), mode)

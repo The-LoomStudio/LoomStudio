@@ -19,6 +19,7 @@ import {
 } from './tree.js'
 import {
   assertPromptResourceSchema,
+  ensurePromptResourceIndexes,
   schemaNamespace,
   initializePromptResourceSchema,
 } from './schema.js'
@@ -45,7 +46,12 @@ export function createPromptResourceStore(options: PromptResourceStoreOptions): 
   const nextId = options.createId ?? createId
   const now = options.now ?? nowIso
   const { engine } = options
-  engine.initializeSchema({ namespace: schemaNamespace, version: 9, initialize: initializePromptResourceSchema })
+  engine.initializeSchema({
+    namespace: schemaNamespace,
+    version: 9,
+    initialize: initializePromptResourceSchema,
+    ensureIndexes: ensurePromptResourceIndexes,
+  })
   const database = engine.database
   assertPromptResourceSchema(database)
   initializeSearchFunctions(database)

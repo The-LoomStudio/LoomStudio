@@ -151,6 +151,15 @@ CREATE TRIGGER prompt_resource_search_header_update
   `)
 }
 
+export function ensurePromptResourceIndexes(database: DatabaseSync): void {
+  database.exec(`
+CREATE INDEX IF NOT EXISTS idx_prompt_resources_active_updated
+      ON prompt_resources(resource_kind, updated_at DESC, id DESC) WHERE tombstoned = 0;
+CREATE INDEX IF NOT EXISTS idx_prompt_resources_deleted_at
+      ON prompt_resources(deleted_at) WHERE deleted_at IS NOT NULL;
+  `)
+}
+
 export function assertPromptResourceSchema(database: DatabaseSync): void {
   const nodeForeignKeys = database.prepare("PRAGMA foreign_key_list('prompt_resource_nodes')").all() as Array<{ table?: string; from?: string; to?: string }>
   const resourceForeignKeys = database.prepare("PRAGMA foreign_key_list('prompt_resources')").all() as Array<{ table?: string; from?: string; to?: string }>
@@ -168,9 +177,5 @@ export function assertPromptResourceSchema(database: DatabaseSync): void {
     && foreignKey.to === 'id')
   if (!hasNodeOwnerForeignKey || !hasNodeParentForeignKey || !hasRootForeignKey) {
     throw new Error('Prompt Resource SQLite schema is missing required identity foreign keys')
-  }
-  const violations = database.prepare('PRAGMA foreign_key_check').all()
-  if (violations.length > 0) {
-    throw new Error(`Prompt Resource SQLite schema contains ${violations.length} foreign key violations`)
   }
 }

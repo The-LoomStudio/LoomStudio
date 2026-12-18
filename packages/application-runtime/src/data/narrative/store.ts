@@ -55,6 +55,7 @@ export function createNarrativeStore(options: CreateNarrativeStoreOptions): Narr
     version: 11,
     initialize: initializeNarrativeSchema,
     migrate: migrateNarrativeSchema,
+    ensureIndexes: ensureNarrativeIndexes,
   })
   assertNarrativeSchema(engine.database)
   const swipes = createNarrativeSwipeStore(options)
@@ -720,6 +721,15 @@ function readEditableOpening(database: DatabaseSync, timeline: NarrativeTimeline
 
 
 
+function ensureNarrativeIndexes(database: DatabaseSync): void {
+  database.exec(`
+CREATE INDEX IF NOT EXISTS idx_narrative_timelines_active_updated
+      ON narrative_timelines(updated_at DESC, id DESC) WHERE tombstoned = 0;
+CREATE INDEX IF NOT EXISTS idx_narrative_timelines_deleted_at
+      ON narrative_timelines(deleted_at) WHERE deleted_at IS NOT NULL;
+  `)
+}
+
 function assertNarrativeSchema(database: DatabaseSync): void {
   const timelineForeignKeys = database.prepare("PRAGMA foreign_key_list('narrative_timelines')").all() as Array<{ table?: string; from?: string; to?: string }>
   const branchForeignKeys = database.prepare("PRAGMA foreign_key_list('narrative_branches')").all() as Array<{ table?: string; from?: string; to?: string }>
@@ -738,10 +748,6 @@ function assertNarrativeSchema(database: DatabaseSync): void {
     && foreignKey.to === 'id')
   if (!hasActiveBranchForeignKey || !hasBranchHeadForeignKey || !hasNodeParentForeignKey) {
     throw new NarrativeStoreError('narrative.sqlite_schema_invalid', 'Narrative SQLite schema is missing required identity foreign keys')
-  }
-  const violations = database.prepare('PRAGMA foreign_key_check').all()
-  if (violations.length > 0) {
-    throw new NarrativeStoreError('narrative.sqlite_schema_invalid', `Narrative SQLite schema contains ${violations.length} foreign key violations`)
   }
 }
 

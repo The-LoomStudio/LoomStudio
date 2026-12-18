@@ -364,8 +364,8 @@ CREATE INDEX idx_documents_owner ON documents(owner_extension_id);
         `Unsupported platform.documents migration from version ${fromVersion} to 3`,
       )
     },
+    ensureIndexes: ensurePromotedTablesColumns,
   })
-  ensurePromotedTablesColumns(engine.database)
   assertSqliteSchema(engine.database)
 }
 
@@ -377,10 +377,6 @@ function assertSqliteSchema(database: DatabaseSync): void {
     if (missing.length > 0) {
       throw new StoreError('document.sqlite_schema_invalid', `SQLite table ${table} is missing required columns: ${missing.join(', ')}`)
     }
-  }
-  const violations = database.prepare('PRAGMA foreign_key_check').all()
-  if (violations.length > 0) {
-    throw new StoreError('document.sqlite_schema_invalid', `SQLite schema contains ${violations.length} foreign key violations`)
   }
 }
 

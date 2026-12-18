@@ -36,6 +36,7 @@ export function combineActivationGates(activations: PromptActivation[]): PromptA
 export function evaluatePromptActivation(input: {
   activation?: PromptActivation
   currentInput?: string
+  lowerCurrentInput?: string
   facts?: ActivationFacts
 }): ActivationEvaluation {
   const activation = input.activation ?? { kind: 'always' }
@@ -43,18 +44,23 @@ export function evaluatePromptActivation(input: {
   if (activation.kind === 'always') return { active: true, reason: 'activation: always' }
   if (activation.kind === 'manual') return { active: false, reason: 'activation: manual' }
   if (activation.kind === 'all') {
-    const evaluations = activation.activations.map(item => evaluatePromptActivation({
-      activation: item,
-      currentInput: input.currentInput,
-      facts: input.facts,
-    }))
-    const inactive = evaluations.find(evaluation => !evaluation.active)
-    return inactive
-      ? { active: false, reason: `activation: all blocked (${inactive.reason})` }
-      : { active: true, reason: 'activation: all matched' }
+    for (const item of activation.activations) {
+      const evaluation = evaluatePromptActivation({
+        activation: item,
+        currentInput: input.currentInput,
+        lowerCurrentInput: input.lowerCurrentInput,
+        facts: input.facts,
+      })
+      if (!evaluation.active) {
+        return { active: false, reason: `activation: all blocked (${evaluation.reason})` }
+      }
+    }
+    return { active: true, reason: 'activation: all matched' }
   }
   if (activation.kind === 'keyword') {
-    const text = activation.caseSensitive ? input.currentInput ?? '' : (input.currentInput ?? '').toLocaleLowerCase()
+    const text = activation.caseSensitive
+      ? input.currentInput ?? ''
+      : input.lowerCurrentInput ?? (input.currentInput ?? '').toLocaleLowerCase()
     const hit = activation.keywords.some(keyword => text.includes(activation.caseSensitive ? keyword : keyword.toLocaleLowerCase()))
     return {
       active: hit,

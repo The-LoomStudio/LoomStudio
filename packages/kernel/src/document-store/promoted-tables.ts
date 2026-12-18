@@ -88,7 +88,11 @@ export function ensurePromotedTablesColumns(database: DatabaseSync): void {
   if (!cardCols.has('deleted_at')) {
     database.exec('ALTER TABLE cards ADD COLUMN deleted_at TEXT')
   }
-  database.exec('CREATE INDEX IF NOT EXISTS idx_cards_deleted_at ON cards(deleted_at)')
+  database.exec(`
+CREATE INDEX IF NOT EXISTS idx_cards_deleted_at ON cards(deleted_at);
+CREATE INDEX IF NOT EXISTS idx_cards_active_updated ON cards(updated_at) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_cards_deleted_only ON cards(deleted_at) WHERE deleted_at IS NOT NULL;
+  `)
 }
 
 export function migrateDocumentsToPromotedTables(database: DatabaseSync): {

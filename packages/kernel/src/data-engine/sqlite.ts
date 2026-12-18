@@ -27,6 +27,7 @@ export type SqliteDataEngineOptions = {
   filename: string
   createId(prefix: string): string
   now(): string
+  verifyForeignKeysOnInit?: boolean
 }
 
 export type SqliteSchema = {
@@ -34,6 +35,7 @@ export type SqliteSchema = {
   version: number
   initialize(database: DatabaseSync): void
   migrate?(database: DatabaseSync, fromVersion: number): void
+  ensureIndexes?(database: DatabaseSync): void
 }
 
 export type DataTransactionInput = {
@@ -86,6 +88,7 @@ export function createSqliteDataEngine(options: SqliteDataEngineOptions): Sqlite
     throw error
   }
 
+  const verifyForeignKeysOnInit = options.verifyForeignKeysOnInit ?? (options.filename === ':memory:')
   const commitNotifier = createDataCommitNotifier<DataCommitFact>()
   const activeSnapshotContext = new AsyncLocalStorage<{ active: boolean }>()
   const activeTransactionContext = new AsyncLocalStorage<SqliteDataTransaction>()
@@ -132,7 +135,7 @@ export function createSqliteDataEngine(options: SqliteDataEngineOptions): Sqlite
     initializeSchema: schema => {
       assertOpen()
       assertNonReentrant()
-      initializeNamespace(database, schema)
+      initializeNamespace(database, schema, verifyForeignKeysOnInit)
     },
     read: async operation => {
       if (activeSnapshotContext.getStore()?.active) return operation(database)
@@ -223,6 +226,11 @@ export function createSqliteDataEngine(options: SqliteDataEngineOptions): Sqlite
       if (closePromise) return closePromise
       closePromise = operationQueue.then(() => {
         isClosed = true
+        try {
+          database.exec('PRAGMA optimize;')
+        } catch {
+          // Best-effort optimizer stats update before closing.
+        }
         database.close()
       })
       return closePromise
@@ -231,7 +239,15 @@ export function createSqliteDataEngine(options: SqliteDataEngineOptions): Sqlite
 }
 
 function initializeCoreSchema(database: DatabaseSync): void {
-  database.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; BEGIN IMMEDIATE;')
+  database.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    PRAGMA synchronous = NORMAL;
+    PRAGMA temp_store = MEMORY;
+    PRAGMA cache_size = -16000;
+    PRAGMA busy_timeout = 5000;
+  `)
+  database.exec('BEGIN IMMEDIATE;')
   try {
     database.exec(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -278,9 +294,29 @@ function initializeCoreSchema(database: DatabaseSync): void {
   }
 }
 
-function initializeNamespace(database: DatabaseSync, schema: SqliteSchema): void {
+function assertForeignKeyIntegrity(database: DatabaseSync, namespace: string): void {
+  const violations = database.prepare('PRAGMA foreign_key_check').all()
+  if (violations.length > 0) {
+    throw new DataEngineError(
+      'data.sqlite_schema_invalid',
+      `SQLite schema ${namespace} contains ${violations.length} foreign key violations`,
+    )
+  }
+}
+
+function initializeNamespace(
+  database: DatabaseSync,
+  schema: SqliteSchema,
+  verifyForeignKeysOnInit: boolean,
+): void {
   const currentVersion = readMigrationVersion(database, schema.namespace)
-  if (currentVersion === schema.version) return
+  if (currentVersion === schema.version) {
+    schema.ensureIndexes?.(database)
+    if (verifyForeignKeysOnInit) {
+      assertForeignKeyIntegrity(database, schema.namespace)
+    }
+    return
+  }
   if (currentVersion > schema.version) {
     throw new DataEngineError(
       'data.sqlite_schema_newer',
@@ -293,6 +329,7 @@ function initializeNamespace(database: DatabaseSync, schema: SqliteSchema): void
       `SQLite schema ${schema.namespace}@${currentVersion} is not supported; expected ${schema.version}`,
     )
   }
+  const migrated = currentVersion !== 0
   database.exec('BEGIN IMMEDIATE')
   try {
     if (currentVersion === 0) {
@@ -300,11 +337,15 @@ function initializeNamespace(database: DatabaseSync, schema: SqliteSchema): void
     } else {
       schema.migrate!(database, currentVersion)
     }
+    schema.ensureIndexes?.(database)
     writeMigrationVersion(database, schema.namespace, schema.version)
     database.exec('COMMIT')
   } catch (error) {
     database.exec('ROLLBACK')
     throw error
+  }
+  if (migrated || verifyForeignKeysOnInit) {
+    assertForeignKeyIntegrity(database, schema.namespace)
   }
 }
 

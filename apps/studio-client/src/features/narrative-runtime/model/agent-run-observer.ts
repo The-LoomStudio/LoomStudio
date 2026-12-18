@@ -132,7 +132,7 @@ export async function runAgentTurn(
     onConnected()
     run.cursor = batch.nextCursor
     const pendingApprovals = batch.pendingApprovals
-    for (const event of [...batch.events, ...(pendingApprovals ?? [])]) {
+    for (const event of coalesceRunEvents([...batch.events, ...(pendingApprovals ?? [])])) {
       if (event.type === 'tool-input-delta') {
         updateMessages(entries => appendToolInput(settleReasoning(entries, runId), event, run))
       }
@@ -241,7 +241,42 @@ export async function runAgentTurn(
   }
 }
 
-type ToolInput = Extract<Awaited<ReturnType<StudioApi['agentSessions']['subscribeRun']>>['events'][number], { type: 'tool-input-delta' }>
+type RunEvent = Awaited<ReturnType<StudioApi['agentSessions']['subscribeRun']>>['events'][number]
+type ToolInput = Extract<RunEvent, { type: 'tool-input-delta' }>
+
+function coalesceRunEvents<T extends { type: string }>(events: readonly T[]): T[] {
+  if (events.length <= 1) return [...events]
+  const result: T[] = []
+  for (const event of events) {
+    const prev = result[result.length - 1]
+    if (prev && prev.type === event.type) {
+      if (event.type === 'text-delta') {
+        const a = prev as unknown as Extract<RunEvent, { type: 'text-delta' }>
+        const b = event as unknown as Extract<RunEvent, { type: 'text-delta' }>
+        if (a.streamId === b.streamId && a.providerRunId === b.providerRunId && a.roundId === b.roundId && a.candidateId === b.candidateId && a.purpose === b.purpose) {
+          result[result.length - 1] = { ...b, delta: `${a.delta}${b.delta}` } as unknown as T
+          continue
+        }
+      } else if (event.type === 'reasoning-delta') {
+        const a = prev as unknown as Extract<RunEvent, { type: 'reasoning-delta' }>
+        const b = event as unknown as Extract<RunEvent, { type: 'reasoning-delta' }>
+        if (a.streamId === b.streamId && a.providerRunId === b.providerRunId && a.reasoningId === b.reasoningId && a.roundId === b.roundId && a.candidateId === b.candidateId) {
+          result[result.length - 1] = { ...b, delta: `${a.delta}${b.delta}` } as unknown as T
+          continue
+        }
+      } else if (event.type === 'tool-input-delta') {
+        const a = prev as unknown as ToolInput
+        const b = event as unknown as ToolInput
+        if (a.streamId === b.streamId && a.providerRunId === b.providerRunId && a.toolCallId === b.toolCallId && a.roundId === b.roundId && a.candidateId === b.candidateId) {
+          result[result.length - 1] = { ...b, toolName: b.toolName ?? a.toolName, delta: `${a.delta}${b.delta}` } as unknown as T
+          continue
+        }
+      }
+    }
+    result.push(event)
+  }
+  return result
+}
 
 function appendToolInput(entries: AgentTranscriptEntry[], input: ToolInput, run: Pick<ObservedRun, 'runId' | 'sessionId'>): AgentTranscriptEntry[] {
   const id = `streaming-tool-${JSON.stringify([run.runId, input.providerRunId, input.toolCallId])}`
