@@ -3,11 +3,12 @@ import { InfoDialog } from '../../shared/ui/info-dialog/info-dialog.js'
 import { useWorkbenchView } from '../../shared/studio-shell/use-workbench-view.js'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Button, Dialog, SearchField, Tabs } from '@loom-studio/ui'
-import { formatDate, formatNumber, t as defaultT, type MessageKey, type Translator } from '../../shared/i18n/index.js'
-import { ArrowLeft, ArrowUpRight, Bot, ChartNoAxesCombined, ChevronRight, Database, HardDrive, Layers3, MessageSquare, Server, Sparkles } from 'lucide-react'
+import { formatDate, formatDateTime, formatNumber, t as defaultT, type MessageKey, type Translator } from '../../shared/i18n/index.js'
+import { ArrowLeft, ArrowUpRight, Bot, ChartNoAxesCombined, ChevronRight, Database, HardDrive, Layers3, MessageSquare, RotateCcw, Server, Sparkles, Trash2 } from 'lucide-react'
+import { confirm } from '../../shared/ui/confirm-dialog/index.js'
 import { resolveModelBrand, resolveProviderBrand } from '../../features/provider-settings/model/model-brand.js'
 import { ModelBrandIcon } from '../../features/provider-settings/ui/model-brand-icon.js'
-import { isDashboardExtensionView, type DashboardAction, type DashboardPeriod, type DashboardSnapshot, type DashboardTone, type DashboardView, type DashboardViewItem, type PlayRow, type StorageGroup, type UsageDay, type UsageRow } from './dashboard-view.js'
+import { isDashboardExtensionView, type DashboardAction, type DashboardBackupEntry, type DashboardPeriod, type DashboardSnapshot, type DashboardTone, type DashboardTrashEntityKind, type DashboardTrashItem, type DashboardView, type DashboardViewItem, type PlayRow, type StorageGroup, type UsageDay, type UsageRow } from './dashboard-view.js'
 import styles from './dashboard-panel.module.scss'
 
 type Props = {
@@ -20,6 +21,10 @@ type Props = {
   onViewChange?(view: DashboardView): void
   onCreateBackup?(): Promise<void> | void
   creatingBackup?: boolean
+  onRestoreTrash?(id: string): Promise<void> | void
+  onDeleteTrash?(id: string, displayName: string): Promise<void> | void
+  onEmptyTrash?(): Promise<void> | void
+  trashBusy?: boolean
   t?: Translator
 }
 type Detail = { kind: 'provider' | 'card' | 'storage'; id: string }
@@ -100,11 +105,11 @@ export function DashboardDialog(props: Props & { open: boolean; onClose(): void;
   return <Dialog closeLabel={defaultDialogT('common.close')} open={props.open} onClose={props.onClose} title={<span className={styles.dialogTitle}><span>{t('dashboard.title')}</span><span className={styles.headerMeta} title={snapshot || extensionView ? undefined : rangeHelp}>{extensionView ? t('dashboard.extension.badge') : snapshot ? t('dashboard.snapshot') : props.data.rangeLabel}</span></span>} titleIcon={<ChartNoAxesCombined size={19} />} layout="workbench" className={styles.dialog} headerActions={props.headerActions}>
     {initialLoading && <div className={styles.empty} role="status">{props.data.notices?.map(notice => <p key={notice}>{notice}</p>)}</div>}
     {props.detailContent}
-    <div style={initialLoading || props.detailContent ? { display: 'none' } : { height: '100%', minHeight: 0 }}><DashboardPanel view={view} views={views} extensionContent={props.extensionContent} data={props.data} period={props.period} onPeriodChange={props.onPeriodChange} onAction={handleAction} onViewChange={changeView} onCreateBackup={props.onCreateBackup} creatingBackup={props.creatingBackup} t={t} /></div>
+    <div style={initialLoading || props.detailContent ? { display: 'none' } : { height: '100%', minHeight: 0 }}><DashboardPanel view={view} views={views} extensionContent={props.extensionContent} data={props.data} period={props.period} onPeriodChange={props.onPeriodChange} onAction={handleAction} onViewChange={changeView} onCreateBackup={props.onCreateBackup} creatingBackup={props.creatingBackup} onRestoreTrash={props.onRestoreTrash} onDeleteTrash={props.onDeleteTrash} onEmptyTrash={props.onEmptyTrash} trashBusy={props.trashBusy} t={t} /></div>
   </Dialog>
 }
 
-export function DashboardPanel({ data, period, views: rawViews = dashboardViews, extensionContent, onPeriodChange, onAction, onViewChange, onCreateBackup, creatingBackup, view, t: propT }: Props & { view: DashboardView; views?: readonly DashboardViewItem[] }) {
+export function DashboardPanel({ data, period, views: rawViews = dashboardViews, extensionContent, onPeriodChange, onAction, onViewChange, onCreateBackup, creatingBackup, onRestoreTrash, onDeleteTrash, onEmptyTrash, trashBusy, view, t: propT }: Props & { view: DashboardView; views?: readonly DashboardViewItem[] }) {
   const t = propT ?? defaultT
   const views = localizeViews(rawViews, t)
   const [detail, setDetail] = useState<Detail>()
@@ -112,6 +117,8 @@ export function DashboardPanel({ data, period, views: rawViews = dashboardViews,
   const [sort, setSort] = useState<'sends' | 'activeDays'>('sends')
   const [providerFilter, setProviderFilter] = useState('all')
   const [usageGrouping, setUsageGrouping] = useState<'model' | 'provider'>('model')
+  const [dataSubView, setDataSubView] = useState<'storage' | 'backups' | 'trash'>('storage')
+  const [trashFilter, setTrashFilter] = useState<'all' | DashboardTrashEntityKind>('all')
   const heading = useRef<HTMLHeadingElement>(null)
   const origin = useRef<HTMLButtonElement | null>(null)
   useEffect(() => {
@@ -318,12 +325,40 @@ export function DashboardPanel({ data, period, views: rawViews = dashboardViews,
           })}</div> : <Empty title={t('dashboard.empty.noResourcesTitle')} description={t('dashboard.empty.noResourcesDescription')} />}
         </Section>}
         {view === 'storage' && <>
-          <Section
-            title={t('dashboard.section.appStorage')}
-            subtitle={t('dashboard.storage.snapshotSubtitle', { time: data.storageUpdatedAt })}
-            action={onCreateBackup ? <Button size="small" disabled={creatingBackup} onClick={() => void onCreateBackup()}>{creatingBackup ? t('dashboard.action.backingUp') : t('dashboard.action.backupDatabase')}</Button> : undefined}
-          ><div className={styles.storageHero}><HardDrive size={26} /><strong>{data.storage.length ? bytes(storageBytes) : '—'}</strong><span>{t('dashboard.storage.diskFree', { size: data.diskFreeBytes === undefined ? '—' : bytes(data.diskFreeBytes) })}</span></div><StorageBar groups={data.storage} t={t} onSelect={(group, button) => open({ kind: 'storage', id: group.id }, button)} /></Section>
-          <Section title={t('dashboard.section.categoryManagement')}>{data.storage.length ? data.storage.map(group => <button type="button" className={styles.storageRow} key={group.id} onClick={event => open({ kind: 'storage', id: group.id }, event.currentTarget)} style={toneStyle(group.tone)}><span className={styles.dot} /><span className={styles.rowCopy}><strong>{group.name}</strong><small>{group.description}</small></span><span className={styles.rowValue}><strong>{bytes(group.bytes)}</strong><small>{(group.bytes / (storageBytes || 1) * 100).toFixed(1)}%</small></span><ChevronRight size={15} /></button>) : <Empty title={t('dashboard.empty.noStorageTitle')} description={t('dashboard.empty.noStorageDescription')} />}</Section>
+          <div className={styles.dataSubNav}>
+            <div className={styles.viewToggle} role="tablist" aria-label="数据管理视图">
+              <button type="button" role="tab" aria-selected={dataSubView === 'storage'} className={styles.viewToggleBtn} data-active={dataSubView === 'storage'} onClick={() => setDataSubView('storage')}>存储占用</button>
+              <button type="button" role="tab" aria-selected={dataSubView === 'backups'} className={styles.viewToggleBtn} data-active={dataSubView === 'backups'} onClick={() => setDataSubView('backups')}>历史备份{data.backups?.length ? <span className={styles.subTabCount}>{data.backups.length}</span> : null}</button>
+              <button type="button" role="tab" aria-selected={dataSubView === 'trash'} className={styles.viewToggleBtn} data-active={dataSubView === 'trash'} onClick={() => setDataSubView('trash')}>回收站{data.trash?.length ? <span className={styles.subTabCount}>{data.trash.length}</span> : null}</button>
+            </div>
+          </div>
+          {dataSubView === 'storage' && <>
+            <Section
+              title={t('dashboard.section.appStorage')}
+              subtitle={t('dashboard.storage.snapshotSubtitle', { time: data.storageUpdatedAt })}
+              action={onCreateBackup ? <Button size="small" disabled={creatingBackup} onClick={() => void onCreateBackup()}>{creatingBackup ? t('dashboard.action.backingUp') : t('dashboard.action.backupDatabase')}</Button> : undefined}
+            ><div className={styles.storageHero}><HardDrive size={26} /><strong>{data.storage.length ? bytes(storageBytes) : '—'}</strong><span>{t('dashboard.storage.diskFree', { size: data.diskFreeBytes === undefined ? '—' : bytes(data.diskFreeBytes) })}</span></div><StorageBar groups={data.storage} t={t} onSelect={(group, button) => open({ kind: 'storage', id: group.id }, button)} /></Section>
+            <Section title={t('dashboard.section.categoryManagement')}>{data.storage.length ? data.storage.map(group => <button type="button" className={styles.storageRow} key={group.id} onClick={event => open({ kind: 'storage', id: group.id }, event.currentTarget)} style={toneStyle(group.tone)}><span className={styles.dot} /><span className={styles.rowCopy}><strong>{group.name}</strong><small>{group.description}</small></span><span className={styles.rowValue}><strong>{bytes(group.bytes)}</strong><small>{(group.bytes / (storageBytes || 1) * 100).toFixed(1)}%</small></span><ChevronRight size={15} /></button>) : <Empty title={t('dashboard.empty.noStorageTitle')} description={t('dashboard.empty.noStorageDescription')} />}</Section>
+          </>}
+          {dataSubView === 'backups' && (
+            <BackupsSection
+              backups={data.backups ?? []}
+              creatingBackup={creatingBackup}
+              onCreateBackup={onCreateBackup}
+              t={t}
+            />
+          )}
+          {dataSubView === 'trash' && (
+            <TrashSection
+              items={data.trash ?? []}
+              filter={trashFilter}
+              onFilterChange={setTrashFilter}
+              busy={trashBusy}
+              onRestore={onRestoreTrash}
+              onDelete={onDeleteTrash}
+              onEmpty={onEmptyTrash}
+            />
+          )}
         </>}
       </>}
       {!!data.notices?.length && <aside className={styles.notices} aria-label={t('dashboard.noticesAria')} role="status">{data.notices.map(notice => <p key={notice}>{notice}</p>)}</aside>}
@@ -451,4 +486,158 @@ function StorageBar({ groups, onSelect, t = defaultT }: { groups: StorageGroup[]
   const total = groups.reduce((sum, group) => sum + group.bytes, 0)
   if (!groups.length) return <Empty title={t('dashboard.chart.storageEmptyTitle')} description={t('dashboard.chart.storageEmptyDescription')} />
   return <div><div className={styles.storageBar} aria-label={t('dashboard.chart.storageBarAria')}>{groups.map(group => <button type="button" key={group.id} style={{ ...toneStyle(group.tone), flex: group.bytes / (total || 1) }} title={`${group.name} · ${bytes(group.bytes)}`} aria-label={t('dashboard.chart.storageItemAria', { name: group.name, size: bytes(group.bytes) })} onClick={event => onSelect(group, event.currentTarget)} />)}</div><div className={styles.legend}>{groups.map(group => <button type="button" key={group.id} style={toneStyle(group.tone)} onClick={event => onSelect(group, event.currentTarget)}><span className={styles.dot} /><span>{group.name}</span><strong>{bytes(group.bytes)}</strong></button>)}</div></div>
+}
+
+const backupKindLabels: Record<DashboardBackupEntry['kind'], string> = {
+  auto: '每日自动',
+  manual: '手动备份',
+  migration: '迁移前快照',
+}
+
+function formatBackupBytes(sizeBytes: number): string {
+  if (sizeBytes >= 1024 ** 2) return `${(sizeBytes / 1024 ** 2).toFixed(1)} MiB`
+  return `${Math.max(1, Math.round(sizeBytes / 1024))} KiB`
+}
+
+function BackupsSection({ backups, creatingBackup, onCreateBackup, t }: {
+  backups: DashboardBackupEntry[]
+  creatingBackup?: boolean
+  onCreateBackup?(): Promise<void> | void
+  t: Translator
+}) {
+  return (
+    <Section
+      title="历史备份"
+      subtitle="自动冷备策略可在「设置 → 常规 → 维护」中配置"
+      action={onCreateBackup ? <Button size="small" disabled={creatingBackup} onClick={() => void onCreateBackup()}>{creatingBackup ? t('dashboard.action.backingUp') : t('dashboard.action.backupDatabase')}</Button> : undefined}
+    >
+      {backups.length ? (
+        <div>
+          {backups.map(entry => (
+            <div className={styles.dataRow} key={entry.path}>
+              <span className={styles.rowCopy}>
+                <span className={styles.dataRowTitle}>
+                  <strong>{entry.filename}</strong>
+                  <span className={`${styles.dataBadge} ${entry.kind === 'auto' ? styles.dataBadgeAccent : ''}`}>{backupKindLabels[entry.kind]}</span>
+                </span>
+                <small>{formatDateTime(entry.createdAt)}</small>
+                <span className={styles.dataPath} title={entry.path}>{entry.path}</span>
+              </span>
+              <span className={styles.rowValue}>
+                <strong>{formatBackupBytes(entry.sizeBytes)}</strong>
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Empty title="暂无历史备份" description="点击右上角立即备份，或在设置中开启每日自动冷备。" />
+      )}
+    </Section>
+  )
+}
+
+const trashKindLabels: Record<DashboardTrashEntityKind, string> = {
+  card: '角色卡',
+  preset: '预设',
+  lore: '世界书',
+  timeline: '剧情线',
+}
+
+function remainingDaysText(expiresAt: string): string {
+  const remainingMs = Date.parse(expiresAt) - Date.now()
+  if (Number.isNaN(remainingMs) || remainingMs <= 0) return '即将自动清理'
+  const days = Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)))
+  return `剩余 ${days} 天自动清理`
+}
+
+function TrashSection({ items, filter, onFilterChange, busy, onRestore, onDelete, onEmpty }: {
+  items: DashboardTrashItem[]
+  filter: 'all' | DashboardTrashEntityKind
+  onFilterChange(next: 'all' | DashboardTrashEntityKind): void
+  busy?: boolean
+  onRestore?(id: string): Promise<void> | void
+  onDelete?(id: string, displayName: string): Promise<void> | void
+  onEmpty?(): Promise<void> | void
+}) {
+  const filtered = filter === 'all' ? items : items.filter(item => item.entityKind === filter)
+  const handleEmpty = async () => {
+    if (!onEmpty || !items.length) return
+    const ok = await confirm({
+      title: '清空回收站',
+      message: `确定要彻底删除回收站中的全部 ${items.length} 个项目吗？此操作无法撤销。`,
+      confirmText: '清空回收站',
+      danger: true,
+    })
+    if (ok) await onEmpty()
+  }
+  const handleDelete = async (item: DashboardTrashItem) => {
+    if (!onDelete) return
+    const ok = await confirm({
+      title: '彻底删除',
+      message: `确定要彻底删除「${item.displayName}」吗？此操作无法撤销。`,
+      confirmText: '彻底删除',
+      danger: true,
+    })
+    if (ok) await onDelete(item.id, item.displayName)
+  }
+  return (
+    <Section
+      title="回收站"
+      subtitle="软删除的项目会在此保留 30 天，期间可随时恢复"
+      action={(
+        <div className={styles.sectionActions}>
+          <select
+            className={styles.cleanSelect}
+            aria-label="筛选回收站资产类型"
+            value={filter}
+            onChange={event => onFilterChange(event.target.value as 'all' | DashboardTrashEntityKind)}
+          >
+            <option value="all">全部类型</option>
+            <option value="card">角色卡</option>
+            <option value="preset">预设</option>
+            <option value="lore">世界书</option>
+            <option value="timeline">剧情线</option>
+          </select>
+          {onEmpty && items.length > 0 ? (
+            <Button size="small" variant="ghost" disabled={busy} onClick={() => void handleEmpty()}>
+              <Trash2 size={14} />清空回收站
+            </Button>
+          ) : null}
+        </div>
+      )}
+    >
+      {filtered.length ? (
+        <div>
+          {filtered.map(item => (
+            <div className={styles.dataRow} key={item.id}>
+              <span className={styles.rowCopy}>
+                <span className={styles.dataRowTitle}>
+                  <strong>{item.displayName}</strong>
+                  <span className={styles.dataBadge}>{trashKindLabels[item.entityKind]}</span>
+                </span>
+                <small>删除于 {formatDateTime(item.deletedAt)} · {remainingDaysText(item.expiresAt)}</small>
+              </span>
+              <span className={styles.dataRowActions}>
+                {onRestore ? (
+                  <Button size="small" disabled={busy} onClick={() => void onRestore(item.id)}>
+                    <RotateCcw size={13} />恢复
+                  </Button>
+                ) : null}
+                {onDelete ? (
+                  <Button size="small" variant="ghost" disabled={busy} onClick={() => void handleDelete(item)}>
+                    彻底删除
+                  </Button>
+                ) : null}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Empty
+          title={items.length ? '该分类下暂无项目' : '回收站为空'}
+          description={items.length ? '切换上方筛选条件可查看其他类型的已删除项目。' : '删除的角色卡、预设、世界书和剧情线会先进入这里保留 30 天。'}
+        />
+      )}
+    </Section>
+  )
 }

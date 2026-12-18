@@ -395,7 +395,7 @@ describe('Session panel preview source isolation', () => {
     expect(remove).not.toHaveBeenCalled()
     ;(detail.props.onDelete as () => void)()
     confirmDeletion(f)
-    await vi.waitFor(() => expect(remove).toHaveBeenCalledExactlyOnceWith(timeline.id))
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledExactlyOnceWith(timeline.id, { permanent: false }))
   })
 
   it('does not delete a bound Session twice when it and its Timeline are selected together', async () => {
@@ -414,7 +414,7 @@ describe('Session panel preview source isolation', () => {
     click(f.render().find(element => element.type === 'button'
       && elements(element.props.children).some(child => child.props.children === f.props.t('sessions.batchDelete', { count: 3 }))))
     confirmDeletion(f)
-    await vi.waitFor(() => expect(f.props.onDeleteTimeline).toHaveBeenCalledExactlyOnceWith(timeline.id))
+    await vi.waitFor(() => expect(f.props.onDeleteTimeline).toHaveBeenCalledExactlyOnceWith(timeline.id, { permanent: false }))
     expect(f.props.onDeleteAgentSession).toHaveBeenCalledExactlyOnceWith(session.id)
   })
 

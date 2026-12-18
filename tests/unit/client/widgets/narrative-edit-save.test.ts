@@ -199,7 +199,7 @@ describe('Narrative正文保存', () => {
     editor = render().find(element => element.props.sourceOnly)!
     await (editor.props.onSubmit as (value: string) => Promise<void>)('Duplicate')
     expect(save).toHaveBeenCalledTimes(1)
-    expect(save).toHaveBeenCalledWith('node', '  User draft\n')
+    expect(save).toHaveBeenCalledWith('node', '  User draft\n', undefined)
     expect(newerCallback).not.toHaveBeenCalled()
     expect(render().find(element => element.props.sourceOnly)?.props.disabled).toBe(true)
     if (success) resolve()

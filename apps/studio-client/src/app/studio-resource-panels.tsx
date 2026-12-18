@@ -66,8 +66,8 @@ export function StudioResourcePanels(props: {
     onDeleteNode: state.deleteContextAsset,
     onCreateResource: state.createPromptResource,
     onDuplicateResource: state.duplicatePromptResource,
-    onDeleteResource: async (resourceId: string) => {
-      await state.deletePromptResource(resourceId)
+    onDeleteResource: async (resourceId: string, options?: { permanent?: boolean }) => {
+      await state.deletePromptResource(resourceId, options)
       navigation.clearResourceTarget(resourceId)
       if (uiState.selectedPresetId === resourceId) uiState.setSelectedPresetId(undefined)
     },

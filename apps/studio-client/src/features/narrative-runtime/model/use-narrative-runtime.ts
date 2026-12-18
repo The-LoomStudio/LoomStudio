@@ -1326,11 +1326,11 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     return activated
   }
 
-  async function deleteTimeline(timelineId: string) {
+  async function deleteTimeline(timelineId: string, options?: { permanent?: boolean }) {
     let deleted = false
     let previewCardId = input.selectedCardId
     await input.runAction(async () => {
-      await input.api.narratives.delete(timelineId)
+      await input.api.narratives.delete(timelineId, options)
       input.logger?.info(`Narrative timeline deleted · ${timelineId}`, { event: 'narrative.timeline.deleted', data: { timelineId } })
       if (!ownsCollectionSource()) return
       deleted = true

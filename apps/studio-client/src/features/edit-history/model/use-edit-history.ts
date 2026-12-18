@@ -1,5 +1,4 @@
 import { useCallback, useRef, useState } from 'react'
-import type { MutationReceipt } from '../../../entities/index.js'
 import {
   completeRedo,
   completeUndo,
@@ -10,11 +9,7 @@ import {
   type HistoryEntry,
 } from './history-model.js'
 
-type UseEditHistoryInput = {
-  revertChangeset(changesetId: string): Promise<MutationReceipt>
-}
-
-export function useEditHistory(input: UseEditHistoryInput) {
+export function useEditHistory() {
   const [state, setState] = useState(createEditHistoryState)
   const stateRef = useRef(state)
   const pendingRef = useRef(false)
@@ -41,14 +36,14 @@ export function useEditHistory(input: UseEditHistoryInput) {
     const generation = generationRef.current
     pendingRef.current = true
     try {
-      const mutation = await input.revertChangeset(entry.changesetId)
+      await entry.undo()
       if (generation !== generationRef.current) return undefined
-      updateState(completeUndo(stateRef.current, entry, mutation.changesetId))
+      updateState(completeUndo(stateRef.current, entry))
       return entry
     } finally {
       pendingRef.current = false
     }
-  }, [input.revertChangeset, updateState])
+  }, [updateState])
 
   const redo = useCallback(async (): Promise<HistoryEntry | undefined> => {
     if (pendingRef.current) return undefined
@@ -57,14 +52,14 @@ export function useEditHistory(input: UseEditHistoryInput) {
     const generation = generationRef.current
     pendingRef.current = true
     try {
-      const mutation = await input.revertChangeset(entry.changesetId)
+      await entry.redo()
       if (generation !== generationRef.current) return undefined
-      updateState(completeRedo(stateRef.current, entry, mutation.changesetId))
+      updateState(completeRedo(stateRef.current, entry))
       return entry
     } finally {
       pendingRef.current = false
     }
-  }, [input.revertChangeset, updateState])
+  }, [updateState])
 
   return {
     canUndo: state.undoStack.length > 0,

@@ -7,17 +7,14 @@ import type { Translator } from '../../../shared/i18n/index.js'
 import type { Card, CardMedia, CardSummary } from '../../../entities/index.js'
 import { downloadBlob } from '../../../shared/browser/download.js'
 import { sanitizeFileName } from '../../../shared/lib/text.js'
+import type { HistoryEntry } from '../../edit-history/model/history-model.js'
 
 type UseCardsInput = {
   api: StudioApi
   initialCardName: string
   onCardsImported?: () => Promise<void> | void
   onCardsDeleted?: () => Promise<void> | void
-  recordEdit(entry: {
-    label: string
-    changesetId: string
-    anchor?: { documentId: string; subjectId?: string }
-  }): void
+  recordEdit(entry: HistoryEntry): void
   runAction: (action: () => Promise<void>) => Promise<void>
   t: Translator
 }
@@ -152,15 +149,29 @@ export function useCards(input: UseCardsInput) {
     return nextCards
   }
 
+  function readCachedCard(cardId: string): Card | CardDetail | undefined {
+    return queryClient.getQueryData<GetCardResult>(['cards', apiScope, 'detail', cardId])?.card
+      ?? (selectedCardDetails?.id === cardId ? selectedCardDetails : undefined)
+  }
+
   async function createCard() {
     await input.runAction(async () => {
       assertCurrentSource()
       const selection = ++selectionSource.request
       const result = await input.api.cards.create({ name: input.t('character.new') })
+      const createdId = result.card.id
       recordCardEdit({
+        id: result.mutation.changesetId,
         label: input.t('history.card.create'),
-        changesetId: result.mutation.changesetId,
-        anchor: { documentId: result.card.id },
+        anchor: { documentId: createdId },
+        undo: async () => {
+          await input.api.cards.delete(createdId)
+          await queryClient.invalidateQueries({ queryKey: cardsListKey })
+        },
+        redo: async () => {
+          await input.api.trash.restore(createdId)
+          await queryClient.invalidateQueries({ queryKey: cardsListKey })
+        },
       })
       const { id, artifactId, derivedFrom, version, name, userName, description, media, createdAt, updatedAt } = result.card
       setCards(current => [
@@ -196,24 +207,64 @@ export function useCards(input: UseCardsInput) {
 
   async function updateCardProfile(patch: { cardId: string; expectedVersion?: number; name: string; userName: string; description: string; opening?: Card['opening'] }) {
     await input.runAction(async () => {
+      const previous = readCachedCard(patch.cardId)
       const result = await input.api.cards.update(patch)
-      recordCardEdit({
-        label: input.t('history.card.update'),
-        changesetId: result.mutation.changesetId,
-        anchor: { documentId: result.card.id },
-      })
+      if (previous) {
+        const prevPatch = {
+          cardId: patch.cardId,
+          name: previous.name,
+          userName: previous.userName,
+          description: previous.description,
+          opening: previous.opening,
+        }
+        const nextPatch = {
+          cardId: patch.cardId,
+          name: patch.name,
+          userName: patch.userName,
+          description: patch.description,
+          opening: patch.opening,
+        }
+        recordCardEdit({
+          id: result.mutation.changesetId,
+          label: input.t('history.card.update'),
+          anchor: { documentId: result.card.id },
+          undo: async () => {
+            const restored = await input.api.cards.update(prevPatch)
+            applyUpdatedCard(restored.card)
+          },
+          redo: async () => {
+            const reapplied = await input.api.cards.update(nextPatch)
+            applyUpdatedCard(reapplied.card)
+          },
+        })
+      }
       applyUpdatedCard(result.card)
     })
   }
 
   async function replaceCardPromptResources(cardId: string, promptResourceIds: string[], _expectedVersion?: number) {
     await input.runAction(async () => {
+      const previous = readCachedCard(cardId)
+      const previousIds = [...(previous?.promptResourceIds ?? [])]
+      const nextIds = [...promptResourceIds]
       const result = await input.api.cards.updatePromptResources({ cardId, promptResourceIds })
-      recordCardEdit({
-        label: input.t('history.card.update'),
-        changesetId: result.mutation.changesetId,
-        anchor: { documentId: result.card.id },
-      })
+      if (previous) {
+        recordCardEdit({
+          id: result.mutation.changesetId,
+          label: input.t('history.card.update'),
+          anchor: { documentId: result.card.id },
+          undo: async () => {
+            const restored = await input.api.cards.updatePromptResources({ cardId, promptResourceIds: previousIds })
+            applyUpdatedCard(restored.card)
+            await queryClient.invalidateQueries({ queryKey: cardsListKey })
+          },
+          redo: async () => {
+            const reapplied = await input.api.cards.updatePromptResources({ cardId, promptResourceIds: nextIds })
+            applyUpdatedCard(reapplied.card)
+            await queryClient.invalidateQueries({ queryKey: cardsListKey })
+          },
+        })
+      }
       applyUpdatedCard(result.card)
       await queryClient.invalidateQueries({ queryKey: cardsListKey })
     })
@@ -224,8 +275,19 @@ export function useCards(input: UseCardsInput) {
       const archive = await input.api.extensions.exportPackage({ packageId, version })
       const result = await input.api.cards.attachExtensionPackage({ cardId, archive })
       recordCardEdit({
-        label: input.t('history.card.update'), changesetId: result.mutation.changesetId,
+        id: result.mutation.changesetId,
+        label: input.t('history.card.update'),
         anchor: { documentId: result.card.id },
+        undo: async () => {
+          const undone = await input.api.cards.detachExtensionPackage({ cardId, packageId })
+          applyUpdatedCard(undone.card)
+          await queryClient.invalidateQueries({ queryKey: cardsListKey })
+        },
+        redo: async () => {
+          const redone = await input.api.cards.attachExtensionPackage({ cardId, archive })
+          applyUpdatedCard(redone.card)
+          await queryClient.invalidateQueries({ queryKey: cardsListKey })
+        },
       })
       applyUpdatedCard(result.card)
       await queryClient.invalidateQueries({ queryKey: cardsListKey })
@@ -235,10 +297,6 @@ export function useCards(input: UseCardsInput) {
   async function detachExtensionPackage(cardId: string, _expectedVersion: number | undefined, packageId: string) {
     await input.runAction(async () => {
       const result = await input.api.cards.detachExtensionPackage({ cardId, packageId })
-      recordCardEdit({
-        label: input.t('history.card.update'), changesetId: result.mutation.changesetId,
-        anchor: { documentId: result.card.id },
-      })
       applyUpdatedCard(result.card)
       await queryClient.invalidateQueries({ queryKey: cardsListKey })
     })
@@ -255,12 +313,34 @@ export function useCards(input: UseCardsInput) {
     stateContributionIds: NonNullable<Card['stateContributionIds']>
     timelineStateBindings: NonNullable<Card['timelineStateBindings']>
   }) {
+    const previous = readCachedCard(config.cardId)
     const result = await input.api.cards.update(config)
-    recordCardEdit({
-      label: input.t('history.card.update'),
-      changesetId: result.mutation.changesetId,
-      anchor: { documentId: config.cardId },
-    })
+    if (previous) {
+      const prevConfig = {
+        cardId: config.cardId,
+        stateTemplates: previous.stateTemplates,
+        stateDefinitionIds: previous.stateDefinitionIds ?? [],
+        stateEntityTypes: previous.stateEntityTypes ?? [],
+        timelineStateEntities: previous.timelineStateEntities ?? [],
+        timelineComponentMounts: previous.timelineComponentMounts ?? [],
+        stateContributionIds: previous.stateContributionIds ?? [],
+        timelineStateBindings: previous.timelineStateBindings ?? [],
+      }
+      const { expectedVersion: _v, ...nextConfig } = config
+      recordCardEdit({
+        id: result.mutation.changesetId,
+        label: input.t('history.card.update'),
+        anchor: { documentId: config.cardId },
+        undo: async () => {
+          const restored = await input.api.cards.update(prevConfig)
+          applyUpdatedCard(restored.card)
+        },
+        redo: async () => {
+          const reapplied = await input.api.cards.update(nextConfig)
+          applyUpdatedCard(reapplied.card)
+        },
+      })
+    }
     applyUpdatedCard(result.card)
     return result.card
   }
@@ -270,12 +350,25 @@ export function useCards(input: UseCardsInput) {
     expectedVersion?: number
     extensionAdoptions: NonNullable<Card['extensionAdoptions']>
   }) {
+    const previous = readCachedCard(config.cardId)
     const result = await input.api.cards.update(config)
-    recordCardEdit({
-      label: input.t('history.card.update'),
-      changesetId: result.mutation.changesetId,
-      anchor: { documentId: config.cardId },
-    })
+    if (previous) {
+      const prevAdoptions = previous.extensionAdoptions ?? []
+      const nextAdoptions = config.extensionAdoptions
+      recordCardEdit({
+        id: result.mutation.changesetId,
+        label: input.t('history.card.update'),
+        anchor: { documentId: config.cardId },
+        undo: async () => {
+          const restored = await input.api.cards.update({ cardId: config.cardId, extensionAdoptions: prevAdoptions })
+          applyUpdatedCard(restored.card)
+        },
+        redo: async () => {
+          const reapplied = await input.api.cards.update({ cardId: config.cardId, extensionAdoptions: nextAdoptions })
+          applyUpdatedCard(reapplied.card)
+        },
+      })
+    }
     applyUpdatedCard(result.card)
     return result.card
   }
@@ -292,19 +385,34 @@ export function useCards(input: UseCardsInput) {
     macros: Record<string, string>
     macroOptions?: import('@loom-studio/shared').MacroOptions
   }) {
+    const previous = readCachedCard(config.cardId)
     const result = await input.api.cards.update(config)
-    recordCardEdit({
-      label: input.t('history.card.update'),
-      changesetId: result.mutation.changesetId,
-      anchor: { documentId: config.cardId },
-    })
+    if (previous) {
+      const prevMacros = { ...(previous.macros ?? {}) }
+      const prevMacroOptions = previous.macroOptions
+      const nextMacros = { ...config.macros }
+      const nextMacroOptions = config.macroOptions
+      recordCardEdit({
+        id: result.mutation.changesetId,
+        label: input.t('history.card.update'),
+        anchor: { documentId: config.cardId },
+        undo: async () => {
+          const restored = await input.api.cards.update({ cardId: config.cardId, macros: prevMacros, macroOptions: prevMacroOptions })
+          applyUpdatedCard(restored.card)
+        },
+        redo: async () => {
+          const reapplied = await input.api.cards.update({ cardId: config.cardId, macros: nextMacros, macroOptions: nextMacroOptions })
+          applyUpdatedCard(reapplied.card)
+        },
+      })
+    }
     applyUpdatedCard(result.card)
     return { version: result.card.version, macros: result.card.macros ?? {}, macroOptions: result.card.macroOptions }
   }
 
   async function deleteCards(
     cardIds: string[],
-    options?: { includePlayData?: boolean; includePromptResources?: boolean },
+    options?: { includePlayData?: boolean; includePromptResources?: boolean; permanent?: boolean },
     onCommitted?: (deletedCardIds: readonly string[]) => void,
   ) {
     const ids = [...new Set(cardIds)].filter(cardId => cards.some(card => card.id === cardId))
@@ -313,11 +421,22 @@ export function useCards(input: UseCardsInput) {
 
     await input.runAction(async () => {
       const deleted = await input.api.cards.deleteMany(ids, options)
-      recordCardEdit({
-        label: input.t('history.card.delete'),
-        changesetId: deleted.mutation.changesetId,
-        anchor: { documentId: ids[0]! },
-      })
+      if (!options?.permanent && deleted.cardIds.length > 0) {
+        const softDeletedIds = [...deleted.cardIds]
+        recordCardEdit({
+          id: deleted.mutation.changesetId,
+          label: input.t('history.card.delete'),
+          anchor: { documentId: softDeletedIds[0]! },
+          undo: async () => {
+            for (const id of softDeletedIds) await input.api.trash.restore(id)
+            await queryClient.invalidateQueries({ queryKey: cardsListKey })
+          },
+          redo: async () => {
+            await input.api.cards.deleteMany(softDeletedIds, options)
+            await queryClient.invalidateQueries({ queryKey: cardsListKey })
+          },
+        })
+      }
       const deletedIds = new Set(deleted.cardIds)
       setCards(current => current?.filter(card => !deletedIds.has(card.id)))
       for (const deletedId of deletedIds) {
@@ -368,12 +487,23 @@ export function useCards(input: UseCardsInput) {
         ...current.card.media,
         ...(target === 'avatar' ? { avatarAssetId: assetId } : { coverAssetId: assetId }),
       }
+      const previousMedia = current.card.media
       const updated = await input.api.cards.update({ cardId, media })
       assertCurrentSource()
       recordCardEdit({
+        id: updated.mutation.changesetId,
         label: input.t('history.card.update'),
-        changesetId: updated.mutation.changesetId,
         anchor: { documentId: cardId },
+        undo: async () => {
+          const restored = await input.api.cards.update({ cardId, media: previousMedia })
+          applyUpdatedCard(restored.card)
+          await queryClient.invalidateQueries({ queryKey: cardsListKey })
+        },
+        redo: async () => {
+          const reapplied = await input.api.cards.update({ cardId, media })
+          applyUpdatedCard(reapplied.card)
+          await queryClient.invalidateQueries({ queryKey: cardsListKey })
+        },
       })
       applyUpdatedCard(updated.card)
       await queryClient.invalidateQueries({ queryKey: cardsListKey })
@@ -442,7 +572,7 @@ export function useCards(input: UseCardsInput) {
         const result = readJsonResponse(await response.text()) as { error?: { message?: unknown } }
         throw new Error(typeof result.error?.message === 'string' ? result.error.message : `Card export failed (${response.status})`)
       }
-      const extension = format === 'loomcard' ? '.loomcard.zip' : format === 'polyglot' ? '.polyglot.png' : '.png'
+      const extension = format === 'loomcard' ? '.loom.zip' : format === 'polyglot' ? '.polyglot.png' : '.png'
       downloadBlob(await response.blob(), `${sanitizeFileName(card.name) || 'loom-card'}${extension}`)
       notify.success(input.t('notify.success.exported'))
     })

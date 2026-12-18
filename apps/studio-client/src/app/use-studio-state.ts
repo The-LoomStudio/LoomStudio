@@ -75,7 +75,7 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     extensionInstallations: api.extensionInstallations,
     textTransforms: api.textTransforms,
   }), [api])
-  const editHistory = useEditHistory({ revertChangeset: api.history.revert })
+  const editHistory = useEditHistory()
   const { state: promptResourceState, contextAssetState, presetSelection } = usePromptResourceWorkspace({
     api, endpoint, recordEdit: editHistory.record,
     runAction: action => operations.run('mutation', action).then(() => undefined), t,
@@ -390,6 +390,7 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     narrativeSwipeBusy: narrativeRuntime.swipeBusy,
     selectNarrativeSwipe: narrativeRuntime.selectSwipe,
     generateNarrativeSwipe: narrativeRuntime.generateSwipe,
+    inspectNarrativeNodeBranches: narrativeRuntime.inspectNarrativeNodeBranches,
     editNarrativeNode: narrativeRuntime.editNarrativeNode,
     deleteNarrativeNode: narrativeRuntime.deleteNarrativeNode,
     hasOlderNarrativeNodes: Boolean(narrativeRuntime.olderCursor),

@@ -9,8 +9,9 @@ import { StreamingViewport } from '../../shared/ui/streaming-viewport/streaming-
 import { UserIdentity, type UserIdentityView } from '../../shared/ui/user-identity/user-identity.js'
 import { ContentErrorBoundary } from '../../shared/ui/content-error-boundary.js'
 import { SelectionToolbar, appendQuote } from '../../shared/ui/selection-toolbar/selection-toolbar.js'
-import { BookOpen, Check, MoreHorizontal, Pencil, ChevronDown, Copy, Plus, Trash2 } from 'lucide-react'
-import { lazy, memo, Suspense, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { BookOpen, Check, History, MoreHorizontal, Pencil, ChevronDown, Copy, Plus, Trash2 } from 'lucide-react'
+import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import type { StudioApi } from '../../shared/api/studio-api.js'
 import type { AgentTranscriptEntry as AgentTranscriptEntryEntity, AgentPreset, AgentSession, CardSummary, NarrativeTimeline, ProviderAccount } from '../../entities/index.js'
 import type { Translator } from '../../shared/i18n/index.js'
 import type { ActiveAgentRun } from '../../features/narrative-runtime/model/use-narrative-runtime.js'
@@ -24,6 +25,7 @@ import { confirm } from '../../shared/ui/confirm-dialog/index.js'
 import { ConversationMessageAction, ConversationMessageChrome } from '../../shared/ui/conversation-message-chrome/conversation-message-chrome.js'
 import { ChatComposer } from '../chat-composer/chat-composer.js'
 import { AgentMutationApprovalDialog } from './agent-mutation-approval-dialog.js'
+import { AgentCheckpointDialog } from './agent-checkpoint-dialog.js'
 import { RunRecoveryControls, type RunRecoveryControlsProps } from '../../features/narrative-runtime/ui/run-recovery-controls.js'
 import type { ClientRendererHost } from '../../shared/extension-renderer-runtime/client-renderer-host.js'
 import { RendererNodeMountHost } from '../../features/extension-renderers/ui/renderer-node-mount-host.js'
@@ -39,6 +41,8 @@ const ConversationMarkdown = lazy(async () => {
 })
 
 export type AgentChatPanelProps = RunRecoveryControlsProps & AttachmentComposerProps & {
+  checkpointsApi?: StudioApi['agentCheckpoints']
+  onCheckpointRestored?(): Promise<void> | void
   onReviseInput?: ReviseUserInput
   userIdentity?: UserIdentityView
   active?: boolean
@@ -89,10 +93,37 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
   const disconnected = props.runRecovery?.status === 'disconnected'
   const canSend = Boolean(props.input.trim() || props.attachments?.length) && (props.attachments ?? []).every(item => item.attachment) && !disconnected && !props.runRecoveryBusy && props.sessionReady !== false && Boolean(props.selectedProfileId)
   const [createOpen, setCreateOpen] = useState(false)
+  const [checkpointCounts, setCheckpointCounts] = useState<Record<string, number>>({})
+  const [activeCheckpointRunId, setActiveCheckpointRunId] = useState<string>()
   const approval = props.activeRun?.approval
   const approvalKey = approval ? `${props.activeRun!.runId}:${approval.requestId}` : undefined
   const [hiddenApproval, setHiddenApproval] = useState<string>()
   const { feedback: copyState, copy: copyText } = useCopyFeedback()
+
+  const sessionIdForCheckpoints = props.session?.id
+  const activeRunStatus = props.activeRun?.status
+  useEffect(() => {
+    if (!props.checkpointsApi || !sessionIdForCheckpoints) {
+      setCheckpointCounts({})
+      return
+    }
+    if (activeRunStatus === 'running') return
+    let cancelled = false
+    void props.checkpointsApi.list({ sessionId: sessionIdForCheckpoints, limit: 50 }).then(
+      result => {
+        if (cancelled) return
+        const counts: Record<string, number> = {}
+        for (const run of result.runs) {
+          if (run.entities.length > 0) counts[run.runId] = run.entities.length
+        }
+        setCheckpointCounts(counts)
+      },
+      () => {
+        if (!cancelled) setCheckpointCounts({})
+      },
+    )
+    return () => { cancelled = true }
+  }, [props.checkpointsApi, sessionIdForCheckpoints, props.messages.length, activeRunStatus])
 
   const effectiveMessages = props.messages
   const renderItems = useMemo(() => {
@@ -133,6 +164,16 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
     for (const row of pending) result.push({ kind: 'summary-activity', id: row.id, content: row.content })
     return result
   }, [effectiveMessages, props.summaryRows, props.summaryCoverage, props.activeRun])
+
+  const lastAssistantMessageIdByRun = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const item of renderItems) {
+      if (item.kind === 'message' && item.role === 'assistant' && item.message.runId) {
+        map.set(item.message.runId, item.id)
+      }
+    }
+    return map
+  }, [renderItems])
   const { scrollRef: conversationRef, contentRef, listRef, headerRef, virtualizer, scrollMargin, onScroll, smooth } = useConversationViewport({
     items: renderItems,
     restoration: props.scrollRestorationScope ? { view: 'session', scope: props.scrollRestorationScope } : undefined,
@@ -271,6 +312,25 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
                 />
               )
             }
+            if (item.kind === 'timeline-notice') {
+              content = (
+                <div
+                  role="status"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    margin: '10px 16px',
+                    fontSize: 'var(--loom-font-size-xs)',
+                    color: 'var(--loom-color-text-tertiary)',
+                  }}
+                >
+                  <span style={{ flex: 1, height: '1px', background: 'var(--loom-color-border-subtle)' }} />
+                  <span>{item.message}</span>
+                  <span style={{ flex: 1, height: '1px', background: 'var(--loom-color-border-subtle)' }} />
+                </div>
+              )
+            }
             if (item.kind === 'summary') {
               content = <details style={{ margin: '10px 16px', fontSize: 'var(--loom-font-size-2)' }}>
                 <summary>{item.label}</summary>
@@ -294,10 +354,14 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
               )
             }
             if (item.kind === 'message') {
+              const runId = item.message.runId
+              const checkpointCount = runId && lastAssistantMessageIdByRun.get(runId) === item.id ? checkpointCounts[runId] : undefined
               content = (
                 <AgentTranscriptEntry
                   agentSessionId={props.session?.id}
+                  checkpointCount={checkpointCount}
                   codeBlockLabels={codeBlockLabels}
+                  onOpenCheckpoints={runId && checkpointCount ? () => setActiveCheckpointRunId(runId) : undefined}
                   onReviseInput={item.role === 'user' && item.interjectionStatus !== 'discarded' && item.id === renderItems.findLast(row => row.kind === 'message' && row.role === 'user')?.id ? props.onReviseInput : undefined}
                   editBlocked={item.interjectionStatus !== 'pending' && props.activeRun?.status === 'running'}
                   interjectionStatus={item.interjectionStatus}
@@ -334,6 +398,15 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
 
       {approval && hiddenApproval !== approvalKey ? <AgentMutationApprovalDialog key={`${props.activeRun!.runId}:${approval.requestId}`}
         approval={approval} onApprove={props.onApproveMutation} onClose={() => setHiddenApproval(approvalKey)} t={props.t} /> : null}
+      {props.checkpointsApi ? (
+        <AgentCheckpointDialog
+          open={Boolean(activeCheckpointRunId)}
+          runId={activeCheckpointRunId}
+          checkpointsApi={props.checkpointsApi}
+          onClose={() => setActiveCheckpointRunId(undefined)}
+          onRestored={props.onCheckpointRestored}
+        />
+      ) : null}
 
       <footer className={styles.footer}>
         {approval ? <button type="button" className={styles.pendingApproval} onClick={() => setHiddenApproval(undefined)}>
@@ -437,6 +510,8 @@ function AgentReasoningBlock(props: {
  * 展开后严格符合图 3：单层深色全宽卡片，无套娃，纯净等宽代码输出，右下角成功/失败状态
  */
 function AgentTranscriptEntry(props: {
+  checkpointCount?: number
+  onOpenCheckpoints?(): void
   onReviseInput?: ReviseUserInput
   editBlocked?: boolean
   userIdentity?: UserIdentityView
@@ -509,18 +584,28 @@ function AgentTranscriptEntry(props: {
       {props.showChrome !== false && (
         <ConversationMessageChrome
           actions={(
-            <ConversationMessageAction
-              label={props.t(
-                props.copyState === undefined
-                  ? 'timeline.copy'
-                  : props.copyState
-                    ? 'timeline.copied'
-                    : 'timeline.copyFailed',
-              )}
-              onClick={props.onCopy}
-            >
-              {props.copyState ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-            </ConversationMessageAction>
+            <>
+              {props.checkpointCount && props.onOpenCheckpoints ? (
+                <ConversationMessageAction
+                  label={`查看本轮改动与还原（${props.checkpointCount} 项资产）`}
+                  onClick={props.onOpenCheckpoints}
+                >
+                  <History aria-hidden="true" />
+                </ConversationMessageAction>
+              ) : null}
+              <ConversationMessageAction
+                label={props.t(
+                  props.copyState === undefined
+                    ? 'timeline.copy'
+                    : props.copyState
+                      ? 'timeline.copied'
+                      : 'timeline.copyFailed',
+                )}
+                onClick={props.onCopy}
+              >
+                {props.copyState ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+              </ConversationMessageAction>
+            </>
           )}
           createdAt={props.message.createdAt}
           index={props.index}

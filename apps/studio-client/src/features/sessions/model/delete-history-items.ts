@@ -4,18 +4,19 @@ type DeleteHistoryItemsOptions = {
   timelineIds: string[]
   sessionIds: string[]
   sessions: AgentSession[]
-  onDeleteTimeline?(timelineId: string): Promise<boolean> | void
+  permanent?: boolean
+  onDeleteTimeline?(timelineId: string, options?: { permanent?: boolean }): Promise<boolean> | void
   onDeleteAgentSession?(sessionId: string): Promise<boolean> | void
 }
 
 /** Timeline deletion cascades to its Sessions; only confirmed successes are removed. */
 export async function deleteHistoryItems({
-  timelineIds, sessionIds: selectedSessionIds, sessions, onDeleteTimeline, onDeleteAgentSession,
+  timelineIds, sessionIds: selectedSessionIds, sessions, permanent, onDeleteTimeline, onDeleteAgentSession,
 }: DeleteHistoryItemsOptions) {
   const cascadedSessions = sessions.filter(session => session.timelineId && timelineIds.includes(session.timelineId))
   const sessionIds = selectedSessionIds.filter(id => !cascadedSessions.some(session => session.id === id))
   const [timelineResults, sessionResults] = await Promise.all([
-    Promise.allSettled(timelineIds.map(id => onDeleteTimeline?.(id))),
+    Promise.allSettled(timelineIds.map(id => onDeleteTimeline?.(id, { permanent }))),
     Promise.allSettled(sessionIds.map(id => onDeleteAgentSession?.(id))),
   ])
   const deletedTimelineIds = new Set(

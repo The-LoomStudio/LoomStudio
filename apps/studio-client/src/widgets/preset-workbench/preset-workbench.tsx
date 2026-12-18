@@ -130,7 +130,7 @@ type PresetWorkbenchProps = {
   onDeleteNode: (id: string, selectedId?: string) => Promise<string | undefined>
   onCreateResource: (resourceKind: PromptResource['resourceKind']) => Promise<string | undefined>
   onDuplicateResource: (resourceId: string) => Promise<string | undefined>
-  onDeleteResource: (resourceId: string) => Promise<void>
+  onDeleteResource: (resourceId: string, options?: { permanent?: boolean }) => Promise<void>
   onImportResource: (file: File) => Promise<string | undefined>
   onExportResource: (resourceId: string) => Promise<void>
   onReplaceToolMounts: (presetId: string, mounts: PresetToolMountInput[], expectedMountIds: string[]) => Promise<void>
@@ -518,8 +518,8 @@ export function PresetArrangementWorkbench(props: PresetWorkbenchProps & { onCon
     }
   }
 
-  async function handleDeleteResource(resourceId: string) {
-    await props.onDeleteResource(resourceId)
+  async function handleDeleteResource(resourceId: string, options?: { permanent?: boolean }) {
+    await props.onDeleteResource(resourceId, options)
     setInternalSelectedResourceId(current => current === resourceId ? undefined : current)
   }
 

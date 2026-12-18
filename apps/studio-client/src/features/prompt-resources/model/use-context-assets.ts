@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { ContextAssetNode, PromptResource } from '../../../entities/index.js'
 import type { StudioApi } from '../../../shared/api/studio-api.js'
 import type { Translator } from '../../../shared/i18n/index.js'
+import type { HistoryEntry } from '../../edit-history/model/history-model.js'
 import {
   addContextAssetAnchorNode,
   addContextAssetMessageSequenceNode,
@@ -22,11 +23,7 @@ type UseContextAssetsInput = {
   api: StudioApi
   scope: string
   onResourceChange(resource: PromptResource): void
-  recordEdit(entry: {
-    label: string
-    changesetId: string
-    anchor?: { documentId: string; subjectId?: string }
-  }): void
+  recordEdit(entry: HistoryEntry): void
   runAction(action: () => Promise<void>): Promise<void>
   resources: PromptResource[]
   t: Translator
@@ -179,22 +176,38 @@ export function useContextAssets(input: UseContextAssetsInput) {
         if (draft.failure) throw draft.failure
         const current = scope.resources.find(resource => resource.id === draft.base.id)
         if (!current || current.version !== draft.base.version) throw new Error(input.t('context.draftConflict'))
-        const patches = [...submitted].flatMap(([id, partial]) => {
+        const patchPairs = [...submitted].flatMap(([id, partial]) => {
           const previousNode = findContextAssetNode([draft.base.rootNode], id)
           const nextNode = findContextAssetNode(updateContextAssetNode([draft.base.rootNode], id, partial), id)
           if (!previousNode || !nextNode) throw new Error(`Prompt asset not found: ${id}`)
-          return samePromptAssetPatch(previousNode, nextNode) ? [] : [readPromptAssetPatch(nextNode)]
+          return samePromptAssetPatch(previousNode, nextNode)
+            ? []
+            : [{ prev: readPromptAssetPatch(previousNode), next: readPromptAssetPatch(nextNode) }]
         })
-        if (patches.length > 0) {
-          const request = { resourceId: draft.base.id }
+        if (patchPairs.length > 0) {
+          const resourceId = draft.base.id
+          const prevPatches = patchPairs.map(pair => pair.prev)
+          const nextPatches = patchPairs.map(pair => pair.next)
           const result = batch
-            ? await input.api.promptResources.updateAssets({ ...request, updates: patches })
-            : await input.api.promptResources.updateAsset({ ...request, ...patches[0]! })
+            ? await input.api.promptResources.updateAssets({ resourceId, updates: nextPatches })
+            : await input.api.promptResources.updateAsset({ resourceId, ...nextPatches[0]! })
           draft.base = result.resource
           recordEdit({
+            id: result.mutation.changesetId,
             label: input.t(batch ? 'history.context.reorder' : 'history.context.update'),
-            changesetId: result.mutation.changesetId,
             anchor: { documentId: result.resource.id, subjectId: updates[0]?.id },
+            undo: async () => {
+              const restored = batch
+                ? await input.api.promptResources.updateAssets({ resourceId, updates: prevPatches })
+                : await input.api.promptResources.updateAsset({ resourceId, ...prevPatches[0]! })
+              applyResource(restored.resource)
+            },
+            redo: async () => {
+              const reapplied = batch
+                ? await input.api.promptResources.updateAssets({ resourceId, updates: nextPatches })
+                : await input.api.promptResources.updateAsset({ resourceId, ...nextPatches[0]! })
+              applyResource(reapplied.resource)
+            },
           })
           applyResource(result.resource)
         }
@@ -220,17 +233,26 @@ export function useContextAssets(input: UseContextAssetsInput) {
       if (!creation) return
       const { asset, targetAssetId, position } = creation
       const resourceId = readResourceId(parentId)
+      const placement = position === 'inside' ? firstChildPlacement(targetAssetId) : { targetAssetId, position }
       const result = await input.api.promptResources.createAsset({
         resourceId,
-        ...(position === 'inside' ? firstChildPlacement(targetAssetId) : { targetAssetId, position }),
+        ...placement,
         asset,
       })
       applyResource(result.resource)
       nextSelectedId = asset.id
       recordEdit({
+        id: result.mutation.changesetId,
         label: input.t('history.context.create'),
-        changesetId: result.mutation.changesetId,
         anchor: { documentId: resourceId, subjectId: asset.id },
+        undo: async () => {
+          const undone = await input.api.promptResources.deleteAsset({ resourceId, assetId: asset.id })
+          applyResource(undone.resource)
+        },
+        redo: async () => {
+          const redone = await input.api.promptResources.createAsset({ resourceId, ...placement, asset })
+          applyResource(redone.resource)
+        },
       })
     })
     return nextSelectedId
@@ -261,6 +283,8 @@ export function useContextAssets(input: UseContextAssetsInput) {
       if (!canMoveContextAssetNode(scope.resources.map(resource => resource.rootNode), draggedId, targetId, position)) return
       const resourceId = readResourceId(draggedId)
       if (readResourceId(targetId) !== resourceId) throw new Error('Cross-resource prompt asset move is not supported')
+      const resource = scope.resources.find(item => item.id === resourceId)
+      const previousPlacement = resource ? findNodePlacement(resource.rootNode, draggedId) : undefined
       const result = await input.api.promptResources.moveAsset({
         resourceId,
         assetId: draggedId,
@@ -268,11 +292,30 @@ export function useContextAssets(input: UseContextAssetsInput) {
         position,
       })
       applyResource(result.resource)
-      recordEdit({
-        label: input.t('history.context.move'),
-        changesetId: result.mutation.changesetId,
-        anchor: { documentId: resourceId, subjectId: draggedId },
-      })
+      if (previousPlacement) {
+        recordEdit({
+          id: result.mutation.changesetId,
+          label: input.t('history.context.move'),
+          anchor: { documentId: resourceId, subjectId: draggedId },
+          undo: async () => {
+            const undone = await input.api.promptResources.moveAsset({
+              resourceId,
+              assetId: draggedId,
+              ...previousPlacement,
+            })
+            applyResource(undone.resource)
+          },
+          redo: async () => {
+            const redone = await input.api.promptResources.moveAsset({
+              resourceId,
+              assetId: draggedId,
+              targetAssetId: targetId,
+              position,
+            })
+            applyResource(redone.resource)
+          },
+        })
+      }
     })
   }
 
@@ -292,9 +335,17 @@ export function useContextAssets(input: UseContextAssetsInput) {
       applyResource(result.resource)
       nextSelectedId = asset.id
       recordEdit({
+        id: result.mutation.changesetId,
         label: input.t('history.context.duplicate'),
-        changesetId: result.mutation.changesetId,
         anchor: { documentId: resourceId, subjectId: asset.id },
+        undo: async () => {
+          const undone = await input.api.promptResources.deleteAsset({ resourceId, assetId: asset.id })
+          applyResource(undone.resource)
+        },
+        redo: async () => {
+          const redone = await input.api.promptResources.createAsset({ resourceId, targetAssetId, position, asset })
+          applyResource(redone.resource)
+        },
       })
     })
     return nextSelectedId
@@ -316,9 +367,22 @@ export function useContextAssets(input: UseContextAssetsInput) {
       applyResource(result.resource)
       createdId = creation.asset.id
       recordEdit({
+        id: result.mutation.changesetId,
         label: input.t('history.context.duplicate'),
-        changesetId: result.mutation.changesetId,
         anchor: { documentId: targetResource.id, subjectId: creation.asset.id },
+        undo: async () => {
+          const undone = await input.api.promptResources.deleteAsset({ resourceId: targetResource.id, assetId: creation.asset.id })
+          applyResource(undone.resource)
+        },
+        redo: async () => {
+          const redone = await input.api.promptResources.createAsset({
+            resourceId: targetResource.id,
+            targetAssetId: targetResource.rootNode.id,
+            position: 'inside',
+            asset: creation.asset,
+          })
+          applyResource(redone.resource)
+        },
       })
     })
     return createdId
@@ -329,8 +393,11 @@ export function useContextAssets(input: UseContextAssetsInput) {
     await enqueueMutation(async () => {
       const sourceResourceId = readResourceId(id)
       if (sourceResourceId === targetResourceId) return
+      const sourceResource = scope.resources.find(resource => resource.id === sourceResourceId)
       const targetResource = scope.resources.find(resource => resource.id === targetResourceId)
-      if (!targetResource) return
+      if (!sourceResource || !targetResource) return
+      const originalNode = findContextAssetNode([sourceResource.rootNode], id)
+      const originalPlacement = findNodePlacement(sourceResource.rootNode, id)
       const creation = duplicateContextAssetNode(scope.resources.map(resource => resource.rootNode), id)
       if (!creation) return
       const created = await input.api.promptResources.createAsset({
@@ -346,11 +413,40 @@ export function useContextAssets(input: UseContextAssetsInput) {
         assetId: id,
       })
       applyResource(deleted.resource)
-      recordEdit({
-        label: input.t('history.context.move'),
-        changesetId: deleted.mutation.changesetId,
-        anchor: { documentId: targetResource.id, subjectId: creation.asset.id },
-      })
+      if (originalNode && originalPlacement) {
+        recordEdit({
+          id: deleted.mutation.changesetId,
+          label: input.t('history.context.move'),
+          anchor: { documentId: targetResource.id, subjectId: creation.asset.id },
+          undo: async () => {
+            const restoredSource = await input.api.promptResources.createAsset({
+              resourceId: sourceResourceId,
+              ...originalPlacement,
+              asset: originalNode,
+            })
+            applyResource(restoredSource.resource)
+            const cleanedTarget = await input.api.promptResources.deleteAsset({
+              resourceId: targetResource.id,
+              assetId: creation.asset.id,
+            })
+            applyResource(cleanedTarget.resource)
+          },
+          redo: async () => {
+            const recreatedTarget = await input.api.promptResources.createAsset({
+              resourceId: targetResource.id,
+              targetAssetId: targetResource.rootNode.id,
+              position: 'inside',
+              asset: creation.asset,
+            })
+            applyResource(recreatedTarget.resource)
+            const removedSource = await input.api.promptResources.deleteAsset({
+              resourceId: sourceResourceId,
+              assetId: id,
+            })
+            applyResource(removedSource.resource)
+          },
+        })
+      }
     })
     return createdId
   }
@@ -361,17 +457,34 @@ export function useContextAssets(input: UseContextAssetsInput) {
       const mutation = deleteContextAssetNode(scope.resources.map(resource => resource.rootNode), id, currentSelectedId)
       if (!mutation) return
       const resourceId = readResourceId(id)
+      const resource = scope.resources.find(item => item.id === resourceId)
+      const deletedNode = resource ? findContextAssetNode([resource.rootNode], id) : undefined
+      const previousPlacement = resource ? findNodePlacement(resource.rootNode, id) : undefined
       const result = await input.api.promptResources.deleteAsset({
         resourceId,
         assetId: id,
       })
       applyResource(result.resource)
       nextSelectedId = mutation.selectedId
-      recordEdit({
-        label: input.t('history.context.delete'),
-        changesetId: result.mutation.changesetId,
-        anchor: { documentId: resourceId, subjectId: id },
-      })
+      if (deletedNode && previousPlacement) {
+        recordEdit({
+          id: result.mutation.changesetId,
+          label: input.t('history.context.delete'),
+          anchor: { documentId: resourceId, subjectId: id },
+          undo: async () => {
+            const restored = await input.api.promptResources.createAsset({
+              resourceId,
+              ...previousPlacement,
+              asset: deletedNode,
+            })
+            applyResource(restored.resource)
+          },
+          redo: async () => {
+            const removed = await input.api.promptResources.deleteAsset({ resourceId, assetId: id })
+            applyResource(removed.resource)
+          },
+        })
+      }
     })
     return nextSelectedId
   }
@@ -386,18 +499,26 @@ export function useContextAssets(input: UseContextAssetsInput) {
       const creation = addContextAssetInZoneNode(scope.resources.map(resource => resource.rootNode), targetAssetId, zoneId)
       if (!creation) return
       const { asset } = creation
-
+      const placement = firstChildPlacement(targetAssetId)
       const result = await input.api.promptResources.createAsset({
         resourceId: targetResourceId,
-        ...firstChildPlacement(targetAssetId),
+        ...placement,
         asset,
       })
       applyResource(result.resource)
       nextSelectedId = asset.id
       recordEdit({
+        id: result.mutation.changesetId,
         label: input.t('history.context.create'),
-        changesetId: result.mutation.changesetId,
         anchor: { documentId: targetResourceId, subjectId: asset.id },
+        undo: async () => {
+          const undone = await input.api.promptResources.deleteAsset({ resourceId: targetResourceId, assetId: asset.id })
+          applyResource(undone.resource)
+        },
+        redo: async () => {
+          const redone = await input.api.promptResources.createAsset({ resourceId: targetResourceId, ...placement, asset })
+          applyResource(redone.resource)
+        },
       })
     })
     return nextSelectedId
@@ -443,4 +564,22 @@ function readPromptAssetPatch(node: ContextAssetNode) {
 
 function samePromptAssetPatch(left: ContextAssetNode, right: ContextAssetNode): boolean {
   return JSON.stringify(readPromptAssetPatch(left)) === JSON.stringify(readPromptAssetPatch(right))
+}
+
+function findNodePlacement(
+  root: ContextAssetNode,
+  nodeId: string,
+): { targetAssetId: string; position: 'before' | 'after' | 'inside' } | undefined {
+  const children = root.children ?? []
+  const index = children.findIndex(child => child.id === nodeId)
+  if (index >= 0) {
+    if (index > 0) return { targetAssetId: children[index - 1]!.id, position: 'after' }
+    if (index + 1 < children.length) return { targetAssetId: children[index + 1]!.id, position: 'before' }
+    return { targetAssetId: root.id, position: 'inside' }
+  }
+  for (const child of children) {
+    const found = findNodePlacement(child, nodeId)
+    if (found) return found
+  }
+  return undefined
 }

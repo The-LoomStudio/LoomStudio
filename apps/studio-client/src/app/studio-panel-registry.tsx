@@ -140,10 +140,10 @@ export function createStudioPanels(input: {
       t={state.t}
       timelines={state.allTimelines.length > 0 ? state.allTimelines : state.cardTimelines}
       onDeleteAgentSession={state.deleteAgentSession}
-      onDeleteTimeline={async timelineId => {
+      onDeleteTimeline={async (timelineId, options) => {
         const timeline = state.narrativeTimeline?.id === timelineId
           ? state.narrativeTimeline : state.allTimelines.find(item => item.id === timelineId)
-        const deleted = await state.deleteTimeline(timelineId)
+        const deleted = await state.deleteTimeline(timelineId, options)
         if (deleted && navigation.isCurrent()) navigation.clearDeletedTimeline(timelineId, timeline?.createdFrom?.cardId)
         return deleted
       }}
@@ -561,6 +561,7 @@ export function createStudioPanels(input: {
         providerAccounts={state.providerAccounts}
         defaultModel={state.defaultModel}
         onChangeDefaultModel={state.setDefaultModel}
+        backupSettingsApi={state.api.settings}
         onCreateBackup={async () => {
           try {
             const result = await state.api.dashboard.createBackup()

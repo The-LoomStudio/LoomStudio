@@ -82,8 +82,10 @@ describe('Context Asset editing drafts', () => {
     await expect(pending).resolves.toBe(request.asset.id)
     expect(state.render().nodes).toEqual([saved.rootNode])
     expect(state.onResourceChange).toHaveBeenCalledExactlyOnceWith(saved)
-    expect(state.recordEdit).toHaveBeenCalledWith(expect.objectContaining({ changesetId: kind,
-      anchor: { documentId: 'resource', subjectId: request.asset.id } }))
+    expect(state.recordEdit).toHaveBeenCalledWith(expect.objectContaining({
+      undo: expect.any(Function), redo: expect.any(Function),
+      anchor: { documentId: 'resource', subjectId: request.asset.id },
+    }))
   })
 
   it.each(['message', 'history'] as const)('places a %s beside its containing Message', async kind => {
@@ -174,7 +176,10 @@ describe('Context Asset editing drafts', () => {
     await pendingA
     expect(render('B').nodes[0]?.children?.[0]?.body).toBe('B saved')
     expect(recordEdit).toHaveBeenCalledTimes(1)
-    expect(recordEdit).toHaveBeenCalledWith(expect.objectContaining({ changesetId: 'B' }))
+    expect(recordEdit).toHaveBeenCalledWith(expect.objectContaining({
+      anchor: { documentId: 'resource', subjectId: 'entry' },
+      undo: expect.any(Function), redo: expect.any(Function),
+    }))
     expect(render('A').nodes[0]?.children?.[0]?.body).toBe('A still typing')
     expect(render('A').resources[0]?.version).toBe(2)
   })
@@ -311,7 +316,10 @@ describe('Context Asset editing drafts', () => {
     expect(state.updateAssets).toHaveBeenCalledWith(expect.objectContaining({ resourceId: 'resource' }))
     expect(state.render().draftResourceIds).toEqual([])
     expect(state.render().nodes[0]?.children?.[0]?.body).toBe('Retained')
-    expect(state.recordEdit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ changesetId: 'retry' }))
+    expect(state.recordEdit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      anchor: { documentId: 'resource', subjectId: 'entry' },
+      undo: expect.any(Function), redo: expect.any(Function),
+    }))
   })
 
   it('updates the root node label when renaming a resource root asset', async () => {

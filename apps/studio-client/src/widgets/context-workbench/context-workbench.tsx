@@ -59,7 +59,7 @@ type ContextWorkbenchProps = {
   onDeleteNode: (id: string, selectedId?: string) => Promise<string | undefined>
   onCreateResource: (resourceKind: PromptResource['resourceKind']) => Promise<string | undefined>
   onDuplicateResource: (resourceId: string) => Promise<string | undefined>
-  onDeleteResource: (resourceId: string) => Promise<void>
+  onDeleteResource: (resourceId: string, options?: { permanent?: boolean }) => Promise<void>
   onImportResource: (file: File) => Promise<string | undefined>
   onExportResource: (resourceId: string) => Promise<void>
   onReplaceLoreMounts: (source: LoreMountSource, loreResourceIds: string[]) => Promise<void>
@@ -91,6 +91,7 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
   const setTextEditorMode = useStudioLayoutStore(state => state.setTextEditorMode)
   const searchQuery = props.searchQuery
   const [pendingDelete, setPendingDelete] = useState<PromptResource>()
+  const [permanentDelete, setPermanentDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string>()
   const [bindingOpen, setBindingOpen] = useState(false)
@@ -324,8 +325,8 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
     }
   }
 
-  async function handleDeleteResource(resourceId: string) {
-    await props.onDeleteResource(resourceId)
+  async function handleDeleteResource(resourceId: string, options?: { permanent?: boolean }) {
+    await props.onDeleteResource(resourceId, options)
     setInternalSelectedResourceId(current => current === resourceId ? undefined : current)
   }
 
@@ -606,6 +607,7 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
               const resource = loreResources.find(item => item.rootNode.id === id)
               if (!resource) return props.onDeleteNode(id, currentSelectedId)
               setDeleteError(undefined)
+              setPermanentDelete(false)
               setPendingDelete(resource)
               return currentSelectedId
             }}
@@ -707,7 +709,7 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
           setDeleting(true)
           setDeleteError(undefined)
           try {
-            await handleDeleteResource(pendingDelete.id)
+            await handleDeleteResource(pendingDelete.id, { permanent: permanentDelete })
             setPendingDelete(undefined)
           } catch (error) {
             setDeleteError(error instanceof Error ? error.message : String(error))
@@ -717,6 +719,10 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
         }}>{props.t('promptResource.confirmDelete')}</button>
       </>}
     >
+      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'var(--loom-font-size-xs)', color: 'var(--loom-color-text-secondary)', cursor: 'pointer', marginTop: '4px' }}>
+        <input checked={permanentDelete} disabled={deleting} type="checkbox" onChange={event => setPermanentDelete(event.target.checked)} />
+        <span>直接永久删除（跳过回收站，无法恢复）</span>
+      </label>
       {deleteError ? <p role="alert">{deleteError}</p> : null}
     </Dialog>
     </>

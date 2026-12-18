@@ -3,16 +3,13 @@ import { downloadBlob } from '../../../shared/browser/download.js'
 import type { Translator } from '../../../shared/i18n/index.js'
 import { sanitizeFileName } from '../../../shared/lib/text.js'
 import type { PresetToolMount, PresetToolMountInput, PromptResource, PromptResourceArtifact, LoreMount, LoreMountSource } from '../../../entities/index.js'
+import type { HistoryEntry } from '../../edit-history/model/history-model.js'
 
 type UsePromptResourceCommandsInput = {
   api: StudioApi
   t: Translator
   runMutation<T>(action: () => Promise<T>): Promise<T>
-  recordEdit(entry: {
-    label: string
-    changesetId: string
-    anchor?: { documentId: string; subjectId?: string }
-  }): void
+  recordEdit(entry: HistoryEntry): void
   loreMounts: LoreMount[]
   presetToolMounts: PresetToolMount[]
   promptResources: PromptResource[]
@@ -46,11 +43,22 @@ export function usePromptResourceCommands(input: UsePromptResourceCommandsInput)
   }
 
   async function updatePresetMacros(resourceId: string, config: { expectedVersion?: number; macros: Record<string, string>; macroOptions?: import('@loom-studio/shared').MacroOptions }) {
+    const previous = promptResources.find(resource => resource.id === resourceId)
+    const previousMacros = { ...(previous?.macros ?? {}) }
+    const previousMacroOptions = previous?.macroOptions
     const result = await api.promptResources.updateMacros({ resourceId, ...config })
     recordEdit({
+      id: result.mutation.changesetId,
       label: t('history.context.update'),
-      changesetId: result.mutation.changesetId,
       anchor: { documentId: resourceId },
+      undo: async () => {
+        const restored = await api.promptResources.updateMacros({ resourceId, macros: previousMacros, macroOptions: previousMacroOptions })
+        setPromptResources(current => current.map(resource => resource.id === restored.resource.id ? restored.resource : resource))
+      },
+      redo: async () => {
+        const reapplied = await api.promptResources.updateMacros({ resourceId, macros: config.macros, macroOptions: config.macroOptions })
+        setPromptResources(current => current.map(resource => resource.id === reapplied.resource.id ? reapplied.resource : resource))
+      },
     })
     setPromptResources(current => current.map(resource => resource.id === result.resource.id && resource.version <= result.resource.version ? result.resource : resource))
     return { version: result.resource.version, macros: result.resource.macros ?? {}, macroOptions: result.resource.macroOptions }
@@ -63,12 +71,22 @@ export function usePromptResourceCommands(input: UsePromptResourceCommandsInput)
         resourceKind,
         name: resourceKind === 'preset' ? 'New Preset' : resourceKind === 'lore' ? 'New Lore' : 'New Prompt Resource',
       })
-      resourceId = result.resource.id
+      const createdId = result.resource.id
+      resourceId = createdId
       setPromptResources(current => [...current, result.resource])
       recordEdit({
+        id: result.mutation.changesetId,
         label: t('history.context.create'),
-        changesetId: result.mutation.changesetId,
-        anchor: { documentId: result.resource.id, subjectId: result.resource.rootNode.id },
+        anchor: { documentId: createdId, subjectId: result.resource.rootNode.id },
+        undo: async () => {
+          await api.promptResources.delete(createdId)
+          setPromptResources(current => current.filter(resource => resource.id !== createdId))
+          await invalidatePromptResourceState({ resources: true, presetToolMounts: resourceKind === 'preset' })
+        },
+        redo: async () => {
+          await api.trash.restore(createdId)
+          await invalidatePromptResourceState({ resources: true, presetToolMounts: resourceKind === 'preset' })
+        },
       })
       await invalidatePromptResourceState({
         resources: true,
@@ -84,17 +102,28 @@ export function usePromptResourceCommands(input: UsePromptResourceCommandsInput)
     let duplicatedId: string | undefined
     await runMutation(async () => {
       const result = await api.promptResources.duplicate({ resourceId })
-      duplicatedId = result.resource.id
+      const createdId = result.resource.id
+      const isPreset = result.resource.resourceKind === 'preset'
+      duplicatedId = createdId
       setPromptResources(current => [...current, result.resource])
       recordEdit({
+        id: result.mutation.changesetId,
         label: t('history.context.duplicate'),
-        changesetId: result.mutation.changesetId,
-        anchor: { documentId: result.resource.id, subjectId: result.resource.rootNode.id },
+        anchor: { documentId: createdId, subjectId: result.resource.rootNode.id },
+        undo: async () => {
+          await api.promptResources.delete(createdId)
+          setPromptResources(current => current.filter(resource => resource.id !== createdId))
+          await invalidatePromptResourceState({ resources: true, loreMounts: isPreset, presetToolMounts: isPreset })
+        },
+        redo: async () => {
+          await api.trash.restore(createdId)
+          await invalidatePromptResourceState({ resources: true, loreMounts: isPreset, presetToolMounts: isPreset })
+        },
       })
       await invalidatePromptResourceState({
         resources: true,
-        loreMounts: result.resource.resourceKind === 'preset',
-        presetToolMounts: result.resource.resourceKind === 'preset',
+        loreMounts: isPreset,
+        presetToolMounts: isPreset,
       })
     }).catch(error => {
       if (!duplicatedId) throw error
@@ -102,10 +131,10 @@ export function usePromptResourceCommands(input: UsePromptResourceCommandsInput)
     return duplicatedId
   }
 
-  async function deletePromptResource(resourceId: string): Promise<void> {
+  async function deletePromptResource(resourceId: string, options?: { permanent?: boolean }): Promise<void> {
     let deleted = false
     await runMutation(async () => {
-      await api.promptResources.delete(resourceId)
+      await api.promptResources.delete(resourceId, options)
       deleted = true
       setPromptResources(current => current.filter(resource => resource.id !== resourceId))
       await invalidatePromptResourceState({ resources: true, loreMounts: true, presetToolMounts: true })
@@ -160,12 +189,22 @@ export function usePromptResourceCommands(input: UsePromptResourceCommandsInput)
       }
       const baseName = file.name.replace(/\.[^/.]+$/, '').trim()
       const result = await api.promptResources.import(artifact, baseName || undefined)
-      resourceId = result.resource.id
+      const createdId = result.resource.id
+      resourceId = createdId
       setPromptResources(current => [...current, result.resource])
       recordEdit({
+        id: result.mutation.changesetId,
         label: t('history.context.create'),
-        changesetId: result.mutation.changesetId,
-        anchor: { documentId: result.resource.id, subjectId: result.resource.rootNode.id },
+        anchor: { documentId: createdId, subjectId: result.resource.rootNode.id },
+        undo: async () => {
+          await api.promptResources.delete(createdId)
+          setPromptResources(current => current.filter(resource => resource.id !== createdId))
+          await invalidatePromptResourceState({ resources: true, loreMounts: true })
+        },
+        redo: async () => {
+          await api.trash.restore(createdId)
+          await invalidatePromptResourceState({ resources: true, loreMounts: true })
+        },
       })
       await invalidatePromptResourceState({ resources: true, loreMounts: true })
     }).catch(error => {

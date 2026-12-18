@@ -60,6 +60,22 @@ export type StorageGroup = {
   action: string
   items: Array<{ name: string; description?: string; bytes: number; count?: number }>
 }
+export type DashboardBackupEntry = {
+  filename: string
+  path: string
+  sizeBytes: number
+  kind: 'auto' | 'manual' | 'migration'
+  createdAt: string
+}
+export type DashboardTrashEntityKind = 'card' | 'preset' | 'lore' | 'timeline'
+export type DashboardTrashItem = {
+  id: string
+  entityKind: DashboardTrashEntityKind
+  entityId: string
+  displayName: string
+  deletedAt: string
+  expiresAt: string
+}
 export type DashboardSnapshot = {
   ready?: boolean
   rangeLabel: string
@@ -70,6 +86,8 @@ export type DashboardSnapshot = {
   storageUpdatedAt: string
   diskFreeBytes?: number
   resources?: Array<{ id: string; label: string; count: number; unit: string; detail?: string }>
+  backups?: DashboardBackupEntry[]
+  trash?: DashboardTrashItem[]
   collectionStartedAt?: string
   notices?: string[]
 }

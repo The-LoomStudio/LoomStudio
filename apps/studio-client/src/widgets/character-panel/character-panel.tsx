@@ -50,7 +50,7 @@ type CharacterPanelProps = {
   onResourceDirectoryOpenChange?(open: boolean): void
   onRefreshCards?(): Promise<unknown>
   onImportCards(files: File[]): Promise<void>
-  onDeleteCards(cardIds: string[], options?: { includePlayData?: boolean; includePromptResources?: boolean }): Promise<void>
+  onDeleteCards(cardIds: string[], options?: { includePlayData?: boolean; includePromptResources?: boolean; permanent?: boolean }): Promise<void>
   onPreviewCardDeletion(cardId: string): Promise<{ timelines: Array<{ id: string }> }>
   onSelectCard(cardId: string): void
   onPreviewCard(cardId: string): void
@@ -90,6 +90,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>()
   const [includePlayData, setIncludePlayData] = useState(true)
   const [includePromptResources, setIncludePromptResources] = useState(true)
+  const [permanentDelete, setPermanentDelete] = useState(false)
   const [exportCard, setExportCard] = useState<CharacterCardSummary>()
   const [profileTab, setProfileTab] = useState<'profile' | 'attachments'>(() => props.resourceDirectoryOpen ? 'attachments' : 'profile')
   const characterPanelRef = useRef<HTMLDivElement>(null)
@@ -199,6 +200,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
   useEffect(() => {
     setIncludePlayData(true)
     setIncludePromptResources(true)
+    setPermanentDelete(false)
   }, [pendingDeleteIds])
   const deletionPreview = useQuery({
     queryKey: ['card-delete-preview', props.endpoint, pendingDeleteIds],
@@ -349,7 +351,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
       setPendingDeleteIds(undefined)
       return
     }
-    await props.onDeleteCards(cardIds, { includePlayData, includePromptResources })
+    await props.onDeleteCards(cardIds, { includePlayData, includePromptResources, permanent: permanentDelete })
     organization.removeCards(cardIds)
     setSelectedCardIds(current => new Set([...current].filter(cardId => !cardIds.includes(cardId))))
     setPendingDeleteIds(undefined)
@@ -465,6 +467,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
         count={pendingDeleteIds?.length ?? 0}
         includePlayData={includePlayData}
         includePromptResources={includePromptResources}
+        permanent={permanentDelete}
         open={Boolean(pendingDeleteIds)}
         timelineCount={deletionPreview.data ?? 0}
         previewReady={deletionPreview.isSuccess && !deletionPreview.isFetching}
@@ -475,6 +478,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
         onConfirm={() => void confirmDelete().catch(() => undefined)}
         onIncludePlayDataChange={setIncludePlayData}
         onIncludePromptResourcesChange={setIncludePromptResources}
+        onPermanentChange={setPermanentDelete}
       />
     </>
   )

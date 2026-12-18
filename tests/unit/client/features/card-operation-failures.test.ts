@@ -353,7 +353,7 @@ describe('Card operation failure propagation', () => {
     const current = render()
     expect(current.cards.map(card => card.id)).toEqual(['other'])
     expect(current.selectedCardId).toBe(selectedId === 'deleted' ? undefined : 'other')
-    expect(recordEdit).toHaveBeenCalledWith(expect.objectContaining({ changesetId: 'delete-commit' }))
+    expect(recordEdit).toHaveBeenCalledWith(expect.objectContaining({ label: expect.any(String), undo: expect.any(Function), redo: expect.any(Function) }))
     expect(deleteMany).toHaveBeenCalledTimes(1)
   })
 
@@ -378,7 +378,7 @@ describe('Card operation failure propagation', () => {
     expect(current.selectedCardDetails).toEqual(card)
     expect(current.selectedCard).toMatchObject({ id: card.id, version: 1, name: card.name })
     expect(current.cards[0]).not.toHaveProperty('opening')
-    expect(recordEdit).toHaveBeenCalledWith(expect.objectContaining({ changesetId: 'create-commit' }))
+    expect(recordEdit).toHaveBeenCalledWith(expect.objectContaining({ label: expect.any(String), undo: expect.any(Function), redo: expect.any(Function) }))
     expect(create).toHaveBeenCalledTimes(1)
   })
 
