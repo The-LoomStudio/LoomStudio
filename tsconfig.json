@@ -2,7 +2,6 @@
   "files": [],
   "references": [
     { "path": "./apps/studio-server" },
-    { "path": "./apps/studio-client" },
     { "path": "./packages/shared" },
     { "path": "./packages/logging" },
     { "path": "./packages/ai-gateway" },

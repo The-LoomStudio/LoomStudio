@@ -43,7 +43,11 @@ function project(resource: PromptResource, loreMounts: AuthoringResource['loreMo
     ...(resource.resourceKind === 'preset' ? { loreMounts: loreMounts ?? [], toolMounts: toolMounts ?? [] } : {}),
   })
 }
-export function createResourceAuthoringRuntimeMethods(ctx: Context) {
+export function createResourceAuthoringRuntimeMethods(ctx: Context): {
+  captureResourceAuthoring(input: { resourceId: string }): Promise<{ resource: AuthoringResource; version: number; digest: string }>
+  diffResourceAuthoring(input: AuthoringApplyInput): Promise<{ changes: Array<{ resourceId: string; kind: 'create' | 'update' | 'unchanged'; before?: AuthoringResource; after: AuthoringResource }> }>
+  applyResourceAuthoring(input: AuthoringApplyInput, context?: RuntimeRequestContext): Promise<{ resources: Array<{ resource: AuthoringResource; version: number; digest: string }> }>
+} {
   async function capture(resourceId: string) {
     const stored = await ctx.promptResources.getResource(resourceId)
     if (!stored) throw new Error(`Prompt resource not found: ${resourceId}`)

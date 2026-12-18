@@ -130,9 +130,19 @@ type ExtensionConnectionsTrpc = {
   }
 }
 
-export type StudioApi = ReturnType<typeof createStudioApi>
+type PlainPromise<T> = T extends (...args: infer A) => Promise<infer R>
+  ? (...args: A) => Promise<R>
+  : T extends Record<string, unknown>
+    ? { [K in keyof T]: PlainPromise<T[K]> }
+    : T
 
-export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient()) {
+export type StudioApi = PlainPromise<ReturnType<typeof createStudioApiImpl>>
+
+export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient()): StudioApi {
+  return createStudioApiImpl(trpc)
+}
+
+function createStudioApiImpl(trpc: StudioTrpcClient = createStudioTrpcClient()) {
   const extensionConnectionsTrpc = trpc.application as unknown as ExtensionConnectionsTrpc
   const providerProfiles = {
     list: (input?: { cursor?: string; limit?: number }) => trpc.application['listProviderProfiles'].query((input ?? {})),
