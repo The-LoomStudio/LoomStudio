@@ -71,7 +71,6 @@ type PromptRuntimeContext = Pick<ApplicationRuntimeContext,
   | 'now'
   | 'promptResources'
   | 'states'
-  | 'trash'
 >
 
 export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
@@ -196,40 +195,45 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
 
     deletePromptResource: async (input: DeletePromptResourceInput, requestContext?: RuntimeRequestContext): Promise<DeletePromptResourceResult> => {
       const resource = await readMappedResource(ctx.promptResources, input.resourceId)
-      const trashPayload = !input.permanent && (resource.resourceKind === 'preset' || resource.resourceKind === 'lore')
-        ? {
-            entityKind: resource.resourceKind as 'preset' | 'lore',
-            entityId: resource.id,
-            displayName: resource.rootNode.label || (resource.resourceKind === 'preset' ? '未命名预设' : '未命名 Lore'),
-            payloadJson: JSON.stringify({
-              format: 'loom.promptResource',
-              schemaVersion: 2,
-              resourceKind: resource.resourceKind,
-              rootNode: resource.rootNode,
-              ...(resource.metadata ? { metadata: structuredClone(resource.metadata) } : {}),
-              ...(resource.macros !== undefined ? { macros: structuredClone(resource.macros) } : {}),
-              ...(resource.macroOptions !== undefined ? { macroOptions: structuredClone(resource.macroOptions) } : {}),
-              ...(resource.useCardLore !== undefined ? { useCardLore: resource.useCardLore } : {}),
-              ...(resource.useCardText !== undefined ? { useCardText: resource.useCardText } : {}),
-              ...(resource.useGlobalLore !== undefined ? { useGlobalLore: resource.useGlobalLore } : {}),
-              ...(resource.useGlobalText !== undefined ? { useGlobalText: resource.useGlobalText } : {}),
-              ...(resource.textUses !== undefined ? { textUses: structuredClone(resource.textUses) } : {}),
-            }),
-            metadata: { resourceKind: resource.resourceKind },
-          }
-        : null
-      if (resource.resourceKind === 'lore') {
-        const result = await ctx.promptResources.deleteResource({
+      if (!input.permanent && (resource.resourceKind === 'preset' || resource.resourceKind === 'lore')) {
+        const deletedAt = ctx.now()
+        const transaction = await ctx.dataEngine.transact({
           ...promptResourceWriteContext(requestContext),
           reason: 'application.deletePromptResource',
-          resourceId: resource.id,
-          expectedVersion: resource.version,
+        }, async dataTx => {
+          dataTx.database.prepare(`
+            UPDATE prompt_resources
+            SET version = version + 1, updated_at = ?, tombstoned = 1, deleted_at = ?, deleted_by_json = ?, delete_reason = ?
+            WHERE id = ? AND tombstoned = 0
+          `).run(deletedAt, deletedAt, JSON.stringify(dataTx.actor), dataTx.reason ?? null, resource.id)
+          dataTx.recordOperations([{
+            store: 'prompt-resources',
+            kind: 'delete',
+            entityId: resource.id,
+            entityType: 'prompt-resource',
+          }])
         })
-        if (trashPayload) await ctx.trash.put(trashPayload)
         return {
           deleted: true as const,
           detachedReferences: { presets: 0, cards: 0, timelines: 0 },
-          mutation: { changesetId: result.commit.changesetId },
+          mutation: { changesetId: transaction.commit.changesetId },
+        }
+      }
+      if (resource.resourceKind === 'lore') {
+        const transaction = await ctx.dataEngine.transact({
+          ...promptResourceWriteContext(requestContext),
+          reason: 'application.deletePromptResource',
+        }, async dataTx => {
+          ctx.promptResources.transaction(dataTx).deleteResource({
+            resourceId: resource.id,
+            expectedVersion: resource.version,
+          })
+          dataTx.database.prepare('UPDATE prompt_resources SET deleted_at = NULL WHERE id = ?').run(resource.id)
+        })
+        return {
+          deleted: true as const,
+          detachedReferences: { presets: 0, cards: 0, timelines: 0 },
+          mutation: { changesetId: transaction.commit.changesetId },
         }
       }
       const ownedScripts = resource.resourceKind === 'preset'
@@ -249,10 +253,11 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
         return await documentParticipant.participateTransaction(dataTx, async documents => {
           for (const mount of adoptedScripts) await documents.delete({ id: mount.id, expectedVersion: mount.version })
           for (const script of ownedScripts) await documents.delete({ id: script.id, expectedVersion: script.version })
-          return { deleted: resourceTx.deleteResource({ resourceId: input.resourceId, expectedVersion: resource.version }) }
+          const deleted = resourceTx.deleteResource({ resourceId: input.resourceId, expectedVersion: resource.version })
+          dataTx.database.prepare('UPDATE prompt_resources SET deleted_at = NULL WHERE id = ?').run(input.resourceId)
+          return { deleted }
         }, { allowEmpty: true })
       })
-      if (trashPayload) await ctx.trash.put(trashPayload)
       return {
         deleted: true as const,
         detachedReferences: {

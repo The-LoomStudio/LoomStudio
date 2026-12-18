@@ -3,8 +3,8 @@ import { createObservedAiGateway } from '../observability/gateway.js'
 import type { ObservationStore } from '../observability/types.js'
 import { createNarrativeActivityRegistry } from '../extensions/narrative-activity.js'
 import { createExtensionReadonlyFilesRegistry } from '../extensions/readonly-files.js'
-import type { AgentCheckpointStore, AgentStore, NarrativeStore, PromptResourceStore, StateStore, NarrativeSwipeStore, TrashStore, WorkspaceStore } from '../data/index.js'
-import { createAgentCheckpointStore, createStateStore, createTrashStore, createWorkspaceStore, createNarrativeSwipeStore } from '../data/index.js'
+import type { AgentCheckpointStore, AgentStore, NarrativeStore, PromptResourceStore, StateStore, NarrativeSwipeStore, WorkspaceStore } from '../data/index.js'
+import { createAgentCheckpointStore, createStateStore, createWorkspaceStore, createNarrativeSwipeStore } from '../data/index.js'
 import {
   createAiGatewayCapabilityRegistry,
   createOfficialProviderAdapterRegistry,
@@ -88,7 +88,6 @@ export type ApplicationRuntimeContext = {
   workspaces: WorkspaceStore
   states: StateStore
   swipes: NarrativeSwipeStore
-  trash: TrashStore
   agentCheckpoints: AgentCheckpointStore
   sourceArtifacts?: SourceArtifactStorage
   mediaAssets?: MediaAssetLookup
@@ -124,7 +123,6 @@ export function createApplicationRuntimeContext(options: ApplicationRuntimeOptio
     now: runtimeNow,
   })
   const swipes = createNarrativeSwipeStore({ engine: options.dataEngine, createId: runtimeCreateId, now: runtimeNow })
-  const trash = createTrashStore({ engine: options.dataEngine, createId: runtimeCreateId, now: runtimeNow })
   const agentCheckpoints = createAgentCheckpointStore({ engine: options.dataEngine, createId: runtimeCreateId, now: runtimeNow })
   const narrativeActivity = createNarrativeActivityRegistry(options.dataEngine, options.runtimeLogger)
   const extensionReadonlyFiles = createExtensionReadonlyFilesRegistry()
@@ -209,7 +207,6 @@ export function createApplicationRuntimeContext(options: ApplicationRuntimeOptio
     workspaces,
     states,
     swipes,
-    trash,
     agentCheckpoints,
     sourceArtifacts: options.sourceArtifacts,
     mediaAssets: options.mediaAssets,

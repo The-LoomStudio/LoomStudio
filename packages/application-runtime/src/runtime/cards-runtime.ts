@@ -78,7 +78,7 @@ import {
 
 type CardsRuntimeContext = Pick<ApplicationRuntimeContext,
   | 'agents' | 'blobs' | 'createId' | 'dataEngine' | 'documents' | 'exportExtensionArchive' | 'mediaAssets' | 'narratives'
-  | 'now' | 'promptResources' | 'sourceArtifacts' | 'states' | 'trash' | 'withCardDeletion' | 'withCardDeletions'
+  | 'now' | 'promptResources' | 'sourceArtifacts' | 'states' | 'withCardDeletion' | 'withCardDeletions'
 >
 
 async function deleteCardDocuments(
@@ -129,28 +129,6 @@ async function deleteCards(
       const cards = await Promise.all(cardIds.map(cardId =>
         readDocument<CardSourceContent>(ctx.documents, cardId, applicationDocumentTypes.cardSource),
       ))
-      const trashSnapshots: Array<{ cardId: string; displayName: string; payloadJson: string; metadata: Record<string, unknown> }> = []
-      if (!input.permanent) {
-        for (const card of cards) {
-          try {
-            const artifact = await exportCardArtifact({
-              cardId: card.id,
-              documents: ctx.documents,
-              promptResources: ctx.promptResources,
-              blobs: ctx.blobs,
-              exportExtensionArchive: ctx.exportExtensionArchive,
-            })
-            trashSnapshots.push({
-              cardId: card.id,
-              displayName: artifact.card.name || '未命名角色',
-              payloadJson: JSON.stringify(artifact),
-              metadata: { artifactId: artifact.artifactId, promptResourceCount: artifact.contextAssets?.length ?? 0 },
-            })
-          } catch {
-            // Do not block deletion if a broken card cannot be exported to Trash
-          }
-        }
-      }
       const timelinesByCard = new Map<string, NarrativeTimeline[]>()
       for (const card of cards) {
         timelinesByCard.set(card.id, ctx.narratives ? await listAllCardTimelines(ctx, card.id) : [])
@@ -219,6 +197,52 @@ async function deleteCards(
         }
       }
 
+      if (!input.permanent) {
+        const deletedAt = ctx.now()
+        const result = await ctx.dataEngine.transact(
+          narrativeWriteContext(requestContext, 'application.deleteCards'),
+          async dataTx => {
+            assertSnapshot()
+            const actorJson = JSON.stringify(dataTx.actor)
+            const ops: Array<{ store: string; kind: 'delete'; entityId: string; entityType: string }> = []
+            if (input.includePlayData) {
+              for (const timelines of timelinesByCard.values()) {
+                for (const timeline of timelines) {
+                  dataTx.database.prepare(`
+                    UPDATE narrative_timelines
+                    SET tombstoned = 1, deleted_at = ?, deleted_by_json = ?, delete_reason = ?, updated_at = ?
+                    WHERE id = ? AND tombstoned = 0
+                  `).run(deletedAt, actorJson, dataTx.reason ?? null, deletedAt, timeline.id)
+                  deletedSessionIds.add(timeline.id)
+                  ops.push({ store: 'narrative', kind: 'delete', entityId: timeline.id, entityType: 'narrative.timeline' })
+                }
+              }
+            }
+            if (input.includePromptResources) {
+              for (const resource of targetResources.values()) {
+                if (!retainedResources.has(resource.id)) {
+                  dataTx.database.prepare(`
+                    UPDATE prompt_resources
+                    SET version = version + 1, updated_at = ?, tombstoned = 1, deleted_at = ?, deleted_by_json = ?, delete_reason = ?
+                    WHERE id = ? AND tombstoned = 0
+                  `).run(deletedAt, deletedAt, actorJson, dataTx.reason ?? null, resource.id)
+                  ops.push({ store: 'prompt-resources', kind: 'delete', entityId: resource.id, entityType: 'prompt-resource' })
+                }
+              }
+            }
+            for (const card of cards) {
+              dataTx.database.prepare('UPDATE cards SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL')
+                .run(deletedAt, deletedAt, card.id)
+              ops.push({ store: 'documents', kind: 'delete', entityId: card.id, entityType: applicationDocumentTypes.cardSource })
+            }
+            dataTx.recordOperations(ops)
+            return true as const
+          },
+        )
+        forgetDeletedSessionSummaries(ctx.agents, deletedSessionIds)
+        return { cardIds, deleted: true, mutation: { changesetId: result.commit.changesetId } }
+      }
+
       const documentParticipant = requireDocumentParticipant(ctx)
       const result = await ctx.dataEngine.transact(
         narrativeWriteContext(requestContext, 'application.deleteCards'),
@@ -232,6 +256,7 @@ async function deleteCards(
             for (const timelines of timelinesByCard.values()) {
               for (const timeline of timelines) {
                 narrativeTx!.deleteTimeline({ timelineId: timeline.id })
+                dataTx.database.prepare('UPDATE narrative_timelines SET deleted_at = NULL WHERE id = ?').run(timeline.id)
                 deletedSessionIds.add(timeline.id)
                 await tombstoneExtensionStorageScope(documents, { kind: 'agent-session', agentSessionId: timeline.id })
                 if (ctx.agents) {
@@ -265,6 +290,7 @@ async function deleteCards(
             for (const resource of targetResources.values()) {
               if (!retainedResources.has(resource.id)) {
                 resourceTx.deleteResource({ resourceId: resource.id, expectedVersion: resource.version })
+                dataTx.database.prepare('UPDATE prompt_resources SET deleted_at = NULL WHERE id = ?').run(resource.id)
               }
             }
             for (const card of cards) {
@@ -300,15 +326,6 @@ async function deleteCards(
         }, { allowEmpty: true }),
       )
       forgetDeletedSessionSummaries(ctx.agents, deletedSessionIds)
-      for (const snapshot of trashSnapshots) {
-        await ctx.trash.put({
-          entityKind: 'card',
-          entityId: snapshot.cardId,
-          displayName: snapshot.displayName,
-          payloadJson: snapshot.payloadJson,
-          metadata: snapshot.metadata,
-        })
-      }
       return { cardIds, deleted: true, mutation: { changesetId: result.commit.changesetId } }
     } finally {
       subscription.dispose()

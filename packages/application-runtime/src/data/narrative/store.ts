@@ -931,7 +931,7 @@ function readTimeline(database: DatabaseSync, id: string, includeDeleted = false
   `).get(id)
   if (!row) return null
   const timeline = timelineFromRow(row)
-  if (timeline.deletedAt && !includeDeleted) return null
+  if (Number((row as Record<string, unknown>).tombstoned) === 1 && !includeDeleted) return null
   return timeline
 }
 

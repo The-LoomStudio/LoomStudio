@@ -52,6 +52,7 @@ describe('Safety Net: 30-day Trash for high-value creative entities', () => {
 
       const restoredCard = await h.runtime.restoreTrashItem({ id: afterCardDelete.items[0]!.id })
       expect(restoredCard.restored).toBe(true)
+      expect(restoredCard.restoredEntityId).toBe(createdCard.card.id)
       expect((await h.runtime.getCard({ cardId: restoredCard.restoredEntityId })).card.name).toBe('Lyra')
       expect((await h.runtime.listTrash({ entityKind: 'card' })).items).toHaveLength(0)
 
@@ -65,6 +66,7 @@ describe('Safety Net: 30-day Trash for high-value creative entities', () => {
       expect(promptTrash.items.map(i => i.entityKind).sort()).toEqual(['lore', 'preset'])
       for (const item of promptTrash.items) {
         const res = await h.runtime.restoreTrashItem({ id: item.id })
+        expect(res.restoredEntityId).toBe(item.entityId)
         const loaded = await h.runtime.getPromptResource({ resourceId: res.restoredEntityId })
         expect(loaded.resource.rootNode.label).toBe(item.displayName)
       }
@@ -83,6 +85,7 @@ describe('Safety Net: 30-day Trash for high-value creative entities', () => {
       expect(timelineTrash.items[0]?.displayName).toBe('Voyage Log')
 
       const restoredTimeline = await h.runtime.restoreTrashItem({ id: timelineTrash.items[0]!.id })
+      expect(restoredTimeline.restoredEntityId).toBe(timeline.timeline.id)
       const loadedTimeline = await h.runtime.getNarrativeTimeline({ timelineId: restoredTimeline.restoredEntityId })
       expect(loadedTimeline.timeline.title).toBe('Voyage Log')
       expect((await h.runtime.listTrash({ entityKind: 'timeline' })).items).toHaveLength(0)

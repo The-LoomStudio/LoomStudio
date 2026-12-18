@@ -278,10 +278,6 @@ export type {
 } from './extensions/portable-payload-types.js'
 
 export type {
-  TrashEntityKind,
-  TrashItemRecord,
-  TrashItemSummary,
-  TrashStore,
   AgentRunCheckpointGroup,
   AgentRunCheckpointRecord,
   AgentRunCheckpointEntitySummary,
@@ -290,7 +286,10 @@ export type {
   CheckpointOperation,
 } from './data/index.js'
 
+export { DEFAULT_TRASH_RETENTION_DAYS } from './runtime/trash-runtime.js'
 export type {
+  TrashEntityKind,
+  TrashItemSummary,
   ListTrashInput,
   ListTrashResult,
   RestoreTrashItemInput,

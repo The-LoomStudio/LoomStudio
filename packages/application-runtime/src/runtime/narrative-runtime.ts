@@ -65,10 +65,9 @@ import {
   tombstoneExtensionStorageScope,
 } from './context.js'
 import { executeDocumentMutation } from '../foundation/mutation.js'
-import { archiveTimelineToTrash } from './trash-runtime.js'
 
 type NarrativeRuntimeContext = Pick<ApplicationRuntimeContext,
-  'swipes' | 'workspaces' | 'blobs' | 'mediaAssets' | 'agents' | 'createId' | 'dataEngine' | 'documents' | 'narratives' | 'narrativeActivity' | 'narrativeContext' | 'now' | 'promptResources' | 'stateContributions' | 'states' | 'timelineArchiveParticipants' | 'trash'
+  'swipes' | 'workspaces' | 'blobs' | 'mediaAssets' | 'agents' | 'createId' | 'dataEngine' | 'documents' | 'narratives' | 'narrativeActivity' | 'narrativeContext' | 'now' | 'promptResources' | 'stateContributions' | 'states' | 'timelineArchiveParticipants'
 >
 
 export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
@@ -569,24 +568,38 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
     },
 
     deleteNarrativeTimeline: async (input: DeleteNarrativeTimelineInput, requestContext?: RuntimeRequestContext): Promise<DeleteNarrativeTimelineResult> => {
-      let trashArchive: TimelineArchive | null = null
-      if (!input.permanent) {
-        try {
-          const exported = await methods.exportTimelineArchive({ timelineId: input.timelineId })
-          trashArchive = exported.archive
-        } catch {
-          // Do not block timeline deletion if archive export fails
-        }
-      }
-      const deletedSessionIds = new Set<string>()
+      const deletedSessionIds = new Set<string>([input.timelineId])
       const narratives = requireNarratives(ctx)
+      if (!input.permanent) {
+        const existing = await narratives.getTimeline(input.timelineId)
+        if (!existing) throw new Error(`Narrative timeline not found: ${input.timelineId}`)
+        const deletedAt = ctx.now()
+        const result = await ctx.dataEngine.transact(
+          narrativeWriteContext(requestContext, 'application.deleteNarrativeTimeline'),
+          async dataTx => {
+            dataTx.database.prepare(`
+              UPDATE narrative_timelines
+              SET tombstoned = 1, deleted_at = ?, deleted_by_json = ?, delete_reason = ?, updated_at = ?
+              WHERE id = ? AND tombstoned = 0
+            `).run(deletedAt, JSON.stringify(dataTx.actor), dataTx.reason ?? null, deletedAt, input.timelineId)
+            dataTx.recordOperations([{
+              store: 'narrative',
+              kind: 'delete',
+              entityId: input.timelineId,
+              entityType: 'narrative.timeline',
+            }])
+          },
+        )
+        forgetDeletedSessionSummaries(ctx.agents, deletedSessionIds)
+        return { deleted: true as const, mutation: { changesetId: result.commit.changesetId } }
+      }
       const scope = await ctx.states.getScope({ kind: 'timeline', ownerId: input.timelineId })
       const documentParticipant = requireDocumentParticipant(ctx)
       const result = await ctx.dataEngine.transact(
         narrativeWriteContext(requestContext, 'application.deleteNarrativeTimeline'),
         async dataTx => documentParticipant.participateTransaction(dataTx, async documents => {
           const timeline = narratives.transaction(dataTx).deleteTimeline(input)
-          deletedSessionIds.add(input.timelineId)
+          dataTx.database.prepare('UPDATE narrative_timelines SET deleted_at = NULL WHERE id = ?').run(input.timelineId)
           await tombstoneExtensionStorageScope(documents, { kind: 'agent-session', agentSessionId: input.timelineId })
           if (ctx.agents) {
             const agents = ctx.agents.transaction(dataTx)
@@ -618,9 +631,6 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
         }, { allowEmpty: true }),
       )
       forgetDeletedSessionSummaries(ctx.agents, deletedSessionIds)
-      if (trashArchive) {
-        await archiveTimelineToTrash(ctx, trashArchive)
-      }
       return { deleted: true as const, mutation: { changesetId: result.commit.changesetId } }
     },
 

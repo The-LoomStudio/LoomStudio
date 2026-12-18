@@ -6,15 +6,6 @@ export * from './state/definition-queries.js'
 export * from './workspace/store.js'
 export { createStatisticsStore, recordUserInteraction } from './statistics/store.js'
 export type { StatisticsStore, StatisticsRange, UsageIdentity, UsageTotals } from './statistics/store.js'
-export { createTrashStore, DEFAULT_TRASH_RETENTION_DAYS } from './trash/store.js'
-export type {
-  TrashStore,
-  TrashEntityKind,
-  TrashItemSummary,
-  TrashItemRecord,
-  PutTrashItemInput,
-  ListTrashItemsInput,
-} from './trash/store.js'
 export {
   createAgentCheckpointStore,
   MAX_AGENT_CHECKPOINT_RUNS,

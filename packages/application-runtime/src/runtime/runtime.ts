@@ -52,6 +52,7 @@ export function createApplicationRuntime(options: ApplicationRuntimeOptions): Ap
   const agentsRuntime = createAgentsRuntimeMethods(ctx)
   const narrativeRuntime = createNarrativeRuntimeMethods(ctx)
   const promptRuntime = createPromptRuntimeMethods(ctx)
+  const trashRuntime = createTrashRuntimeMethods(ctx)
   const runs = createAgentRunService(agentsRuntime)
 
   return {
@@ -95,7 +96,7 @@ export function createApplicationRuntime(options: ApplicationRuntimeOptions): Ap
         })
       }
       await refreshAgentToolRegistry(ctx)
-      await ctx.trash.purgeExpired()
+      await trashRuntime.purgeExpiredTrash()
       await ctx.agentCheckpoints.prune()
     },
 
@@ -104,10 +105,7 @@ export function createApplicationRuntime(options: ApplicationRuntimeOptions): Ap
     ...createStateMigrationMethods(ctx),
     ...createResourceAuthoringRuntimeMethods(ctx),
     ...narrativeRuntime,
-    ...createTrashRuntimeMethods(ctx, {
-      importPromptResource: promptRuntime.importPromptResource,
-      importTimelineArchive: narrativeRuntime.importTimelineArchive,
-    }),
+    ...trashRuntime,
     ...createAgentCheckpointsRuntimeMethods(ctx),
     ...createSwipeRuntimeMethods(ctx),
     ...agentsRuntime,

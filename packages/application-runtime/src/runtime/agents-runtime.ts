@@ -136,7 +136,6 @@ type AgentsRuntimeContext = Pick<ApplicationRuntimeContext,
   | 'mediaAssets'
   | 'states'
   | 'swipes'
-  | 'trash'
   | 'onStateChanged'
 >
 

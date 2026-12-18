@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS cards (
   content_json TEXT NOT NULL,
   meta_json TEXT NOT NULL,
   owner_extension_id TEXT,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  deleted_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_cards_artifact_id ON cards(artifact_id);
 CREATE INDEX IF NOT EXISTS idx_cards_updated_at ON cards(updated_at);
@@ -76,6 +77,15 @@ CREATE TABLE IF NOT EXISTS loom_scripts (
 );
 CREATE INDEX IF NOT EXISTS idx_loom_scripts_owner ON loom_scripts(owner_kind, owner_id);
   `)
+  const cardCols = new Set(
+    (database.prepare('PRAGMA table_info(cards)').all() as Array<{ name?: string }>)
+      .map(row => row.name)
+      .filter((name): name is string => typeof name === 'string'),
+  )
+  if (!cardCols.has('deleted_at')) {
+    database.exec('ALTER TABLE cards ADD COLUMN deleted_at TEXT')
+  }
+  database.exec('CREATE INDEX IF NOT EXISTS idx_cards_deleted_at ON cards(deleted_at)')
 }
 
 export function migrateDocumentsToPromotedTables(database: DatabaseSync): {
@@ -278,8 +288,9 @@ export function upsertPromotedDocument(database: DatabaseSync, document: Documen
 
 export function getPromotedDocumentById(database: DatabaseSync, id: string): DocumentRecord | undefined {
   for (const [docType, table] of PROMOTED_ENTRIES) {
+    const activeFilter = table === 'cards' ? ' AND deleted_at IS NULL' : ''
     const row = database
-      .prepare(`SELECT id, version, content_json, meta_json FROM ${table} WHERE id = ?`)
+      .prepare(`SELECT id, version, content_json, meta_json FROM ${table} WHERE id = ?${activeFilter}`)
       .get(id) as { id: string; version: number; content_json: string; meta_json: string } | undefined
     if (row) {
       return {
@@ -307,6 +318,7 @@ export function listPromotedDocuments(
   const table = PROMOTED_ENTITY_TABLES[type]
   const page = readDocumentPage(input)
   const clauses: string[] = ['rowid > ?']
+  if (table === 'cards') clauses.push('deleted_at IS NULL')
   const values: Array<string | number> = [page.after]
 
   if (input?.ownerExtensionId) {
@@ -368,7 +380,7 @@ export function listAllTablesDocuments(
   const unionParts: string[] = [
     `SELECT id, type, version, content_json, meta_json, owner_extension_id FROM documents`,
     ...PROMOTED_ENTRIES.map(([docType, table]) =>
-      `SELECT id, '${docType}' AS type, version, content_json, meta_json, owner_extension_id FROM ${table}`,
+      `SELECT id, '${docType}' AS type, version, content_json, meta_json, owner_extension_id FROM ${table}${table === 'cards' ? ' WHERE deleted_at IS NULL' : ''}`,
     ),
   ]
 
@@ -405,7 +417,7 @@ export function listCardBindingsFromCardsTable(
   return database.prepare(`
     SELECT id, name
     FROM cards
-    WHERE EXISTS (
+    WHERE deleted_at IS NULL AND EXISTS (
       SELECT 1 FROM json_each(cards.content_json, '$.promptResourceIds')
       WHERE json_each.type = 'text' AND json_each.value = ?
     )

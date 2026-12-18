@@ -1,16 +1,15 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { ApplicationRuntimeContext } from '../foundation/application-context.js'
-import type {
-  AgentRunCheckpointGroup,
-  AgentRunCheckpointRecord,
-  CheckpointEntityKind,
-  CheckpointOperation,
-  PromptResource,
-  PromptResourceMutation,
-  PromptResourceTreeNode,
+import {
+  PromptResourceStoreError,
+  type AgentRunCheckpointGroup,
+  type AgentRunCheckpointRecord,
+  type CheckpointEntityKind,
+  type CheckpointOperation,
+  type PromptResource,
 } from '../data/index.js'
 import type { PromptResourceContent, PromptResourceNode, RuntimeRequestContext } from '../types.js'
-import { fromStoredResource, toStoredNodeDraft, toStoredResourceInput } from '../prompt/prompt-resource-mapper.js'
+import { fromStoredResource, toStoredResourceInput } from '../prompt/prompt-resource-mapper.js'
 import { promptResourceWriteContext } from './context.js'
 
 type AgentCheckpointsRuntimeContext = Pick<ApplicationRuntimeContext,
@@ -80,31 +79,12 @@ export type RestoreAgentRunCheckpointResult =
     }>
   }
 
-type FlatNode<T> = {
-  node: T
-  parentId: string | null
-  orderIndex: number
-}
-
 function flattenPromptNodes(
   root: PromptResourceNode,
-  parentId: string | null = null,
-  orderIndex = 0,
-  out = new Map<string, FlatNode<PromptResourceNode>>(),
-): Map<string, FlatNode<PromptResourceNode>> {
-  out.set(root.id, { node: root, parentId, orderIndex })
-  ;(root.children ?? []).forEach((child, idx) => flattenPromptNodes(child, root.id, idx, out))
-  return out
-}
-
-function flattenStoredNodes(
-  root: PromptResourceTreeNode,
-  parentId: string | null = null,
-  orderIndex = 0,
-  out = new Map<string, FlatNode<PromptResourceTreeNode>>(),
-): Map<string, FlatNode<PromptResourceTreeNode>> {
-  out.set(root.id, { node: root, parentId, orderIndex })
-  ;(root.children ?? []).forEach((child, idx) => flattenStoredNodes(child, root.id, idx, out))
+  out = new Map<string, PromptResourceNode>(),
+): Map<string, PromptResourceNode> {
+  out.set(root.id, root)
+  for (const child of root.children ?? []) flattenPromptNodes(child, out)
   return out
 }
 
@@ -119,21 +99,20 @@ function summarizePromptResourceDiff(
   if (!before) return '无前置快照'
   if (!current) return '资源当前已删除，还原后将重新创建'
   const beforeFlat = flattenPromptNodes(before.rootNode)
-  const currentMapped = fromStoredResource(current)
-  const currentFlat = flattenPromptNodes(currentMapped.rootNode)
+  const currentFlat = flattenPromptNodes(fromStoredResource(current).rootNode)
   let added = 0
   let removed = 0
   let modified = 0
-  for (const [id, entry] of currentFlat) {
+  for (const [id, node] of currentFlat) {
     const prev = beforeFlat.get(id)
     if (!prev) {
       added += 1
     } else if (
-      prev.node.label !== entry.node.label
-      || prev.node.body !== entry.node.body
-      || prev.node.enabled !== entry.node.enabled
-      || prev.node.meta !== entry.node.meta
-      || !isDeepStrictEqual(prev.node.capabilities, entry.node.capabilities)
+      prev.label !== node.label
+      || prev.body !== node.body
+      || prev.enabled !== node.enabled
+      || prev.meta !== node.meta
+      || !isDeepStrictEqual(prev.capabilities, node.capabilities)
     ) {
       modified += 1
     }
@@ -149,102 +128,29 @@ function summarizePromptResourceDiff(
   return parts.join('，')
 }
 
-function buildRestoreMutations(
-  current: PromptResource,
+async function restorePromptResourceSnapshot(
+  ctx: AgentCheckpointsRuntimeContext,
+  resourceId: string,
+  version: number,
   before: PromptResourceContent,
-): PromptResourceMutation[] {
-  const mutations: PromptResourceMutation[] = []
-  const currentFlat = flattenStoredNodes(current.rootNode)
-  const beforeFlat = flattenPromptNodes(before.rootNode)
-
-  // 1. Delete top-most nodes present in current that did not exist before
-  const toDelete = new Set<string>()
-  for (const [id, entry] of currentFlat) {
-    if (id === current.rootNodeId) continue
-    if (!beforeFlat.has(id)) {
-      let ancestorId = entry.parentId
-      let ancestorAlreadyDeleted = false
-      while (ancestorId) {
-        if (!beforeFlat.has(ancestorId)) {
-          ancestorAlreadyDeleted = true
-          break
-        }
-        ancestorId = currentFlat.get(ancestorId)?.parentId ?? null
-      }
-      if (!ancestorAlreadyDeleted) {
-        toDelete.add(id)
-      }
-    }
-  }
-  for (const nodeId of toDelete) {
-    mutations.push({ kind: 'node.delete', nodeId })
-  }
-
-  // 2. Create missing nodes in top-down DFS order
-  const appendMissing = (node: PromptResourceNode, parentId: string | null, orderIndex: number) => {
-    if (!currentFlat.has(node.id) && parentId) {
-      const { children: _children, ...leaf } = node
-      const draft = toStoredNodeDraft(leaf)
-      mutations.push({
-        kind: 'node.create',
-        parentId,
-        node: { ...draft, orderIndex },
-      })
-    }
-    ;(node.children ?? []).forEach((child, idx) => appendMissing(child, node.id, idx))
-  }
-  appendMissing(before.rootNode, null, 0)
-
-  // 3. Update existing nodes whose fields differ
-  const currentMappedFlat = flattenPromptNodes(fromStoredResource(current).rootNode)
-  for (const [id, beforeEntry] of beforeFlat) {
-    const curEntry = currentMappedFlat.get(id)
-    if (!curEntry) continue
-    const { children: _bc, ...bLeaf } = beforeEntry.node
-    const { children: _cc, ...cLeaf } = curEntry.node
-    if (!isDeepStrictEqual(bLeaf, cLeaf)) {
-      const draft = toStoredNodeDraft(bLeaf)
-      mutations.push({
-        kind: 'node.update',
-        nodeId: id,
-        patch: {
-          label: draft.label,
-          category: draft.category,
-          meta: draft.meta,
-          enabled: draft.enabled,
-          body: draft.body,
-          capabilities: draft.capabilities,
-          extra: draft.extra,
-        },
-      })
-    }
-  }
-
-  // 4. Restore parent/order for non-root nodes that existed in both
-  for (const [id, beforeEntry] of beforeFlat) {
-    if (!beforeEntry.parentId) continue
-    const curEntry = currentFlat.get(id)
-    if (!curEntry) continue
-    if (curEntry.parentId !== beforeEntry.parentId || curEntry.orderIndex !== beforeEntry.orderIndex) {
-      mutations.push({
-        kind: 'node.move',
-        nodeId: id,
-        parentId: beforeEntry.parentId,
-        orderIndex: beforeEntry.orderIndex,
-      })
-    }
-  }
-
-  // 5. Restore resource-level metadata if changed
-  const desiredStored = toStoredResourceInput({ content: before })
-  if (!isDeepStrictEqual(current.metadata, desiredStored.metadata)) {
-    mutations.push({
-      kind: 'resource.update',
-      patch: { metadata: desiredStored.metadata },
+  requestContext?: RuntimeRequestContext,
+): Promise<void> {
+  const desired = toStoredResourceInput({ content: before })
+  try {
+    await ctx.promptResources.mutateResource({
+      ...promptResourceWriteContext(requestContext),
+      reason: 'application.agentCheckpoint.restore',
+      resourceId,
+      expectedVersion: version,
+      mutations: [
+        { kind: 'tree.replace', rootNode: desired.rootNode },
+        { kind: 'resource.update', patch: { label: desired.label, metadata: desired.metadata } },
+      ],
     })
+  } catch (error) {
+    if (error instanceof PromptResourceStoreError && error.code === 'prompt_resource.noop') return
+    throw error
   }
-
-  return mutations
 }
 
 async function buildPreview(
@@ -335,7 +241,7 @@ export function createAgentCheckpointsRuntimeMethods(ctx: AgentCheckpointsRuntim
       for (const record of records) {
         if (record.entityKind !== 'preset' && record.entityKind !== 'lore') continue
 
-        const current = await ctx.promptResources.getResource(record.entityId)
+        const current = await ctx.promptResources.getResource(record.entityId, { includeTombstone: true })
         if (record.operation === 'create') {
           if (current && !current.tombstoned) {
             await ctx.promptResources.deleteResource({
@@ -357,16 +263,21 @@ export function createAgentCheckpointsRuntimeMethods(ctx: AgentCheckpointsRuntim
         if (!record.beforeSnapshotJson) continue
         const before = JSON.parse(record.beforeSnapshotJson) as PromptResourceContent
         if (current && !current.tombstoned) {
-          const mutations = buildRestoreMutations(current, before)
-          if (mutations.length > 0) {
-            await ctx.promptResources.mutateResource({
-              ...promptResourceWriteContext(requestContext),
-              reason: 'application.agentCheckpoint.restore',
-              resourceId: current.id,
-              expectedVersion: current.version,
-              mutations,
-            })
-          }
+          await restorePromptResourceSnapshot(ctx, current.id, current.version, before, requestContext)
+          restoredEntities.push({
+            entityKind: record.entityKind,
+            entityId: record.entityId,
+            entityName: record.entityName,
+            action: 'restored',
+          })
+        } else if (current && current.tombstoned) {
+          const restored = await ctx.promptResources.restoreResource({
+            ...promptResourceWriteContext(requestContext),
+            reason: 'application.agentCheckpoint.restoreFromTrash',
+            resourceId: current.id,
+            expectedVersion: current.version,
+          })
+          await restorePromptResourceSnapshot(ctx, restored.resource.id, restored.resource.version, before, requestContext)
           restoredEntities.push({
             entityKind: record.entityKind,
             entityId: record.entityId,
@@ -377,6 +288,7 @@ export function createAgentCheckpointsRuntimeMethods(ctx: AgentCheckpointsRuntim
           const created = await ctx.promptResources.createResource({
             ...promptResourceWriteContext(requestContext),
             reason: 'application.agentCheckpoint.recreate',
+            id: record.entityId,
             ...toStoredResourceInput({ content: { ...before, updatedAt: ctx.now() } }),
           })
           restoredEntities.push({
