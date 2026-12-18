@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AgentSession, NarrativeTimeline } from '../../../entities/index.js'
+import { subscribeDataCommits } from '../../../shared/api/data-commit-events.js'
 import type { StudioApi } from '../../../shared/api/studio-api.js'
 
 /** Own the endpoint's directory caches and prevent late reads from replacing local writes. */
@@ -19,7 +20,30 @@ export function useNarrativeCollections(api: StudioApi) {
 
   useEffect(() => {
     collectionSource.disposed = false
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined
+    const scheduleTimelineRefresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer)
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined
+        void refreshAllTimelines().catch(() => undefined)
+      }, 120)
+    }
+    const unsubscribe = subscribeDataCommits(
+      operations => {
+        const hasTimelineChange = operations.some(op =>
+          op.entityType === 'narrative.timeline'
+          || op.scope?.entityType === 'narrative.timeline',
+        )
+        if (!hasTimelineChange) return
+        scheduleTimelineRefresh()
+      },
+      () => {
+        scheduleTimelineRefresh()
+      },
+    )
     return () => {
+      if (refreshTimer) clearTimeout(refreshTimer)
+      unsubscribe()
       collectionSource.disposed = true
       collectionSource.timelineRead++
       collectionSource.sessionRead++

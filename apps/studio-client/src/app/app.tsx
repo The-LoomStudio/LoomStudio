@@ -1047,7 +1047,10 @@ export function App(props: {
       ) : null}><Suspense fallback={dashboardOpen ? <Dialog closeLabel={defaultDialogT('common.close')} open onClose={() => setDashboardOpen(false)} title={state.t('dashboard.open')}><StudioPanelLoading /></Dialog> : null}>
       <StudioDashboard api={state.api} endpoint={state.endpoint} open={dashboardOpen} rendererHost={rendererHost} t={state.t} onClose={() => setDashboardOpen(false)}
         onTrashRestored={async entityKind => {
-          if (entityKind === 'card') { await state.refreshCards(); return }
+          if (entityKind === 'card') {
+            await Promise.all([state.refreshCards(), state.refreshAllTimelines(), state.refreshResourceConsumers()])
+            return
+          }
           if (entityKind === 'preset' || entityKind === 'lore') { await state.refreshResourceConsumers(); return }
           if (entityKind === 'timeline') { await state.refreshAllTimelines() }
         }}

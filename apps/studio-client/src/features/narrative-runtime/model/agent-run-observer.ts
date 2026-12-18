@@ -120,10 +120,10 @@ export async function releasePrimaryRun(api: StudioApi, sessionId: string): Prom
     : transcript.entries
   const inspected = inspectSessionRunStatus(effectiveEntries)
   if (!inspected.runId) return
-  const run = await api.agentSessions.runState(inspected.runId)
+  const run = await api.agentSessions.runState(inspected.runId, sessionId)
   if (run.state === 'running') throw new Error(translate('narrative.observer.cannotSwitchWhileGenerating'))
   if (run.state !== 'suspended') return
-  const abandoned = await api.agentSessions.abandonRun(run.runId)
+  const abandoned = await api.agentSessions.abandonRun(run.runId, sessionId)
   if (!abandoned.accepted) throw new Error(translate('narrative.observer.abandonFailed'))
 }
 

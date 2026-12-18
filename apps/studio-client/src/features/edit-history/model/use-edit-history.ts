@@ -12,6 +12,7 @@ import {
 } from './history-model.js'
 
 const SELF_REPLAY_GRACE_MS = 1000
+const EXTERNAL_INVALIDATE_DELAY_MS = 150
 
 export function useEditHistory() {
   const [state, setState] = useState(createEditHistoryState)
@@ -21,6 +22,12 @@ export function useEditHistory() {
   const generationRef = useRef(0)
   const knownChangesetIdsRef = useRef(new Set<string>())
   const recentReplayGuardRef = useRef(new Map<string, number>())
+  const pendingInvalidationTimersRef = useRef(new Set<ReturnType<typeof setTimeout>>())
+
+  const clearPendingInvalidations = useCallback(() => {
+    for (const timer of pendingInvalidationTimersRef.current) clearTimeout(timer)
+    pendingInvalidationTimersRef.current.clear()
+  }, [])
 
   const updateState = useCallback((next: typeof state) => {
     stateRef.current = next
@@ -28,23 +35,28 @@ export function useEditHistory() {
   }, [])
 
   const record = useCallback((entry: HistoryEntry) => {
-    knownChangesetIdsRef.current.add(entry.id)
-    if (knownChangesetIdsRef.current.size > 200) {
+    const ids = entry.changesetIds ? [entry.id, ...entry.changesetIds] : [entry.id]
+    for (const id of ids) {
+      knownChangesetIdsRef.current.add(id)
+    }
+    while (knownChangesetIdsRef.current.size > 200) {
       const oldest = knownChangesetIdsRef.current.values().next().value
-      if (oldest) knownChangesetIdsRef.current.delete(oldest)
+      if (!oldest) break
+      knownChangesetIdsRef.current.delete(oldest)
     }
     updateState(recordEdit(stateRef.current, entry))
   }, [updateState])
 
   const clear = useCallback(() => {
     generationRef.current += 1
+    clearPendingInvalidations()
     knownChangesetIdsRef.current.clear()
     recentReplayGuardRef.current.clear()
     updateState(createEditHistoryState())
-  }, [updateState])
+  }, [clearPendingInvalidations, updateState])
 
   useEffect(() => {
-    return subscribeDataCommits((operations, meta) => {
+    const unsubscribe = subscribeDataCommits((operations, meta) => {
       if (meta?.changesetId && knownChangesetIdsRef.current.has(meta.changesetId)) return
       const now = Date.now()
       const affected = new Set<string>()
@@ -58,12 +70,34 @@ export function useEditHistory() {
         }
       }
       if (affected.size === 0) return
-      const next = invalidateEditHistoryForDocuments(stateRef.current, affected)
-      if (next !== stateRef.current) {
-        updateState(next)
-      }
+
+      const generation = generationRef.current
+      const changesetId = meta?.changesetId
+      const timer = setTimeout(() => {
+        pendingInvalidationTimersRef.current.delete(timer)
+        if (generation !== generationRef.current) return
+        if (changesetId && knownChangesetIdsRef.current.has(changesetId)) return
+        const checkNow = Date.now()
+        const remaining = new Set<string>()
+        for (const docId of affected) {
+          if (pendingRef.current && pendingDocumentIdRef.current === docId) continue
+          const guardUntil = recentReplayGuardRef.current.get(docId)
+          if (guardUntil !== undefined && checkNow <= guardUntil) continue
+          remaining.add(docId)
+        }
+        if (remaining.size === 0) return
+        const next = invalidateEditHistoryForDocuments(stateRef.current, remaining)
+        if (next !== stateRef.current) {
+          updateState(next)
+        }
+      }, EXTERNAL_INVALIDATE_DELAY_MS)
+      pendingInvalidationTimersRef.current.add(timer)
     }, () => {})
-  }, [updateState])
+    return () => {
+      unsubscribe()
+      clearPendingInvalidations()
+    }
+  }, [clearPendingInvalidations, updateState])
 
   const undo = useCallback(async (): Promise<HistoryEntry | undefined> => {
     if (pendingRef.current) return undefined

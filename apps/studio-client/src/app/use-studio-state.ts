@@ -102,6 +102,12 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     onCardsDeleted: async () => {
       await refreshPromptResourceLibrary()
     },
+    onCardsRestored: async options => {
+      const tasks: Array<Promise<unknown>> = []
+      if (options?.includePromptResources) tasks.push(refreshPromptResourceLibrary())
+      if (options?.includePlayData) tasks.push(narrativeRuntime.refreshAllTimelines())
+      if (tasks.length > 0) await Promise.all(tasks)
+    },
     recordEdit: editHistory.record,
     runAction: action => operations.run('cards', action).then(() => undefined),
     t,

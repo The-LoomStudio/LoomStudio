@@ -14,6 +14,7 @@ type UseCardsInput = {
   initialCardName: string
   onCardsImported?: () => Promise<void> | void
   onCardsDeleted?: () => Promise<void> | void
+  onCardsRestored?: (options?: { includePlayData?: boolean; includePromptResources?: boolean }) => Promise<void> | void
   recordEdit(entry: HistoryEntry): void
   runAction: (action: () => Promise<void>) => Promise<void>
   t: Translator
@@ -430,8 +431,11 @@ export function useCards(input: UseCardsInput) {
           undo: async () => {
             for (const id of softDeletedIds) await input.api.trash.restore({ entityKind: 'card', entityId: id })
             await queryClient.invalidateQueries({ queryKey: cardsListKey })
-            if (options?.includePromptResources) {
-              await input.onCardsDeleted?.()
+            if (options?.includePromptResources || options?.includePlayData) {
+              await input.onCardsRestored?.({
+                includePlayData: options.includePlayData,
+                includePromptResources: options.includePromptResources,
+              })
             }
           },
           redo: async () => {

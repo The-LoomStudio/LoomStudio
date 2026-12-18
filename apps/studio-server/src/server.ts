@@ -235,12 +235,15 @@ export function createStudioServer(options: CreateStudioServerOptions = {}): Stu
             })
             await createSqliteBackup('pre-stage-b-v3')
           }
-          if (databaseExistedBeforeOpen && dataEngine.readSchemaVersion('application.narrative') === 9) {
-            logger?.info('Upgrading application.narrative schema from v9 to v10; creating pre-migration SQLite backup', {
+          const narrativeSchemaVersion = databaseExistedBeforeOpen
+            ? dataEngine.readSchemaVersion('application.narrative')
+            : 0
+          if (narrativeSchemaVersion === 9 || narrativeSchemaVersion === 10) {
+            logger?.info(`Upgrading application.narrative schema from v${narrativeSchemaVersion} to v11; creating pre-migration SQLite backup`, {
               event: 'migration.pre_backup',
-              data: { namespace: 'application.narrative', fromVersion: 9, toVersion: 10 },
+              data: { namespace: 'application.narrative', fromVersion: narrativeSchemaVersion, toVersion: 11 },
             })
-            await createSqliteBackup('pre-stage-c-v10')
+            await createSqliteBackup('pre-narrative-v11')
           }
           const rawDocuments = createSqliteDocumentStore({ engine: dataEngine })
           const documents = options.documentLogger ? withDocumentStoreLogging(rawDocuments, options.documentLogger) : rawDocuments

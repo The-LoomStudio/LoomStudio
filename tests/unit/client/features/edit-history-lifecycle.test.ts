@@ -119,19 +119,46 @@ describe('edit history completion identity', () => {
     expect(hooks.state?.redoStack).toEqual([a])
   })
 
-  it('invalidates only entries for externally mutated documents while ignoring self-recorded commits', () => {
-    const a = makeEntry('chg-self-a', 'A', 'doc-a')
-    const b = makeEntry('chg-self-b', 'B', 'doc-b')
-    const history = useEditHistory()
-    history.record(a)
-    history.record(b)
+  it('invalidates only entries for externally mutated documents and survives SSE racing ahead of record()', () => {
+    vi.useFakeTimers()
+    try {
+      const a1 = makeEntry('chg-self-a1', 'A1', 'doc-a')
+      const a2 = makeEntry('chg-self-a2', 'A2', 'doc-a')
+      const b = makeEntry('chg-self-b', 'B', 'doc-b')
+      const history = useEditHistory()
+      history.record(a1)
+      history.record(b)
 
-    // Self-recorded commit must not invalidate
-    hooks.onCommit?.([{ entityType: 'prompt-resource', entityId: 'doc-a' }], { changesetId: 'chg-self-a' })
-    expect(hooks.state?.undoStack).toEqual([a, b])
+      // Self-recorded commit arriving after record() must not invalidate
+      hooks.onCommit?.([{ entityType: 'prompt-resource', entityId: 'doc-a' }], { changesetId: 'chg-self-a1' })
+      vi.advanceTimersByTime(200)
+      expect(hooks.state?.undoStack).toEqual([a1, b])
 
-    // External (e.g. Agent) mutation on doc-a invalidates doc-a only
-    hooks.onCommit?.([{ entityType: 'prompt-resource', entityId: 'doc-a' }], { changesetId: 'chg-agent-1' })
-    expect(hooks.state?.undoStack).toEqual([b])
+      // Local edit SSE racing ahead of mutation response -> record(a2) arrives before 150ms grace expires
+      hooks.onCommit?.([{ entityType: 'prompt-resource', entityId: 'doc-a' }], { changesetId: 'chg-self-a2' })
+      vi.advanceTimersByTime(20)
+      history.record(a2)
+      vi.advanceTimersByTime(200)
+      expect(hooks.state?.undoStack).toEqual([a1, b, a2])
+
+      // External (e.g. Agent) mutation on doc-a invalidates doc-a entries only after grace window
+      hooks.onCommit?.([{ entityType: 'prompt-resource', entityId: 'doc-a' }], { changesetId: 'chg-agent-1' })
+      vi.advanceTimersByTime(200)
+      expect(hooks.state?.undoStack).toEqual([b])
+
+      // Multi-commit entry (e.g. cross-resource move) registers all changesetIds so earlier step SSE won't self-invalidate
+      const moveEntry: HistoryEntry = {
+        ...makeEntry('chg-move-del', 'Move', 'doc-b'),
+        changesetIds: ['chg-move-create', 'chg-move-del'],
+      }
+      hooks.onCommit?.([{ entityType: 'prompt-resource', entityId: 'doc-b' }], { changesetId: 'chg-move-create' })
+      vi.advanceTimersByTime(20)
+      history.record(moveEntry)
+      hooks.onCommit?.([{ entityType: 'prompt-resource', entityId: 'doc-a' }], { changesetId: 'chg-move-del' })
+      vi.advanceTimersByTime(200)
+      expect(hooks.state?.undoStack).toEqual([b, moveEntry])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

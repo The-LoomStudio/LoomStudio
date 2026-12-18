@@ -5,6 +5,7 @@ type EditOperationAnchor = {
 
 export type HistoryEntry = {
   id: string
+  changesetIds?: string[]
   label: string
   anchor?: EditOperationAnchor
   undo(): Promise<void>

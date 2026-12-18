@@ -416,6 +416,7 @@ export function useContextAssets(input: UseContextAssetsInput) {
       if (originalNode && originalPlacement) {
         recordEdit({
           id: deleted.mutation.changesetId,
+          changesetIds: [created.mutation.changesetId, deleted.mutation.changesetId],
           label: input.t('history.context.move'),
           anchor: { documentId: targetResource.id, subjectId: creation.asset.id },
           undo: async () => {
