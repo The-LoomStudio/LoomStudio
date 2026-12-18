@@ -15,7 +15,7 @@ import {
   decodeUnifiedCardPackageV3,
   encodeUnifiedCardPackageZip,
   inspectUnifiedPackageV3,
-  type CardBundleFilesInput,
+  type UnifiedCardPackageInput,
   type CardBundleMedia,
 } from './unified-package-v3.js'
 
@@ -44,11 +44,11 @@ export function createCardTransferService({ applicationRuntime, assets, importCo
       background: await readCardMedia('background', artifact.card.media?.coverAssetId),
     }
   }
-  const importCardArchive = async (input: CardBundleFilesInput, clientId: string, newCardId?: string) => {
+  const importCardArchive = async (input: UnifiedCardPackageInput, clientId: string, newCardId?: string) => {
     input.artifact.card.media = await prepareUpdateMedia(input, clientId)
     return applicationRuntime.importCardBundle({ artifact: input.artifact, newCardId }, { clientId })
   }
-  const prepareUpdateMedia = async (input: Pick<CardBundleFilesInput, 'avatar' | 'background'>, clientId: string) => {
+  const prepareUpdateMedia = async (input: Pick<UnifiedCardPackageInput, 'avatar' | 'background'>, clientId: string) => {
     if (!assets) throw new Error('Assets unavailable')
     const createMedia = async (media: CardBundleMedia, kind: string) => (await assets!.createMediaAsset({
       source: media.mediaType === 'image/png' && isPng(media.bytes) ? stripPngTextMetadata(media.bytes) : media.bytes,
@@ -64,7 +64,7 @@ export function createCardTransferService({ applicationRuntime, assets, importCo
     // immutable assets. Reclaim through the shared asset lifecycle, not by deleting blobs here.
     return { avatarAssetId, ...(coverAssetId ? { coverAssetId } : {}) }
   }
-  const importArchiveAndSave = async (input: CardBundleFilesInput, clientId: string) => {
+  const importArchiveAndSave = async (input: UnifiedCardPackageInput, clientId: string) => {
     return importCardArchive(input, clientId)
   }
   const importPng = async (source: Uint8Array, clientId: string) => {

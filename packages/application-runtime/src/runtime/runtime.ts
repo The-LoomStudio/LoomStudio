@@ -42,7 +42,7 @@ import { readAvailableExtensionInstallations } from './extension-resource-access
 import { extensionInstallationId } from '@loom-studio/extension-sdk'
 import { assertTimelineExtensionActive, beginTimelineExtensionWork, createTimelineExtensionParticipationMethods, hasActiveTimelineExtensionWork, runTimelineExtensionWork } from '../extensions/timeline-participation.js'
 import { inspectTimelineExtensionResources } from '../extensions/resource-inspection.js'
-import { createTimelineExtensionAdoptionMethods } from '../extensions/timeline-adoption.js'
+import { createTimelineExtensionAdoptionMethods } from '../extensions/timeline-extension-init.js'
 import { createTimelineExtensionStateInitializationMethods } from '../extensions/timeline-state-initialization.js'
 import { createTrashRuntimeMethods } from './trash-runtime.js'
 import { createAgentCheckpointsRuntimeMethods } from './agent-checkpoints-runtime.js'

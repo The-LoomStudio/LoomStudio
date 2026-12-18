@@ -27,7 +27,7 @@ export type CardBundleMedia = {
   mediaType: string
 }
 
-export type CardBundleFilesInput = {
+export type UnifiedCardPackageInput = {
   artifact: CardBundleArtifact
   avatar: CardBundleMedia
   background?: CardBundleMedia
@@ -133,7 +133,7 @@ export function decodeUnifiedPresetPackageV3(
 export function decodeUnifiedCardPackageV3(
   files: Map<string, Uint8Array>,
   manifest: ExtensionManifest,
-): CardBundleFilesInput {
+): UnifiedCardPackageInput {
   if (!manifest.character) {
     throw new Error(`Card package ${manifest.id} is missing manifest.character`)
   }
@@ -158,7 +158,7 @@ export function decodeUnifiedCardPackageV3(
   return { artifact, avatar, ...(background ? { background } : {}) }
 }
 
-export async function decodeUnifiedCardPackageBytes(bytes: Uint8Array): Promise<CardBundleFilesInput> {
+export async function decodeUnifiedCardPackageBytes(bytes: Uint8Array): Promise<UnifiedCardPackageInput> {
   if (bytes.byteLength > maxBundleBytes) {
     throw new Error(`Loom Card package exceeds ${maxBundleBytes} bytes`)
   }
@@ -173,7 +173,7 @@ export async function decodeUnifiedCardPackageBytes(bytes: Uint8Array): Promise<
 }
 
 export function encodeUnifiedCardPackageFiles(
-  input: CardBundleFilesInput,
+  input: UnifiedCardPackageInput,
   options?: { id?: string; version?: string; displayName?: string },
 ): Record<string, Uint8Array> {
   const artifact = structuredClone(normalizeCardBundleArtifact(input.artifact))
@@ -217,7 +217,7 @@ export function encodeUnifiedCardPackageFiles(
 }
 
 export function encodeUnifiedCardPackageZip(
-  input: CardBundleFilesInput,
+  input: UnifiedCardPackageInput,
   options?: { id?: string; version?: string; displayName?: string },
 ): Uint8Array {
   return wrapPackageZip(encodeUnifiedCardPackageFiles(input, options))

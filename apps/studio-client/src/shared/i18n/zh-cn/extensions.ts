@@ -178,7 +178,6 @@ export const messages = {
   'participation.cardSource': '角色卡携带',
   'participation.unknownSource': '来源未记录',
   'participation.missing': '依赖缺失',
-  'participation.recoveryRequired': '待恢复确认',
   'participation.adopted': '已采用',
   'participation.paused': '已暂停',
   'participation.notAdopted': '未采用',
