@@ -154,7 +154,7 @@ describe('narrative store', () => {
       engine.database.prepare('INSERT INTO schema_migrations (namespace, version) VALUES (?, ?)').run('application.narrative', 4)
       expect(() => createNarrativeStore({ engine })).toThrow(expect.objectContaining({
         code: 'narrative.sqlite_schema_unsupported',
-        message: 'SQLite schema application.narrative@4 is not supported; expected 10',
+        message: 'SQLite schema application.narrative@4 is not supported; expected 11',
       }))
     } finally { engine.close() }
   })
@@ -169,7 +169,7 @@ describe('narrative store', () => {
       engine.database.prepare('INSERT INTO schema_migrations (namespace, version) VALUES (?, ?)').run('application.narrative', 6)
       expect(() => createNarrativeStore({ engine })).toThrow(expect.objectContaining({
         code: 'narrative.sqlite_schema_unsupported',
-        message: 'SQLite schema application.narrative@6 is not supported; expected 10',
+        message: 'SQLite schema application.narrative@6 is not supported; expected 11',
       }))
     } finally { engine.close() }
   })
@@ -208,7 +208,7 @@ describe('narrative store', () => {
       engine.database.prepare('INSERT INTO schema_migrations (namespace, version) VALUES (?, ?)').run('application.narrative', 7)
       expect(() => createNarrativeStore({ engine })).toThrow(expect.objectContaining({
         code: 'narrative.sqlite_schema_unsupported',
-        message: 'SQLite schema application.narrative@7 is not supported; expected 10',
+        message: 'SQLite schema application.narrative@7 is not supported; expected 11',
       }))
     } finally { engine.close() }
   })
@@ -388,7 +388,7 @@ describe('narrative store', () => {
     const commitsAfterConflict = engine.database.prepare('SELECT COUNT(*) AS count FROM changesets').get() as { count: number }
     expect(commitsAfterConflict.count).toBe(commitsBeforeConflict.count)
     expect(await store.getNode(third.node.id)).toMatchObject({ body: { raw: 'three' } })
-    expect(engine.database.prepare("SELECT id FROM narrative_node_projection WHERE body_raw = 'stale write'").get()).toBeUndefined()
+    expect(engine.database.prepare("SELECT id FROM narrative_nodes WHERE body_raw = 'stale write'").get()).toBeUndefined()
     engine.close()
   })
 
@@ -629,7 +629,7 @@ describe('narrative store', () => {
         .get('application.narrative')
       const changesets = database.prepare('SELECT COUNT(*) AS count FROM changesets').get()
       database.close()
-      expect(migration).toEqual({ version: 10 })
+      expect(migration).toEqual({ version: 11 })
       expect(changesets).toEqual({ count: 1 })
     } finally {
       await rm(directory, { recursive: true, force: true })
