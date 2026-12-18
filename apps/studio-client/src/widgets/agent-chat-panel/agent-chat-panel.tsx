@@ -15,6 +15,7 @@ import type { StudioApi } from '../../shared/api/studio-api.js'
 import type { AgentTranscriptEntry as AgentTranscriptEntryEntity, AgentPreset, AgentSession, CardSummary, NarrativeTimeline, ProviderAccount } from '../../entities/index.js'
 import type { Translator } from '../../shared/i18n/index.js'
 import type { ActiveAgentRun } from '../../features/narrative-runtime/model/use-narrative-runtime.js'
+import { useComposerDraftStore } from '../../features/narrative-runtime/model/composer-draft-store.js'
 import { useCopyFeedback } from '../../shared/hooks/use-copy-feedback.js'
 import { DisplayProjectionStatus } from '../../features/message-content/ui/display-projection-status.js'
 import { messageCodeBlockLabels } from '../../features/message-content/ui/message-code-block-labels.js'
@@ -52,7 +53,7 @@ export type AgentChatPanelProps = RunRecoveryControlsProps & AttachmentComposerP
   displayProjection?: DisplayProjection
   busy: boolean
   activeRun?: ActiveAgentRun
-  input: string
+  input?: string
   messages: AgentTranscriptEntryEntity[]
   hasOlderMessages?: boolean
   onLoadOlderMessages?(): Promise<void> | void
@@ -93,7 +94,9 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
   const summaryControl = !props.busy && props.activeRun?.status !== 'running' && props.activeRun?.status !== 'suspended' ? props.summaryControl : undefined
   const recovery = props.runRecovery?.target === 'agent' ? props.runRecovery : undefined
   const disconnected = props.runRecovery?.status === 'disconnected'
-  const canSend = Boolean(props.input.trim() || props.attachments?.length) && (props.attachments ?? []).every(item => item.attachment) && !disconnected && !props.runRecoveryBusy && props.sessionReady !== false && Boolean(props.selectedProfileId)
+  const storeAgentInput = useComposerDraftStore(s => s.agentInput)
+  const currentInput = props.input ?? storeAgentInput
+  const canSend = Boolean(currentInput.trim() || props.attachments?.length) && (props.attachments ?? []).every(item => item.attachment) && !disconnected && !props.runRecoveryBusy && props.sessionReady !== false && Boolean(props.selectedProfileId)
   const [createOpen, setCreateOpen] = useState(false)
   const [checkpointCounts, setCheckpointCounts] = useState<Record<string, number>>({})
   const [activeCheckpointRunId, setActiveCheckpointRunId] = useState<string>()
@@ -223,7 +226,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
   return (
     <div data-smooth-follow className={styles.panel} data-loom-component="agent-chat-panel">
       <SelectionToolbar key={props.session?.id} containerRef={conversationRef} inputRef={inputRef} t={props.t}
-        onQuote={text => props.onChangeInput(appendQuote(props.input, text))} />
+        onQuote={text => props.onChangeInput(appendQuote(currentInput, text))} />
       <header className={styles.sessionBar}>
         <AgentSessionPicker session={props.session}
           sessions={props.sessions ?? (props.session ? [props.session] : [])}
@@ -440,7 +443,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
           inputRef={inputRef}
           canPreviewPrompt={false}
           canSend={canSend}
-          input={props.input}
+          input={currentInput}
           moreLabel={props.t('composer.more')}
           placeholder={props.t('agent.composerPlaceholder')}
           previewLabel={props.t('composer.preview')}

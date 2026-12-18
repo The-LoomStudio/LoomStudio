@@ -20,6 +20,7 @@ import { useMacroPreview } from '../features/prompt-build/model/use-macro-previe
 import { useMacroSelection } from '../features/prompt-build/model/use-macro-selection.js'
 import { useProviderSettings } from '../features/provider-settings/model/use-provider-settings.js'
 import { useNarrativeRuntime } from '../features/narrative-runtime/model/use-narrative-runtime.js'
+import { useComposerDraftStore } from '../features/narrative-runtime/model/composer-draft-store.js'
 import { useExtensionResourceCommands } from '../features/extension-renderers/model/use-extension-resource-commands.js'
 import { usePromptResourceCommands } from '../features/prompt-resources/model/use-prompt-resource-commands.js'
 import type { ContextAssetNode } from '../entities/index.js'
@@ -247,6 +248,8 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
   const promptProjection = narrativeRuntime.promptPreview?.projection
   const promptBuildTrace = narrativeRuntime.promptPreview?.promptBuildTrace
   const providerPayloadPreview = narrativeRuntime.promptPreview?.providerPayloadPreview
+  const hasNarrativeInput = useComposerDraftStore(s => s.narrativeInput.trim().length > 0)
+  const hasAgentInput = useComposerDraftStore(s => s.agentInput.trim().length > 0)
   const derivedValues = useStudioDerivedValues({
     t,
     timeline: narrativeRuntime.timeline,
@@ -256,6 +259,7 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     openingChoice: narrativeRuntime.openingChoice,
     nodes: narrativeRuntime.nodes,
     narrativeInput: narrativeRuntime.input,
+    hasNarrativeInput,
     promptMessages,
     promptProjection,
     promptBuildTrace,
@@ -263,6 +267,7 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     sessionBusy,
     agentSessionReady: narrativeRuntime.agentSessionReady,
     agentInput: narrativeRuntime.agentInput,
+    hasAgentInput,
     selectedAgentPreset,
     primarySession: narrativeRuntime.primarySession,
     agentSession: narrativeRuntime.agentSession,

@@ -3,6 +3,7 @@ import { ContextWindowInfo } from './context-window-info.js'
 import { useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import type { Translator } from '../../shared/i18n/index.js'
 import { ChatComposer, type ChatComposerQuickAction } from '../chat-composer/chat-composer.js'
+import { useComposerDraftStore } from '../../features/narrative-runtime/model/composer-draft-store.js'
 import styles from './agent-composer.module.scss'
 import type { RunRecoveryControlsProps } from '../../features/narrative-runtime/ui/run-recovery-controls.js'
 
@@ -21,7 +22,7 @@ export type AgentComposerProps = RunRecoveryControlsProps & AttachmentComposerPr
   actionsHostRef?: Ref<HTMLDivElement>
   taskCard?: ReactNode
   composerSheet?: ReactNode
-  narrativeInput: string
+  narrativeInput?: string
   narrativeTextareaDisabled: boolean
   quickActions?: readonly ChatComposerQuickAction[]
   t: Translator
@@ -52,7 +53,9 @@ export function AgentComposer(props: AgentComposerProps) {
     }, 240)
   }
 
-  const hasContent = Boolean(props.narrativeInput?.trim() || props.attachments?.length)
+  const storeNarrativeInput = useComposerDraftStore(s => s.narrativeInput)
+  const narrativeInput = props.narrativeInput ?? storeNarrativeInput
+  const hasContent = Boolean(narrativeInput.trim() || props.attachments?.length)
   const recovery = props.runRecovery?.target === 'narrative' ? props.runRecovery : undefined
   const disconnected = props.runRecovery?.status === 'disconnected'
   const isActive = Boolean(props.pinned || hovered || hasContent || recovery)
@@ -94,7 +97,7 @@ export function AgentComposer(props: AgentComposerProps) {
         onResume={props.onResume}
         canPreviewPrompt={props.canPreviewPrompt}
         canSend={props.canSendNarrative && !disconnected && !props.runRecoveryBusy}
-        input={props.narrativeInput}
+        input={narrativeInput}
         moreLabel={props.t('composer.more')}
         pinLabel={props.t('composer.pin')}
         pinned={props.pinned}

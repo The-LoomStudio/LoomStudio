@@ -21,6 +21,7 @@ import {
   type ObservedRun, type RunRecovery,
   retainRunPresentation,
 } from './agent-run-observer.js'
+import { useComposerDraftStore } from './composer-draft-store.js'
 export { inspectSessionRunStatus, releasePrimaryRun, mergeAgentRunEntries } from './agent-run-observer.js'
 export type { ActiveAgentRun, RunRecovery } from './agent-run-observer.js'
 import { useNarrativeCollections } from './use-narrative-collections.js'
@@ -132,12 +133,24 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     api: StudioApi; sessionId: string; cursor: string; request: Promise<void>
   } | undefined>(undefined)
   const agentOlderWindowRef = useRef(false)
-  const [agentComposerInput, setAgentComposerInput] = useState('')
   const [lastRun, setLastRun] = useState<InvokeAgentTurnResult>()
   const [promptPreview, setPromptPreview] = useState<PreviewAgentTurnResult>()
-  const [composerInput, setComposerInput] = useState(input.initialInput)
-  const composerInputsRef = useRef({ narrative: composerInput, agent: agentComposerInput })
-  composerInputsRef.current = { narrative: composerInput, agent: agentComposerInput }
+  const composerInputsRef = useRef({ narrative: input.initialInput, agent: '' })
+  const initializedDraftStoreRef = useRef(false)
+  if (!initializedDraftStoreRef.current) {
+    initializedDraftStoreRef.current = true
+    useComposerDraftStore.setState({ narrativeInput: input.initialInput, agentInput: '' })
+  }
+  function setComposerInput(next: string | ((current: string) => string)) {
+    const value = typeof next === 'function' ? next(composerInputsRef.current.narrative) : next
+    composerInputsRef.current.narrative = value
+    useComposerDraftStore.getState().setNarrativeInput(value)
+  }
+  function setAgentComposerInput(next: string | ((current: string) => string)) {
+    const value = typeof next === 'function' ? next(composerInputsRef.current.agent) : next
+    composerInputsRef.current.agent = value
+    useComposerDraftStore.getState().setAgentInput(value)
+  }
   const composerDraftsRef = useRef(new Map([
     [readComposerDraftKey(undefined, undefined, input.selectedCardId), input.initialInput],
   ]))
@@ -684,7 +697,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
         setAgentSessions([])
         setPromptPreview(undefined)
         setLastRun(undefined)
-        activateComposerDraft(result.timeline, result.branch, composerInput)
+        activateComposerDraft(result.timeline, result.branch, composerInputsRef.current.narrative)
         activatedSelection = agentSelectionRef.current
         activated = { branchId: result.branch.id, timelineId: result.timeline.id }
         await refreshCardTimelines(cardId)
@@ -783,7 +796,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     setAgentSessions([])
     setPromptPreview(undefined)
     setLastRun(undefined)
-    activateComposerDraft(undefined, undefined, composerInput)
+    activateComposerDraft(undefined, undefined, composerInputsRef.current.narrative)
   }
 
   const [connectingInput, setConnectingInput] = useState<{ sessionId: string; branchId?: string }>()
@@ -826,7 +839,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     if (!timeline || !branch) { await input.runAction(async () => { throw new Error(translate('narrative.runtime.startStoryFirst')) }); return }
     if (!narrativeAttachments.ready || openingChanged) return
     const mode = inputMode
-    const rawContent = composerInput
+    const rawContent = composerInputsRef.current.narrative
     const content = input.applyComposerSubmitTransforms?.({
       surface: 'narrative',
       mode,
@@ -907,7 +920,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
 
   async function submitAgentTurn(event: FormEvent) {
     event.preventDefault()
-    const rawContent = agentComposerInput
+    const rawContent = composerInputsRef.current.agent
     if ((!rawContent.trim() && !agentAttachments.values.length) || !agentAttachments.ready || !agentSessionReadyRef.current) return
     const content = input.applyComposerSubmitTransforms?.({
       surface: 'agent',
@@ -1043,7 +1056,8 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
   const approveAgentMutation = sessionRun.approve
 
   async function previewPrompt() {
-    if (!timeline || !branch || composerInput.trim().length === 0) return
+    const currentNarrativeInput = composerInputsRef.current.narrative
+    if (!timeline || !branch || currentNarrativeInput.trim().length === 0) return
     if (!agentSessionReadyRef.current) return
 
     await input.runAction(async () => {
@@ -1053,7 +1067,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
       if (selection !== agentSelectionRef.current) return
       const result = await input.api.agentSessions.preview({
         agentSessionId: session.id,
-        input: composerInput,
+        input: currentNarrativeInput,
         activationFacts: input.activationFacts,
         macroSelections: input.getMacroSelections?.(timeline?.id, branch?.id),
         narrativeTarget: {
@@ -1547,9 +1561,9 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     inputMode, setInputMode,
     createAgentSession,
     setPrimaryAgentSession,
-    agentComposerInput,
+    get agentComposerInput() { return composerInputsRef.current.agent },
     agentAttachments, narrativeAttachments,
-    agentInput: agentComposerInput,
+    get agentInput() { return composerInputsRef.current.agent },
     agentMessages,
     hasOlderAgentMessages: Boolean(agentOlderCursor),
     loadOlderAgentMessages,
@@ -1584,12 +1598,12 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     branch,
     branches,
     cardTimelines,
-    composerInput,
+    get composerInput() { return composerInputsRef.current.narrative },
     inspectNarrativeNodeBranches,
     editNarrativeNode,
     deleteNarrativeNode,
     hasOlderNarrativeNodes: Boolean(olderCursor),
-    input: composerInput,
+    get input() { return composerInputsRef.current.narrative },
     lastRun,
     loadOlderNodes,
     nodes,

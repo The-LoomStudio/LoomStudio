@@ -702,7 +702,6 @@ export function App(props: {
       reconnectAgentRun={state.reconnectAgentRun}
       restoreRunInput={state.restoreRunInput}
       attachmentNotice={state.agentAttachments.notice} onRetryAttachment={state.agentAttachments.retry} attachments={state.agentAttachments.items} onAddAttachments={state.agentAttachments.add} onRemoveAttachment={state.agentAttachments.remove}
-      input={state.agentChatInput}
       onReviseInput={state.agentChatSession ? (entryId, expected, originalAttachments, content, attachments) => state.reviseUserInput(state.agentChatSession!.id, entryId, expected, originalAttachments, content, attachments) : undefined}
       messages={state.agentChatMessages}
       hasOlderMessages={state.hasOlderAgentMessages}
@@ -978,7 +977,6 @@ export function App(props: {
                 surface="composer.sheet"
               />
             )}
-            narrativeInput={state.input}
             narrativeTextareaDisabled={false}
             pinned={composerPinned}
             onTogglePinned={toggleComposerPinned}

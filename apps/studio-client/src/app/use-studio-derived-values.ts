@@ -17,6 +17,7 @@ export function useStudioDerivedValues(input: {
   openingChoice?: OpeningChoice
   nodes: NarrativeNode[]
   narrativeInput: string
+  hasNarrativeInput?: boolean
   promptMessages?: Parameters<typeof buildPromptBuildSteps>[0]['messages']
   promptProjection?: PromptProjection
   promptBuildTrace?: unknown
@@ -25,6 +26,7 @@ export function useStudioDerivedValues(input: {
   sessionBusy: boolean
   agentSessionReady: boolean
   agentInput: string
+  hasAgentInput?: boolean
   selectedAgentPreset?: object
   primarySession?: AgentSession
   agentSession?: AgentSession
@@ -56,10 +58,10 @@ export function useStudioDerivedValues(input: {
 
   const canSend = Boolean(input.timeline && input.branch)
     && !input.sessionBusy
-    && input.narrativeInput.trim().length > 0
+    && (input.hasNarrativeInput ?? input.narrativeInput.trim().length > 0)
   const canSendAgent = Boolean(input.agentSession || input.selectedAgentPreset)
     && input.agentSessionReady
-    && input.agentInput.trim().length > 0
+    && (input.hasAgentInput ?? input.agentInput.trim().length > 0)
     && !input.agentChatBusy
     && !input.sessionBusy
 
