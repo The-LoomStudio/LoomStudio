@@ -28,6 +28,11 @@ vi.mock('../../../../apps/studio-client/src/shared/studio-shell/appearance-store
   useAppearanceStore: (selector: (state: { sendShortcut: string }) => unknown) => selector({ sendShortcut: 'enter' }),
 }))
 
+vi.mock('../../../../apps/studio-client/src/features/narrative-runtime/model/composer-draft-store.js', () => ({
+  useComposerDraftStore: (selector: (state: { narrativeInput: string; agentInput: string }) => unknown) =>
+    selector({ narrativeInput: '', agentInput: '' }),
+}))
+
 type Element = ReactElement<Record<string, unknown>>
 vi.mock('../../../../apps/studio-client/src/shared/ui/conversation-viewport/use-conversation-viewport.js', () => ({
   useConversationViewport: ({ items }: { items: { id: string }[] }) => ({

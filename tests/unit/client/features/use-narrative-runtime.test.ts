@@ -22,7 +22,7 @@ describe('releasePrimaryRun', () => {
     await expect(releasePrimaryRun(api, 'primary')).rejects.toThrow('放弃失败')
     api.agentSessions.abandonRun = vi.fn(async () => ({ runId: 'run', accepted: true, state: 'suspended' as const }))
     await expect(releasePrimaryRun(api, 'primary')).resolves.toBeUndefined()
-    expect(api.agentSessions.abandonRun).toHaveBeenCalledWith('run')
+    expect(api.agentSessions.abandonRun).toHaveBeenCalledWith('run', 'primary')
   })
 })
 

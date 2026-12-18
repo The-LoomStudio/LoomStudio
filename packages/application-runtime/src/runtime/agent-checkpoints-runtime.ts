@@ -214,7 +214,7 @@ async function buildPreview(
       })
     } else if (record.entityKind === 'state' && record.beforeSnapshotJson) {
       const before = JSON.parse(record.beforeSnapshotJson) as StoredStateCheckpoint
-      let currentSnapshot: Awaited<ReturnType<typeof getApplicationStateSnapshot>> | null = null
+      let currentSnapshot: Awaited<ReturnType<typeof getApplicationStateSnapshot>> | null
       try {
         currentSnapshot = await getApplicationStateSnapshot(ctx, before.target)
       } catch {
