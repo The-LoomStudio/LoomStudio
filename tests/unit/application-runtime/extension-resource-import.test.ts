@@ -114,8 +114,7 @@ describe('Extension prompt resource import', () => {
       const installed = await runtime.importExtensionPackageResources(input)
       const id = installed.promptResources[0]!.resourceId
       const source = (await runtime.getPromptResource({ resourceId: id })).resource
-      await expect(runtime.duplicatePromptResource({ resourceId: id, expectedVersion: source.version + 1 })).rejects.toThrow('changed')
-      const copy = (await runtime.duplicatePromptResource({ resourceId: id, expectedVersion: source.version, name: 'My Writer' })).resource
+      const copy = (await runtime.duplicatePromptResource({ resourceId: id, name: 'My Writer' })).resource
       expect(copy.id).not.toBe(id)
       expect(copy.rootNode.id).not.toBe(source.rootNode.id)
       expect(copy.rootNode.label).toBe('My Writer')

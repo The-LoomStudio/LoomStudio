@@ -61,7 +61,7 @@ export function StudioOnboarding(props: {
       setKey('')
     } else if (!saved.enabledModelIds.includes(model.trim())) {
       const result = await props.api.providerAccounts.update({
-        providerProfileId: saved.id, expectedVersion: saved.version,
+        providerProfileId: saved.id,
         enabledModelIds: [...saved.enabledModelIds, model.trim()],
       })
       saved = result.providerProfile
@@ -82,7 +82,7 @@ export function StudioOnboarding(props: {
     if (selection && props.assistant) {
       const binding = JSON.stringify([props.assistant.id, selection.providerProfileId, selection.modelId])
       if (boundModel.current !== binding && (props.assistant.model?.providerProfileId !== selection.providerProfileId || props.assistant.model.modelId !== selection.modelId)) {
-        await props.api.agentPresets.update({ agentPresetId: props.assistant.id, expectedVersion: props.assistant.version, model: selection })
+        await props.api.agentPresets.update({ agentPresetId: props.assistant.id, model: selection })
         boundModel.current = binding
       }
       await props.onRefresh()

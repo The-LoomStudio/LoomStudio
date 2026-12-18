@@ -67,7 +67,7 @@ export function createPromptPackageUpdateMethods(ctx: Context) {
       const before = await ctx.promptResources.getResource(input.resourceId)
       if (!before) throw new Error('Prompt resource not found')
       const initial = preview(before, input.artifact)
-      if (before.version !== input.expectedVersion || initial.result.fingerprint !== input.fingerprint) throw new Error('Prompt resource changed; review the package again')
+      if ((input.expectedVersion !== undefined && before.version !== input.expectedVersion) || initial.result.fingerprint !== input.fingerprint) throw new Error('Prompt resource changed; review the package again')
       // Keeping the SQL content is a completed choice, not a write to a review ledger.
       if (input.keepLocal) return { resource: initial.local }
       if (initial.result.blockingChanges.length) throw new Error(initial.result.blockingChanges.join('\n'))
@@ -78,7 +78,7 @@ export function createPromptPackageUpdateMethods(ctx: Context) {
         while (!stored && page.nextCursor) { page = tx.listResources({ limit: 100, cursor: page.nextCursor }); stored = page.resources.find(resource => resource.id === input.resourceId) }
         if (!stored) throw new Error('Prompt resource not found')
         const current = preview(stored, input.artifact)
-        if (stored.version !== input.expectedVersion || current.result.fingerprint !== input.fingerprint) throw new Error('Prompt resource changed; review the package again')
+        if ((input.expectedVersion !== undefined && stored.version !== input.expectedVersion) || current.result.fingerprint !== input.fingerprint) throw new Error('Prompt resource changed; review the package again')
         const sourcePackage = structuredClone(current.local.sourcePackage!)
         for (const node of walk(current.artifact.rootNode)) if (!Object.hasOwn(sourcePackage.nodeIds, node.id)) {
           Object.defineProperty(sourcePackage.nodeIds, node.id, { value: ctx.createId('prompt-node'), enumerable: true, writable: true, configurable: true })
@@ -88,7 +88,7 @@ export function createPromptPackageUpdateMethods(ctx: Context) {
           macros: current.artifact.macros ?? {}, macroOptions: current.artifact.macroOptions ?? {},
           metadata: structuredClone(current.artifact.metadata), sourcePackage, updatedAt: ctx.now(),
         } })
-        return tx.mutateResource({ resourceId: stored.id, expectedVersion: stored.version,
+        return tx.mutateResource({ resourceId: stored.id,
           mutations: [{ kind: 'tree.replace', rootNode: next.rootNode }, { kind: 'resource.update', patch: { label: next.label, metadata: next.metadata } }] })
       })
       return { resource: fromStoredResource(result.value), mutation: { changesetId: result.commit.changesetId } }

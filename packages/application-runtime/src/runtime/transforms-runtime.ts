@@ -146,7 +146,7 @@ export function createTransformsRuntimeMethods(ctx: TransformsRuntimeContext & P
     ): Promise<{ extractor: TextExtractorEntry; mutation: MutationReceipt }> => {
       validateTextExtractorDraft(input.extractor)
       const existing = await ctx.documents.get(input.extractorId)
-      assertExpectedDocumentVersion(existing, input.expectedVersion, applicationDocumentTypes.textExtractor, 'Text Extractor', input.extractorId)
+      assertDocumentType(existing, applicationDocumentTypes.textExtractor, input.extractorId)
       const timestamp = ctx.now()
       const mutation = await executeDocumentMutation(ctx.documents, requestContext, 'application.upsertTextExtractor', async documents =>
         writeDocument<TextExtractorContent>(documents, {
@@ -157,20 +157,19 @@ export function createTransformsRuntimeMethods(ctx: TransformsRuntimeContext & P
             createdAt: existing ? (existing.content as TextExtractorContent).createdAt : timestamp,
             updatedAt: timestamp,
           },
-          expectedVersion: existing ? existing.version : 'new',
+          ...(existing ? {} : { ifNotExists: true }),
         }),
       )
       return { extractor: toVersioned(mutation.value), mutation: mutation.mutation }
     },
 
     deleteTextExtractor: async (
-      input: { extractorId: string; expectedVersion?: number },
+      input: { extractorId: string; /** @deprecated */ expectedVersion?: number },
       requestContext?: RuntimeRequestContext,
     ): Promise<{ deleted: true; mutation: MutationReceipt }> => {
       const existing = await readDocument<TextExtractorContent>(ctx.documents, input.extractorId, applicationDocumentTypes.textExtractor)
-      if (input.expectedVersion !== undefined && existing.version !== input.expectedVersion) throw new Error(`Text Extractor version conflict: ${input.extractorId}`)
       const mutation = await executeDocumentMutation(ctx.documents, requestContext, 'application.deleteTextExtractor', async documents => {
-        await documents.delete({ id: existing.id, expectedVersion: existing.version })
+        await documents.delete({ id: existing.id })
         return true as const
       })
       return { deleted: mutation.value, mutation: mutation.mutation }
@@ -193,7 +192,7 @@ export function createTransformsRuntimeMethods(ctx: TransformsRuntimeContext & P
       const source = normalizeOverrideSource(input.source)
       const documentId = textPipelineOverrideDocumentId(source, input.phase, input.consumerAgentSessionId)
       const existing = await ctx.documents.get(documentId)
-      assertExpectedDocumentVersion(existing, input.expectedVersion, applicationDocumentTypes.textPipelineOverride, 'Text Pipeline Override', documentId)
+      assertDocumentType(existing, applicationDocumentTypes.textPipelineOverride, documentId)
       const timestamp = ctx.now()
       const mutation = await executeDocumentMutation(ctx.documents, requestContext, 'application.upsertTextPipelineOverride', async documents =>
         writeDocument<TextPipelineOverrideContent>(documents, {
@@ -208,24 +207,21 @@ export function createTransformsRuntimeMethods(ctx: TransformsRuntimeContext & P
             createdAt: existing ? (existing.content as TextPipelineOverrideContent).createdAt : timestamp,
             updatedAt: timestamp,
           },
-          expectedVersion: existing ? existing.version : 'new',
+          ...(existing ? {} : { ifNotExists: true }),
         }),
       )
       return { override: toVersioned(mutation.value), mutation: mutation.mutation }
     },
 
     deleteTextPipelineOverride: async (
-      input: InspectTextPipelineInput & { expectedVersion?: number },
+      input: InspectTextPipelineInput & { /** @deprecated */ expectedVersion?: number },
       requestContext?: RuntimeRequestContext,
     ): Promise<{ deleted: true; mutation: MutationReceipt }> => {
       const source = normalizeOverrideSource(input.source)
       const documentId = textPipelineOverrideDocumentId(source, input.phase, input.consumerAgentSessionId)
-      const existing = await readDocument<TextPipelineOverrideContent>(ctx.documents, documentId, applicationDocumentTypes.textPipelineOverride)
-      if (input.expectedVersion !== undefined && input.expectedVersion !== existing.version) {
-        throw new Error(`Text Pipeline Override version conflict: ${documentId}`)
-      }
+      await readDocument<TextPipelineOverrideContent>(ctx.documents, documentId, applicationDocumentTypes.textPipelineOverride)
       const mutation = await executeDocumentMutation(ctx.documents, requestContext, 'application.deleteTextPipelineOverride', async documents => {
-        await documents.delete({ id: documentId, expectedVersion: existing.version })
+        await documents.delete({ id: documentId })
         return true as const
       })
       return { deleted: mutation.value, mutation: mutation.mutation }
@@ -568,15 +564,10 @@ async function readRuntimeHistoryEntries(
   }))
 }
 
-function assertExpectedDocumentVersion(
+function assertDocumentType(
   existing: DocumentRecord | null,
-  expectedVersion: number | undefined,
   expectedType: string,
-  label: string,
   id: string,
 ): void {
   if (existing && existing.type !== expectedType) throw new Error(`Unexpected document type for ${id}: ${existing.type}`)
-  if (existing && expectedVersion === undefined) throw new Error(`expectedVersion is required when updating ${label}: ${id}`)
-  if (existing && existing.version !== expectedVersion) throw new Error(`${label} version conflict: ${id}`)
-  if (!existing && expectedVersion !== undefined) throw new Error(`${label} does not exist: ${id}`)
 }

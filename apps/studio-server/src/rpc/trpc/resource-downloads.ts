@@ -26,7 +26,7 @@ export const resourceDownloadsRouter = t.router({
     if (!ctx.services.resourceDownloadUse) throw new Error('Resource adoption unavailable')
     return ctx.services.resourceDownloadUse.previewPromptUpdate(input)
   }),
-  applyPromptUpdate: procedure.input(z.object({ id: z.string().min(1), resourceId: z.string().min(1), expectedVersion: z.number().int().positive(), fingerprint: z.string().min(1), keepLocal: z.boolean().optional() })).mutation(({ ctx, input }) => {
+  applyPromptUpdate: procedure.input(z.object({ id: z.string().min(1), resourceId: z.string().min(1), expectedVersion: z.number().int().positive().optional(), fingerprint: z.string().min(1), keepLocal: z.boolean().optional() })).mutation(({ ctx, input }) => {
     if (!ctx.services.resourceDownloadUse) throw new Error('Resource adoption unavailable')
     return ctx.services.resourceDownloadUse.applyPromptUpdate(input, ctx.request.clientId!)
   }),
@@ -34,7 +34,7 @@ export const resourceDownloadsRouter = t.router({
     if (!ctx.services.resourceDownloadUse) throw new Error('Resource adoption unavailable')
     return ctx.services.resourceDownloadUse.previewCardUpdate(input)
   }),
-  applyCardUpdate: procedure.input(z.object({ id: z.string(), cardId: z.string(), expectedVersion: z.number().int().positive(), expectedFingerprint: z.string().min(1), keepPromptResourceIds: z.array(z.string()).optional(), keepCardFields: z.array(z.string()).optional(), keepMedia: z.boolean().optional() })).mutation(({ ctx, input }) => {
+  applyCardUpdate: procedure.input(z.object({ id: z.string(), cardId: z.string(), expectedVersion: z.number().int().positive().optional(), expectedFingerprint: z.string().min(1), keepPromptResourceIds: z.array(z.string()).optional(), keepCardFields: z.array(z.string()).optional(), keepMedia: z.boolean().optional() })).mutation(({ ctx, input }) => {
     if (!ctx.services.resourceDownloadUse) throw new Error('Resource adoption unavailable')
     return ctx.services.resourceDownloadUse.applyCardUpdate(input, ctx.request.clientId!)
   }),

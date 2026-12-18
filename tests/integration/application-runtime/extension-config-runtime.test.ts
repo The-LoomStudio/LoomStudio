@@ -151,10 +151,10 @@ describe('application Extension Config runtime', () => {
         expect((await runtime.listExtensionConfigs({ packageId, target })).configs).toHaveLength(2)
       }
       const identity = { packageId, target: { kind: 'card' as const, cardId: cardA.id }, scope: { kind: 'card' as const, cardId: cardA.id }, key: 'layout' }
-      const original = (await runtime.getExtensionConfig(identity)).config!
-      const updated = await runtime.upsertExtensionConfig({ ...identity, value: 'updated-A', expectedVersion: original.version })
-      await expect(runtime.upsertExtensionConfig({ ...identity, value: 'missing-version' })).rejects.toThrow('expectedVersion is required')
-      expect((await runtime.getExtensionConfig(identity)).config).toEqual(updated.config)
+      const updated = await runtime.upsertExtensionConfig({ ...identity, value: 'updated-A' })
+      const overwritten = await runtime.upsertExtensionConfig({ ...identity, value: 'overwritten-A' })
+      expect(overwritten.config).toMatchObject({ value: 'overwritten-A', version: updated.config.version + 1 })
+      expect((await runtime.getExtensionConfig(identity)).config).toEqual(overwritten.config)
       expect((await runtime.getExtensionConfig({ ...identity, target: { kind: 'global' } })).config!.value).toBe('global-A-card')
       expect((await runtime.getExtensionConfig({ ...identity, target: { kind: 'card', cardId: cardB.id }, scope: { kind: 'card', cardId: cardB.id } })).config!.value).toBe('card-B-card')
     } finally { await engine.close() }
@@ -239,19 +239,11 @@ describe('application Extension Config runtime', () => {
     await expect(runtime.getExtensionConfig({ packageId: 'example.settings', scope: { kind: 'global' }, key: 'enabled' })).resolves.toEqual({ config: created.config })
     await expect(runtime.listExtensionConfigs({ packageId: 'example.settings', scope: { kind: 'global' } })).resolves.toEqual({ configs: [created.config] })
 
-    await expect(runtime.upsertExtensionConfig({
-      packageId: 'example.settings',
-      scope: { kind: 'global' },
-      key: 'enabled',
-      value: false,
-    })).rejects.toThrow('expectedVersion is required')
-
     const updated = await runtime.upsertExtensionConfig({
       packageId: 'example.settings',
       scope: { kind: 'global' },
       key: 'enabled',
       value: false,
-      expectedVersion: created.config.version,
     })
     expect(updated.config).toMatchObject({ value: false, version: 2, createdAt: created.config.createdAt })
 

@@ -154,7 +154,7 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
                     title={props.t(checked ? 'renderer.disablePackage' : 'renderer.enablePackage')}
                     aria-label={`${props.t(checked ? 'renderer.disablePackage' : 'renderer.enablePackage')} · ${props.t('participation.timeline')}: ${pkg?.displayName ?? row.packageId}`}
                     onClick={() => { void run(() => props.api.update({
-                      timelineId: props.timeline!.id, installationId: row.id, expectedVersion: config!.version, enabled: !checked,
+                      timelineId: props.timeline!.id, installationId: row.id, enabled: !checked,
                     }), true) }}>{checked ? <ToggleRight aria-hidden="true" /> : <ToggleLeft aria-hidden="true" />}</button>}
               </div>
             </li>

@@ -46,7 +46,7 @@ function fixture() {
   const list = vi.fn<StudioApi['cards']['list']>(async () => ({ cards }))
   const update = vi.fn<StudioApi['cards']['update']>(async input => {
     const current = cards.find(item => item.id === input.cardId)!
-    if (input.expectedVersion !== current.version) throw new Error('Card version conflict')
+    if (input.expectedVersion !== undefined && input.expectedVersion !== current.version) throw new Error('Card version conflict')
     const updated: Card = {
       ...current,
       name: input.name ?? current.name,
@@ -155,17 +155,17 @@ describe('Card editor effect lifecycle', () => {
     expect(selected.opening.id).toBe('root-opening')
   })
 
-  it('saves opening messages through the profile editor with the original Card version', async () => {
+  it('saves opening messages through the profile editor', async () => {
     const f = fixture()
     await act(async () => { await f.render().refreshCards() })
     const opening = { id: 'root-opening', content: 'Welcome, {{user}}.' }
     await act(async () => {
       await f.render().updateCardProfile({
-        cardId: 'a', expectedVersion: 1, name: 'Original', userName: '', description: '', opening,
+        cardId: 'a', name: 'Original', userName: '', description: '', opening,
       })
     })
     expect(f.update).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      cardId: 'a', expectedVersion: 1, opening,
+      cardId: 'a', opening,
     }))
   })
 
@@ -205,33 +205,20 @@ describe('Card editor effect lifecycle', () => {
     expect(state.cards.find(item => item.id === 'a')).toMatchObject({ version: 2, name: 'Saved A' })
   })
 
-  it('preserves the caller CAS baseline after a remote refresh', async () => {
-    const f = fixture()
-    await act(async () => { await f.render().refreshCards() })
-    const pendingPatch = { cardId: 'a', expectedVersion: 1, name: 'Local unsaved', userName: '', description: '' }
-    f.setCards([card('a', 'External update', 2)])
-    await act(async () => { await f.render().refreshCards() })
-    await act(async () => {
-      await expect(f.render().updateCardProfile(pendingPatch)).rejects.toThrow('Card version conflict')
-    })
-    expect(f.update).toHaveBeenCalledWith(pendingPatch)
-    expect(f.render().selectedCard).toMatchObject({ name: 'External update', version: 2 })
-  })
-
   it('publishes the saved version without depending on a catalog refresh', async () => {
     const f = fixture()
     await act(async () => { await f.render().refreshCards() })
     await f.select('a')
     f.list.mockRejectedValueOnce(new Error('List failed'))
     await act(async () => {
-      await f.render().updateCardProfile({ cardId: 'a', expectedVersion: 1, name: 'Saved edit', userName: '', description: '' })
+      await f.render().updateCardProfile({ cardId: 'a', name: 'Saved edit', userName: '', description: '' })
     })
     const saved = f.render().selectedCard!
     expect(saved).toMatchObject({ name: 'Saved edit', version: 2 })
     await act(async () => {
-      await f.render().updateCardProfile({ cardId: 'a', expectedVersion: saved.version, name: saved.name, userName: '', description: 'Next edit' })
+      await f.render().updateCardProfile({ cardId: 'a', name: saved.name, userName: '', description: 'Next edit' })
     })
-    expect(f.update).toHaveBeenLastCalledWith(expect.objectContaining({ expectedVersion: 2, description: 'Next edit' }))
+    expect(f.update).toHaveBeenLastCalledWith(expect.objectContaining({ description: 'Next edit' }))
     expect(f.list).toHaveBeenCalledTimes(1)
   })
 

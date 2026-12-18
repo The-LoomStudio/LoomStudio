@@ -80,7 +80,7 @@ export function createExtensionRecordArchiveParticipant(options: {
       if (!prepared.length) return
       await options.documents.transact({ actor: { kind: 'system', id: 'timeline-archive' }, reason: 'extension.records.archive.import' }, async tx => {
         for (const record of prepared) await tx.write({ ...record, type: applicationDocumentTypes.extensionRecord,
-          expectedVersion: 'new', meta: { ownerExtensionId: options.packageId, ownerInstallationId: options.ownerInstallationId } })
+          ifNotExists: true, meta: { ownerExtensionId: options.packageId, ownerInstallationId: options.ownerInstallationId } })
       })
     },
   }

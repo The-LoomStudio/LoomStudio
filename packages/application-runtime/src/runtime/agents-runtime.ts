@@ -431,7 +431,6 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
         ...promptResourceWriteContext(requestContext),
         reason: 'application.updateAgentPreset',
         resourceId: current.id,
-        expectedVersion: input.expectedVersion,
         mutations,
       })
       return { agentPreset: fromStoredResource(result.resource), mutation: { changesetId: result.commit.changesetId } }
@@ -896,8 +895,6 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
         input.toolId,
         applicationDocumentTypes.agentTool,
       )
-      if (input.expectedVersion !== existing.version)
-        throw new Error(`Agent tool version conflict: ${input.toolId}`)
       if (input.definition.id !== input.toolId)
         throw new Error('Agent tool definition id cannot change')
       createAgentToolRegistry([input.definition])
@@ -910,7 +907,6 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
           ...toAgentToolContent(input.definition, existing.content.createdAt, ctx.now(), existing.content.origin),
           updatedAt: ctx.now(),
         },
-        expectedVersion: existing.version,
       })
       await refreshAgentToolRegistry(ctx)
       return {

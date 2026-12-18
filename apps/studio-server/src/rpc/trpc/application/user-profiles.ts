@@ -1,11 +1,11 @@
 import type { ApplicationRuntime } from '@loom-studio/application-runtime'
 import type { JsonValue } from '@loom-studio/shared'
-import { isRecord, readNumber, readOptionalString, readString } from '../../rpc-params.js'
+import { isRecord, readOptionalNumber, readOptionalString, readString } from '../../rpc-params.js'
 import { jsonInput, procedure } from '../context.js'
 
-function readExpectedVersion(params: JsonValue | undefined): number {
-  const version = readNumber(params, 'expectedVersion')
-  if (!Number.isSafeInteger(version) || version < 0) throw new Error('Invalid user profiles configuration version')
+function readExpectedVersion(params: JsonValue | undefined): number | undefined {
+  const version = readOptionalNumber(params, 'expectedVersion')
+  if (version !== undefined && (!Number.isSafeInteger(version) || version < 0)) throw new Error('Invalid user profiles configuration version')
   return version
 }
 

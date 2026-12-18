@@ -62,7 +62,7 @@ export function useMacroSelection(input: {
     try {
       await mutation.mutateAsync({
         key, api: input.api,
-        request: { timelineId: input.timelineId!, presetId: input.presetId!, expectedVersion: config!.version, macroSelections: next },
+        request: { timelineId: input.timelineId!, presetId: input.presetId!, macroSelections: next },
       })
     } catch {
       // Mutation errors stay visible in the inspector; failed writes never replace committed choices.

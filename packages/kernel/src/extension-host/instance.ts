@@ -990,21 +990,20 @@ export function createContext(
           if (existing) assertDocumentAccess(record, existing, 'write')
           return tx.write({
             ...write,
-            expectedVersion: write.expectedVersion ?? (existing ? undefined : 'new'),
+            ifNotExists: write.ifNotExists ?? (write.expectedVersion === 'new' || !existing),
           })
         })
         return result.value
       },
       delete: async (id, deleteOptions) => {
         assertScopeActive(instance)
-        const { expectedVersion, reason } = deleteOptions ?? {}
+        const { reason } = deleteOptions ?? {}
         const result = await options.documents.transact({ actor: extensionActor, reason }, async tx => {
           const existing = await tx.get(id, { includeTombstone: true })
           if (!existing) throw new Error(`Extension document not found: ${id}`)
           assertDocumentAccess(record, existing, 'delete')
           return tx.delete({
             id,
-            expectedVersion: expectedVersion ?? existing.version,
             reason,
             actor: extensionActor,
           })
@@ -1042,7 +1041,6 @@ export function createContext(
         return await portablePayloads.update({
           packageId: packageManifest.id,
           payloadId: input.payloadId,
-          expectedVersion: input.expectedVersion,
           payload: input.payload,
         })
       },
@@ -1054,7 +1052,6 @@ export function createContext(
         await portablePayloads.delete({
           packageId: packageManifest.id,
           payloadId: input.payloadId,
-          expectedVersion: input.expectedVersion,
         })
       },
       replaceOwnCardBindings: async input => {
@@ -1069,7 +1066,6 @@ export function createContext(
           ownerInstallationId: storageInstallationId(record),
           packageId: packageManifest.id,
           cardId: input.cardId,
-          expectedVersion: input.expectedVersion,
           payloadIds: input.payloadIds,
         })
       },

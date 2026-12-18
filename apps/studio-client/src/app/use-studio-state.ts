@@ -368,7 +368,7 @@ export function useStudioState(transportLogger: Logger, runtimeLogger?: Logger, 
     macroTargetKey: macroKey,
     selectMacroSource: (name: string, sourceId: import('@loom-studio/shared').MacroSelection | undefined) => { void macroSelection.selectSource(macroKey, name, sourceId) },
     refreshMacros: () => { void macroSelection.refresh().then(macroPreviewState.refresh) },
-    replaceCardPromptResources: async (cardId: string, resourceIds: string[], expectedVersion: number) => {
+    replaceCardPromptResources: async (cardId: string, resourceIds: string[], expectedVersion?: number) => {
       await cardsState.replaceCardPromptResources(cardId, resourceIds, expectedVersion)
       await promptResourceState.invalidate({ bindings: true })
     },

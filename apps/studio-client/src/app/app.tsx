@@ -733,7 +733,6 @@ export function App(props: {
         if (preset) {
           await state.updatePresetModel({
             agentPresetId: preset.id,
-            expectedVersion: preset.version,
             model,
             delivery: preset.delivery ?? 'stream',
           })

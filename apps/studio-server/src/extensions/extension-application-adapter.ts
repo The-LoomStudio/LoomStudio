@@ -192,13 +192,11 @@ export function createExtensionApplicationAdapter({
       get: async payloadId => (await applicationRuntime.getPortableExtensionPayload({ payloadId })).payload,
       update: async input => (await applicationRuntime.updatePortableExtensionPayload({
         payloadId: input.payloadId,
-        expectedVersion: input.expectedVersion,
         payload: { ...input.payload, packageId: input.packageId },
       }, { actor: { kind: 'extension', id: input.packageId } })).payload,
       delete: async input => {
         await applicationRuntime.deletePortableExtensionPayload({
           payloadId: input.payloadId,
-          expectedVersion: input.expectedVersion,
         }, { actor: { kind: 'extension', id: input.packageId } })
       },
       replaceCardBindings: async input => {
@@ -210,7 +208,6 @@ export function createExtensionApplicationAdapter({
         const otherPayloadIds = (card.portableExtensionPayloadIds ?? []).filter(payloadId => !ownPayloadIds.has(payloadId))
         const result = await applicationRuntime.replaceCardPortableExtensionPayloads({
           cardId: input.cardId,
-          expectedVersion: input.expectedVersion,
           payloadIds: [...otherPayloadIds, ...input.payloadIds],
         }, { actor: { kind: 'extension', id: input.packageId } })
         return { cardVersion: result.card.version }

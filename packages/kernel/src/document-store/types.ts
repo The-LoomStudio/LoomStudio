@@ -92,6 +92,9 @@ export type WriteDocumentInput = {
   type: string
   content: JsonValue
   meta?: Partial<DocumentMeta>
+  /** Guard creation against duplicate IDs; throws `document.conflict` if the ID already exists. */
+  ifNotExists?: boolean
+  /** @deprecated Optimistic-lock version checks are retired; use `ifNotExists: true` for create guards. */
   expectedVersion?: number | 'new'
   reason?: string
   actor?: ActorRef
@@ -102,6 +105,7 @@ export type WriteDocumentInput = {
 
 export type DeleteDocumentInput = {
   id: string
+  /** @deprecated Optimistic-lock version checks are retired and ignored. */
   expectedVersion?: number
   reason?: string
   actor?: ActorRef

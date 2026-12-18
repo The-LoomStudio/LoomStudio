@@ -79,7 +79,6 @@ export function createApplicationRuntime(options: ApplicationRuntimeOptions): Ap
               id: definition.id,
               type: applicationDocumentTypes.agentTool,
               content: toAgentToolContent(definition, content.createdAt, timestamp),
-              expectedVersion: existing.version,
               actor: applicationActor,
               reason: 'application.initializePromptResources',
             })
@@ -90,7 +89,7 @@ export function createApplicationRuntime(options: ApplicationRuntimeOptions): Ap
           id: definition.id,
           type: applicationDocumentTypes.agentTool,
           content: toAgentToolContent(definition, timestamp),
-          expectedVersion: 'new',
+          ifNotExists: true,
           actor: applicationActor,
           reason: 'application.initializePromptResources',
         })

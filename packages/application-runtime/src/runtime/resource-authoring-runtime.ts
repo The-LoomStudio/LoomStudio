@@ -229,7 +229,7 @@ export function createResourceAuthoringRuntimeMethods(ctx: Context) {
         for (const item of prepared) {
           if (!item.changed) { written.set(item.resource.id, item.before!.stored); continue }
           const rootNode = item.resource.rootNode
-          const next = item.before ? store.mutateResource({ resourceId: item.resource.id, expectedVersion: item.before.stored.version,
+          const next = item.before ? store.mutateResource({ resourceId: item.resource.id,
             mutations: [{ kind: 'tree.replace', rootNode }, { kind: 'resource.update', patch: { label: rootNode.label, metadata: item.metadata } }] })
             : store.createResource({ id: item.resource.id, resourceKind: item.resource.resourceKind, rootNode, label: rootNode.label, metadata: item.metadata })
           written.set(item.resource.id, next)

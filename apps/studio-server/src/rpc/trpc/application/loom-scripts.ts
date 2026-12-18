@@ -5,7 +5,7 @@ import type { JsonValue } from '@loom-studio/shared'
 import { initialLoomScriptMountInputSchema, loomScriptMountTargetSchema, createLoomScriptMountInputSchema, listLoomScriptMountsInputSchema, loomScriptOwnerSchema, updateLoomScriptMountInputSchema } from '@loom-studio/shared/loom-scripts'
 import {
   isRecord,
-  readNumber,
+  readOptionalNumber,
   readOptionalString,
   readString,
 } from '../../rpc-params.js'
@@ -16,7 +16,7 @@ const scriptConfigScope = z.discriminatedUnion('kind', [z.object({ kind: z.liter
   z.object({ kind: z.literal('agent-session'), agentSessionId: z.string() })])
 
 export const loomScriptsProcedures = {
-  deleteLoomScript: procedure.input(z.strictObject({ scriptDocumentId: z.string(), expectedVersion: z.number().int() }))
+  deleteLoomScript: procedure.input(z.strictObject({ scriptDocumentId: z.string(), expectedVersion: z.number().int().optional() }))
     .mutation(async ({ ctx, input }) => { const result = await ctx.runtime.deleteLoomScript(input, ctx.request); await ctx.services?.scripts?.resolve(); return result }),
   reorderLoomScripts: procedure.input(z.strictObject({ groups: z.array(z.strictObject({ owner: loomScriptOwnerSchema, scriptIds: z.array(z.string()), groupOrder: z.number().int().optional() })), target: loomScriptMountTargetSchema.optional() }))
     .mutation(async ({ ctx, input }) => { const result = await ctx.runtime.reorderLoomScripts(input, ctx.request); await ctx.services?.scripts?.resolve(); return result }),
@@ -29,7 +29,7 @@ export const loomScriptsProcedures = {
     .mutation(({ ctx, input }) => ctx.runtime.upsertLoomScriptConfig(input, ctx.request)),
   getLoomScriptSettings: procedure.input(jsonInput(params => ({ mountId: readString(params, 'mountId') })))
     .query(({ ctx, input }) => ctx.runtime.getLoomScriptSettings(input)),
-  deleteLoomScriptMount: procedure.input(jsonInput(params => ({ mountId: readString(params, 'mountId'), expectedVersion: readNumber(params, 'expectedVersion') })))
+  deleteLoomScriptMount: procedure.input(jsonInput(params => ({ mountId: readString(params, 'mountId'), expectedVersion: readOptionalNumber(params, 'expectedVersion') })))
     .mutation(async ({ ctx, input }) => {
       const result = await ctx.runtime.deleteLoomScriptMount(input, ctx.request)
       await ctx.services?.scripts?.resolve()
@@ -39,7 +39,7 @@ export const loomScriptsProcedures = {
     return { owner: readOwner(params, 'owner'), fileName: readString(params, 'fileName'), source: readString(params, 'source'), mount: initialLoomScriptMountInputSchema.optional().parse(isRecord(params) ? params.mount : undefined) }
   })).mutation(({ ctx, input }) => ctx.runtime.importLoomScript(input, ctx.request)),
   'updateLoomScript': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['updateLoomScript']>[0] => {
-    return { scriptDocumentId: readString(params, 'scriptDocumentId'), expectedVersion: readNumber(params, 'expectedVersion'), fileName: readString(params, 'fileName'), source: readString(params, 'source') }
+    return { scriptDocumentId: readString(params, 'scriptDocumentId'), expectedVersion: readOptionalNumber(params, 'expectedVersion'), fileName: readString(params, 'fileName'), source: readString(params, 'source') }
   })).mutation(({ ctx, input }) => ctx.runtime.updateLoomScript(input, ctx.request)),
   'getLoomScriptSummary': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['getLoomScriptSummary']>[0] => {
     return { scriptDocumentId: readString(params, 'scriptDocumentId') }
@@ -67,7 +67,7 @@ export const loomScriptsProcedures = {
     return listLoomScriptMountsInputSchema.parse(params ?? {})
   })).query(({ ctx, input }) => ctx.runtime.listLoomScriptMounts(input)),
   'refreshLoomScriptMount': procedure.input(jsonInput((params: JsonValue | undefined) => ({
-    mountId: readString(params, 'mountId'), expectedVersion: readNumber(params, 'expectedVersion'),
+    mountId: readString(params, 'mountId'), expectedVersion: readOptionalNumber(params, 'expectedVersion'),
   }))).mutation(async ({ ctx, input }) => {
     const result = await ctx.runtime.refreshLoomScriptMount(input, ctx.request)
     await ctx.services?.scripts?.resolve()

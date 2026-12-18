@@ -127,10 +127,15 @@ export function writeResultFromChangeset(changeset: Changeset, documents: Docume
   }
 }
 
-export function assertExpectedVersion(id: string | undefined, existing: DocumentRecord | undefined, expectedVersion: number | 'new' | undefined): void {
-  // Single-user local architecture: only guard explicit 'new' creation against duplicate IDs;
+export function assertExpectedVersion(
+  id: string | undefined,
+  existing: DocumentRecord | undefined,
+  expectedVersion: number | 'new' | undefined,
+  ifNotExists?: boolean,
+): void {
+  // Single-user local architecture: only guard explicit creation against duplicate IDs;
   // global optimistic-lock version conflicts have been retired in favor of session-level execution locks.
-  if (expectedVersion === 'new' && existing) {
+  if ((ifNotExists || expectedVersion === 'new') && existing) {
     throw new DocumentStoreError('document.conflict', `Document already exists: ${id}`)
   }
 }

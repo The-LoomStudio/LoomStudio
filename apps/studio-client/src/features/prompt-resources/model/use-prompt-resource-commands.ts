@@ -45,7 +45,7 @@ export function usePromptResourceCommands(input: UsePromptResourceCommandsInput)
     })
   }
 
-  async function updatePresetMacros(resourceId: string, config: { expectedVersion: number; macros: Record<string, string>; macroOptions?: import('@loom-studio/shared').MacroOptions }) {
+  async function updatePresetMacros(resourceId: string, config: { expectedVersion?: number; macros: Record<string, string>; macroOptions?: import('@loom-studio/shared').MacroOptions }) {
     const result = await api.promptResources.updateMacros({ resourceId, ...config })
     recordEdit({
       label: t('history.context.update'),

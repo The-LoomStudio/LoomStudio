@@ -139,7 +139,6 @@ export function createTimelineExtensionParticipationMethods(ctx: Context) {
           const currentTimeline = narratives.getTimeline(input.timelineId)
           if (!currentTimeline || currentTimeline.deletedAt) throw new Error(`Narrative Timeline not found: ${input.timelineId}`)
           const current = await readTimelineExtensionParticipation(documents, input.timelineId)
-          if (current.version !== input.expectedVersion) throw new Error('Timeline extension participation version conflict')
           const entry = current.entries.find(candidate => candidate.installationId === input.installationId)
           if (!entry) throw new Error('Extension has not been adopted by this Timeline')
           if (input.enabled) {
@@ -155,7 +154,6 @@ export function createTimelineExtensionParticipationMethods(ctx: Context) {
             id: timelineExtensionParticipationId(input.timelineId),
             type: applicationDocumentTypes.timelineExtensionParticipation,
             content: { timelineId: input.timelineId, entries: current.entries },
-            expectedVersion: current.version,
           })
           return { ...written.content, version: written.version }
         }),

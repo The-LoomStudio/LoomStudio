@@ -45,7 +45,7 @@ export function createCardPackageUpdateMethods(ctx: Context) {
     resourceStore: Pick<PromptResourceStore, 'listResources'> = ctx.promptResources) {
     const candidate = normalizeCardBundleArtifact(input.artifact)
     const card = await readDocument<CardSourceContent>(documents, input.cardId, applicationDocumentTypes.cardSource)
-    if (card.version !== input.expectedVersion) throw new Error('Card changed; preview the update again')
+    if (input.expectedVersion !== undefined && card.version !== input.expectedVersion) throw new Error('Card changed; preview the update again')
     if (card.content.artifactId !== candidate.artifactId) throw new Error('Card package identity does not match; import it as a new card')
     if (!card.content.importBundleId) throw new Error('Card has no import mapping; import the package as a new card')
     const bundle = await readDocument<ImportBundleContent>(documents, card.content.importBundleId, applicationDocumentTypes.importBundle)
@@ -146,7 +146,7 @@ export function createCardPackageUpdateMethods(ctx: Context) {
             if ((current.bundle.content.sourceArtifact.externalContextAssetIds ?? []).includes(item.sourceId) && item.resourceId) { nextResourceIds.push(item.resourceId); continue }
             const root = candidate.contextAssets.find(root => root.id === item.sourceId)
             if (!root) {
-              if (local && !local.tombstoned) resourceTx.deleteResource({ resourceId: local.id, expectedVersion: local.version })
+              if (local && !local.tombstoned) resourceTx.deleteResource({ resourceId: local.id })
               continue
             }
             const previous = local ? fromStoredResource(local) : undefined
@@ -160,8 +160,8 @@ export function createCardPackageUpdateMethods(ctx: Context) {
             } })
             let resource: PromptResource
             if (local) {
-              const restored = local.tombstoned ? resourceTx.restoreResource({ resourceId: local.id, expectedVersion: local.version }) : undefined
-              resource = resourceTx.mutateResource({ resourceId: local.id, expectedVersion: restored?.version ?? local.version,
+              if (local.tombstoned) resourceTx.restoreResource({ resourceId: local.id })
+              resource = resourceTx.mutateResource({ resourceId: local.id,
                 mutations: [{ kind: 'tree.replace', rootNode: draft.rootNode }, { kind: 'resource.update', patch: { label: draft.label, metadata: draft.metadata } }] })
             } else resource = resourceTx.createResource(draft)
             setMapping(mapping.resources, root.id, resource.id)
@@ -176,8 +176,8 @@ export function createCardPackageUpdateMethods(ctx: Context) {
             promptResourceIds: nextResourceIds, updatedAt: ctx.now() }
           for (const field of fields) if (!keepFields.has(field)) Object.assign(content, { [field]: current.normalized[field] })
           const updated = await writeDocument<CardSourceContent>(documents, { id: card.id, type: applicationDocumentTypes.cardSource,
-            expectedVersion: card.version, content })
-          await writeDocument<ImportBundleContent>(documents, { id: bundle.id, type: applicationDocumentTypes.importBundle, expectedVersion: bundle.version,
+            content })
+          await writeDocument<ImportBundleContent>(documents, { id: bundle.id, type: applicationDocumentTypes.importBundle,
             content: { ...bundle.content, documentIds: appliedAttachments.documentIds, sourceArtifact: candidate, resourceMappings: mapping, promptResourceIds: nextResourceIds,
               bindings: nextResourceIds.map(resourceId => {
                 const previous = bundle.content.bindings.find(binding => binding.to.resourceId === resourceId)

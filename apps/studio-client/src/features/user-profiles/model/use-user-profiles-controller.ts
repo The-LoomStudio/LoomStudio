@@ -50,7 +50,7 @@ export function useUserProfilesController(api: StudioApi['userProfiles'], endpoi
         // remain in the draft and are saved against the returned version next.
         while (draftRef.current) {
           const sent = draftRef.current
-          const result = await api.update({ expectedVersion: sent.version, profileId: sent.profile.id,
+          const result = await api.update({ profileId: sent.profile.id,
             name: sent.profile.name, description: sent.profile.description, avatarAssetId: sent.profile.avatarAssetId ?? null })
           await apply(result.config)
           const latest = draftRef.current
@@ -112,9 +112,9 @@ export function useUserProfilesController(api: StudioApi['userProfiles'], endpoi
     error: error || (draft && config && draft.version !== config.version ? t('userProfile.changedElsewhere') : '') || (query.error ? t('userProfile.loadFailed') : ''), loading: query.isPending, ready: !!config,
     revalidate: query.refetch,
     change, commit: () => report(save), upload,
-    create: () => mutate(config => api.create({ expectedVersion: config.version, name: t('userProfile.newName') })),
-    select: (profileId: string) => mutate(config => api.select({ expectedVersion: config.version, profileId })),
-    remove: (profileId: string) => mutate(config => api.delete({ expectedVersion: config.version, profileId })),
+    create: () => mutate(() => api.create({ name: t('userProfile.newName') })),
+    select: (profileId: string) => mutate(() => api.select({ profileId })),
+    remove: (profileId: string) => mutate(() => api.delete({ profileId })),
     clearAvatar: (profileId: string) => action(async () => { change(profileId, { avatarAssetId: undefined }); await save() }),
     refresh: () => action(async () => {
       if (saveRef.current) await saveRef.current.catch(() => undefined)

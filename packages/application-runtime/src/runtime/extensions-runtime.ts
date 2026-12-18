@@ -139,7 +139,7 @@ export function createExtensionsRuntimeMethods(ctx: ExtensionsRuntimeContext) {
               createdAt: timestamp,
               updatedAt: timestamp,
             },
-            expectedVersion: 'new',
+            ifNotExists: true,
           })
         },
       )
@@ -157,9 +157,6 @@ export function createExtensionsRuntimeMethods(ctx: ExtensionsRuntimeContext) {
             input.payloadId,
             applicationDocumentTypes.portableExtensionPayload,
           )
-          if (existing.version !== input.expectedVersion) {
-            throw new Error(`Portable Extension Payload version conflict: ${input.payloadId}`)
-          }
           const payload = normalizePortableExtensionPayloadArtifact({
             id: existing.content.artifactPayloadId,
             ...input.payload,
@@ -174,7 +171,6 @@ export function createExtensionsRuntimeMethods(ctx: ExtensionsRuntimeContext) {
               createdAt: existing.content.createdAt,
               updatedAt: ctx.now(),
             },
-            expectedVersion: existing.version,
           })
         },
       )
@@ -187,15 +183,12 @@ export function createExtensionsRuntimeMethods(ctx: ExtensionsRuntimeContext) {
         input.payloadId,
         applicationDocumentTypes.portableExtensionPayload,
       )
-      if (existing.version !== input.expectedVersion) {
-        throw new Error(`Portable Extension Payload version conflict: ${input.payloadId}`)
-      }
       const mutation = await executeDocumentMutation(
         ctx.documents,
         requestContext,
         'application.deletePortableExtensionPayload',
         async documents => {
-          await documents.delete({ id: existing.id, expectedVersion: existing.version })
+          await documents.delete({ id: existing.id })
           return true as const
         },
       )
@@ -212,7 +205,6 @@ export function createExtensionsRuntimeMethods(ctx: ExtensionsRuntimeContext) {
         'application.replaceCardPortableExtensionPayloads',
         async documents => {
           const card = await readDocument<CardSourceContent>(documents, input.cardId, applicationDocumentTypes.cardSource)
-          if (card.version !== input.expectedVersion) throw new Error(`Card version conflict: ${input.cardId}`)
           const payloads = await Promise.all(input.payloadIds.map(payloadId => readDocument<PortableExtensionPayloadContent>(
             documents,
             payloadId,
@@ -230,7 +222,6 @@ export function createExtensionsRuntimeMethods(ctx: ExtensionsRuntimeContext) {
               portableExtensionPayloadIds: [...input.payloadIds],
               updatedAt: ctx.now(),
             }),
-            expectedVersion: card.version,
           })
           return toCardSource(updated)
         },
@@ -277,9 +268,6 @@ export function createExtensionsRuntimeMethods(ctx: ExtensionsRuntimeContext) {
         await validateApplicationExtensionStorageScope(ctx, input.scope, input.target, dataTx, documents)
         const existing = await documents.get(id, { includeTombstone: true })
         if (existing) assertApplicationExtensionConfigOwner(input.packageId, existing, input.target)
-        if (existing && !existing.meta.tombstone && input.expectedVersion === undefined) {
-          throw new Error(`expectedVersion is required when updating Extension Config: ${input.key}`)
-        }
         const timestamp = ctx.now()
         const createdAt = existing && !existing.meta.tombstone
           ? toApplicationExtensionConfig(input.packageId, existing, input.target).createdAt
@@ -294,9 +282,7 @@ export function createExtensionsRuntimeMethods(ctx: ExtensionsRuntimeContext) {
             createdAt,
             updatedAt: timestamp,
           },
-          expectedVersion: existing
-            ? existing.meta.tombstone ? existing.version : input.expectedVersion!
-            : 'new',
+          ...(existing ? {} : { ifNotExists: true }),
           meta: { ownerExtensionId: input.packageId, ownerInstallationId: applicationStorageOwnerId(input.packageId, input.target) },
         })
         const document = result.documents[0]
@@ -319,7 +305,7 @@ export function createExtensionsRuntimeMethods(ctx: ExtensionsRuntimeContext) {
         assertFresh()
         await readDocument<ExtensionInstallationContent>(documents, installationId, applicationDocumentTypes.extensionInstallation)
         await assertToolDependencyConsumers({ documents, mounts, resources, validatePackageAsset: ctx.validatePackageAsset, packageId: input.packageId, target: input.target ?? { kind: 'global' } })
-        await documents.delete({ id: installationId, expectedVersion: input.expectedInstallationVersion })
+        await documents.delete({ id: installationId })
       }))
       return { packageId: input.packageId, installationId, uninstalled: true, resourcesRetained: true, mutation: result.mutation }
     },
@@ -1060,7 +1046,7 @@ async function importExtensionPackageResourcesInternal(
     const prepared = packaged ? { metadata: packaged.metadata,
       prepared: await ctx.blobs!.prepareWrite({ source: new TextEncoder().encode(packaged.source), mediaType: loomScriptMediaType(packaged.fileName) }),
     } : await prepareTextTransformScript(ctx.blobs!, rule)
-    return { ruleId, scriptId, mountId, rule, expectedVersion: existing?.version,
+    return { ruleId, scriptId, mountId, rule,
       ...prepared, ...(packaged ? { fileName: packaged.fileName, primaryContributionId: packaged.primaryContributionId, settings: packaged.settings, groupOrder: packaged.groupOrder } : {}) }
   }))
   const preparation = await Promise.allSettled(missingScripts.map(async item => ({
@@ -1101,7 +1087,6 @@ async function importExtensionPackageResourcesInternal(
             createdAt: installation ? (installation.content as ExtensionInstallationContent).createdAt : timestamp,
             updatedAt: timestamp,
           },
-          expectedVersion: installation?.version ?? 'new',
         })
       }
       if (input.update) {
@@ -1109,7 +1094,7 @@ async function importExtensionPackageResourcesInternal(
           const resource = existingPromptById.get(resourceId)!
           if (resource.origin?.kind !== 'extension-package') continue
           const kept = toStoredResourceInput({ content: { ...resource, origin: origin(resource.origin.contributionId), updatedAt: timestamp } })
-          resourceTx.mutateResource({ resourceId, expectedVersion: resource.version,
+          resourceTx.mutateResource({ resourceId,
             mutations: [{ kind: 'resource.update', patch: { metadata: kept.metadata } }] })
         }
         const desiredScriptIds = new Set(scripts.map(item => scriptDocumentId(item.contribution.id)))
@@ -1117,27 +1102,27 @@ async function importExtensionPackageResourcesInternal(
           if (rule.content.origin && owns(rule.content.origin) && transformRuleDrafts.has(rule.content.origin.contributionId)) desiredScriptIds.add(rule.scriptDocumentId)
         }
         for (const script of storedScripts) {
-          if (!script.meta.tombstone && !desiredScriptIds.has(script.id)) await documents.delete({ id: script.id, expectedVersion: script.version })
+          if (!script.meta.tombstone && !desiredScriptIds.has(script.id)) await documents.delete({ id: script.id })
         }
         for (const mount of storedScriptMounts) {
-          if (!mount.meta.tombstone && !keepsPresetMount(mount.content) && !desiredScriptMountIds.has(mount.id)) await documents.delete({ id: mount.id, expectedVersion: mount.version })
+          if (!mount.meta.tombstone && !keepsPresetMount(mount.content) && !desiredScriptMountIds.has(mount.id)) await documents.delete({ id: mount.id })
         }
         for (const resource of existingPromptResources) {
           if (!resource.tombstoned && !keptPromptIds.has(resource.id) && owns(resource.origin) && resource.origin?.kind === 'extension-package'
             && !promptContributions.has(resource.origin.contributionId)) {
-            resourceTx.deleteResource({ resourceId: resource.id, expectedVersion: resource.version })
+            resourceTx.deleteResource({ resourceId: resource.id })
           }
         }
         for (const tool of storedAgentTools) {
           if (owns(tool.origin) && tool.origin && !agentToolDefinitions.has(tool.origin.contributionId)) {
-            await documents.delete({ id: tool.id, expectedVersion: tool.version })
+            await documents.delete({ id: tool.id })
           }
         }
         for (const [records, contributions] of [[storedExtractors, textExtractorDrafts]] as const) {
           for (const record of records) {
             if (!record.meta.tombstone && owns(record.content.origin) && record.content.origin
               && !contributions.has(record.content.origin.contributionId)) {
-              await documents.delete({ id: record.id, expectedVersion: record.version })
+              await documents.delete({ id: record.id })
             }
           }
         }
@@ -1150,9 +1135,7 @@ async function importExtensionPackageResourcesInternal(
         const resourceId = promptResourceIds.get(item.contribution.id) ?? ctx.createId('prompt-resource')
         const previous = existingPromptById.get(resourceId)
         if (input.update && previous) {
-          const restored = previous.tombstoned
-            ? resourceTx.restoreResource({ resourceId, expectedVersion: previous.version })
-            : undefined
+          if (previous.tombstoned) resourceTx.restoreResource({ resourceId })
           const replacement = toStoredResourceInput({
             id: resourceId,
             content: {
@@ -1167,7 +1150,7 @@ async function importExtensionPackageResourcesInternal(
             },
           })
           resourceTx.mutateResource({
-            resourceId, expectedVersion: restored?.version ?? previous.version,
+            resourceId,
             mutations: [
               { kind: 'tree.replace', rootNode: replacement.rootNode },
               { kind: 'resource.update', patch: { label: replacement.label, metadata: replacement.metadata } },
@@ -1190,7 +1173,7 @@ async function importExtensionPackageResourcesInternal(
             },
           }))
         } else {
-          resourceTx.restoreResource({ resourceId, expectedVersion: restorableVersion })
+          resourceTx.restoreResource({ resourceId })
         }
         promptResourceIds.set(item.contribution.id, resourceId)
         newlyCreatedPromptIds.add(item.contribution.id)
@@ -1205,14 +1188,12 @@ async function importExtensionPackageResourcesInternal(
           id: definition.id,
           type: applicationDocumentTypes.agentTool,
           content: toAgentToolContent(definition, timestamp, timestamp, origin(item.contribution.id)),
-          expectedVersion: (input.update ? agentToolVersions.get(definition.id) : restorableAgentToolVersions.get(definition.id)) ?? 'new',
         })
       }
       for (const item of preparedTransformRules) {
         await writePreparedTextTransformScript(documents, {
           scriptId: item.scriptId, mountId: item.mountId, ruleId: item.ruleId, rule: item.rule,
           blob: ctx.blobs!.participateWrite(dataTx, item.prepared).blob, metadata: item.metadata,
-          expectedVersion: item.expectedVersion,
           mountTarget: target.kind === 'card' ? target : { kind: 'user' },
           fileName: item.fileName, primaryContributionId: item.primaryContributionId, settings: item.settings, groupOrder: item.groupOrder,
         })
@@ -1230,7 +1211,6 @@ async function importExtensionPackageResourcesInternal(
             createdAt: timestamp,
             updatedAt: timestamp,
           },
-          expectedVersion: (input.update ? textExtractorIndex.versions.get(contributionId) : restorableTextExtractorVersions.get(contributionId)) ?? 'new',
         })
         textExtractorIds.set(contributionId, extractorId)
       }
@@ -1239,7 +1219,7 @@ async function importExtensionPackageResourcesInternal(
         const existing = storedScriptById.get(id)
         const blob = ctx.blobs!.participateWrite(dataTx, item.blob).blob
         await writeDocument<LoomScriptContent>(documents, {
-          id, type: applicationDocumentTypes.loomScript, expectedVersion: existing?.version ?? 'new',
+          id, type: applicationDocumentTypes.loomScript,
           content: {
             owner: { kind: 'extension', packageId: input.packageId, installationId },
             ...scriptMetadata.get(item.id)!,
@@ -1256,7 +1236,7 @@ async function importExtensionPackageResourcesInternal(
         const existing = storedScriptMountById.get(id)
         if (existing && !existing.meta.tombstone && !input.update) continue
         await writeDocument<LoomScriptMountContent>(documents, {
-          id, type: applicationDocumentTypes.loomScriptMount, expectedVersion: existing?.version ?? 'new',
+          id, type: applicationDocumentTypes.loomScriptMount,
           content: { target: target.kind === 'card' ? target : { kind: 'user' }, scriptDocumentId: scriptDocumentId(item.contribution.id),
             enabled: false, grantedCapabilities: [], runtimeRevision: 0, orderIndex: item.contribution.orderIndex,
             origin: { ...origin(item.contribution.id), orderOverride: true, ...(item.contribution.groupOrder !== undefined ? { groupOrder: item.contribution.groupOrder } : {}) },
@@ -1276,7 +1256,7 @@ async function importExtensionPackageResourcesInternal(
           const sameCapabilities = previousScript && !previousScript.meta.tombstone
             && JSON.stringify(previousScript.content.requestedCapabilities) === JSON.stringify(metadata.requestedCapabilities)
           await writeDocument<LoomScriptMountContent>(documents, {
-            id, type: applicationDocumentTypes.loomScriptMount, expectedVersion: existing?.version ?? 'new',
+            id, type: applicationDocumentTypes.loomScriptMount,
             content: {
               target: { kind: 'preset', presetId: promptResourceIds.get(item.contribution.id)! },
               scriptDocumentId: scriptId, enabled: Boolean(existing && !existing.meta.tombstone && sameCapabilities && existing.content.enabled),
@@ -1419,11 +1399,11 @@ async function removeExtensionPackageResourcesInternal(
           }
         }
       }
-      for (const tool of agentTools) await documents.delete({ id: tool.id, expectedVersion: tool.version })
-      for (const extractor of textExtractors) await documents.delete({ id: extractor.id, expectedVersion: extractor.version })
-      for (const mount of scriptMounts) await documents.delete({ id: mount.id, expectedVersion: mount.version })
-      for (const script of scripts) await documents.delete({ id: script.id, expectedVersion: script.version })
-      for (const resource of promptResources) resourceTx.deleteResource({ resourceId: resource.id, expectedVersion: resource.version })
+      for (const tool of agentTools) await documents.delete({ id: tool.id })
+      for (const extractor of textExtractors) await documents.delete({ id: extractor.id })
+      for (const mount of scriptMounts) await documents.delete({ id: mount.id })
+      for (const script of scripts) await documents.delete({ id: script.id })
+      for (const resource of promptResources) resourceTx.deleteResource({ resourceId: resource.id })
       return undefined
     }, { allowEmpty: true })
   })

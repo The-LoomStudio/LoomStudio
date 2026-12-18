@@ -24,7 +24,7 @@ export function createScriptManagementPreviewApi(scene: 'normal' | 'empty' | 'ma
     { id: 'role', version: 1, scriptDocumentId: 'scene-card', target: { kind: 'card', cardId: 'preview-card' }, enabled: true, orderIndex: 0, grantedCapabilities: ['runtime.client'], adoptedDocumentVersion: 2, adoptedSettings: {}, runtimeRevision: 1, origin: {}, createdAt: now, updatedAt: now },
   ]
   function findScript(id: string) { const value = scripts.find(item => item.id === id); if (!value) throw new Error('示例脚本不存在'); return value }
-  function findMount(id: string, version: number) { const value = mounts.find(item => item.id === id); if (!value || value.version !== version) throw new Error('示例采用版本冲突'); return value }
+  function findMount(id: string) { const value = mounts.find(item => item.id === id); if (!value) throw new Error('示例采用不存在'); return value }
   const api: ManagementApi = {
     list: async () => ({ scripts: structuredClone(scripts) }),
     listMounts: async () => ({ mounts: structuredClone(mounts) }),
@@ -47,7 +47,6 @@ export function createScriptManagementPreviewApi(scene: 'normal' | 'empty' | 'ma
     },
     update: async input => {
       const value = findScript(input.scriptDocumentId)
-      if (value.version !== input.expectedVersion) throw new Error('示例脚本版本冲突')
       value.version++
       value.source.fileName = input.fileName
       sources.set(value.id, input.source)
@@ -59,7 +58,7 @@ export function createScriptManagementPreviewApi(scene: 'normal' | 'empty' | 'ma
       return { mount: structuredClone(mount), mutation }
     },
     updateMount: async input => {
-      const mount = findMount(input.mountId, input.expectedVersion)
+      const mount = findMount(input.mountId)
       const activating = input.enabled && !mount.enabled
       if (input.enabled !== mount.enabled) mount.runtimeRevision++
       Object.assign(mount, { enabled: input.enabled, grantedCapabilities: [...input.grantedCapabilities], version: mount.version + 1 })
@@ -70,7 +69,7 @@ export function createScriptManagementPreviewApi(scene: 'normal' | 'empty' | 'ma
       return { mount: structuredClone(mount), mutation }
     },
     refreshMount: async input => {
-      const mount = findMount(input.mountId, input.expectedVersion)
+      const mount = findMount(input.mountId)
       mount.version++
       mount.adoptedDocumentVersion = mount.pinnedDocumentVersion ?? findScript(mount.scriptDocumentId).version
       mount.adoptedSettings = {}

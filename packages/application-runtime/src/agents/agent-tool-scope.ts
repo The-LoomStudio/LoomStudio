@@ -203,7 +203,6 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
     await recordBeforePromptMutation(resource)
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
-      expectedVersion: input.expectedVersion,
       mutations: [{
         kind: 'node.update',
         nodeId: input.nodeId,
@@ -225,7 +224,6 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
     await recordBeforePromptMutation(resource)
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
-      expectedVersion: input.expectedVersion,
       mutations: [{
         kind: 'node.update',
         nodeId: input.nodeId,
@@ -247,7 +245,6 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
     await recordBeforePromptMutation(resource)
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
-      expectedVersion: input.expectedVersion,
       mutations: [{
         kind: 'node.move',
         nodeId: input.nodeId,
@@ -270,7 +267,6 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
     await recordBeforePromptMutation(resource)
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
-      expectedVersion: input.expectedVersion,
       mutations: [{
         kind: 'node.delete',
         nodeId: input.nodeId,
@@ -292,7 +288,6 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
     const nodeId = ctx.createId('prompt-node')
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
-      expectedVersion: input.expectedVersion,
       mutations: [{
         kind: 'node.create',
         parentId: input.parentNodeId,
@@ -348,7 +343,6 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
     const nodeId = append(source, input.parentNodeId, undefined, true)
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
-      expectedVersion: input.expectedVersion,
       mutations,
       ...promptResourceWriteContext(requestContext),
       reason: 'application.codeact.copy',

@@ -124,7 +124,6 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
     duplicatePromptResource: async (input: DuplicatePromptResourceInput, requestContext?: RuntimeRequestContext): Promise<CreatePromptResourceResult> => {
       const source = await ctx.promptResources.getResource(input.resourceId)
       if (!source) throw new Error(`Prompt resource not found: ${input.resourceId}`)
-      if (input.expectedVersion !== undefined && source.version !== input.expectedVersion) throw new Error('Prompt resource changed; review it again before saving a copy')
       const sourceContent = fromStoredResource(source)
       const duplicateContent = clonePromptResourceContent(sourceContent, ctx.createId, input.name?.trim() || `${sourceContent.rootNode.label} Copy`)
       const sourceMounts = source.resourceKind === 'preset'
@@ -180,7 +179,7 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
             if ((await documents.get(mount.id))?.version !== mount.version) throw new Error('Preset script bindings changed; review it again before saving a copy')
             const { origin: _origin, ...content } = mount.content
             await writeDocument<LoomScriptMountContent>(documents, {
-              id: ctx.createId('loom-script-mount'), type: applicationDocumentTypes.loomScriptMount, expectedVersion: 'new',
+              id: ctx.createId('loom-script-mount'), type: applicationDocumentTypes.loomScriptMount, ifNotExists: true,
               content: { ...content, origin: { kind: 'manual' }, target: { kind: 'preset', presetId: created.id }, createdAt: ctx.now(), updatedAt: ctx.now() },
             })
           }
@@ -226,7 +225,6 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
         }, async dataTx => {
           ctx.promptResources.transaction(dataTx).deleteResource({
             resourceId: resource.id,
-            expectedVersion: resource.version,
           })
           dataTx.database.prepare('UPDATE prompt_resources SET deleted_at = NULL WHERE id = ?').run(resource.id)
         })
@@ -251,9 +249,9 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
       }, async dataTx => {
         const resourceTx = ctx.promptResources.transaction(dataTx)
         return await documentParticipant.participateTransaction(dataTx, async documents => {
-          for (const mount of adoptedScripts) await documents.delete({ id: mount.id, expectedVersion: mount.version })
-          for (const script of ownedScripts) await documents.delete({ id: script.id, expectedVersion: script.version })
-          const deleted = resourceTx.deleteResource({ resourceId: input.resourceId, expectedVersion: resource.version })
+          for (const mount of adoptedScripts) await documents.delete({ id: mount.id })
+          for (const script of ownedScripts) await documents.delete({ id: script.id })
+          const deleted = resourceTx.deleteResource({ resourceId: input.resourceId })
           dataTx.database.prepare('UPDATE prompt_resources SET deleted_at = NULL WHERE id = ?').run(input.resourceId)
           return { deleted }
         }, { allowEmpty: true })
@@ -378,18 +376,18 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
       appendNode(asset, placement.parentId, placement.orderIndex)
       const result = await ctx.promptResources.mutateResource({
         ...promptResourceWriteContext(requestContext), reason: 'application.createPromptResourceAsset',
-        resourceId: input.resourceId, expectedVersion: current.version,
+        resourceId: input.resourceId,
         mutations: [...mutations, ...buildInsertionReorderMutations(mapped.rootNode, placement.parentId, placement.orderIndex)],
       })
       return { resource: fromStoredResource(result.resource), mutation: { changesetId: result.commit.changesetId } }
     },
 
     updatePromptResourceAsset: async (input: UpdatePromptResourceAssetInput, requestContext?: RuntimeRequestContext): Promise<UpdatePromptResourceResult> => {
-      return updatePromptResourceAssets({ resourceId: input.resourceId, expectedVersion: input.expectedVersion, updates: [{ ...input, assetId: input.assetId }], requestContext, ctx })
+      return updatePromptResourceAssets({ resourceId: input.resourceId, updates: [{ ...input, assetId: input.assetId }], requestContext, ctx })
     },
 
     updatePromptResourceAssets: async (input: UpdatePromptResourceAssetsInput, requestContext?: RuntimeRequestContext): Promise<UpdatePromptResourceResult> => {
-      return updatePromptResourceAssets({ resourceId: input.resourceId, expectedVersion: input.expectedVersion, updates: input.updates, requestContext, ctx })
+      return updatePromptResourceAssets({ resourceId: input.resourceId, updates: input.updates, requestContext, ctx })
     },
 
     movePromptResourceAsset: async (input: MovePromptResourceAssetInput, requestContext?: RuntimeRequestContext): Promise<UpdatePromptResourceResult> => {
@@ -399,7 +397,7 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
       const placement = resolveAssetPlacement(mapped.rootNode, input.targetAssetId, input.position)
       const result = await ctx.promptResources.mutateResource({
         ...promptResourceWriteContext(requestContext), reason: 'application.movePromptResourceAsset',
-        resourceId: input.resourceId, expectedVersion: current.version,
+        resourceId: input.resourceId,
         mutations: buildMoveMutations(mapped.rootNode, input.assetId, placement),
       })
       return { resource: fromStoredResource(result.resource), mutation: { changesetId: result.commit.changesetId } }
@@ -410,7 +408,7 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
       if (!current) throw new Error(`Prompt resource not found: ${input.resourceId}`)
       const result = await ctx.promptResources.mutateResource({
         ...promptResourceWriteContext(requestContext), reason: 'application.deletePromptResourceAsset',
-        resourceId: input.resourceId, expectedVersion: current.version,
+        resourceId: input.resourceId,
         mutations: [{ kind: 'node.delete', nodeId: input.assetId }],
       })
       return { resource: fromStoredResource(result.resource), mutation: { changesetId: result.commit.changesetId } }
@@ -428,7 +426,6 @@ export function createPromptRuntimeMethods(ctx: PromptRuntimeContext) {
         ...promptResourceWriteContext(requestContext),
         reason: 'application.updatePromptResourceMacros',
         resourceId: input.resourceId,
-        expectedVersion: input.expectedVersion,
         mutations: [{
           kind: 'resource.update',
           patch: {
@@ -548,7 +545,7 @@ async function importPromptResourceContent(
             createdAt: content.createdAt,
             updatedAt: content.updatedAt,
           },
-          expectedVersion: 'new',
+          ifNotExists: true,
         })
         await writeDocument<LoomScriptMountContent>(documentTx, {
           id: ctx.createId('loom-script-mount'),
@@ -567,7 +564,7 @@ async function importPromptResourceContent(
             createdAt: content.createdAt,
             updatedAt: content.updatedAt,
           },
-          expectedVersion: 'new',
+          ifNotExists: true,
         })
       }
     })
@@ -748,7 +745,6 @@ async function updatePromptResourceAssets(input: {
   ctx: Pick<ApplicationRuntimeContext, 'promptResources'>
   requestContext?: RuntimeRequestContext
   resourceId: string
-  expectedVersion?: number
   updates: Array<{
     assetId: string
     body?: string
@@ -796,7 +792,6 @@ async function updatePromptResourceAssets(input: {
     ...promptResourceWriteContext(input.requestContext),
     reason: 'application.updatePromptResourceAssets',
     resourceId: input.resourceId,
-    expectedVersion: input.expectedVersion ?? current.version,
     mutations,
   })
   return {

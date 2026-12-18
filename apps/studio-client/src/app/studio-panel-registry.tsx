@@ -377,7 +377,6 @@ export function createStudioPanels(input: {
           onSave: async input => {
             const updated = await state.updateCardMacros({
               cardId: card.id,
-              expectedVersion: input.expectedVersion,
               macros: input.macros,
               macroOptions: input.macroOptions,
             })

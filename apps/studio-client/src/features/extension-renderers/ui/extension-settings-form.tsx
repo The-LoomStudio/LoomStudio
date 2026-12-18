@@ -86,10 +86,9 @@ function ExtensionSettingsFields(props: ExtensionSettingsFormProps) {
               key={`${configKey(scope, setting.id)}:${setting.type}`}
               setting={setting}
               t={props.t}
-              onCommit={async (value, expectedVersion) => {
+              onCommit={async (value) => {
                 const result = await props.api.upsertConfig({
                   packageId: props.packageId, target: props.target, scope, key: setting.id, value,
-                  ...(expectedVersion === undefined ? {} : { expectedVersion }),
                 })
                 if (mountedRef.current) setEntries(current => current ? { ...current, [configKey(scope, setting.id)]: result.config } : current)
                 return result.config
@@ -121,7 +120,7 @@ function SettingField(props: {
   entry?: ExtensionConfigEntry
   setting: ExtensionSettingContribution
   t: Translator
-  onCommit(value: JsonValue, expectedVersion?: number): Promise<ExtensionConfigEntry>
+  onCommit(value: JsonValue): Promise<ExtensionConfigEntry>
   onLoadLatest(): Promise<ExtensionConfigEntry | null>
   onUseLatest(entry: ExtensionConfigEntry | null): void
 }) {
@@ -210,7 +209,7 @@ function SettingField(props: {
         const value = queuedRef.current!
         hasQueuedRef.current = false
         try {
-          const entry = await props.onCommit(value, versionRef.current)
+          const entry = await props.onCommit(value)
           if (!mountedRef.current) return
           versionRef.current = entry.version
           if (!hasQueuedRef.current && sameDraftValue(props.setting, draftRef.current, value)) {

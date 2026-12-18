@@ -1170,7 +1170,6 @@ export function PresetTextUses(props: {
     try {
       const saved = await props.onSave({
         agentPresetId: props.preset.id,
-        expectedVersion: base.version,
         textUses: next.textUses,
         useCardLore: next.useCardLore,
         useGlobalLore: next.useGlobalLore,

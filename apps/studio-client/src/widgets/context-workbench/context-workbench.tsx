@@ -63,7 +63,7 @@ type ContextWorkbenchProps = {
   onImportResource: (file: File) => Promise<string | undefined>
   onExportResource: (resourceId: string) => Promise<void>
   onReplaceLoreMounts: (source: LoreMountSource, loreResourceIds: string[]) => Promise<void>
-  onReplaceCardResources: (cardId: string, resourceIds: string[], expectedVersion: number) => Promise<void>
+  onReplaceCardResources: (cardId: string, resourceIds: string[], expectedVersion?: number) => Promise<void>
   selectedResourceId?: string
   onSelectResource?: (resourceId: string, replace?: boolean) => void
   routeAssetId?: string

@@ -25,15 +25,15 @@ export function createExtensionFileData(dataRoot: string, documents: DocumentSto
   async function removeGlobal(packageId: string, documentTypes: string[] = []): Promise<void> {
     // SQL ownership is installation-scoped; never remove Card-owned records here.
     let cursor: string | undefined
-    const ids: Array<{ id: string; version: number }> = []
+    const ids: string[] = []
     const types = new Set(['airp.extensionConfig', 'airp.extensionRecord', ...documentTypes])
     do {
       const page = await documents.list({ ownerExtensionId: packageId, ownerInstallationId: null, cursor, limit: 200 })
-      ids.push(...page.items.filter(item => types.has(item.type)).map(item => ({ id: item.id, version: item.version })))
+      ids.push(...page.items.filter(item => types.has(item.type)).map(item => item.id))
       cursor = page.nextCursor
     } while (cursor)
     if (ids.length) await documents.transact({ actor: { kind: 'system', id: 'extension-uninstall' }, reason: 'extension.data.delete' }, async tx => {
-      for (const item of ids) await tx.delete({ id: item.id, expectedVersion: item.version, actor: { kind: 'system', id: 'extension-uninstall' } })
+      for (const id of ids) await tx.delete({ id, actor: { kind: 'system', id: 'extension-uninstall' } })
     })
     await rm(await directory(packageId, { kind: 'global' }), { recursive: true, force: true })
   }

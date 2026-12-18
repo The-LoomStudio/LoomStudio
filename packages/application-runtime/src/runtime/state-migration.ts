@@ -73,7 +73,7 @@ export function createStateMigrationMethods(ctx: ApplicationRuntimeContext) {
       const result = await ctx.dataEngine.transact({ actor: { kind: 'extension', id: owner.packageId }, reason: 'state.definition.migrate' }, async transaction => {
         await requireDocumentParticipant(ctx).participateTransaction(transaction, async documents => {
           await assertTimelineExtensionActive({ narratives: ctx.narratives!.transaction(transaction) }, documents, owner.timelineId, owner.installationId)
-          await documents.write({ id: document.id, type: document.type, expectedVersion: document.version, content: next })
+          await documents.write({ id: document.id, type: document.type, content: next })
         })
         const revision = ctx.states.transaction(transaction).createRevision({ scopeId: current.scopeId, parentRevisionId: current.revisionId, snapshot: nextValue, operations: storedOperations, idempotencyKey: key }).revision
         ctx.narratives!.transaction(transaction).setBranchStateHead({ timelineId: input.target.timelineId, branchId: input.target.branchId, expectedStateHeadRevisionId: current.revisionId, stateRevisionId: revision.id })

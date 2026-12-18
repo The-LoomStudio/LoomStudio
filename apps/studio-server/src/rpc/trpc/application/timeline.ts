@@ -71,7 +71,7 @@ export const timelineProcedures = {
       timelineId: readString(params, 'timelineId'),
       branchId: readString(params, 'branchId'),
       installationId: readString(params, 'installationId'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
       expectedInstallationVersion: readNumber(params, 'expectedInstallationVersion'),
       expectedStateRevisionId: readString(params, 'expectedStateRevisionId'),
       expectedRuntimeContextVersion: readNumber(params, 'expectedRuntimeContextVersion'),
@@ -90,7 +90,7 @@ export const timelineProcedures = {
       timelineId: readString(params, 'timelineId'),
       branchId: readString(params, 'branchId'),
       installationId: readString(params, 'installationId'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
       expectedInstallationVersion: readNumber(params, 'expectedInstallationVersion'),
       expectedStateRevisionId: readString(params, 'expectedStateRevisionId'),
       expectedRuntimeContextVersion: readNumber(params, 'expectedRuntimeContextVersion'),
@@ -112,7 +112,7 @@ export const timelineProcedures = {
     return {
       timelineId: readString(params, 'timelineId'),
       installationId: readString(params, 'installationId'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
       enabled: readBoolean(params, 'enabled'),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.updateTimelineExtensionParticipation(input, ctx.request)),

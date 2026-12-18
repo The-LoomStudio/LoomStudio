@@ -82,7 +82,7 @@ export function activate(ctx) {
     expect(documentEvents.some(event => JSON.stringify(event).includes('airp.extensionRecord'))).toBe(true)
   })
 
-  it('requires optimistic versions and blocks cross-package storage access', async () => {
+  it('allows last-write-wins config overwrites and blocks cross-package storage access', async () => {
     const { kernel, extensionHost, documents } = createExtensionHostHarness()
     await kernel.start()
     await documents.write({
@@ -96,7 +96,7 @@ export function activate(ctx) {
         createdAt: '2026-08-27T00:00:00.000Z',
         updatedAt: '2026-08-27T00:00:00.000Z',
       },
-      expectedVersion: 'new',
+      ifNotExists: true,
       actor: { kind: 'kernel', id: 'test' },
       meta: { ownerExtensionId: 'other.package' },
     })
@@ -123,7 +123,7 @@ export function activate(ctx) {
     await extensionHost.activate('example.storageGuard', 'server')
     await kernel.callRpc('example.storageGuard.createConfig')
 
-    await expect(kernel.callRpc('example.storageGuard.overwriteConfig')).rejects.toThrow('expectedVersion is required')
+    await expect(kernel.callRpc('example.storageGuard.overwriteConfig')).resolves.toMatchObject({ value: { ok: false }, version: 2 })
     await expect(kernel.callRpc('example.storageGuard.readOther')).rejects.toThrow('owned by another package')
     await expect(kernel.callRpc('example.storageGuard.createUnvalidatedBinding')).rejects.toThrow('validation is not available')
   })

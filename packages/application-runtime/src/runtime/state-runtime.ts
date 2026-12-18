@@ -83,15 +83,7 @@ export function createStateRuntimeMethods(ctx: StateRuntimeContext) {
       if (existing && existing.type !== applicationDocumentTypes.stateDefinition) {
         throw new Error(`Unexpected document type for ${input.definitionId}: ${existing.type}`)
       }
-      if (existing && input.expectedVersion === undefined) {
-        throw new Error(`expectedVersion is required when updating State Definition: ${input.definitionId}`)
-      }
-      if (existing && existing.version !== input.expectedVersion) {
-        throw new Error(`State Definition version conflict: ${input.definitionId}`)
-      }
-      if (!existing && input.expectedVersion !== undefined) {
-        throw new Error(`State Definition does not exist: ${input.definitionId}`)
-      }
+
 
       const timestamp = ctx.now()
       const content: StateDefinitionContent = {
@@ -122,7 +114,7 @@ export function createStateRuntimeMethods(ctx: StateRuntimeContext) {
           id: input.definitionId,
           type: applicationDocumentTypes.stateDefinition,
           content,
-          expectedVersion: existing ? existing.version : 'new',
+          ...(existing ? {} : { ifNotExists: true }),
         })
         if (shouldCreateDefault) {
           stateChange = await applyGlobalStateDefaultInTransaction(ctx, dataTx, documents, {
@@ -145,11 +137,8 @@ export function createStateRuntimeMethods(ctx: StateRuntimeContext) {
 
     deleteStateDefinition: async (input: DeleteStateDefinitionInput, requestContext?: RuntimeRequestContext): Promise<DeleteStateDefinitionResult> => {
       const existing = await readDocument<StateDefinitionContent>(ctx.documents, input.definitionId, applicationDocumentTypes.stateDefinition)
-      if (input.expectedVersion !== undefined && input.expectedVersion !== existing.version) {
-        throw new Error(`State Definition version conflict: ${input.definitionId}`)
-      }
       const mutation = await executeDocumentMutation(ctx.documents, requestContext, 'application.deleteStateDefinition', async documents => {
-        await documents.delete({ id: existing.id, expectedVersion: existing.version })
+        await documents.delete({ id: existing.id })
         return true as const
       })
       return { deleted: mutation.value, mutation: mutation.mutation }

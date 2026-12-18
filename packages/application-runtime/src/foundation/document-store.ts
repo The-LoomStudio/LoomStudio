@@ -20,7 +20,9 @@ export async function writeDocument<T extends JsonValue>(
     id: string
     type: string
     content: T
-    expectedVersion: number | 'new'
+    ifNotExists?: boolean
+    /** @deprecated Optimistic-lock version checks are retired; use `ifNotExists: true` for create guards. */
+    expectedVersion?: number | 'new'
   },
 ): Promise<DocumentRecord<T>> {
   const result = await documents.write({

@@ -46,7 +46,7 @@ export const agentsProcedures = {
   'updateAgentPreset': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['updateAgentPreset']>[0] => {
     return {
       agentPresetId: readString(params, 'agentPresetId'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
       name: readOptionalString(params, 'name'),
       model: isRecord(params) && params.model === null ? null : readOptionalProviderModelSelection(params, 'model'),
       delivery: readOptionalDelivery(params),
@@ -69,7 +69,7 @@ export const agentsProcedures = {
   'updateAgentTool': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['updateAgentTool']>[0] => {
     return {
       toolId: readString(params, 'toolId'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
       definition: readAgentToolDefinition(params),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.updateAgentTool(input, ctx.request)),
@@ -182,7 +182,7 @@ export const agentsProcedures = {
     return {
       timelineId: readString(params, 'timelineId'),
       presetId: readString(params, 'presetId'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
       macroSelections: readOptionalObject(params, 'macroSelections') as import('@loom-studio/shared').MacroSelectionMap,
     }
   })).mutation(({ ctx, input }) => ctx.runtime.updateTimelinePresetConfig(input, ctx.request)),

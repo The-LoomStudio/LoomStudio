@@ -31,6 +31,6 @@ export async function listTimelinePresetConfigs(documents: DocumentTransaction, 
 
 export async function deleteTimelinePresetConfigs(documents: DocumentTransaction, timelineId: string): Promise<void> {
   for (const record of await listTimelinePresetConfigs(documents, timelineId)) {
-    await documents.delete({ id: record.id, expectedVersion: record.version })
+    await documents.delete({ id: record.id})
   }
 }

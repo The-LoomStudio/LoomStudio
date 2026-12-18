@@ -248,7 +248,7 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
           if (retainedBlocks.length) await documents.write({
             id: pendingId, type: applicationDocumentTypes.timelineArchivePending,
             content: { timelineId, blocks: retainedBlocks, idMap, failures: [], createdAt: receivedAt, updatedAt: receivedAt } satisfies TimelineArchivePendingContent,
-            expectedVersion: 'new',
+            ifNotExists: true,
           })
           const stateTx = ctx.states.transaction(dataTx)
           const narrativeTx = narratives.transaction(dataTx)
@@ -277,7 +277,7 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
           if (archive.runtimeContext) {
             await writeDocument<TimelineRuntimeContextContent>(documents, {
               id: timelineRuntimeContextId(timelineId), type: applicationDocumentTypes.timelineRuntimeContext,
-              content: { ...structuredClone(archive.runtimeContext), timelineId }, expectedVersion: 'new',
+              content: { ...structuredClone(archive.runtimeContext), timelineId }, ifNotExists: true,
             })
           }
           const agentTx = agents.transaction(dataTx)
@@ -322,7 +322,7 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
               id: timelinePresetConfigId(timelineId, config.presetId),
               type: applicationDocumentTypes.timelinePresetConfig,
               content: { timelineId, presetId: config.presetId, macroSelections: normalizeMacroSelections(config.macroSelections) },
-              expectedVersion: 'new',
+              ifNotExists: true,
             })
           }
         }, { allowEmpty: true }),
@@ -339,12 +339,11 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
             const existing = await readDocument<TimelineArchivePendingContent>(documents, pendingId, applicationDocumentTypes.timelineArchivePending)
             const blocks = retainedBlocks.filter(block => pendingNamespaces.has(block.namespace))
             if (!blocks.length) {
-              await documents.delete({ id: pendingId, expectedVersion: existing.version })
+              await documents.delete({ id: pendingId})
             } else {
               await documents.write({
                 id: pendingId, type: applicationDocumentTypes.timelineArchivePending,
                 content: { ...existing.content, blocks, failures: participantResult.failures, updatedAt: ctx.now() } satisfies TimelineArchivePendingContent,
-                expectedVersion: existing.version,
               })
             }
           })
@@ -619,7 +618,7 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
           if (scope) ctx.states.transaction(dataTx).tombstoneScope({ scopeId: scope.id })
           const runtimeContext = await documents.get(timelineRuntimeContextId(input.timelineId))
           if (runtimeContext && !runtimeContext.meta.tombstone) {
-            await documents.delete({ id: runtimeContext.id, expectedVersion: runtimeContext.version })
+            await documents.delete({ id: runtimeContext.id})
           }
           await deleteTimelinePresetConfigs(documents, input.timelineId)
           await tombstoneExtensionStorageScope(documents, {
@@ -843,7 +842,7 @@ async function createTimelineFromCard(
         id: timelineRuntimeContextId(timelineId),
         type: applicationDocumentTypes.timelineRuntimeContext,
         content: runtimeContext,
-        expectedVersion: 'new',
+        ifNotExists: true,
       })
       await writeDocument<TimelineExtensionParticipationContent>(documents, {
         id: timelineExtensionParticipationId(timelineId),
@@ -860,7 +859,7 @@ async function createTimelineFromCard(
             generation: ctx.createId('extension-participation'),
           })),
         },
-        expectedVersion: 'new',
+        ifNotExists: true,
       })
       stateTx.createScope({ id: stateScopeId, kind: 'timeline', ownerId: timelineId })
       stateTx.createRevision({

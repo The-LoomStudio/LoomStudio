@@ -39,7 +39,6 @@ export function useAgentTools(input: { api: StudioApi; endpoint: string; runActi
     await input.runAction(async () => {
       const result = await input.api.agentTools.update({
         toolId: tool.id,
-        expectedVersion: tool.version,
         definition: {
           id: tool.id,
           owner: tool.owner,

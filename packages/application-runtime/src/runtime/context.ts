@@ -93,7 +93,6 @@ export async function tombstoneExtensionStorageScope(
     for (const document of matches) {
       await documents.delete({
         id: document.id,
-        expectedVersion: document.version,
         reason: `extension.storage.scope.deleted:${scope.kind}`,
       })
     }

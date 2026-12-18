@@ -647,18 +647,17 @@ describe('Timeline extension participation', () => {
     } finally { engine.close() }
   })
 
-  it('rejects concurrent configuration changes and never implicitly adopts a missing extension', async () => {
+  it('serializes concurrent configuration changes and never implicitly adopts a missing extension', async () => {
     const { engine, runtime, a, installationId } = await setup()
     try {
       const results = await Promise.allSettled([false, false].map(enabled => runtime.updateTimelineExtensionParticipation({
-        timelineId: a.timeline.id, installationId, expectedVersion: 1, enabled,
+        timelineId: a.timeline.id, installationId, enabled,
       })))
-      expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
-      expect((results.find(result => result.status === 'rejected') as PromiseRejectedResult).reason.message).toContain('version conflict')
+      expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(2)
       await expect(runtime.updateTimelineExtensionParticipation({
-        timelineId: a.timeline.id, installationId: 'other', expectedVersion: 2, enabled: true,
+        timelineId: a.timeline.id, installationId: 'other', enabled: true,
       })).rejects.toThrow('has not been adopted')
-      expect((await runtime.getTimelineExtensionParticipation({ timelineId: a.timeline.id })).version).toBe(2)
+      expect((await runtime.getTimelineExtensionParticipation({ timelineId: a.timeline.id })).version).toBe(3)
     } finally { engine.close() }
   })
 

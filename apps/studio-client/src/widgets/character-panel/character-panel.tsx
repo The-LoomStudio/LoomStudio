@@ -35,7 +35,7 @@ type CharacterPanelProps = {
   busy: boolean
   cards: CharacterCardSummary[]
   onCreateCard(): Promise<void>
-  onForkCard(cardId: string, expectedVersion: number): Promise<void>
+  onForkCard(cardId: string, expectedVersion?: number): Promise<void>
   onCreateTimelineFromCard(cardId: string, choice?: OpeningChoice, cardVersion?: number): Promise<boolean | void>
   onExportCard(card: CharacterCardSummary, format: 'png' | 'polyglot' | 'loomcard'): Promise<void>
   resourceApi: Pick<import('../../shared/api/studio-api.js').StudioApi, 'cards' | 'narratives' | 'textTransforms' | 'loomScripts' | 'states' | 'extensions' | 'extensionRuntime' | 'portableExtensionPayloads' | 'resourceDownloads' | 'promptResources'>
@@ -57,7 +57,7 @@ type CharacterPanelProps = {
   onOpenTimeline(timeline: NarrativeTimelineView, cardId: string): void
   resources?: PromptResource[]
   onUpdateCardMedia(cardId: string, target: MediaTarget, file: File): Promise<void>
-  onUpdateCardProfile(patch: { cardId: string; expectedVersion: number; name: string; userName: string; description: string; opening?: CharacterCardSummary['opening'] }): Promise<unknown>
+  onUpdateCardProfile(patch: { cardId: string; expectedVersion?: number; name: string; userName: string; description: string; opening?: CharacterCardSummary['opening'] }): Promise<unknown>
   selectedCard?: CharacterCardSummary
   selectedCardId?: string
   routeCardId?: string

@@ -276,7 +276,7 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
     macros: {
       inspect: (input: InspectMacrosInput) => trpc.application['inspectMacros'].query(input),
       getConfig: (input: { timelineId: string; presetId: string }) => trpc.application['getTimelinePresetConfig'].query(input),
-      updateConfig: (input: { timelineId: string; presetId: string; expectedVersion: number; macroSelections: import('@loom-studio/shared').MacroSelectionMap }) => trpc.application['updateTimelinePresetConfig'].mutate(input),
+      updateConfig: (input: { timelineId: string; presetId: string; expectedVersion?: number; macroSelections: import('@loom-studio/shared').MacroSelectionMap }) => trpc.application['updateTimelinePresetConfig'].mutate(input),
     },
     loomScripts: {
       remove: (input: StudioRpcInputs['application']['deleteLoomScript']) => trpc.application.deleteLoomScript.mutate(input),
@@ -287,7 +287,7 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
       getSettings: (input: StudioRpcInputs['application']['getLoomScriptSettings']) => trpc.application.getLoomScriptSettings.query(input),
       removeMount: (input: StudioRpcInputs['application']['deleteLoomScriptMount']) => trpc.application.deleteLoomScriptMount.mutate(input),
       import: (input: StudioRpcInputs['application']['importLoomScript']) => trpc.application['importLoomScript'].mutate(input),
-      update: (input: { scriptDocumentId: string; expectedVersion: number; fileName: string; source: string }) => trpc.application['updateLoomScript'].mutate(input),
+      update: (input: { scriptDocumentId: string; expectedVersion?: number; fileName: string; source: string }) => trpc.application['updateLoomScript'].mutate(input),
       get: (scriptDocumentId: string) => trpc.application['getLoomScript'].query({ scriptDocumentId }),
       getSummary: (scriptDocumentId: string) => trpc.application['getLoomScriptSummary'].query({ scriptDocumentId }),
       list: (owner?: LoomScriptOwner) => trpc.application['listLoomScripts'].query(owner ? { owner } : {}),
@@ -334,12 +334,12 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
     cards: {
       get: (cardId: string) => trpc.application['getCard'].query({ cardId }),
       list: (input?: { cursor?: string; limit?: number }) => trpc.application['listCards'].query((input ?? {})),
-      fork: (input: { cardId: string; expectedVersion: number }) => trpc.application['forkCard'].mutate(input),
+      fork: (input: { cardId: string; expectedVersion?: number }) => trpc.application['forkCard'].mutate(input),
       create: (input: CreateCardInput) => trpc.application['createCard'].mutate(input),
       update: (input: UpdateCardInput) => trpc.application['updateCard'].mutate(input),
       updatePromptResources: (input: UpdateCardPromptResourcesInput) => trpc.application['updateCardPromptResources'].mutate(input),
-      attachExtensionPackage: (input: { cardId: string; expectedVersion: number; archive: { packageId: string; version: string; archiveBase64: string } }) => trpc.application['attachCardExtensionPackage'].mutate(input),
-      detachExtensionPackage: (input: { cardId: string; expectedVersion: number; packageId: string }) => trpc.application['detachCardExtensionPackage'].mutate(input),
+      attachExtensionPackage: (input: { cardId: string; expectedVersion?: number; archive: { packageId: string; version: string; archiveBase64: string } }) => trpc.application['attachCardExtensionPackage'].mutate(input),
+      detachExtensionPackage: (input: { cardId: string; expectedVersion?: number; packageId: string }) => trpc.application['detachCardExtensionPackage'].mutate(input),
       previewDeletion: (cardId: string) => trpc.application['previewCardDeletion'].query({ cardId }),
       delete: (cardId: string, options?: { includePlayData?: boolean; includePromptResources?: boolean; permanent?: boolean }) => trpc.application['deleteCard'].mutate({
         cardId,
@@ -469,7 +469,7 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
     },
     promptResources: {
       getBindings: (resourceId: string) => trpc.application['getPromptResourceBindings'].query({ resourceId }),
-      updateMacros: (input: { resourceId: string; expectedVersion: number; macros: Record<string, string>; macroOptions?: import('@loom-studio/shared').MacroOptions }) => trpc.application['updatePromptResourceMacros'].mutate(input),
+      updateMacros: (input: { resourceId: string; expectedVersion?: number; macros: Record<string, string>; macroOptions?: import('@loom-studio/shared').MacroOptions }) => trpc.application['updatePromptResourceMacros'].mutate(input),
       get: (resourceId: string) => trpc.application['getPromptResource'].query({ resourceId }),
       list: (resourceKind?: 'preset' | 'lore', signal?: AbortSignal) => trpc.application['listPromptResources'].query(resourceKind ? { resourceKind } : {}, { signal }),
       create: (input: CreatePromptResourceInput) => trpc.application['createPromptResource'].mutate(input),
@@ -528,7 +528,7 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
     timelineExtensions: {
       inspectResources: (input: { timelineId: string; installationId: string }) => trpc.application['inspectTimelineExtensionResources'].query(input),
       get: (input: { timelineId: string }) => trpc.application['getTimelineExtensionParticipation'].query(input),
-      update: (input: { timelineId: string; installationId: string; expectedVersion: number; enabled: boolean }) => trpc.application['updateTimelineExtensionParticipation'].mutate(input),
+      update: (input: { timelineId: string; installationId: string; expectedVersion?: number; enabled: boolean }) => trpc.application['updateTimelineExtensionParticipation'].mutate(input),
       previewAdoption: (input: { timelineId: string; branchId: string; installationId: string }) => trpc.application['previewTimelineExtensionAdoption'].query(input),
       previewStateInitialization: (input: { timelineId: string; branchId: string; installationId: string }) => trpc.application['previewTimelineExtensionStateInitialization'].query(input),
       initializeState: (input: TimelineExtensionAdoptionPreview) => trpc.application['initializeTimelineExtensionState'].mutate(input),
@@ -538,9 +538,9 @@ export function createStudioApi(trpc: StudioTrpcClient = createStudioTrpcClient(
       list: (packageId?: string) => trpc.application['listPortableExtensionPayloads'].query(packageId ? { packageId } : {}),
       get: (payloadId: string) => trpc.application['getPortableExtensionPayload'].query({ payloadId }),
       create: (input: { artifactPayloadId?: string; payload: PortableExtensionPayloadDraft }) => trpc.application['createPortableExtensionPayload'].mutate(input),
-      update: (input: { payloadId: string; expectedVersion: number; payload: PortableExtensionPayloadDraft }) => trpc.application['updatePortableExtensionPayload'].mutate(input),
-      delete: (input: { payloadId: string; expectedVersion: number }) => trpc.application['deletePortableExtensionPayload'].mutate(input),
-      replaceCardBindings: (input: { cardId: string; expectedVersion: number; payloadIds: string[] }) => trpc.application['replaceCardPortableExtensionPayloads'].mutate(input),
+      update: (input: { payloadId: string; expectedVersion?: number; payload: PortableExtensionPayloadDraft }) => trpc.application['updatePortableExtensionPayload'].mutate(input),
+      delete: (input: { payloadId: string; expectedVersion?: number }) => trpc.application['deletePortableExtensionPayload'].mutate(input),
+      replaceCardBindings: (input: { cardId: string; expectedVersion?: number; payloadIds: string[] }) => trpc.application['replaceCardPortableExtensionPayloads'].mutate(input),
     },
   }
 }

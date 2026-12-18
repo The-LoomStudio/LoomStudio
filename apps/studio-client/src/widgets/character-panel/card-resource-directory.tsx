@@ -201,10 +201,10 @@ export function CardResourceDirectory(props: {
     </div> : null}
     {location.item?.startsWith('card-lore:') && location.folder === 'lore' && current
       ? <CardLoreEntry key={`${cardId}:${location.item}`} card={current} index={Number(location.item.slice('card-lore:'.length))}
-          onSave={async (partial, expectedVersion, onCommitted) => {
+          onSave={async (partial, _version, onCommitted) => {
             const entries = current.lore.entries.map((entry, index) => index === Number(location.item!.slice('card-lore:'.length))
               ? { ...entry, ...(partial.label !== undefined ? { title: partial.label } : {}), ...(partial.body !== undefined ? { content: partial.body } : {}) } : entry)
-            const result = await api.cards.update({ cardId, expectedVersion, lore: { entries } })
+            const result = await api.cards.update({ cardId, lore: { entries } })
             onCommitted(result.card.version)
             await Promise.all([
               queryClient.invalidateQueries({ queryKey: ['card-resource-directory', endpoint, cardId, 'card'] }),
@@ -228,8 +228,8 @@ export function CardResourceDirectory(props: {
           onSaved={() => Promise.all(['scripts', 'rules'].map(kind => queryClient.invalidateQueries({ queryKey: ['card-resource-directory', endpoint, cardId, kind] })))} /> : null}
     {location.item && location.folder === 'macros' && current?.macros?.[location.item] !== undefined
       ? <CardMacroEditor key={`${cardId}:${location.item}`} card={current} name={location.item}
-          onSave={async (name, value, expectedVersion, onCommitted) => {
-            const result = await api.cards.update({ cardId, expectedVersion, macros: { ...current.macros, [name]: value } })
+          onSave={async (name, value, _version, onCommitted) => {
+            const result = await api.cards.update({ cardId, macros: { ...current.macros, [name]: value } })
             onCommitted(result.card.version)
             await Promise.all([
               queryClient.invalidateQueries({ queryKey: ['card-resource-directory', endpoint, cardId, 'card'] }),
@@ -241,10 +241,10 @@ export function CardResourceDirectory(props: {
       location.item.startsWith('inline:') || stateDefinitions.some(item => item.id === location.item)
     ) ? <CardStateDefinitionEditor key={`${cardId}:${location.item}`}
       card={current} id={location.item} definition={stateDefinitions.find(item => item.id === location.item)}
-      t={t} onSave={async (schema, initial, label, templateVersion, expectedVersion, onCommitted) => {
+      t={t} onSave={async (schema, initial, label, templateVersion, _version, onCommitted) => {
         if (location.item!.startsWith('inline:')) {
           const id = location.item!.slice(7)
-          const result = await api.cards.update({ cardId, expectedVersion, stateTemplates: (current.stateTemplates ?? []).map(item =>
+          const result = await api.cards.update({ cardId, stateTemplates: (current.stateTemplates ?? []).map(item =>
             item.id === id ? { ...item, schema, initial, label, templateVersion } : item) })
           onCommitted(result.card.version)
           await Promise.all([
@@ -253,7 +253,7 @@ export function CardResourceDirectory(props: {
           ])
           await props.onRefreshCards?.()
         } else {
-          const result = await api.states.upsertDefinition({ definitionId: location.item!, expectedVersion,
+          const result = await api.states.upsertDefinition({ definitionId: location.item!,
             definition: { kind: 'timeline-template', schema, initial, label, templateVersion } })
           onCommitted(result.definition.version)
           await queryClient.invalidateQueries({ queryKey: ['card-resource-directory', endpoint, cardId, 'state'] })
@@ -311,7 +311,7 @@ function CardScriptEditor(props: {
       if (!draft || saving) return
       setSaving(true)
       setError('')
-      void api.update({ scriptDocumentId: script.id, expectedVersion: draft.version,
+      void api.update({ scriptDocumentId: script.id,
         fileName: draft.fileName, source: draft.source })
         .then(result => {
           setDraft({ ...draft, version: result.script.version })
@@ -330,7 +330,7 @@ function CardStateDefinitionEditor(props: {
   definition?: Awaited<ReturnType<StudioApi['states']['listDefinitions']>>['definitions'][number]
   onSave(schema: Record<string, import('@loom-studio/shared').JsonValue>,
     initial: Record<string, import('@loom-studio/shared').JsonValue>,
-    label: string | undefined, templateVersion: number, expectedVersion: number, onCommitted: (version: number) => void): Promise<void>
+    label: string | undefined, templateVersion: number, version: number, onCommitted: (version: number) => void): Promise<void>
   t: Translator
 }) {
   const inline = props.id.startsWith('inline:')

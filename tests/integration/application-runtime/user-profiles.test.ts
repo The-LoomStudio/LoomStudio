@@ -66,18 +66,14 @@ describe('global user profiles', () => {
     }
   })
 
-  it('uses one CAS for every profile and rejects stale, invalid and missing targets without partial writes', async () => {
+  it('handles sequential profile mutations and rejects missing targets without partial writes', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'loom-user-profile-cas-'))
     const f = open(directory)
     try {
-      for (const expectedVersion of [-1, 0.5, NaN, Infinity]) {
-        await expect(f.runtime.createUserProfile({ expectedVersion })).rejects.toThrow(/configuration version/)
-      }
-      const first = await f.runtime.createUserProfile({ expectedVersion: 0, name: 'First' })
-      await expect(f.runtime.createUserProfile({ expectedVersion: 0 })).rejects.toThrow(/already exists/)
-      const second = await f.runtime.createUserProfile({ expectedVersion: 1, name: 'Second' })
+      await f.runtime.createUserProfile({ name: 'First' })
+      const second = await f.runtime.createUserProfile({ name: 'Second' })
       for (const operation of [f.runtime.updateUserProfile, f.runtime.selectUserProfile, f.runtime.deleteUserProfile]) {
-        await expect(operation({ expectedVersion: 2, profileId: 'missing' })).rejects.toThrow(/User profile not found/)
+        await expect(operation({ profileId: 'missing' })).rejects.toThrow(/User profile not found/)
       }
       expect((await f.runtime.getUserProfiles()).config).toEqual(second.config)
     } finally {

@@ -172,14 +172,14 @@ export function useCards(input: UseCardsInput) {
     })
   }
 
-  async function forkCard(cardId: string, expectedVersion: number) {
+  async function forkCard(cardId: string, _expectedVersion?: number) {
     if (forking.current) return
     forking.current = true
     try {
       await input.runAction(async () => {
         assertCurrentSource()
         const selection = ++selectionSource.request
-        const result = await input.api.cards.fork({ cardId, expectedVersion })
+        const result = await input.api.cards.fork({ cardId })
         assertCurrentSource()
         const { id, artifactId, derivedFrom, version, name, userName, description, media, createdAt, updatedAt } = result.card
         setCards(current => [
@@ -194,7 +194,7 @@ export function useCards(input: UseCardsInput) {
     } finally { forking.current = false }
   }
 
-  async function updateCardProfile(patch: { cardId: string; expectedVersion: number; name: string; userName: string; description: string; opening?: Card['opening'] }) {
+  async function updateCardProfile(patch: { cardId: string; expectedVersion?: number; name: string; userName: string; description: string; opening?: Card['opening'] }) {
     await input.runAction(async () => {
       const result = await input.api.cards.update(patch)
       recordCardEdit({
@@ -206,9 +206,9 @@ export function useCards(input: UseCardsInput) {
     })
   }
 
-  async function replaceCardPromptResources(cardId: string, promptResourceIds: string[], expectedVersion: number) {
+  async function replaceCardPromptResources(cardId: string, promptResourceIds: string[], _expectedVersion?: number) {
     await input.runAction(async () => {
-      const result = await input.api.cards.updatePromptResources({ cardId, promptResourceIds, expectedVersion })
+      const result = await input.api.cards.updatePromptResources({ cardId, promptResourceIds })
       recordCardEdit({
         label: input.t('history.card.update'),
         changesetId: result.mutation.changesetId,
@@ -221,9 +221,8 @@ export function useCards(input: UseCardsInput) {
 
   async function attachExtensionPackage(cardId: string, packageId: string, version: string) {
     await input.runAction(async () => {
-      const { card } = await input.api.cards.get(cardId)
       const archive = await input.api.extensions.exportPackage({ packageId, version })
-      const result = await input.api.cards.attachExtensionPackage({ cardId, expectedVersion: card.version, archive })
+      const result = await input.api.cards.attachExtensionPackage({ cardId, archive })
       recordCardEdit({
         label: input.t('history.card.update'), changesetId: result.mutation.changesetId,
         anchor: { documentId: result.card.id },
@@ -233,9 +232,9 @@ export function useCards(input: UseCardsInput) {
     })
   }
 
-  async function detachExtensionPackage(cardId: string, expectedVersion: number, packageId: string) {
+  async function detachExtensionPackage(cardId: string, _expectedVersion: number | undefined, packageId: string) {
     await input.runAction(async () => {
-      const result = await input.api.cards.detachExtensionPackage({ cardId, expectedVersion, packageId })
+      const result = await input.api.cards.detachExtensionPackage({ cardId, packageId })
       recordCardEdit({
         label: input.t('history.card.update'), changesetId: result.mutation.changesetId,
         anchor: { documentId: result.card.id },
@@ -247,7 +246,7 @@ export function useCards(input: UseCardsInput) {
 
   async function updateCardStateConfig(config: {
     cardId: string
-    expectedVersion: number
+    expectedVersion?: number
     stateTemplates?: Card['stateTemplates']
     stateDefinitionIds: string[]
     stateEntityTypes: NonNullable<Card['stateEntityTypes']>
@@ -268,7 +267,7 @@ export function useCards(input: UseCardsInput) {
 
   async function updateCardExtensionAdoptions(config: {
     cardId: string
-    expectedVersion: number
+    expectedVersion?: number
     extensionAdoptions: NonNullable<Card['extensionAdoptions']>
   }) {
     const result = await input.api.cards.update(config)
@@ -289,7 +288,7 @@ export function useCards(input: UseCardsInput) {
 
   async function updateCardMacros(config: {
     cardId: string
-    expectedVersion: number
+    expectedVersion?: number
     macros: Record<string, string>
     macroOptions?: import('@loom-studio/shared').MacroOptions
   }) {
@@ -369,7 +368,7 @@ export function useCards(input: UseCardsInput) {
         ...current.card.media,
         ...(target === 'avatar' ? { avatarAssetId: assetId } : { coverAssetId: assetId }),
       }
-      const updated = await input.api.cards.update({ cardId, expectedVersion: current.card.version, media })
+      const updated = await input.api.cards.update({ cardId, media })
       assertCurrentSource()
       recordCardEdit({
         label: input.t('history.card.update'),

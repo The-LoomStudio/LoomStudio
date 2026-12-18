@@ -103,7 +103,7 @@ export function createTimelineExtensionStateInitializationMethods(ctx: Context) 
 
     initializeTimelineExtensionState: async (input: AdoptTimelineExtensionInput, requestContext?: RuntimeRequestContext) => {
       const { preview, runtime, state, target, sources } = await prepare(ctx, input)
-      if (preview.expectedVersion !== input.expectedVersion || preview.expectedInstallationVersion !== input.expectedInstallationVersion
+      if ((input.expectedVersion !== undefined && preview.expectedVersion !== input.expectedVersion) || preview.expectedInstallationVersion !== input.expectedInstallationVersion
         || preview.expectedStateRevisionId !== input.expectedStateRevisionId || preview.expectedRuntimeContextVersion !== input.expectedRuntimeContextVersion
         || !isDeepStrictEqual(preview.contributionInstances, input.contributionInstances)) throw new Error('Extension initialization preview is stale')
       if (!preview.paths.length) throw new Error('Extension State has no missing data to initialize')
@@ -132,7 +132,7 @@ export function createTimelineExtensionStateInitializationMethods(ctx: Context) 
             const narrativeTx = requireNarratives(ctx).transaction(dataTx)
             await assertTimelineExtensionActive({ narratives: narrativeTx }, documents, input.timelineId, input.installationId)
             const config = await readTimelineExtensionParticipation(documents, input.timelineId)
-            if (config.version !== input.expectedVersion || (await documents.get(runtime.id))?.version !== runtime.version) {
+            if ((input.expectedVersion !== undefined && config.version !== input.expectedVersion) || (await documents.get(runtime.id))?.version !== runtime.version) {
               throw new Error('Extension initialization changed before commit')
             }
             const instances = ctx.stateContributions.list().filter(source => source.installationId === input.installationId)

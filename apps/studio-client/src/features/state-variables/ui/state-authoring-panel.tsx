@@ -17,7 +17,7 @@ export type StateAuthoringPanelProps = {
   header?: ReactNode
   onSaveCard(input: {
     cardId: string
-    expectedVersion: number
+    expectedVersion?: number
     stateTemplates?: Card['stateTemplates']
     stateDefinitionIds: string[]
     stateEntityTypes: NonNullable<Card['stateEntityTypes']>
@@ -121,7 +121,6 @@ function StateAuthoringEditor(props: StateAuthoringPanelProps) {
       const parsed = parseCardStateConfig(sourceText)
       const saved = await props.onSaveCard({
         cardId: props.card!.id,
-        expectedVersion: versionRef.current ?? props.card!.version,
         stateTemplates: parsed.stateTemplates,
         stateDefinitionIds: parsed.stateDefinitionIds,
         stateEntityTypes: parsed.stateEntityTypes,

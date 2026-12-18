@@ -169,15 +169,22 @@ export type ExtensionHostOptions = {
     update(input: {
       packageId: string
       payloadId: string
-      expectedVersion: number
+      /** @deprecated Optimistic-lock version checks are retired. */
+      expectedVersion?: number
       payload: ExtensionPortablePayloadDraft
     }): Promise<ExtensionPortablePayload>
-    delete(input: { packageId: string; payloadId: string; expectedVersion: number }): Promise<void>
+    delete(input: {
+      packageId: string
+      payloadId: string
+      /** @deprecated Optimistic-lock version checks are retired. */
+      expectedVersion?: number
+    }): Promise<void>
     replaceCardBindings(input: {
       ownerInstallationId?: string
       packageId: string
       cardId: string
-      expectedVersion: number
+      /** @deprecated Optimistic-lock version checks are retired. */
+      expectedVersion?: number
       payloadIds: string[]
     }): Promise<{ cardVersion: number }>
   }

@@ -71,10 +71,9 @@ describe('Timeline + Preset macro configuration', () => {
         expect.objectContaining({ sourceId: `card:${s.card.id}`, sourceLabel: 'Card' }),
         expect.objectContaining({ sourceId: `preset:${s.preset.id}`, sourceLabel: 'Writer' }),
       ]))
-      const saved = await f.runtime.updateTimelinePresetConfig({ ...s.target, expectedVersion: 0, macroSelections: selection })
+      const saved = await f.runtime.updateTimelinePresetConfig({ ...s.target, macroSelections: selection })
       expect(saved.config).toMatchObject({ ...s.target, version: 1, macroSelections: selection })
       expect(JSON.stringify(saved.config)).not.toContain('DANGER_TEXT')
-      await expect(f.runtime.updateTimelinePresetConfig({ ...s.target, expectedVersion: 0, macroSelections: {} })).rejects.toThrow(/already exists/)
       const artifact = (await f.runtime.exportPromptResource({ resourceId: s.preset.id })).artifact
       const importedPreset = await f.runtime.importPromptResource({ artifact })
       expect(importedPreset.resource.macroOptions).toEqual(s.preset.macroOptions)

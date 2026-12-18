@@ -138,15 +138,14 @@ export async function applyCardAttachments(ctx: Context, documents: DocumentTran
       const existing = captured.payloadMap.get(change.id)
       if (change.action === 'remove') { payloadIds.delete(existing!.id); documentIds.delete(existing!.id); continue }
       const { id: artifactPayloadId, ...payload } = candidate.extensionPayloads!.find(item => item.id === change.id)!
-      const document = await writeDocument<PortableExtensionPayloadContent>(documents, { id: existing?.id ?? ctx.createId('portable-payload'), type: types.portableExtensionPayload,
-        expectedVersion: existing?.version ?? 'new', content: { ...payload, artifactPayloadId,
+      const document = await writeDocument<PortableExtensionPayloadContent>(documents, { id: existing?.id ?? ctx.createId('portable-payload'), type: types.portableExtensionPayload, content: { ...payload, artifactPayloadId,
           ownerInstallationId: extensionInstallationId(payload.packageId, { kind: 'card', cardId }), createdAt: existing?.content.createdAt ?? ctx.now(), updatedAt: ctx.now() } })
       documentIds.add(document.id); payloadIds.add(document.id)
       continue
     }
     const local = captured.scriptMap.get(change.id)
     if (change.action === 'remove') {
-      await documents.delete({ id: local!.mount.id, expectedVersion: local!.mount.version })
+      await documents.delete({ id: local!.mount.id})
       documentIds.delete(local!.mount.id)
       documentIds.delete(local!.script.id)
       delete mapping.scripts![change.id]
@@ -154,8 +153,7 @@ export async function applyCardAttachments(ctx: Context, documents: DocumentTran
     }
     const item = items.find(item => item.metadata.metadataId === change.id)!
     const blob = ctx.blobs!.participateWrite(dataTx, prepared.get(change.id)!).blob
-    const script = await writeDocument<LoomScriptContent>(documents, { id: local?.script.id ?? ctx.createId('loom-script'), type: types.loomScript,
-      expectedVersion: local?.script.version ?? 'new', content: { owner: { kind: 'card', cardId }, ...item.metadata,
+    const script = await writeDocument<LoomScriptContent>(documents, { id: local?.script.id ?? ctx.createId('loom-script'), type: types.loomScript, content: { owner: { kind: 'card', cardId }, ...item.metadata,
         source: { blobId: blob.id, mediaType: loomScriptMediaType(item.attachment.script.fileName), fileName: item.attachment.script.fileName }, sourceDigest: blob.sha256,
         textResourceIds: item.textResourceIds, textResourceReferences: rebaseScriptTextResourceReferences(item.attachment, references),
         loreNodeReferences: { ...mapping.nodes, ...Object.fromEntries(Object.entries(item.attachment.loreNodeReferences ?? {}).map(([id, target]) => [id, mapped(mapping.nodes, target)])) },
@@ -164,7 +162,7 @@ export async function applyCardAttachments(ctx: Context, documents: DocumentTran
     Object.defineProperty(mapping.scripts!, change.id, { value: script.id, enumerable: true, writable: true, configurable: true })
     documentIds.add(script.id)
     if (!local) {
-      const mount = await writeDocument<LoomScriptMountContent>(documents, { id: ctx.createId('loom-script-mount'), type: types.loomScriptMount, expectedVersion: 'new', content: {
+      const mount = await writeDocument<LoomScriptMountContent>(documents, { id: ctx.createId('loom-script-mount'), type: types.loomScriptMount, ifNotExists: true, content: {
         target: { kind: 'card', cardId }, scriptDocumentId: script.id, enabled: false, runtimeRevision: 0, orderIndex: item.attachment.orderIndex,
         grantedCapabilities: [], settings: item.attachment.settings ?? {}, ...(item.attachment.ruleUsage ? { ruleUsage: item.attachment.ruleUsage } : {}), ...(item.attachment.rendererUsage ? { rendererUsage: item.attachment.rendererUsage } : {}),
         origin: { kind: 'card-bundle-import', artifactId: candidate.artifactId, orderOverride: true }, createdAt: ctx.now(), updatedAt: ctx.now() } })
@@ -172,7 +170,7 @@ export async function applyCardAttachments(ctx: Context, documents: DocumentTran
     } else if (local.mount.content.enabled && !change.requiresAdoption) {
       assertRuntimeTrust(script.content, local.mount.content.grantedCapabilities)
       const adoptedSettings = await adoptSettings(documents, local.mount.content, script.content, local.mount.content.settings ?? {})
-      await writeDocument<LoomScriptMountContent>(documents, { id: local.mount.id, type: types.loomScriptMount, expectedVersion: local.mount.version,
+      await writeDocument<LoomScriptMountContent>(documents, { id: local.mount.id, type: types.loomScriptMount,
         content: { ...local.mount.content, adoptedDocumentVersion: script.version, adoptedSettings, runtimeRevision: local.mount.content.runtimeRevision + 1, updatedAt: ctx.now() } })
     }
   }

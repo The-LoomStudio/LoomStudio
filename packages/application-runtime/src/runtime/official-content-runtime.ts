@@ -97,9 +97,9 @@ export function createOfficialContentRuntimeMethods(ctx: OfficialContentRuntimeC
         for (const item of resources) {
           const artifact = artifacts.get(item.id)!
           const stored = existing.get(item.id)
-          const restored = stored?.tombstoned
-            ? resourceTx.restoreResource({ resourceId: item.id, expectedVersion: stored.version })
-            : undefined
+          if (stored?.tombstoned) {
+            resourceTx.restoreResource({ resourceId: item.id })
+          }
           if (!item.created && !updated.some(resource => resource.id === item.id)) continue
           const previous = stored ? fromStoredResource(stored) : undefined
           const replacement = toStoredResourceInput({
@@ -125,7 +125,6 @@ export function createOfficialContentRuntimeMethods(ctx: OfficialContentRuntimeC
           } else {
             resourceTx.mutateResource({
               resourceId: item.id,
-              expectedVersion: restored?.version ?? stored!.version,
               mutations: [
                 { kind: 'tree.replace', rootNode: replacement.rootNode },
                 { kind: 'resource.update', patch: { label: replacement.label, metadata: replacement.metadata } },

@@ -186,7 +186,7 @@ export function useContextAssets(input: UseContextAssetsInput) {
           return samePromptAssetPatch(previousNode, nextNode) ? [] : [readPromptAssetPatch(nextNode)]
         })
         if (patches.length > 0) {
-          const request = { resourceId: draft.base.id, expectedVersion: draft.base.version }
+          const request = { resourceId: draft.base.id }
           const result = batch
             ? await input.api.promptResources.updateAssets({ ...request, updates: patches })
             : await input.api.promptResources.updateAsset({ ...request, ...patches[0]! })

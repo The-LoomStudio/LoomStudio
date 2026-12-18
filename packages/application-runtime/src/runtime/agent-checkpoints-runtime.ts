@@ -131,7 +131,6 @@ function summarizePromptResourceDiff(
 async function restorePromptResourceSnapshot(
   ctx: AgentCheckpointsRuntimeContext,
   resourceId: string,
-  version: number,
   before: PromptResourceContent,
   requestContext?: RuntimeRequestContext,
 ): Promise<void> {
@@ -141,7 +140,6 @@ async function restorePromptResourceSnapshot(
       ...promptResourceWriteContext(requestContext),
       reason: 'application.agentCheckpoint.restore',
       resourceId,
-      expectedVersion: version,
       mutations: [
         { kind: 'tree.replace', rootNode: desired.rootNode },
         { kind: 'resource.update', patch: { label: desired.label, metadata: desired.metadata } },
@@ -248,7 +246,6 @@ export function createAgentCheckpointsRuntimeMethods(ctx: AgentCheckpointsRuntim
               ...promptResourceWriteContext(requestContext),
               reason: 'application.agentCheckpoint.restoreDelete',
               resourceId: current.id,
-              expectedVersion: current.version,
             })
             restoredEntities.push({
               entityKind: record.entityKind,
@@ -263,7 +260,7 @@ export function createAgentCheckpointsRuntimeMethods(ctx: AgentCheckpointsRuntim
         if (!record.beforeSnapshotJson) continue
         const before = JSON.parse(record.beforeSnapshotJson) as PromptResourceContent
         if (current && !current.tombstoned) {
-          await restorePromptResourceSnapshot(ctx, current.id, current.version, before, requestContext)
+          await restorePromptResourceSnapshot(ctx, current.id, before, requestContext)
           restoredEntities.push({
             entityKind: record.entityKind,
             entityId: record.entityId,
@@ -275,9 +272,8 @@ export function createAgentCheckpointsRuntimeMethods(ctx: AgentCheckpointsRuntim
             ...promptResourceWriteContext(requestContext),
             reason: 'application.agentCheckpoint.restoreFromTrash',
             resourceId: current.id,
-            expectedVersion: current.version,
           })
-          await restorePromptResourceSnapshot(ctx, restored.resource.id, restored.resource.version, before, requestContext)
+          await restorePromptResourceSnapshot(ctx, restored.resource.id, before, requestContext)
           restoredEntities.push({
             entityKind: record.entityKind,
             entityId: record.entityId,

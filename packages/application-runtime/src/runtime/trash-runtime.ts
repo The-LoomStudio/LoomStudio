@@ -204,19 +204,19 @@ async function purgeSingleEntity(
       narrativeWriteContext(requestContext, 'application.trash.purgeCard'),
       async dataTx => documentParticipant.participateTransaction(dataTx, async documents => {
         await tombstoneExtensionStorageScope(documents, { kind: 'card', cardId: entityId })
-        for (const rule of ownedRules) await documents.delete({ id: rule.id, expectedVersion: rule.version })
+        for (const rule of ownedRules) await documents.delete({ id: rule.id})
         const scripts = (await listDocuments<LoomScriptContent>(documents, applicationDocumentTypes.loomScript))
           .filter(script => script.content.owner.kind === 'card' && script.content.owner.cardId === entityId)
         const scriptIds = new Set(scripts.map(script => script.id))
         for (const mount of await listDocuments<LoomScriptMountContent>(documents, applicationDocumentTypes.loomScriptMount)) {
           if (scriptIds.has(mount.content.scriptDocumentId) || (mount.content.target.kind === 'card' && mount.content.target.cardId === entityId)) {
-            await documents.delete({ id: mount.id, expectedVersion: mount.version })
+            await documents.delete({ id: mount.id})
           }
         }
-        for (const script of scripts) await documents.delete({ id: script.id, expectedVersion: script.version })
+        for (const script of scripts) await documents.delete({ id: script.id})
         for (const installation of await listDocuments<ExtensionInstallationContent>(documents, applicationDocumentTypes.extensionInstallation)) {
           if (installation.content.target.kind === 'card' && installation.content.target.cardId === entityId) {
-            await documents.delete({ id: installation.id, expectedVersion: installation.version })
+            await documents.delete({ id: installation.id})
           }
         }
         dataTx.database.prepare('DELETE FROM cards WHERE id = ?').run(entityId)
@@ -244,8 +244,8 @@ async function purgeSingleEntity(
     await ctx.dataEngine.transact(
       { ...promptResourceWriteContext(requestContext), reason: 'application.trash.purgePromptResource' },
       async dataTx => documentParticipant.participateTransaction(dataTx, async documents => {
-        for (const mount of adoptedScripts) await documents.delete({ id: mount.id, expectedVersion: mount.version })
-        for (const script of ownedScripts) await documents.delete({ id: script.id, expectedVersion: script.version })
+        for (const mount of adoptedScripts) await documents.delete({ id: mount.id})
+        for (const script of ownedScripts) await documents.delete({ id: script.id})
         if (entityKind === 'preset') {
           dataTx.database.prepare('DELETE FROM global_lore_mounts WHERE source_kind = ? AND source_id = ?').run('preset', entityId)
           dataTx.database.prepare('DELETE FROM preset_tool_mounts WHERE preset_resource_id = ?').run(entityId)
@@ -285,7 +285,7 @@ async function purgeSingleEntity(
         if (scope) ctx.states.transaction(dataTx).tombstoneScope({ scopeId: scope.id })
         const runtimeContext = await documents.get(timelineRuntimeContextId(entityId))
         if (runtimeContext && !runtimeContext.meta.tombstone) {
-          await documents.delete({ id: runtimeContext.id, expectedVersion: runtimeContext.version })
+          await documents.delete({ id: runtimeContext.id})
         }
         await deleteTimelinePresetConfigs(documents, entityId)
         await tombstoneExtensionStorageScope(documents, { kind: 'timeline', timelineId: entityId })

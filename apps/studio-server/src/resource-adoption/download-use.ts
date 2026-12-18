@@ -58,7 +58,7 @@ export function createResourceDownloadUse(options: {
     async previewPromptUpdate(input: { id: string; resourceId: string }) {
       return options.runtime.previewPromptPackageUpdate({ resourceId: input.resourceId, artifact: await promptArtifact(input.id) })
     },
-    async applyPromptUpdate(input: { id: string; resourceId: string; expectedVersion: number; fingerprint: string; keepLocal?: boolean }, clientId: string) {
+    async applyPromptUpdate(input: { id: string; resourceId: string; expectedVersion?: number; fingerprint: string; keepLocal?: boolean }, clientId: string) {
       const startedAt = Date.now()
       try {
         const result = await options.runtime.applyPromptPackageUpdate({ ...input, artifact: await promptArtifact(input.id) }, { clientId })
@@ -79,14 +79,14 @@ export function createResourceDownloadUse(options: {
     async previewCardUpdate(input: { id: string; cardId: string }) {
       const { card } = await options.runtime.getCard({ cardId: input.cardId })
       const { bundle, digest } = await cardArchive(input.id)
-      const preview = await options.runtime.previewCardPackageUpdate({ cardId: card.id, expectedVersion: card.version, artifact: bundle.artifact })
+      const preview = await options.runtime.previewCardPackageUpdate({ cardId: card.id, artifact: bundle.artifact })
       return { ...preview, fingerprint: cardFingerprint(preview.fingerprint, digest) }
     },
-    async applyCardUpdate(input: { id: string; cardId: string; expectedVersion: number; expectedFingerprint: string; keepPromptResourceIds?: string[]; keepCardFields?: string[]; keepMedia?: boolean }, clientId: string) {
+    async applyCardUpdate(input: { id: string; cardId: string; expectedVersion?: number; expectedFingerprint: string; keepPromptResourceIds?: string[]; keepCardFields?: string[]; keepMedia?: boolean }, clientId: string) {
       const startedAt = Date.now()
       try {
         const { bundle, digest } = await cardArchive(input.id)
-        const preview = await options.runtime.previewCardPackageUpdate({ cardId: input.cardId, expectedVersion: input.expectedVersion, artifact: bundle.artifact })
+        const preview = await options.runtime.previewCardPackageUpdate({ cardId: input.cardId, ...(input.expectedVersion !== undefined ? { expectedVersion: input.expectedVersion } : {}), artifact: bundle.artifact })
         if (cardFingerprint(preview.fingerprint, digest) !== input.expectedFingerprint) throw new Error('角色或下载包已变化，请重新读取差异')
         if (preview.blockingChanges.length) throw new Error(preview.blockingChanges.join('\n'))
         const hostPreparedMedia = input.keepMedia ? undefined : await options.cards.prepareUpdateMedia(bundle, clientId)
@@ -151,7 +151,7 @@ export function createResourceDownloadUse(options: {
         if (artifact.kind === 'extension' && preview.cardTarget) {
           const task = options.downloads.get(taskId)
           if (!task.packageId || !task.version) throw new Error('扩展归档缺少已验证的身份与版本')
-          const updated = await options.runtime.attachCardExtensionPackage({ cardId: preview.cardTarget.id, expectedVersion: preview.cardTarget.version,
+          const updated = await options.runtime.attachCardExtensionPackage({ cardId: preview.cardTarget.id,
             archive: { packageId: task.packageId, version: task.version, archiveBase64: bytes.toString('base64') } }, { clientId })
           result = { kind: artifact.kind, id: updated.card.id, message: '扩展归档已附加到角色；请在角色扩展面板继续安装或更新，尚未启用或授予权限' }
         } else if (artifact.kind === 'extension') {

@@ -234,7 +234,7 @@ export function ScriptManagementPanel(props: {
     await run(async () => {
       const input = { fileName: draft.fileName, source: draft.source }
       const { script } = draft.script
-        ? await props.api.update({ ...input, scriptDocumentId: draft.script.id, expectedVersion: draft.script.version })
+        ? await props.api.update({ ...input, scriptDocumentId: draft.script.id })
         : await props.api.import({ ...input, owner: draft.owner, mount: { target: ownerTarget(draft.owner) } })
       setDraft({ ...draft, script, owner: script.owner, savedSource: draft.source, savedFileName: draft.fileName })
       await load()
@@ -245,7 +245,7 @@ export function ScriptManagementPanel(props: {
   type MountPatch = Partial<Pick<LoomScriptMount, 'enabled' | 'grantedCapabilities' | 'ruleUsage' | 'rendererUsage' | 'settings'>>
   async function changeMount(mount: LoomScriptMount, patch: MountPatch) {
     await run(async () => {
-      await props.api.updateMount({ mountId: mount.id, expectedVersion: mount.version, enabled: mount.enabled, orderIndex: mount.orderIndex, pinnedDocumentVersion: mount.pinnedDocumentVersion, grantedCapabilities: mount.grantedCapabilities, ...patch })
+      await props.api.updateMount({ mountId: mount.id, enabled: mount.enabled, orderIndex: mount.orderIndex, pinnedDocumentVersion: mount.pinnedDocumentVersion, grantedCapabilities: mount.grantedCapabilities, ...patch })
       await load()
       props.onScriptsChanged()
     })
@@ -260,7 +260,6 @@ export function ScriptManagementPanel(props: {
       })
       await props.api.updateMount({
         mountId: mount.id,
-        expectedVersion: mount.version,
         enabled: mount.enabled,
         orderIndex: mount.orderIndex,
         pinnedDocumentVersion: mount.pinnedDocumentVersion,
@@ -274,7 +273,7 @@ export function ScriptManagementPanel(props: {
   }
   async function refreshMount(mount: LoomScriptMount) {
     await run(async () => {
-      await props.api.refreshMount({ mountId: mount.id, expectedVersion: mount.version })
+      await props.api.refreshMount({ mountId: mount.id })
       await load()
       props.onScriptsChanged()
     })
@@ -284,7 +283,7 @@ export function ScriptManagementPanel(props: {
     if (!settings || !draft?.script) return
     await run(async () => {
       resolveLoomScriptSettings(settingsSnapshots[mount.id]?.definitions ?? draft.script!.settings ?? [], settings)
-      await props.api.updateMount({ mountId: mount.id, expectedVersion: mount.version, enabled: mount.enabled,
+      await props.api.updateMount({ mountId: mount.id, enabled: mount.enabled,
         orderIndex: mount.orderIndex, pinnedDocumentVersion: mount.pinnedDocumentVersion, grantedCapabilities: mount.grantedCapabilities, settings })
       setSettingsDrafts(current => { const next = { ...current }; delete next[mount.id]; return next })
       await load()
@@ -304,7 +303,7 @@ export function ScriptManagementPanel(props: {
     if (!props.api.removeMount) return
     if (settingsDrafts[mount.id] && !sameSettings(settingsDrafts[mount.id]!, mount.settings ?? {}) && !await confirm(props.t('scripts.confirm.discardScopeConfig'))) return
     await run(async () => {
-      await props.api.removeMount!({ mountId: mount.id, expectedVersion: mount.version })
+      await props.api.removeMount!({ mountId: mount.id })
       setSettingsDrafts(current => { const next = { ...current }; delete next[mount.id]; return next })
       await load()
       props.onScriptsChanged()
@@ -320,7 +319,7 @@ export function ScriptManagementPanel(props: {
     await run(async () => {
       const enabled = mounts.filter(mount => mount.scriptDocumentId === scriptId && mount.enabled)
       const results = await Promise.allSettled(enabled.map(mount => props.api.updateMount({
-        mountId: mount.id, expectedVersion: mount.version, enabled: false, orderIndex: mount.orderIndex,
+        mountId: mount.id, enabled: false, orderIndex: mount.orderIndex,
         pinnedDocumentVersion: mount.pinnedDocumentVersion, grantedCapabilities: mount.grantedCapabilities,
       })))
       props.onScriptsChanged()
@@ -389,7 +388,7 @@ export function ScriptManagementPanel(props: {
     if (!draft?.script || !props.api.remove || !await canReplaceDraft()) return
     if (!await confirm({ title: props.t('scripts.deleteTitle'), message: props.t('scripts.deleteConfirm', { name: draft.script.name }), danger: true })) return
     const script = draft.script
-    await run(async () => { await props.api.remove!({ scriptDocumentId: script.id, expectedVersion: script.version }); setDraft(undefined); setMobilePane('master'); await load(); props.onScriptsChanged() })
+    await run(async () => { await props.api.remove!({ scriptDocumentId: script.id }); setDraft(undefined); setMobilePane('master'); await load(); props.onScriptsChanged() })
   }
   const owners = new Map(scopeScripts.map(script => [JSON.stringify(script.owner), script.owner]))
   const orderedOwners = [...owners].sort((a, b) => groupOrder(a[1]) - groupOrder(b[1]) || a[0].localeCompare(b[0]))

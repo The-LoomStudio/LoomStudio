@@ -99,7 +99,6 @@ export function applyMutateResource(
 ): PromptResource {
   const row = requireResourceRow(database, input.resourceId)
   if (row.tombstoned) throw new PromptResourceStoreError('prompt_resource.deleted', `Prompt resource is deleted: ${input.resourceId}`)
-  assertExpectedVersion(row, input.expectedVersion)
   if (input.mutations.length === 0) throw new PromptResourceStoreError('prompt_resource.mutations_empty', 'Prompt resource mutation requires at least one operation')
 
   const before = readNodeMap(database, row.id)
@@ -213,7 +212,6 @@ export function applyDeleteResource(
 ): PromptResource {
   const row = requireResourceRow(database, input.resourceId)
   if (row.tombstoned) throw new PromptResourceStoreError('prompt_resource.deleted', `Prompt resource is already deleted: ${input.resourceId}`)
-  if (input.expectedVersion !== undefined) assertExpectedVersion(row, input.expectedVersion)
   const timestamp = now()
   const version = row.version + 1
   if (row.resource_kind === 'preset') {
@@ -250,7 +248,6 @@ export function applyRestoreResource(
 ): PromptResource {
   const row = requireResourceRow(database, input.resourceId)
   if (!row.tombstoned) throw new PromptResourceStoreError('prompt_resource.active', `Prompt resource is already active: ${input.resourceId}`)
-  if (input.expectedVersion !== undefined) assertExpectedVersion(row, input.expectedVersion)
   const timestamp = now()
   const version = row.version + 1
   database.prepare(`
@@ -576,10 +573,6 @@ function originInstallationId(metadata: JsonObject): string | undefined {
     }
   }
   return origin.installationId
-}
-
-function assertExpectedVersion(_row: ResourceRow, _expectedVersion: number): void {
-  // Single-user local architecture: global optimistic-lock version conflicts are retired.
 }
 
 function revisionOperation(before: StoredNode | undefined, after: StoredNode | undefined): 'create' | 'update' | 'move' | 'delete' {

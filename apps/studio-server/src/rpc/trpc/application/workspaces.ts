@@ -93,7 +93,7 @@ export const workspacesProcedures = {
   'updatePromptResourceMacros': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['updatePromptResourceMacros']>[0] => {
     return {
       resourceId: readString(params, 'resourceId'),
-      expectedVersion: readRequiredNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
       macros: readRequiredStringRecord(params, 'macros'),
       macroOptions: readOptionalObject(params, 'macroOptions') as import('@loom-studio/shared').MacroOptions | undefined,
     }
@@ -148,11 +148,6 @@ export const workspacesProcedures = {
   })).mutation(({ ctx, input }) => ctx.runtime.deletePromptResourceAsset(input, ctx.request)),
 }
 
-function readRequiredNumber(params: JsonValue | undefined, key: string): number {
-  const value = isRecord(params) ? params[key] : undefined
-  if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw new Error(`Expected integer param: ${key}`)
-  return value
-}
 
 function readRequiredStringRecord(params: JsonValue | undefined, key: string): Record<string, string> {
   const value = isRecord(params) ? params[key] : undefined

@@ -4,7 +4,7 @@ import type {
 } from '@loom-studio/application-runtime'
 import type { JsonValue } from '@loom-studio/shared'
 import {
-  readNumber,
+  readOptionalNumber,
   readObject,
   readOptionalString,
   readString,
@@ -32,20 +32,20 @@ export const portablePayloadsProcedures = {
   'updatePortableExtensionPayload': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['updatePortableExtensionPayload']>[0] => {
     return {
       payloadId: readString(params, 'payloadId'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
       payload: readObject(params, 'payload') as unknown as PortableExtensionPayloadDraft,
     }
   })).mutation(({ ctx, input }) => ctx.runtime.updatePortableExtensionPayload(input, ctx.request)),
   'deletePortableExtensionPayload': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['deletePortableExtensionPayload']>[0] => {
     return {
       payloadId: readString(params, 'payloadId'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.deletePortableExtensionPayload(input, ctx.request)),
   'replaceCardPortableExtensionPayloads': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['replaceCardPortableExtensionPayloads']>[0] => {
     return {
       cardId: readString(params, 'cardId'),
-      expectedVersion: readNumber(params, 'expectedVersion'),
+      expectedVersion: readOptionalNumber(params, 'expectedVersion'),
       payloadIds: readStringArray(params, 'payloadIds'),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.replaceCardPortableExtensionPayloads(input, ctx.request)),

@@ -84,17 +84,20 @@ export type PromptResourceMutation =
 
 export type MutatePromptResourceInput = PromptResourceWriteContext & {
   resourceId: string
-  expectedVersion: number
+  /** @deprecated Optimistic-lock version checks are retired and ignored. */
+  expectedVersion?: number
   mutations: PromptResourceMutation[]
 }
 
 export type DeletePromptResourceInput = PromptResourceWriteContext & {
   resourceId: string
+  /** @deprecated Optimistic-lock version checks are retired and ignored. */
   expectedVersion?: number
 }
 
 export type RestorePromptResourceInput = PromptResourceWriteContext & {
   resourceId: string
+  /** @deprecated Optimistic-lock version checks are retired and ignored. */
   expectedVersion?: number
 }
 

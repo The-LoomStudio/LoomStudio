@@ -150,7 +150,7 @@ export function createSqliteDocumentStore(options: SqliteDocumentStoreOptions): 
     const timestamp = nowIso()
     const existing = input.id ? getCurrent(database, input.id) : undefined
 
-    assertExpectedVersion(input.id, existing, input.expectedVersion)
+    assertExpectedVersion(input.id, existing, input.expectedVersion, input.ifNotExists)
 
     const document: DocumentRecord = {
       id: input.id ?? createId(input.type, id => getCurrent(database, id) !== undefined),
@@ -189,7 +189,6 @@ export function createSqliteDocumentStore(options: SqliteDocumentStoreOptions): 
       throw new StoreError('document.not_found', `Document not found: ${input.id}`)
     }
 
-    assertExpectedVersion(input.id, existing, input.expectedVersion)
 
     const timestamp = nowIso()
     const deletedRecord: DocumentRecord = {

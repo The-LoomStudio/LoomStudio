@@ -274,7 +274,7 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
             createdAt: timestamp,
             updatedAt: timestamp,
           },
-          expectedVersion: 'new',
+          ifNotExists: true,
         })
       } catch (error) {
         if (secret) {
@@ -314,9 +314,6 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
     requestProviderEndpoint,
 
     updateProviderProfile: async (input: UpdateProviderProfileInput, requestContext?: RuntimeRequestContext): Promise<UpdateProviderProfileResult> => {
-      if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion! < 1) {
-        throw new Error('Provider updates require expectedVersion')
-      }
       if (input.tokenMultipliers !== undefined) {
         for (const [modelId, multiplier] of Object.entries(input.tokenMultipliers)) {
           if (!modelId.trim() || typeof multiplier !== 'number' || !Number.isFinite(multiplier) || multiplier <= 0) {
@@ -365,7 +362,6 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
           id: existing.id,
           type: applicationDocumentTypes.providerProfile,
           content: nextContent,
-          expectedVersion: input.expectedVersion!,
         })
       } catch (error) {
         if (secret) await requireSecrets(ctx).delete({
@@ -414,7 +410,6 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
           id: existing.id,
           type: applicationDocumentTypes.providerProfile,
           content: nextContent,
-          expectedVersion: existing.version,
         })
         return { credential: { configured: true, updatedAt: result.metadata.updatedAt, ...(credentialHint ? { hint: credentialHint } : {}) } }
       }
@@ -435,7 +430,6 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
           id: existing.id,
           type: applicationDocumentTypes.providerProfile,
           content: nextContent,
-          expectedVersion: existing.version,
         })
       } catch (error) {
         await secrets.delete({
@@ -463,7 +457,6 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
         id: existing.id,
         type: applicationDocumentTypes.providerProfile,
         content: nextContent,
-        expectedVersion: existing.version,
       })
       let credentialCleanupPending = false
       if (secretRef) {
@@ -489,7 +482,7 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
         reason: 'application.deleteProviderProfile',
       }, async dataTx => {
         await documentParticipant.participateTransaction(dataTx, async documents => {
-          await documents.delete({ id: existing.id, expectedVersion: existing.version })
+          await documents.delete({ id: existing.id })
         })
         return existing.content.secretRef
           ? requireSecrets(ctx).registerDelete(dataTx, {
@@ -532,7 +525,7 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
           createdAt: timestamp,
           updatedAt: timestamp,
         },
-        expectedVersion: 'new',
+        ifNotExists: true,
       })
       return { profile: await toAiCapabilityProfileView(ctx, profile) }
     },
@@ -597,7 +590,6 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
           config,
           updatedAt: ctx.now(),
         },
-        expectedVersion: existing.version,
       })
       return { profile: await toAiCapabilityProfileView(ctx, updated) }
     },
@@ -611,7 +603,7 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
       await ctx.documents.delete({
         ...promptResourceWriteContext(requestContext),
         reason: 'application.deleteAiCapabilityProfile',
-        id: existing.id, expectedVersion: existing.version,
+        id: existing.id,
       })
       return { deleted: true as const }
     },
@@ -657,14 +649,12 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
       if (input.model !== null) {
         await assertProviderModelExists(ctx.documents, input.model)
       }
-      const existing = await ctx.documents.get(DEFAULT_MODEL_CONFIG_ID)
       await writeDocument<{ model?: { providerProfileId: string; modelId: string } }>(ctx.documents, {
         ...promptResourceWriteContext(requestContext),
         reason: 'application.setDefaultModel',
         id: DEFAULT_MODEL_CONFIG_ID,
         type: applicationDocumentTypes.defaultModelConfig,
         content: input.model ? { model: input.model } : {},
-        expectedVersion: existing ? existing.version : 'new',
       })
       return { ...(input.model ? { model: input.model } : {}) }
     },
@@ -808,7 +798,6 @@ export async function initializeOfficialFakeProviderProfiles(
         enabledModelIds,
         updatedAt: ctx.now(),
       },
-      expectedVersion: profile.version,
     })
   }
 
@@ -826,7 +815,7 @@ export async function initializeOfficialFakeProviderProfiles(
         createdAt: timestamp,
         updatedAt: timestamp,
       },
-      expectedVersion: 'new',
+      ifNotExists: true,
     })
     providerProfileIds.add(providerProfileId)
   }
@@ -850,7 +839,6 @@ export async function initializeOfficialFakeProviderProfiles(
         config: {},
         updatedAt: ctx.now(),
       },
-      expectedVersion: profile.version,
     })
   }
 }

@@ -53,7 +53,7 @@ describe('global user backgrounds', () => {
     }
   })
 
-  it('uses one CAS across additions and removals without partial writes', async () => {
+  it('handles sequential additions and removals without partial writes on missing targets', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'loom-user-backgrounds-cas-'))
     const f = open(directory)
     try {
@@ -61,15 +61,10 @@ describe('global user backgrounds', () => {
         source: new Uint8Array([1]), kind: 'user.background', mediaType: 'image/webp',
         actor: { kind: 'client', id: 'test' },
       })).asset
-      const add = (expectedVersion: number) => f.runtime.addUserBackground({ expectedVersion, name: '场景', assetId: image.id })
-      for (const expectedVersion of [-1, 0.5, NaN, Infinity]) {
-        await expect(add(expectedVersion)).rejects.toThrow(/configuration version/)
-      }
-      const first = await add(0)
-      const backgroundId = first.config.backgrounds[0]!.id
-      await expect(add(0)).rejects.toThrow(/already exists/)
-      const second = await add(1)
-      await expect(f.runtime.removeUserBackground({ expectedVersion: 2, backgroundId: 'missing' })).rejects.toThrow(/User background not found/)
+      const add = () => f.runtime.addUserBackground({ name: '场景', assetId: image.id })
+      await add()
+      const second = await add()
+      await expect(f.runtime.removeUserBackground({ backgroundId: 'missing' })).rejects.toThrow(/User background not found/)
       expect((await f.runtime.getUserBackgrounds()).config).toEqual(second.config)
     } finally {
       f.engine.close()

@@ -224,15 +224,13 @@ describe('Studio Server text transform RPC', () => {
       await expect(callRpc(port, 'application.upsertTextPipelineOverride', {
         source,
         phase: 'display',
-        expectedVersion: 0,
         disabledRuleIds: [],
         orderedRuleIds: [],
-      })).rejects.toThrow('version conflict')
+      })).resolves.toMatchObject({ override: { id: created.override.id, version: 2, disabledRuleIds: [], orderedRuleIds: [] } })
 
       await expect(callRpc(port, 'application.deleteTextPipelineOverride', {
         source,
         phase: 'display',
-        expectedVersion: created.override.version,
       })).resolves.toMatchObject({ deleted: true })
       await expect(callRpc(port, 'application.getTextPipelineOverride', { source, phase: 'display' }))
         .resolves.toEqual({ override: null })

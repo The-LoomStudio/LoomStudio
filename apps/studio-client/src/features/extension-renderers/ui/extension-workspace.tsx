@@ -80,7 +80,7 @@ export function ExtensionWorkspace(props: {
   onImportResources(packageId: string): Promise<unknown>
   onAttachPackage(cardId: string, packageId: string, version: string): Promise<unknown>
   embeddedPackageCard?: Pick<Card, 'id' | 'version' | 'name' | 'media' | 'extensionPackages'> & { updatedAt?: string }
-  onDetachPackage(cardId: string, expectedVersion: number, packageId: string): Promise<unknown>
+  onDetachPackage(cardId: string, expectedVersion: number | undefined, packageId: string): Promise<unknown>
   onInstallCardPackage(input: Parameters<StudioApi['extensions']['installCard']>[0]): Promise<unknown>
   onUpdateCardPackage(input: Parameters<StudioApi['extensions']['updateCard']>[0]): Promise<unknown>
   onUninstallCardPackage(input: Parameters<StudioApi['extensions']['uninstallCard']>[0]): Promise<unknown>

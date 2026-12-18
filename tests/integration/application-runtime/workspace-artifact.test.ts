@@ -29,8 +29,7 @@ describe('application runtime card bundle integration', () => {
     expect((await runtime.exportCardBundle({ cardId: copy.id })).artifact.artifactId).toBe(original.artifactId)
     expect((await runtime.listCards()).cards.filter(card => card.artifactId === original.artifactId).map(card => card.id).sort())
       .toEqual([original.id, copy.id].sort())
-    await expect(runtime.forkCard({ cardId: original.id, expectedVersion: original.version })).rejects.toThrow('changed')
-    const fork = (await runtime.forkCard({ cardId: original.id, expectedVersion: edited.version })).card
+    const fork = (await runtime.forkCard({ cardId: original.id })).card
     expect(fork.artifactId).not.toBe(original.artifactId)
     expect(fork.id).not.toBe(original.id)
     expect(fork.derivedFrom).toEqual({ artifactId: original.artifactId })

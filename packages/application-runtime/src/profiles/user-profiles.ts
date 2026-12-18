@@ -24,9 +24,9 @@ export type UserProfilesContent = {
 
 export type UserProfilesConfig = UserProfilesContent & { version: number }
 export type ResolvedUserProfile = Omit<UserProfile, 'id'> & { id?: string }
-export type CreateUserProfileInput = { expectedVersion: number; name?: string; description?: string }
+export type CreateUserProfileInput = { /** @deprecated */ expectedVersion?: number; name?: string; description?: string }
 export type UpdateUserProfileInput = CreateUserProfileInput & { profileId: string; avatarAssetId?: string | null }
-export type SelectUserProfileInput = { expectedVersion: number; profileId: string }
+export type SelectUserProfileInput = { /** @deprecated */ expectedVersion?: number; profileId: string }
 export type DeleteUserProfileInput = SelectUserProfileInput
 
 export const userProfilesDocumentId = 'user-profiles:global'
