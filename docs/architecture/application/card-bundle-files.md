@@ -1,8 +1,8 @@
-# 文件化角色包
+# 统一资源包与文件容器
 
-Card 的作者文件、ZIP 包与 PNG 分发共用同一套编解码。SQLite 仍是应用的权威存储；目录和 ZIP 不是新的运行数据库。此次只实现 Card Bundle，不代表独立 Preset / Lore Bundle、通用 VFS 或 Dev Workspace 同步已经完成。
+Card 的统一包、ZIP 容器与 PNG 载体共用同一套编解码；Lore 与 Preset 也支持单文件 JSON 导出与导入。SQLite 仍是应用的权威存储；ZIP 与 PNG 不是新的运行数据库，已退场的 `Card Directory` 不再作为当前产品表面维护。
 
-Card Bundle 可携带 `extensionPackages` 中的 Extension Package 归档，与扩展 Portable Payload 分开索引。导入归档不会自动激活其中代码。角色安装的 Client 文件通过带 Card ID、包版本及归档 SHA-256 的私有 URL 提供，读取时校验该 Card 当前安装归档，不以同名全局包回退。安装记录、资源导入、模块启用和授权是分开的生命周期操作。
+Card 包可通过 `bundledDependencies` 携带扩展程序归档或依赖声明，与扩展 Portable Payload 分开索引。导入归档不会自动激活其中代码；安装记录、资源导入、模块启用和授权是分开的生命周期操作。角色安装的 Client 文件通过带 Card ID、包版本及归档 SHA-256 的私有 URL 提供，读取时校验该 Card 当前安装归档，不以同名全局包回退。
 
 v4 的可选 `contextAssetSettings` 按 `contextAssets` 根节点 ID 保存资源显示元数据（含可选包图标引用）、宏、宏选项、两个 Lore 开关、历史策略与文本使用配置，文件投影与 ZIP 会保留这些配置。图标仍引用包内文件，不把图像字节嵌入资源设置。旧 v4 未携带该字段时沿用原默认值；机器本地模型绑定和授权策略不随该字段传播。重复导入发生节点 ID 冲突时，导入集合内的隐式 virtual 锚点引用同步重写，显式公共锚名保持不变。
 
@@ -15,16 +15,15 @@ Card v4 的 `card.extensionDependencies` 可声明 `{id, version, target: "globa
 ## 内容与容器
 
 ```text
-Card 与关联领域资源
-  -> CardBundleArtifact v4
-  -> 可编辑文件集合
-  -> .loomcard.zip（ZIP v2）
-  -> 可选：ZIP Base64 写入 PNG 的 loom.bundle iTXt
+Card / Preset / Lore 与关联领域资源
+  -> 统一包模型（manifestVersion: 3）
+  -> .loomcard / .loom.zip（v3 ZIP 容器）或单文件 JSON（Preset / Lore）
+  -> 可选：ZIP Base64 写入 PNG 的 loom.package iTXt（或 Polyglot PNG）
 ```
 
-新导出的 PNG 不把 ZIP 附加在 IEND 后，而是用未压缩 iTXt 保存 ZIP 的标准 Base64。ZIP 自身已经压缩。PNG 主图用于展示，完整头像和可选背景仍保存在 ZIP 中；非 PNG 头像暂以默认 PNG 作为外层封面，包内保留原图。PNG 和 ZIP 不各自定义一套角色数据。
+新导出的 PNG 不把 ZIP 附加在 IEND 后，而是用未压缩 `loom.package` iTXt 块保存 v3 ZIP 的标准 Base64（ZIP 自身已经压缩）。PNG 主图用于展示，完整头像和可选背景仍保存在 ZIP 中；非 PNG 头像暂以默认 PNG 作为外层封面，包内保留原图。PNG 和 ZIP 不各自定义一套角色数据。
 
-PNG 导入只读取当前 `loom.bundle` Base64 iTXt 中的 ZIP v2 载荷，以及仍支持的 Polyglot PNG；旧压缩 `loom` iTXt JSON 和 ZIP v1 不再读取。Polyglot 导出仍是当前支持的容器能力。损坏的已识别 Loom 包直接报错，不尝试 ST 转换；没有 Loom 载荷的 PNG 才进入启用中的 ST 扩展转换 RPC，ST 扩展不需要适配新的 Loom 容器。
+PNG 导入经统一 Carrier Unwrapper 读取 `loom.package` iTXt 中的 v3 ZIP 载荷，以及仍支持的 Polyglot PNG；损坏的已识别 Loom 包直接报错，不尝试 ST 转换；没有 Loom 载荷的 PNG 才进入启用中的 ST 扩展转换 RPC，ST 扩展不需要适配新的 Loom 容器。
 
 PNG 图像处理仍可能删除元数据；本协议不保证社交平台重编码后保留角色载荷。
 
@@ -59,7 +58,7 @@ assets/avatar.png
 assets/background.webp
 ```
 
-- `manifest.json` 使用 `schema: "loom.cardBundle.zip.v2"`；`resources` 索引 Card 与领域文件，`media`、`scriptAttachments`、`extensionPayloads` 继续索引独立载荷。所有文件引用相对于包根目录。
+- `manifest.json` 使用 `manifestVersion: 3` 统一包清单；`resources` 索引 Card 与领域文件，`media`、`scriptAttachments`、`extensionPayloads` 与 `bundledDependencies` 继续索引独立载荷。所有文件引用相对于包根目录。
 - `mediaTypes` 按媒体相对路径记录原 MIME。已知媒体使用对应后缀，未知 MIME 使用 `.bin` 而不是伪装成 PNG；未声明 MIME 的已有标准图片路径仍可按后缀读取。GIF、APNG、SVG 和视频等内部素材不改变 ZIP/PNG 外层协议，保存媒体不等于已提供播放器或允许执行内容。
 - `resources.metadata` 保存 Artifact 版本、身份和包说明，不嵌入 Card 主体或正文树。
 - `card.json` 的 `config` 保存名字、用户名字和其他 Card 配置；description、宏、preset system、opening 与旧 lore 正文保存文件引用。
@@ -74,9 +73,9 @@ assets/background.webp
 
 ## 编辑与往返
 
-`artifactId` 是作品的公共身份，持久化在 Card Source 并由 Card 查询、列表和导出返回；本地 `cardId` 仅标识当前工作区中的记录。同一包再次导入会创建新的本地 Card，但保留 `artifactId`，因此作品 ID 不具有本地唯一性。普通编辑和目录 Apply 不改变作品身份。
+`artifactId` 是作品的公共身份，持久化在 Card Source 并由 Card 查询、列表和导出返回；本地 `cardId` 仅标识当前工作区中的记录。同一包再次导入会创建新的本地 Card，但保留 `artifactId`，因此作品 ID 不具有本地唯一性。普通编辑不改变作品身份。
 
-角色面板的“派生为新作品”通过 `application.forkCard` 检查源 Card 版本，再复用导出/导入链路创建新 Card、新 `artifactId` 和 `derivedFrom.artifactId`。它不修改原卡、不复制 Timeline 运行数据，也不承诺所有资源获得独立身份；资源沿用现有导入规则。派生来源随目录、ZIP、PNG 往返，不能指向自己的作品 ID。这些字段不是作者认证，首版不提供签名或身份注册中心。派生与普通导入一样暂不接入界面撤销历史。
+角色面板的“派生为新作品”通过 `application.forkCard` 检查源 Card 后，复用导出/导入链路创建单层独立 Card、新 `artifactId` 与 `derivedFrom.artifactId`。它不修改原卡、不复制 Timeline 运行数据，也不承诺所有资源获得独立身份；资源沿用现有导入规则。派生来源随 ZIP、PNG 往返，不能指向自己的作品 ID。这些字段不是作者认证，首版不提供签名或身份注册中心。派生与普通导入一样暂不接入界面撤销历史。
 
 本轮开发不迁移此前缺少源 `artifactId` 的开发数据库记录；此类记录导出明确报错，不使用本地 `cardId` 伪造公共身份。
 
@@ -84,7 +83,7 @@ assets/background.webp
 
 移动或重命名文件时，要同步更新对应索引路径；不要为文件重命名改领域 ID。导入仍是现有的创建新 Card 操作，不是覆盖原 Card 的 Apply。Prompt 节点与已有数据发生冲突时继续使用既有导入重映射语义。
 
-PNG 的 ZIP 提取与包装已在同一 Codec 提供。Card Directory 已提供保存、差异预览及 `directories.previewApply` / `directories.apply`，通过 baseline token、领域版本检查与恢复日志显式更新原 Card；这不同于导入 ZIP 创建新 Card。通用用户级解包/重打包命令、GUI 目录打开、Checkout 和文件监听仍属于后续 CLI / Dev Workspace。目录 Apply 不承诺 IDE 全程锁或断电原子性。
+PNG 的 ZIP 提取与包装已在同一 Codec 提供。导入仍是创建新 Card 的独立操作，不直接覆盖原 Card；已有远程更新流程通过 `resourceDownloads` 的预览与 Adoption 提交显式更新原资源。
 
 ## 校验与限制
 
@@ -92,7 +91,7 @@ ZIP 最多 4096 项，每个文件最多 64 MiB，压缩包与累计解压内容
 
 fflate 继续负责解压；单独的完整性元数据读取（`readZipChecksums`）核对中央目录、本地头或数据描述符中的 CRC，Node 原生 CRC32 对实际解压数据增量计算。同长度正文损坏、CRC 不一致和不完整中央目录会在领域导入前失败；合法存储、deflate、流式数据描述符和预算内 ZIP64 仍可读取。CRC 只检测损坏，不构成签名、可信来源或恶意篡改认证。
 
-目录导出按媒体声明读取原始素材；目录 HTTP 预览仍限制为经过签名检查的栅格图片，不因 MIME 往返修复放开 SVG/视频内容执行。APNG 是 PNG 图像字节路径，不进行转码；动画视觉效果仍需客户端验收。
+包内媒体声明读取原始素材；HTTP 媒体预览仍限制为经过签名检查的栅格图片，不因 MIME 往返修复放开 SVG/视频内容执行。APNG 是 PNG 图像字节路径，不进行转码；动画视觉效果仍需客户端验收。
 
 角色卡头像与背景媒体（`/cards/:cardId/media/:target`）采用 `?v=` 不可变缓存契约：Client 通过 `cardMediaUrl` 拼接 `asset`、`revision` 与可选版本令牌 `&v=<updatedAt>`（或版本号）；Server 的 `handleCardMedia` 将 `?v=` 与当前 Card 的 `updatedAt` / `version` 比对，命中时返回 `cache-control: private, max-age=31536000, immutable`，省略或不匹配时回退 `cache-control: no-cache` 并保留 `etag` / `if-none-match` 304 协商。
 

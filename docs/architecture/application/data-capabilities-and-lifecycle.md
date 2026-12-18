@@ -52,7 +52,7 @@ Document、Prompt Resource、State、Narrative 等 Store 共享 SQLite Data Engi
 
 | 数据 | 当前历史与恢复语义 |
 |---|---|
-| Document | 数值版本、Document Revision、乐观并发检查与 Document Changeset revert |
+| Document | 数值版本、`deleted_at` 软删除与 30 天回收站还原/清理（不再维护 `document_revisions`）；常规 CRUD 默认 last-write-wins |
 | Prompt Resource | Resource 版本、Header / Node before-after Revision 与专用 revert |
 | State | 不可变 Snapshot Revision、Parent、幂等键与 Head CAS；State Undo 生成补偿 Revision |
 | Narrative | 不可变 Node 与 Branch Head；Fork 引用既有 Node，当前末尾使用 Branch 最新 State / Workspace Head，历史节点优先使用来源 Branch / Node 恢复点，缺失时才使用节点提交时引用；不是通用对象 revert |
@@ -63,7 +63,7 @@ Timeline UI 正文编辑属于当前分支：以开始编辑时的 Branch Head �
 
 归档恢复按节点父链与分支记录分别恢复拓扑。`forkedFromNodeId` 是历史分叉来源，不保证仍处于父分支当前路径；正文编辑保留下来的历史节点允许一同归档。UI 保存失败保留草稿，分支 Head 或原文变化时拒绝旧保存，不自动强制覆盖。
 
-Card 资源引用全量替换要求调用方 Card `expectedVersion`。资源树创建支持由 Runtime 把子树展开成同一事务的多个单节点 mutation；Store 仍拒绝嵌套 children 的单个 node.create，后代失败回滚整棵新子树。
+Card 资源引用全量替换的常规编辑遵循单机 last-write-wins 约定（`expectedVersion` 在 API 边界保留为可选兼容字段）。资源树创建支持由 Runtime 把子树展开成同一事务的多个单节点 mutation；Store 仍拒绝嵌套 children 的单个 node.create，后代失败回滚整棵新子树。
 
 Changeset 是提交事实，不是能够恢复任意领域对象的完整快照。跨 Store 的原子提交需要领域流程显式组合；共享 Changeset ID 不能代替各 Store 的恢复数据和冲突检查。基础合同见 [Data Architecture](../data/README.md)。
 
@@ -98,5 +98,3 @@ Session 已能显式持久化 `work-summary` 并用它建立后续工作段，�
 ## 归档接收与后处理
 
 Timeline Archive的原始参与者块及ID映射随核心Timeline同事务持久接收，再调用参与者恢复。成功后更新/清理待处理记录；该收据写失败仍返回已导入Timeline和明确警告，原始块保留，不自动重放可能已完成的扩展副作用。参与者与核心数据库不承诺整条链原子；活跃数据与保留块冲突继续明确报错。
-
-目录保存以baseline提交为成功边界，后续pending清理失败返回已保存警告并保留journal供恢复，不回滚已保存文件或后来的IDE修改。

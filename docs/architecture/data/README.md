@@ -54,7 +54,7 @@ Studio Server 当前创建一个 `@loom-studio/kernel`（`data-engine`）SQLite 
 当前 namespace 版本记录在 `schema_migrations(namespace, version)`，不再使用单一 `PRAGMA user_version`。当前已注册：
 
 - `platform.data-engine@1`：`schema_migrations` 与通用 `changesets` Commit Journal；
-- `platform.documents@2`：`documents`、`document_revisions` 及其索引与外键约束；
+- `platform.documents@3`：`documents`（含 `deleted_at` 软删除与 30 天回收站支持）及其索引与晋升表（`cards`、`provider_profiles`、`extension_installation_records`、`loom_scripts`），不再维护 `document_revisions`；
 - `platform.blob-store@1`：`stored_blobs` 与 SHA-256 唯一索引；
 - `platform.asset-store@1`：`source_artifacts`、`media_assets` 及 Blob / owner 索引；
 - `platform.extension-state@1`：`extension_installations`、`extension_official_setup`、`extension_dev_links` 与 `extension_state_migrations`。
@@ -71,9 +71,9 @@ Store 通过 `initializeSchema({ namespace, version, initialize })` 声明当前
 
 Document Store 只拥有 Document 领域表与行为：
 
-- `documents`：当前版本的完整 typed JSON Document；
-- `document_revisions`：按 Document ID 与 version 保存历史 Revision；
-- Document create、update、delete、restore、optimistic concurrency 与 Document-only revert。
+- `documents`：当前版本的完整 typed JSON Document，含 `deleted_at` 软删除与 30 天回收站保留字段；
+- 晋升表（`cards`、`provider_profiles`、`extension_installation_records`、`loom_scripts`）：对高频查询领域提供独立关系表存储并由 Document Store 统一事务驱动；
+- Document create、update、软删除（`trash`）、还原（`restore`）、到期清理与可选乐观并发校验；不再维护通用的 `document_revisions` 历史表。
 
 Document Store 不再自行打开第二条 SQLite connection，也不再写第二份 Changeset。它把 Document operation 交给 Engine transaction collector，由共享 `changesets` 表记录提交事实。使用 `{ filename }` 创建仍是兼容便利入口；Studio Server 使用 `{ engine }` 共享平台 Engine，外部 Engine 的关闭责任仍属于组合根。
 
@@ -85,7 +85,7 @@ Document Store 不再自行打开第二条 SQLite connection，也不再写第�
 - **Prompt Resource 双模游标**：`listResources` 默认按更新时间降序（`updated_at DESC, id DESC`），游标记录读取时的时间与 ID 边界；同时支持按稳定 ID 降序（`order: 'id'`），供 Runtime 全量加载、导出与导入冲突扫描使用。
 - **动态集合与一致性边界**：Keyset 游标属于动态集合遍历，不是跨请求只读快照。条目在请求间更新可能越过游标边界；需要全局一致集合的导出、初始化检测与级联清理，必须依赖领域事务、版本校验或提交事实保护。Client 的 Provider、Capability Profile 与 Agent Preset 选择列表用 `collectPages` 完整收集后发布；Narrative 历史仍按需加载旧页，不要求一次读完。
 
-`createInMemoryDocumentStore()` 直接创建独立的 SQLite `:memory:` Store，与文件实例共用 CRUD、JSON、Revision、分页和事务实现，不再维护 Map Store。创建方须在消费者停止后等待 `close()`；外部注入的 Engine 则由组合根关闭。事务内部只使用传入的 transaction 对象，重入外层 Store 会明确失败，而不是排队等待自身。
+`createInMemoryDocumentStore()` 直接创建独立的 SQLite `:memory:` Store，与文件实例共用 CRUD、JSON、软删除、分页和事务实现，不再维护 Map Store。创建方须在消费者停止后等待 `close()`；外部注入的 Engine 则由组合根关闭。事务内部只使用传入的 transaction 对象，重入外层 Store 会明确失败，而不是排队等待自身。
 
 ## 数据保真底线（JSON Fidelity）
 

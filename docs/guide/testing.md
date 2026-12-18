@@ -32,20 +32,21 @@ tests/
 | --- | --- |
 | `pnpm test` | 主应用全部自动化回归，不含独立扩展、stress、probes |
 | `pnpm test:fast` | Shared 单元测试及 contract；不是所有单元测试的别名 |
+| `pnpm test:runtime` | `unit/application-runtime` 与 `integration/application-runtime` |
 | `pnpm test:client` | `unit/client` 与 `integration/client` |
 | `pnpm test:server` | `unit/studio-server` 与 `integration/studio-server` |
 | `pnpm test:real` | `integration/pipeline`，使用真实本地调用链和 Fake Provider，不访问真实模型 |
 | `pnpm test:stress` | 仅 `stress`，包含显式性能阈值 |
 | `pnpm test:probes` | `probes/**/*.test.ts` 的测量，不包含 `.browser.ts(x)` 手动诊断 |
 | `pnpm benchmark:context-assets` | mitata 纯模型基准，独立于 Vitest 门禁 |
-| `pnpm check:types` | 全仓包复合构建与测试类型契约硬性门禁（`tsc -b && tsc -p tests/tsconfig.json`） |
+| `pnpm check:types` | 全仓包复合构建、Client 与测试类型契约硬性门禁（`tsc -b && tsc -p apps/studio-client/tsconfig.json --noEmit && tsc -p tests/tsconfig.json`） |
 | `pnpm check:all` | 综合检查工作区一致性与全仓类型契约 |
 
 范围由根 `vitest.config.ts` 的 `LOOM_TEST_SCOPE` 决定；未知值直接报错，不静默运行全套。
 定向运行使用 `pnpm exec vitest run tests/…/name.test.ts`；只检查范围使用
 `pnpm exec vitest list --filesOnly`。不要把“未收集到目标测试”或带 `passWithNoTests` 的退出码 0 当作通过。
 
-`pnpm check:types` 统一执行全仓 Project References 复合构建（`tsc -b`）与测试类型检查（`tsc -p tests/tsconfig.json`），是全仓类型一致性的最高门禁，可防止本地因别名直通而漏报 `packages/` 编译失败。`pnpm test:typecheck` 仅独立检查主应用测试及其引用源码的类型契约；全仓基础编译基线与测试环境均对齐至 ES2024 与 DOM 规范。内部包通过源码映射解析，不以旧构建产物代替。
+`pnpm check:types` 统一执行全仓 Project References 复合构建（`tsc -b`）、客户端类型检查（`tsc -p apps/studio-client/tsconfig.json --noEmit`）与测试类型检查（`tsc -p tests/tsconfig.json`），是全仓类型一致性的最高门禁，可防止本地因别名直通而漏报 `packages/` 编译失败。`pnpm test:typecheck` 仅独立检查主应用测试及其引用源码的类型契约；全仓基础编译基线与测试环境均对齐至 ES2024 与 DOM 规范。内部包通过源码映射解析，不以旧构建产物代替。
 
 The World 与 ST Data Compat 独立发布。检出对应扩展源码后，可用 `pnpm test:extensions` 和 `pnpm test:extensions:typecheck` 运行本仓库保留的扩展验证；只运行某个扩展时，在前者后附 `tests/extensions/the-world` 或 `tests/extensions/st-data-compat`。这些命令不是主应用门禁，不会自动下载扩展。主应用仍验证 Extension Host 和扩展安装、重载、卸载契约，使用自身维护的测试夹具。
 
