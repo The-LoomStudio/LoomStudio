@@ -115,11 +115,12 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
         : <ul className={styles.list}>
           {[...rows.values()].map(row => {
             const entry = config?.entries.find(item => item.installationId === row.id)
-            const checked = entry?.enabled === true
-            const status = !row.installation ? 'missing' : checked ? 'adopted' : entry ? 'paused' : 'notAdopted'
             const pkg = props.packages.find(item => item.packageId === row.packageId
               && (item.target?.kind ?? 'global') === row.target
               && (item.target?.kind !== 'card' || item.target.cardId === cardId))
+            const installationOutdated = Boolean(row.installation && pkg && row.installation.packageVersion !== pkg.version)
+            const checked = entry?.enabled === true
+            const status = installationOutdated ? 'installationUpdateRequired' : !row.installation ? 'missing' : checked ? 'adopted' : entry ? 'paused' : 'notAdopted'
             return <li key={row.id} className={styles.row}>
               <div className={styles.identity}>
                 <span className={styles.packageHeading}><ExtensionIcon packageId={row.packageId} iconUrl={pkg?.iconUrl} size={32} /><strong>{pkg?.displayName ?? row.packageId}</strong>
@@ -127,7 +128,7 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
                 <small>{props.t(row.target === 'card'
                   ? 'participation.cardSource' : 'participation.globalSource')} · {row.installation?.packageVersion ?? entry?.packageVersion}</small>
               </div>
-              <span className={styles.status}>{status === 'missing' || status === 'notAdopted' ? props.t(`participation.${status}`) : null}</span>
+              <span className={styles.status}>{status === 'missing' || status === 'installationUpdateRequired' || status === 'notAdopted' ? props.t(`participation.${status}`) : null}</span>
               <div className={styles.actions}>
               <IconButton size="small" disabled={busy}
                 title={props.t('participation.resources')} aria-label={`${props.t('participation.resources')}: ${row.packageId}`}
@@ -136,7 +137,7 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
                   const result = await props.api.inspectResources({ timelineId: props.timeline!.id, installationId: row.id })
                   if (mounted.current && revision === request.current) setResources(result)
                 })}><Library size={16} aria-hidden="true" /></IconButton>
-              {checked && row.installation ? <Button size="small" variant="ghost" disabled={busy}
+              {checked && row.installation && !installationOutdated ? <Button size="small" variant="ghost" disabled={busy}
                 title={props.t('participation.initializeState')} aria-label={`${props.t('participation.initializeState')}: ${row.packageId}`}
                 onClick={() => void run(async () => {
                   const value = await props.api.previewStateInitialization({
@@ -144,7 +145,8 @@ export function TimelineExtensionPanel(props: TimelineExtensionPanelProps) {
                   })
                   if (mounted.current) setPreview({ kind: 'initialize', value })
                 })}><Database size={16} aria-hidden="true" />{props.t('participation.initializeState')}</Button> : null}
-              {!entry ? <Button size="small" disabled={busy || !config || !row.installation} onClick={() => void run(async () => {
+              {installationOutdated ? null
+                : !entry ? <Button size="small" disabled={busy || !config || !row.installation} onClick={() => void run(async () => {
                   const value = await props.api.previewAdoption({
                     timelineId: props.timeline!.id, branchId: props.timeline!.branchId, installationId: row.id,
                   })
