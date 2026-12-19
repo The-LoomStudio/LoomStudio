@@ -13,6 +13,10 @@ Branch 不单独保存采用开关，State 仍跟随各自的修订与 checkpoin
 安装来源改变须另外确认。恢复核对接受时的完整 State 声明，不自动推断 Schema 兼容性。
 旧 checkpoint 缺失实体或组件可以显式预览并补齐，不覆盖已有值，不做组件字段迁移。
 
+扩展代码 manifest 版本与持久化 installation 记录的 `packageVersion` 不一致时，不启用其模块，
+需先同步安装记录；同步会递增 installation version。Timeline 参与记录在重新启用时对齐当前
+installation/package version。
+
 稳定 packageId 是作者声明的匹配身份，不是发布者认证。安装范围区分工作区安装和 Card 携带安装；
 角色卡作品身份使用 `artifactId`，不以本地 Card ID 或下载 URL 代替。
 来源、声明和版本 metadata 属于平台 Runtime Context，不写进业务 Entity。

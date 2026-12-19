@@ -148,6 +148,21 @@ describe('Timeline extension participation panel', () => {
     expect(f.api.update).toHaveBeenCalledExactlyOnceWith({ timelineId: 'story', installationId, enabled: false })
   })
 
+  it('flags an outdated installation record and withholds adoption actions until synced', async () => {
+    const f = fixture(true)
+    f.props.installations[0]!.packageVersion = '0.1.0'
+    f.props.packages = [{
+      packageId, version: '2.0.0', displayName: 'Example World', tags: [], available: true,
+      sourceKinds: ['installed'], modules: [], participation: 'timeline',
+    }]
+    f.render()
+    await f.settle()
+    expect(f.render().some(element => element.props.children === t('participation.installationUpdateRequired'))).toBe(true)
+    expect(f.render().find(element => element.type === 'button' && element.props['aria-pressed'] === true)).toBeUndefined()
+    expect(f.api.previewAdoption).not.toHaveBeenCalled()
+    expect(f.api.update).not.toHaveBeenCalled()
+  })
+
   it('pauses only the current story without changing other stories', async () => {
     const f = fixture(true)
     f.render()

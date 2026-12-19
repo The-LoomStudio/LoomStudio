@@ -514,7 +514,14 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
             stage = 'restore-module-state'
             await options.stateStore.set(id, module.id, state)
             stage = 'activate-modules'
-            if (state.enabled && module.runtime === 'server') await options.host.activate(id, module.id)
+            if (state.enabled && module.runtime === 'server') {
+              const mismatch = await installationVersionMismatch(record, { kind: 'global' })
+              if (mismatch) {
+                options.diagnostics.add({ severity: 'error', code: 'extension.installation_update_required', source: 'extension-manager',
+                  packageId: id, message: `Extension installation record is out of date: ${mismatch.packageVersion} recorded, ${record.manifest.version} discovered; update installation resources before enabling modules`,
+                  details: { installationId: mismatch.id, installedPackageVersion: mismatch.packageVersion, packageVersion: record.manifest.version } })
+              } else await options.host.activate(id, module.id)
+            }
           }
         }
         stage = 'remove-recovery-record'
@@ -616,7 +623,27 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
     }
   }
 
+  async function installationVersionMismatch(record: PackageCatalogRecord, target: ExtensionInstallationTarget): Promise<ExtensionInstallationSummary | undefined> {
+    const installationId = extensionInstallationId(record.manifest.id, target)
+    const installation = (await options.listInstallations()).installations.find(item => item.id === installationId)
+    if (installation && installation.packageVersion !== record.manifest.version) return installation
+    return undefined
+  }
+
+  async function assertInstallationVersionMatches(record: PackageCatalogRecord, target: ExtensionInstallationTarget): Promise<void> {
+    const mismatch = await installationVersionMismatch(record, target)
+    if (!mismatch) return
+    throw new Error(`Extension installation record is out of date: ${mismatch.id} records ${mismatch.packageVersion}, discovered package is ${record.manifest.version}; update installation resources first`)
+  }
+
   async function restoreModule(record: PackageCatalogRecord, moduleId: string, target: ExtensionInstallationTarget): Promise<void> {
+    const mismatch = await installationVersionMismatch(record, target)
+    if (mismatch) {
+      options.diagnostics.add({ severity: 'error', code: 'extension.installation_update_required', source: 'extension-manager',
+        packageId: record.manifest.id, message: `Extension installation record is out of date: ${mismatch.packageVersion} recorded, ${record.manifest.version} discovered; update installation resources before enabling modules`,
+        details: { target, installationId: mismatch.id, installedPackageVersion: mismatch.packageVersion, packageVersion: record.manifest.version } })
+      return
+    }
     try {
       await validateDependencies(record.manifest, target)
     } catch (error) {
@@ -626,6 +653,16 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
       return
     }
     await options.host.activate(record.manifest.id, moduleId, target)
+  }
+
+  async function restoreEnabledModules(record: PackageCatalogRecord, target: ExtensionInstallationTarget): Promise<void> {
+    if (await installationVersionMismatch(record, target)) return
+    for (const moduleManifest of serverModules(record.manifest)) {
+      if (!options.stateStore.get(record.manifest.id, moduleManifest.id, target)?.enabled) continue
+      const current = findRuntime(options.host, record.manifest.id, moduleManifest.id, target)
+      if (current?.instance && ['active', 'degraded'].includes(current.instance.state)) continue
+      await restoreModule(record, moduleManifest.id, target)
+    }
   }
 
   type ResourceUpdate = { expectedInstallationVersion: number; packageVersion: string; expectedPreviewFingerprint?: string; keepPromptResourceIds?: string[] }
@@ -752,6 +789,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
     assertInitialized(initialized)
     const record = packageRecord(packageId, target)
     if (!record.available) throw new Error(`Extension package is unavailable: ${packageId}`)
+    await assertInstallationVersionMatches(record, target ?? { kind: 'global' })
     await validateDependencies(record.manifest, target)
     const moduleManifest = requireModule(record.manifest, moduleId)
     if (target?.kind === 'card') await options.readCardPackage({ cardId: target.cardId, packageId, source: 'installed' })
@@ -1358,6 +1396,7 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
       await options.assertNoActiveWork?.('reloadModule', packageId)
       const record = packageRecord(packageId, target)
       if (!record.available) throw new Error(`Extension package is unavailable: ${packageId}`)
+      await assertInstallationVersionMatches(record, target ?? { kind: 'global' })
       const moduleManifest = requireModule(record.manifest, moduleId)
       if (target?.kind === 'card') await options.readCardPackage({ cardId: target.cardId, packageId, source: 'installed' })
       const desired = readDesiredState(options.stateStore, packageId, moduleId, target)
@@ -1368,7 +1407,12 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
       return toManagedModule(packageId, record, moduleManifest, desired, runtime, target)
     }),
 
-    importPackageResources: packageId => serialize(() => importResources(packageId)),
+    importPackageResources: packageId => serialize(async () => {
+      const result = await importResources(packageId)
+      const record = catalog.get(packageId)
+      if (record) await restoreEnabledModules(record, { kind: 'global' })
+      return result
+    }),
     importCardPackageResources: input => serialize(async () => {
       assertInitialized(initialized)
       const record = await prepareCardPackage(input)
@@ -1403,7 +1447,12 @@ export function createServerExtensionManager(options: ServerExtensionManagerOpti
       }) : source
       return { ...input, archiveBase64: Buffer.from(archive).toString('base64') }
     }),
-    updatePackageResources: input => serialize(() => importResources(input.packageId, input)),
+    updatePackageResources: input => serialize(async () => {
+      const result = await importResources(input.packageId, input)
+      const record = catalog.get(input.packageId)
+      if (record) await restoreEnabledModules(record, { kind: 'global' })
+      return result
+    }),
 
     removePackageResources: packageId => serialize(async (): Promise<RemovedExtensionPackageResources> => {
       assertInitialized(initialized)
