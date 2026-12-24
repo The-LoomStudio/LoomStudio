@@ -27,6 +27,8 @@ export function AgentPresetPicker(props: {
   onOpenWorkbench?(presetId: string, nodeId?: string): void
   open?: boolean
   onOpenChange?(open: boolean): void
+  triggerClassName?: string
+  side?: 'top' | 'bottom' | 'left' | 'right'
 }) {
   const [internalOpen, setInternalOpen] = useState(false)
   const open = props.open ?? internalOpen
@@ -106,10 +108,10 @@ export function AgentPresetPicker(props: {
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      {/* 1. Composer 底部常驻胶囊触发按钮 */}
+      {/* 1. 触发按钮 */}
       <DropdownMenuTrigger asChild>
         <button
-          className={composerStyles.profilePicker}
+          className={props.triggerClassName ?? composerStyles.profilePicker}
           type="button"
           disabled={props.disabled}
           aria-haspopup="dialog"
@@ -117,8 +119,8 @@ export function AgentPresetPicker(props: {
         >
           <ExtensionIcon
             iconUrl={selected ? presetIconUrl(selected, identities) : undefined}
-            size={18}
-            fallback={<Bot size={16} />}
+            size={16}
+            fallback={<Bot size={15} />}
           />
           <span>{selected?.rootNode.label ?? props.t('agent.profile.unselected')}</span>
           <ChevronDown aria-hidden="true" />
@@ -127,7 +129,7 @@ export function AgentPresetPicker(props: {
 
       {/* 2. 紧凑两列悬浮 Popover 容器 */}
       <DropdownMenuContent
-        side="top"
+        side={props.side ?? 'top'}
         align="start"
         sideOffset={8}
         className={styles.popoverContent}

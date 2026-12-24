@@ -14,7 +14,7 @@ export const defaultSessionSummaryPolicy: SessionSummaryPolicy = {
   // A scheduling threshold, not a claim about a provider's context capacity.
   triggerTokens: 200000, asynchronous: false,
 }
-type Context = Pick<ApplicationRuntimeContext, 'agents' | 'narratives' | 'workspaces' | 'dataEngine' | 'gateway' | 'createId' | 'narrativeContext' | 'documents' | 'providerAdapters'>
+type Context = Pick<ApplicationRuntimeContext, 'agents' | 'narratives' | 'workspaces' | 'dataEngine' | 'gateway' | 'createId' | 'narrativeContext' | 'documents' | 'providerAdapters' | 'runtimeLogger'>
 type Boundary = NonNullable<Extract<AgentTranscriptEntry['entry'], { kind: 'work-summary' }>['boundary']>
 export type SummaryPlan = {
   sessionId: string
@@ -275,6 +275,20 @@ function createSessionSummaryCoordinator(ctx: Context) {
         task.status.state = 'ready'
       } catch (error) {
         task.status = { ...task.status, state: 'failed', error: error instanceof Error ? error.message : String(error) }
+        ctx.runtimeLogger?.child('memory').warn('Session summary preparation failed', {
+          event: 'memory.summary.failed',
+          correlationId: request?.correlationId,
+          callId: request?.callId,
+          parentCallId: request?.parentCallId,
+          data: {
+            sessionId: plan.sessionId,
+            ...(task.status.taskId ? { taskId: task.status.taskId } : {}),
+            ...(plan.boundary.narrative ? { timelineId: plan.boundary.narrative.timelineId, branchId: plan.boundary.narrative.branchId } : {}),
+            sourceThroughSequence: plan.boundary.sourceThroughSequence,
+            retiredThroughSequence: plan.boundary.retiredThroughSequence,
+            ...(task.status.error ? { error: task.status.error } : {}),
+          },
+        })
         await record(task, 'failed', task.status.error!)
         releaseTerminalPayload(task)
       }
@@ -332,13 +346,34 @@ function createSessionSummaryCoordinator(ctx: Context) {
         return store.appendEntries({ agentSessionId: sessionId, expectedEntryCount: session.entryCount,
           entries: [{ entry: { kind: 'work-summary', content: result.summary, boundary } }] })
       })
-      task.status = { ...task.status, state: 'adopted', summaryEntryId: committed.value.entries[0]!.id }
+      const summaryEntryId = committed.value.entries[0]!.id
+      task.status = { ...task.status, state: 'adopted', summaryEntryId }
+      ctx.runtimeLogger?.child('memory').info('Session memory handoff committed', {
+        event: 'memory.handoff.committed',
+        correlationId: request?.correlationId,
+        callId: request?.callId,
+        parentCallId: request?.parentCallId,
+        data: {
+          segmentBoundary: true,
+          sessionId,
+          ...(task.status.taskId ? { taskId: task.status.taskId } : {}),
+          summaryEntryId,
+          sourceThroughSequence: plan.boundary.sourceThroughSequence,
+          retiredThroughSequence: plan.boundary.retiredThroughSequence,
+          memoryUpdated: Boolean(plan.memory && result.memory !== plan.memory.text),
+          ...(plan.boundary.narrative ? {
+            timelineId: plan.boundary.narrative.timelineId,
+            branchId: plan.boundary.narrative.branchId,
+            nodeId: plan.boundary.narrative.nodeId,
+          } : {}),
+        },
+      })
       // Optional plot-memory consumer failure does not invalidate the committed handoff.
       if (plan.boundary.narrative) {
         const source = plan.boundary.narrative
         try { await ctx.narrativeContext.notifySessionHandoff({ ...source,
           cardId: (await ctx.narratives!.getTimeline(source.timelineId))?.createdFrom?.cardId, agentSessionId: sessionId,
-          summaryEntryId: committed.value.entries[0]!.id, rawHeadNodeId: source.nodeId }) }
+          summaryEntryId, rawHeadNodeId: source.nodeId }) }
         catch (error) { task.status.error = `Memory notification failed: ${String(error)}` }
       }
       releaseTerminalPayload(task)

@@ -316,7 +316,7 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
         if (!plan) return summaries.status(session.id)
         const snapshot = await prepareAgentTurn(ctx, { agentSessionId: session.id, input: summaryInstruction(plan), narrativeTarget: target },
           'runtime', request, undefined, plan.boundary.narrative)
-        await summaries.start(plan, { messages: snapshot.agentStepMessages, model: snapshot.model, entries: snapshot.agentPage.entries, entryCount: snapshot.session.entryCount }, request)
+        await summaries.start(plan, { messages: snapshot.agentStepMessages, model: snapshot.model!, entries: snapshot.agentPage.entries, entryCount: snapshot.session.entryCount }, request)
         return await summaries.adopt(session.id, request)
       } finally { executing.delete(input.agentSessionId); manualSummaryExecutions.delete(input.agentSessionId); settled.resolve() }
     },
@@ -538,6 +538,24 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
         },
       )
       const result = { ...committed.value, commit: committed.commit }
+      ctx.runtimeLogger?.child('memory').info('Session memory handoff committed', {
+        event: 'memory.handoff.committed',
+        correlationId: requestContext?.correlationId,
+        callId: requestContext?.callId,
+        parentCallId: requestContext?.parentCallId,
+        data: {
+          segmentBoundary: true,
+          sessionId: session.id,
+          summaryEntryId: result.entries[0]!.id,
+          sourceThroughSequence: boundary.sourceThroughSequence,
+          retiredThroughSequence: boundary.retiredThroughSequence,
+          ...(boundary.narrative ? {
+            timelineId: boundary.narrative.timelineId,
+            branchId: boundary.narrative.branchId,
+            nodeId: boundary.narrative.nodeId,
+          } : {}),
+        },
+      })
       let memoryNotification: CompleteAgentSessionHandoffResult['memoryNotification'] = { status: 'not-configured' }
       if (page) {
         try {
@@ -595,6 +613,7 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
     previewAgentTurn: async (input: PreviewAgentTurnInput, requestContext?: RuntimeRequestContext): Promise<PreviewAgentTurnResult> => {
       const prepared = await prepareAgentTurn(ctx, input, 'preview', requestContext)
       return {
+        buildId: prepared.buildId,
         runId: prepared.runId,
         tokenEstimate: estimateRequestTokens({
           messages: prepared.agentStepMessages,
@@ -613,6 +632,12 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
           model: prepared.model,
         }),
         macroInspection: prepared.macroInspection,
+        ...(input.includeDebugTrace ? { debugObservation: prepared.debugObservation } : {}),
+        effectivePreset: {
+          id: prepared.preset.id,
+          label: prepared.preset.rootNode.label,
+          ...(prepared.model ? { model: prepared.model } : {}),
+        },
       }
     },
 
@@ -708,7 +733,7 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
                   ...(page ? { narrativeTarget: { timelineId: page.timeline.id, branchId: page.branch.id } } : {}),
                   macroSelections: input.macroSelections,
                 }, 'runtime', requestContext, undefined, plan.boundary.narrative)
-                const preparation = summaries.start(plan, { model: snapshot.model, messages: snapshot.agentStepMessages,
+                const preparation = summaries.start(plan, { model: snapshot.model!, messages: snapshot.agentStepMessages,
                   entries: snapshot.agentPage.entries, entryCount: snapshot.session.entryCount }, requestContext)
                 if (plan.policy.asynchronous && inputNode) void preparation
                 else {
@@ -722,8 +747,8 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
           if (input.contextMode === 'isolated' && input.narrativeTarget) throw new Error('Isolated Agent turns cannot target Narrative')
           swipeExecution = await beginNarrativeSwipeRun(ctx, input, runId, requestContext, discussionRetry)
           const prepared = await prepareAgentTurn(ctx, input, 'runtime', requestContext, runId)
+          const model = prepared.model!
           const {
-            model,
             narrativePage,
             prompt,
             agentStepMessages,
@@ -1059,6 +1084,11 @@ async function prepareAgentTurn(
     narrativeTarget?: InvokeAgentTurnInput['narrativeTarget']
     macroSelections?: import('@loom-studio/shared').MacroSelectionMap
     promptAddition?: InvokeAgentTurnInput['promptAddition']
+    allowEmptyInput?: boolean
+    presetIdOverride?: string
+    statePatch?: Record<string, import('@loom-studio/shared').JsonValue>
+    includeDebugTrace?: boolean
+    persistObservation?: boolean
   },
   mode: 'preview' | 'runtime',
   requestContext?: RuntimeRequestContext,
@@ -1069,12 +1099,15 @@ async function prepareAgentTurn(
   const runId = invocationRunId ?? requestContext?.agentRun?.runId ?? ctx.createId('run')
   const observation: ObservationBuild = {}
   const startedAt = performance.now()
-  ctx.observations.capture(() => ctx.observations.write({
-    id: buildId, kind: 'build', ...(invocationRunId ? { parentId: invocationRunId } : {}),
-    title: mode === 'preview' ? 'Prompt Preview' : 'Prompt Build', status: 'running',
-    agentSessionId: input.agentSessionId, timelineId: input.narrativeTarget?.timelineId,
-    origin: observationOrigin(requestContext),
-  }))
+  const shouldPersistObservation = !(mode === 'preview' && input.persistObservation === false)
+  if (shouldPersistObservation) {
+    ctx.observations.capture(() => ctx.observations.write({
+      id: buildId, kind: 'build', ...(invocationRunId ? { parentId: invocationRunId } : {}),
+      title: mode === 'preview' ? 'Prompt Preview' : 'Prompt Build', status: 'running',
+      agentSessionId: input.agentSessionId, timelineId: input.narrativeTarget?.timelineId,
+      origin: observationOrigin(requestContext),
+    }))
+  }
   try {
     const prepared = await prepareAgentTurnContent(ctx, input, mode, requestContext, runId, summarySource, buildId, observation)
     ctx.observations.capture(() => {
@@ -1085,27 +1118,35 @@ async function prepareAgentTurn(
     })
     const { observation: _projectionObservation, ...persistedProjection } = prepared.prompt.projection
     const { observation: _traceObservation, ...persistedPromptBuildTrace } = prepared.prompt.promptBuildTrace
-    ctx.observations.capture(() => ctx.observations.patch(buildId, {
-      availability: observation.diagnostics?.some(item => item && typeof item === 'object' && 'code' in item && String(item.code).startsWith('observation.')) ? 'partial' : 'recorded',
-      agentPresetId: prepared.preset.id, title: prepared.preset.rootNode.label || 'Prompt Build', status: 'completed',
-      timelineId: prepared.narrativePage?.timeline.id ?? prepared.session.timelineId,
-      branchId: prepared.narrativePage?.branch.id, durationMs: readDurationMs(startedAt),
-      build: {
-        ...observation,
-        messages: prepared.agentStepMessages,
-        projection: persistedProjection,
-        promptBuildTrace: persistedPromptBuildTrace,
-        toolPromptBuildTrace: prepared.compiledToolSet.trace,
-        macroInspection: prepared.macroInspection,
-      },
-    }))
-    return prepared
+    const fullBuild: ObservationBuild = {
+      ...observation,
+      messages: prepared.agentStepMessages,
+      projection: persistedProjection,
+      promptBuildTrace: persistedPromptBuildTrace,
+      toolPromptBuildTrace: prepared.compiledToolSet.trace,
+      macroInspection: prepared.macroInspection,
+    }
+    if (shouldPersistObservation) {
+      ctx.observations.capture(() => ctx.observations.patch(buildId, {
+        availability: observation.diagnostics?.some(item => item && typeof item === 'object' && 'code' in item && String(item.code).startsWith('observation.')) ? 'partial' : 'recorded',
+        agentPresetId: prepared.preset.id, title: prepared.preset.rootNode.label || 'Prompt Build', status: 'completed',
+        timelineId: prepared.narrativePage?.timeline.id ?? prepared.session.timelineId,
+        branchId: prepared.narrativePage?.branch.id, durationMs: readDurationMs(startedAt),
+        build: fullBuild,
+      }))
+    }
+    return {
+      ...prepared,
+      ...(mode === 'preview' && input.includeDebugTrace ? { debugObservation: fullBuild } : {}),
+    }
   } catch (error) {
-    ctx.observations.capture(() => ctx.observations.patch(buildId, {
-      status: requestContext?.abortSignal?.aborted ? 'aborted' : 'failed',
-      durationMs: readDurationMs(startedAt), availability: 'partial',
-      diagnostic: error instanceof Error ? error.message : String(error), build: observation,
-    }))
+    if (shouldPersistObservation) {
+      ctx.observations.capture(() => ctx.observations.patch(buildId, {
+        status: requestContext?.abortSignal?.aborted ? 'aborted' : 'failed',
+        durationMs: readDurationMs(startedAt), availability: 'partial',
+        diagnostic: error instanceof Error ? error.message : String(error), build: observation,
+      }))
+    }
     throw error
   }
 }
@@ -1123,6 +1164,11 @@ async function prepareAgentTurnContent(
     narrativeTarget?: InvokeAgentTurnInput['narrativeTarget']
     macroSelections?: import('@loom-studio/shared').MacroSelectionMap
     promptAddition?: InvokeAgentTurnInput['promptAddition']
+    allowEmptyInput?: boolean
+    presetIdOverride?: string
+    statePatch?: Record<string, import('@loom-studio/shared').JsonValue>
+    includeDebugTrace?: boolean
+    persistObservation?: boolean
   },
   mode: 'preview' | 'runtime',
   requestContext: RuntimeRequestContext | undefined,
@@ -1194,7 +1240,8 @@ async function prepareAgentTurnContent(
   const userInput = inputPage ? inputPage.nodes[0]!.body.raw : input.input
   const savedInputEntry = inputPage?.nodes[0]?.entryId ? await requireAgents(ctx).getEntry(inputPage.nodes[0].entryId!) : undefined
   const attachments = await validateMessageAttachments(ctx.mediaAssets, inputPage?.nodes[0]?.attachments ?? (savedInputEntry?.entry.kind === 'message' ? savedInputEntry.entry.attachments : input.attachments))
-  if (userInput.trim().length === 0 && !attachments.length && !requestContext?.agentRun?.continuation) throw new Error('Agent turn input cannot be empty')
+  const allowEmpty = mode === 'preview' && Boolean(input.allowEmptyInput)
+  if (!allowEmpty && userInput.trim().length === 0 && !attachments.length && !requestContext?.agentRun?.continuation) throw new Error('Agent turn input cannot be empty')
   const narrativeContext = narrativePage
     ? await ctx.narrativeContext.resolve({
       timelineId: narrativePage.timeline.id, branchId: narrativePage.branch.id,
@@ -1227,7 +1274,10 @@ async function prepareAgentTurnContent(
   }
   const agentPage = isolated ? await readSessionHistory(requireAgents(ctx), session.id)
     : await readActiveSessionHistory(ctx, session, narrativePage)
-  const preset = await readPresetResource(ctx.promptResources, requireSessionPreset(session))
+  const effectivePresetId = mode === 'preview' && input.presetIdOverride
+    ? input.presetIdOverride
+    : requireSessionPreset(session)
+  const preset = await readPresetResource(ctx.promptResources, effectivePresetId)
   let promptEntries = (preset.historyPolicy ?? 'persistent') === 'persistent' ? agentPage.entries : []
   if (session.kind === 'timeline' && narrativePage && narratives) {
     // Plot and work summaries retire different sources. Recover every story message
@@ -1303,8 +1353,8 @@ async function prepareAgentTurnContent(
   }
   // Resume keeps accepted messages and tool outcomes, but uses the current model binding.
   const model = preset.model ?? await resolveDefaultProviderModel(ctx.documents)
-  if (!model) throw new Error(`Agent Preset has no model binding: ${preset.id}`)
-  if (requestContext?.agentRun?.continuation?.recovery) await assertProviderModelExists(ctx.documents, model)
+  if (!model && mode !== 'preview') throw new Error(`Agent Preset has no model binding: ${preset.id}`)
+  if (model && requestContext?.agentRun?.continuation?.recovery) await assertProviderModelExists(ctx.documents, model)
   let toolMounts = await ctx.promptResources.listPresetToolMounts({ presetResourceId: preset.id })
   if (session.kind === 'timeline') {
     toolMounts = toolMounts.filter(mount => mount.toolId !== 'official/append_narrative')
@@ -1372,6 +1422,13 @@ async function prepareAgentTurnContent(
     if (!revision || revision.scopeId !== timelineState.scopeId) throw new Error('Summary State source is unavailable')
     timelineState = { ...timelineState, revisionId: revision.id, value: structuredClone(revision.snapshot), createdAt: revision.createdAt }
   }
+  const hasStatePatch = mode === 'preview' && Boolean(input.statePatch && Object.keys(input.statePatch).length > 0)
+  if (hasStatePatch && input.statePatch && timelineState) {
+    timelineState = { ...timelineState, value: applyDotPathPatch(timelineState.value, input.statePatch) }
+  }
+  const effectiveActivationFacts: ActivationFacts | undefined = hasStatePatch && input.statePatch
+    ? applyDotPathPatch(structuredClone(input.activationFacts ?? {}), input.statePatch)
+    : input.activationFacts
   const timelineRuntimeContext = narrativePage
     ? await readTimelineRuntimeContext(ctx, narrativePage.timeline.id)
     : undefined
@@ -1421,6 +1478,9 @@ async function prepareAgentTurnContent(
     if (unavailable) throw new Error(`Selected macro is unavailable: ${unavailable.name}`)
   }
   const inspectedVariables = variableContextFromInspection(macroInspection)
+  if (mode === 'preview' && input.includeDebugTrace) {
+    inspectedVariables.collectSpans = true
+  }
   ctx.logger?.info(`${mode} prompt build started`, {
     event: 'prompt.build.started',
     data: { ...references, outcome: 'running' },
@@ -1448,7 +1508,8 @@ async function prepareAgentTurnContent(
       toolMounts,
       variables: inspectedVariables,
       currentInput: userInput,
-      activationFacts: input.activationFacts,
+      activationFacts: effectiveActivationFacts,
+      allowMissingHandlers: mode === 'preview',
     })
     const runtimeInputs = createContentToolPromptRuntimeInputs(compiledToolSet, {
       codeActCapabilities: {
@@ -1495,8 +1556,9 @@ async function prepareAgentTurnContent(
       ...(summaryThroughNodeId === undefined && sharedMemory?.kind === 'file' && 'text' in sharedMemory.content
         ? { workspaceMemory: sharedMemory.content.text } : {}),
       availableExtensionInstallations: availableInstallations,
-      activationFacts: input.activationFacts,
+      activationFacts: effectiveActivationFacts,
       variables: inspectedVariables,
+      ...(mode === 'preview' && input.includeDebugTrace ? { includeDebugTrace: true } : {}),
       agentMessages: promptEntries,
       promptResources: ctx.promptResources,
       contextResourceIds,
@@ -1537,6 +1599,13 @@ async function prepareAgentTurnContent(
       resumeProcessingSnapshot: requestContext?.agentRun?.continuation?.recovery?.processedPrompt,
     })
     prompt.promptBuildTrace.diagnostics.push(...(compiledToolSet.trace.diagnostics ?? []))
+    if (!model) {
+      prompt.promptBuildTrace.diagnostics.push({
+        severity: 'warning',
+        code: 'preset.model_unbound',
+        message: `当前预设未绑定模型（${preset.rootNode.label || preset.id}），已跳过厂商载荷预览。`,
+      })
+    }
     for (const diagnostic of [...sessionTextPipeline.diagnostics, ...(narrativeTextPipeline?.diagnostics ?? [])]) {
       prompt.promptBuildTrace.diagnostics.push({
         severity: 'warning',
@@ -1756,6 +1825,30 @@ function parsePresetHeaderMetadata(raw: string): PresetHeaderMetadata {
     throw new PromptResourceStoreError('prompt_resource.json_invalid', 'Expected Prompt resource metadata JSON object')
   }
   return parsed as PresetHeaderMetadata
+}
+
+function applyDotPathPatch(
+  base: import('@loom-studio/shared').JsonObject,
+  patch: Record<string, import('@loom-studio/shared').JsonValue>,
+): import('@loom-studio/shared').JsonObject {
+  const next = structuredClone(base)
+  for (const [rawPath, value] of Object.entries(patch)) {
+    const normalizedPath = rawPath.startsWith('timeline.') ? rawPath.slice('timeline.'.length) : rawPath
+    const segments = normalizedPath.split('.').map(part => part.trim()).filter(Boolean)
+    if (segments.length === 0) continue
+    if (segments.some(part => part === '__proto__' || part === 'constructor' || part === 'prototype')) continue
+    let cursor: import('@loom-studio/shared').JsonObject = next
+    for (let index = 0; index < segments.length - 1; index++) {
+      const segment = segments[index]!
+      const existing = cursor[segment]
+      if (!existing || typeof existing !== 'object' || Array.isArray(existing)) {
+        cursor[segment] = {}
+      }
+      cursor = cursor[segment] as import('@loom-studio/shared').JsonObject
+    }
+    cursor[segments[segments.length - 1]!] = structuredClone(value)
+  }
+  return next
 }
 
 function toAgentPresetSummary(header: PromptResourceHeader, metadata: PresetHeaderMetadata): AgentPresetSummary {

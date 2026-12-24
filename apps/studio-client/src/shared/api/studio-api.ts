@@ -179,6 +179,10 @@ function createStudioApiImpl(trpc: StudioTrpcClient = createStudioTrpcClient()) 
       get: (id: string) => trpc.application['observations.get'].query({ id }),
       getRequest: (id: string) => trpc.application['observations.getRequest'].query({ id }),
       getBuild: (id: string) => trpc.application['observations.getBuild'].query({ id }),
+      getEnvironmentSnapshot: (input?: { timelineId?: string; branchId?: string; agentSessionId?: string; presetId?: string }) =>
+        trpc.application['observations.getEnvironmentSnapshot'].query(input),
+      readEnvironmentVfsFile: (input: { timelineId?: string; branchId?: string; agentSessionId?: string; path: string; source: 'workspace' | 'extension'; maxBytes?: number }) =>
+        trpc.application['observations.readEnvironmentVfsFile'].query(input),
     },
     globalSearch: {
       search: (input: StudioRpcInputs['application']['searchResources'], signal?: AbortSignal) => trpc.application.searchResources.query(input, { signal }),
@@ -439,6 +443,20 @@ function createStudioApiImpl(trpc: StudioTrpcClient = createStudioTrpcClient()) 
       subscribe: (runId: string, cursor?: number) => trpc.ai.run.subscribe.query({ runId, ...(cursor === undefined ? {} : { cursor }) }),
       cancel: (runId: string, reason?: string) => trpc.ai.run.cancel.mutate({ runId, ...(reason ? { reason } : {}) }),
       state: (runId: string) => trpc.ai.run.state.query({ runId }),
+    },
+    fakeDebug: {
+      status: () => trpc.ai.fakeDebug.status.query(undefined),
+      registerScenario: (input: StudioRpcInputs['ai']['fakeDebug']['registerScenario']) => trpc.ai.fakeDebug.registerScenario.mutate(input),
+      unregisterScenario: (scenarioId: string) => trpc.ai.fakeDebug.unregisterScenario.mutate({ scenarioId }),
+      listScenarios: () => trpc.ai.fakeDebug.listScenarios.query(undefined),
+      bindExecution: (input: StudioRpcInputs['ai']['fakeDebug']['bindExecution']) => trpc.ai.fakeDebug.bindExecution.mutate(input),
+      getExecution: (debugRunId: string) => trpc.ai.fakeDebug.getExecution.query({ debugRunId }),
+      listExecutions: () => trpc.ai.fakeDebug.listExecutions.query(undefined),
+      pause: (debugRunId: string) => trpc.ai.fakeDebug.pause.mutate({ debugRunId }),
+      resume: (debugRunId: string) => trpc.ai.fakeDebug.resume.mutate({ debugRunId }),
+      step: (debugRunId: string) => trpc.ai.fakeDebug.step.mutate({ debugRunId }),
+      abort: (debugRunId: string, reason?: string) => trpc.ai.fakeDebug.abort.mutate({ debugRunId, ...(reason ? { reason } : {}) }),
+      disposeExecution: (debugRunId: string) => trpc.ai.fakeDebug.disposeExecution.mutate({ debugRunId }),
     },
     agentPresets: {
       list: (input?: { cursor?: string; limit?: number }) => trpc.application['listAgentPresets'].query((input ?? {})),

@@ -47,10 +47,11 @@ function readContextAssetActivationTone(node: ContextAssetAppearance): ContextAs
     if (activation.kind === 'manual') return 'manual'
   }
   const lifecycle = node.projection?.lifecycle ?? node.capabilities?.lifecycle?.lifecycle
+  if (lifecycle === 'manual') return 'manual'
   if (lifecycle === 'always') return 'always'
   if (lifecycle === 'conditional' || lifecycle === 'fresh' || lifecycle === 'current-turn') return 'conditional'
 
-  return 'manual'
+  return 'always'
 }
 
 export type ContextAssetBadgeInfo = {

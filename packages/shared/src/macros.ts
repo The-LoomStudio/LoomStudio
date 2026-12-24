@@ -41,6 +41,7 @@ export type VariableSnapshot = {
 export type MacroRenderTrace = {
   reads: VariableReadTrace[]
   diagnostics: VariableDiagnostic[]
+  spans?: VariableRenderSpan[]
 }
 
 export type VariableReadTrace = {
@@ -52,6 +53,21 @@ export type VariableReadTrace = {
   stage?: string
 }
 
+export type VariableRenderSpan = {
+  hostId?: string
+  stage?: string
+  start: number
+  end: number
+  rawToken: string
+  requestedPath: string
+  resolvedPath: string
+  source: 'global' | 'timeline' | 'computed' | 'unresolved'
+  value?: JsonValue
+  isEmpty: boolean
+  fallbackUsed?: boolean
+  diagnosticCode?: VariableDiagnostic['code']
+}
+
 export type VariableDiagnostic = {
   severity: 'warning'
   code: 'variable.path_missing' | 'variable.value_not_scalar' | 'macro.conflict' | 'macro.error'
@@ -61,6 +77,7 @@ export type VariableDiagnostic = {
 export type MacroRenderContext = {
   snapshot: VariableSnapshot
   trace: MacroRenderTrace
+  collectSpans?: boolean
 }
 
 export type VariableRenderContext = MacroRenderContext
@@ -145,50 +162,119 @@ export function extractReferencedMacroNames(texts: Iterable<string>): Set<string
   return names
 }
 
-export function renderVariableMacros(input: string, context: VariableRenderContext, host?: { hostId: string; stage: string }): string {
-  return input.replace(macroTokenPattern, (
-    token,
-    requestedPath: string,
-    doubleQuoted: string | undefined,
-    singleQuoted: string | undefined,
-    bare: string | undefined,
-  ) => {
-    const fallback = decodeMacroFallback(doubleQuoted, singleQuoted, bare)
-    const directAlias = Object.hasOwn(context.snapshot.aliases, requestedPath)
-      ? context.snapshot.aliases[requestedPath]
-      : undefined
-    const normalizedKey = requestedPath.toLowerCase()
-    const caseInsensitiveKey = Object.keys(context.snapshot.aliases).find(key => key.toLowerCase() === normalizedKey)
-    const resolvedPath = directAlias ?? (caseInsensitiveKey ? context.snapshot.aliases[caseInsensitiveKey] : requestedPath)
-    const requestedDiagnosticName = canonicalMacroName(requestedPath)
-    const resolvedDiagnosticName = canonicalMacroName(resolvedPath)
-    const diagnosticCode = (context.snapshot.macroDiagnostics && Object.hasOwn(context.snapshot.macroDiagnostics, requestedDiagnosticName)
-      ? context.snapshot.macroDiagnostics[requestedDiagnosticName]
+function resolveMacroToken(
+  context: VariableRenderContext,
+  token: string,
+  requestedPath: string,
+  fallback: string | undefined,
+  host?: { hostId: string; stage: string },
+): {
+  replacement: string
+  resolvedPath: string
+  source: VariableRenderSpan['source']
+  value?: JsonValue
+  fallbackUsed?: boolean
+  diagnosticCode?: VariableDiagnostic['code']
+} {
+  const directAlias = Object.hasOwn(context.snapshot.aliases, requestedPath)
+    ? context.snapshot.aliases[requestedPath]
+    : undefined
+  const normalizedKey = requestedPath.toLowerCase()
+  const caseInsensitiveKey = Object.keys(context.snapshot.aliases).find(key => key.toLowerCase() === normalizedKey)
+  const resolvedPath = directAlias ?? (caseInsensitiveKey ? context.snapshot.aliases[caseInsensitiveKey] : requestedPath)
+  const requestedDiagnosticName = canonicalMacroName(requestedPath)
+  const resolvedDiagnosticName = canonicalMacroName(resolvedPath)
+  const diagnosticCode = (context.snapshot.macroDiagnostics && Object.hasOwn(context.snapshot.macroDiagnostics, requestedDiagnosticName)
+    ? context.snapshot.macroDiagnostics[requestedDiagnosticName]
+    : undefined)
+    ?? (context.snapshot.macroDiagnostics && Object.hasOwn(context.snapshot.macroDiagnostics, resolvedDiagnosticName)
+      ? context.snapshot.macroDiagnostics[resolvedDiagnosticName]
       : undefined)
-      ?? (context.snapshot.macroDiagnostics && Object.hasOwn(context.snapshot.macroDiagnostics, resolvedDiagnosticName)
-        ? context.snapshot.macroDiagnostics[resolvedDiagnosticName]
-        : undefined)
-    if (diagnosticCode) {
-      context.trace.diagnostics.push({ severity: 'warning', code: diagnosticCode, path: resolvedPath })
-      return token
+  if (diagnosticCode) {
+    context.trace.diagnostics.push({ severity: 'warning', code: diagnosticCode, path: resolvedPath })
+    return { replacement: token, resolvedPath, source: 'unresolved', diagnosticCode }
+  }
+  const resolved = resolveVariable(context.snapshot, resolvedPath)
+  if (!resolved) {
+    if (fallback !== undefined) {
+      context.trace.reads.push({ requestedPath, resolvedPath, source: 'computed', ...(host ? { ...host, value: fallback } : {}) })
+      return { replacement: fallback, resolvedPath, source: 'computed', value: fallback, fallbackUsed: true }
     }
-    const resolved = resolveVariable(context.snapshot, resolvedPath)
-    if (!resolved) {
-      if (fallback !== undefined) {
-        context.trace.reads.push({ requestedPath, resolvedPath, source: 'computed', ...(host ? { ...host, value: fallback } : {}) })
-        return fallback
-      }
-      context.trace.diagnostics.push({ severity: 'warning', code: 'variable.path_missing', path: resolvedPath })
-      return token
+    context.trace.diagnostics.push({ severity: 'warning', code: 'variable.path_missing', path: resolvedPath })
+    return { replacement: token, resolvedPath, source: 'unresolved', diagnosticCode: 'variable.path_missing' }
+  }
+  if (typeof resolved.value === 'object' && resolved.value !== null) {
+    context.trace.diagnostics.push({ severity: 'warning', code: 'variable.value_not_scalar', path: resolvedPath })
+    return { replacement: token, resolvedPath, source: resolved.source, value: resolved.value, diagnosticCode: 'variable.value_not_scalar' }
+  }
+  context.trace.reads.push({ requestedPath, resolvedPath, source: resolved.source, ...(host ? { ...host, value: resolved.value } : {}) })
+  if (resolved.value === null) {
+    const replacement = fallback ?? ''
+    return {
+      replacement,
+      resolvedPath,
+      source: resolved.source,
+      value: fallback !== undefined ? fallback : null,
+      ...(fallback !== undefined ? { fallbackUsed: true } : {}),
     }
-    if (typeof resolved.value === 'object' && resolved.value !== null) {
-      context.trace.diagnostics.push({ severity: 'warning', code: 'variable.value_not_scalar', path: resolvedPath })
-      return token
+  }
+  return {
+    replacement: String(resolved.value),
+    resolvedPath,
+    source: resolved.source,
+    value: resolved.value,
+  }
+}
+
+export function renderVariableMacros(input: string, context: VariableRenderContext, host?: { hostId: string; stage: string }): string {
+  if (!context.collectSpans) {
+    return input.replace(macroTokenPattern, (
+      token,
+      requestedPath: string,
+      doubleQuoted: string | undefined,
+      singleQuoted: string | undefined,
+      bare: string | undefined,
+    ) => {
+      const fallback = decodeMacroFallback(doubleQuoted, singleQuoted, bare)
+      return resolveMacroToken(context, token, requestedPath, fallback, host).replacement
+    })
+  }
+
+  if (!input.includes('{{')) return input
+  macroTokenPattern.lastIndex = 0
+  const spans = context.trace.spans ??= []
+  let output = ''
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = macroTokenPattern.exec(input)) !== null) {
+    const [token, requestedPath, doubleQuoted, singleQuoted, bare] = match
+    if (match.index > lastIndex) {
+      output += input.slice(lastIndex, match.index)
     }
-    context.trace.reads.push({ requestedPath, resolvedPath, source: resolved.source, ...(host ? { ...host, value: resolved.value } : {}) })
-    if (resolved.value === null) return fallback ?? ''
-    return String(resolved.value)
-  })
+    const fallback = decodeMacroFallback(doubleQuoted, singleQuoted, bare)
+    const result = resolveMacroToken(context, token, requestedPath!, fallback, host)
+    const start = output.length
+    output += result.replacement
+    const end = output.length
+    spans.push({
+      ...(host ? { hostId: host.hostId, stage: host.stage } : {}),
+      start,
+      end,
+      rawToken: token,
+      requestedPath: requestedPath!,
+      resolvedPath: result.resolvedPath,
+      source: result.source,
+      ...(result.value !== undefined ? { value: result.value } : {}),
+      isEmpty: result.replacement.length === 0,
+      ...(result.fallbackUsed ? { fallbackUsed: true } : {}),
+      ...(result.diagnosticCode ? { diagnosticCode: result.diagnosticCode } : {}),
+    })
+    lastIndex = match.index + token.length
+  }
+  if (lastIndex < input.length) {
+    output += input.slice(lastIndex)
+  }
+  return output
 }
 
 export function cloneVariableRenderTrace(trace: VariableRenderTrace): VariableRenderTrace {

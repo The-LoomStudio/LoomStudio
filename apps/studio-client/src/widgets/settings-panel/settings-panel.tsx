@@ -17,6 +17,7 @@ import { MasterDetailWorkbench } from '../../shared/ui/master-detail-workbench/m
 import { HelpPopover } from '../../shared/ui/help-popover/index.js'
 import { useMotionPreferenceStore, type MotionPreference } from '../../shared/hooks/use-motion-preference.js'
 import { APPEARANCE_DEFAULTS, useAppearanceStore, type SendShortcut } from '../../shared/studio-shell/appearance-store.js'
+import { useDeveloperPreferencesStore } from '../../shared/studio-shell/developer-preferences-store.js'
 import { useTokenDisplaySettings } from '../../shared/tokenizer/settings.js'
 import { BackgroundMaterialsView, type BackgroundOption } from './background-materials-view.js'
 import styles from './settings-panel.module.scss'
@@ -103,6 +104,8 @@ export function SettingsPanel(props: {
     ? state.scopedBackground.id : state.background?.id ?? null)
   const focusComposerOnStartup = useAppearanceStore(state => state.focusComposerOnStartup)
   const setFocusComposerOnStartup = useAppearanceStore(state => state.setFocusComposerOnStartup)
+  const creatorDebugToolsEnabled = useDeveloperPreferencesStore(state => state.creatorDebugToolsEnabled)
+  const setCreatorDebugToolsEnabled = useDeveloperPreferencesStore(state => state.setCreatorDebugToolsEnabled)
   const sendShortcut = useAppearanceStore(state => state.sendShortcut)
   const setSendShortcut = useAppearanceStore(state => state.setSendShortcut)
   const narrativeFontSize = useAppearanceStore(state => state.narrativeFontSize)
@@ -511,6 +514,22 @@ export function SettingsPanel(props: {
                   ) : null}
                 </section>
               ) : null}
+
+              <section className={styles.settingSection}>
+                <h4 className={styles.sectionTitle}>创作者与调试</h4>
+                <label className={styles.settingRow}>
+                  <span className={styles.labelWithHelp}>
+                    <span>启用创作者调试工具</span>
+                    <HelpPopover label="创作者调试工具">
+                      开启后，在侧边栏高级工具与输入框快捷操作中显示「调试预览」入口，用于查看提示词编排、宏展开来源、未命中世界书原因、试跑覆写与环境快照。关闭时零运行开销。
+                    </HelpPopover>
+                  </span>
+                  <Checkbox
+                    checked={creatorDebugToolsEnabled}
+                    onChange={event => setCreatorDebugToolsEnabled(event.currentTarget.checked)}
+                  />
+                </label>
+              </section>
 
               <details className={styles.advancedDetails}>
                 <summary>{props.t('settings.advanced')}</summary>

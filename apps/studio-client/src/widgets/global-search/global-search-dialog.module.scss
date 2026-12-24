@@ -1,89 +1,9 @@
 @use '@/styles/abstracts' as *;
 
 .dialog:global([data-loom-ui-dialog]) {
-  width: min(640px, calc(100vw - 32px));
-  height: min(620px, calc(100dvh - 48px));
-  max-height: min(620px, calc(100dvh - 48px));
-  box-sizing: border-box;
-  border: 1px solid color-mix(in srgb, var(--loom-color-border) 70%, transparent);
   border-radius: 20px;
-  overflow: visible;
-  background: var(--loom-color-surface);
-
-  &:global([open]) { animation: search-enter var(--loom-shell-motion-duration-enter, 320ms) var(--loom-shell-motion-easing, cubic-bezier(0.2, 0, 0.2, 1)) backwards; }
-  &::backdrop { animation: backdrop-enter var(--loom-shell-motion-duration-enter, 320ms) var(--loom-shell-motion-easing, cubic-bezier(0.2, 0, 0.2, 1)) both; }
-  :global([data-loom-ui-dialog-header]) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-  :global([data-loom-ui-dialog-frame]) { display: flex; flex-direction: column; height: 100%; overflow: hidden; border-radius: inherit; }
-  :global([data-loom-ui-dialog-body]) { flex: 1; padding: 0; overflow: hidden; }
 }
 
-.closing:global([data-loom-ui-dialog][open]) { animation: search-exit var(--loom-shell-motion-duration-exit, 380ms) var(--loom-shell-motion-easing, cubic-bezier(0.2, 0, 0.2, 1)) forwards; }
-.closing:global([data-loom-ui-dialog])::backdrop { animation: backdrop-exit var(--loom-shell-motion-duration-exit, 380ms) var(--loom-shell-motion-easing, cubic-bezier(0.2, 0, 0.2, 1)) forwards; }
-
-@include respond-below('mobile') {
-  .dialog:global([data-loom-ui-dialog][data-mobile-sheet='true']) {
-    position: fixed;
-    inset: auto 0 0;
-    margin: 0;
-    width: 100%;
-    max-width: 100%;
-    height: min(82dvh, calc(var(--loom-viewport-height, 100dvh) - max(48px, env(safe-area-inset-top))));
-    max-height: calc(var(--loom-viewport-height, 100dvh) - max(48px, env(safe-area-inset-top)));
-    border-inline: 0;
-    border-bottom: 0;
-    border-radius: 20px 20px 0 0;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    transform: translateY(var(--loom-sheet-offset, 0px));
-
-    &:global([open]) { animation: loom-ui-sheet-enter 220ms ease-out; }
-    &:global([data-sheet-dragging='true']) { animation: none; }
-
-    :global([data-loom-ui-dialog-header]) {
-      position: static;
-      width: auto;
-      height: auto;
-      overflow: visible;
-      clip-path: none;
-      display: flex;
-      justify-content: center;
-      padding: 6px 0 0;
-    }
-
-    :global([data-loom-ui-dialog-title-row]) {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-  }
-
-  .closing:global([data-loom-ui-dialog][data-mobile-sheet='true'][open]) { animation: none; }
-  .inputRow { padding: 8px 16px 10px; }
-  .filters { padding: 0 16px 12px; }
-  .footer { display: none; }
-}
-.command { display: flex; flex-direction: column; min-height: 0; height: 100%; }
-.command :where(button) { min-height: 0; border: 0; }
-.inputRow { display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 18px 18px 10px; }
-.searchIcon { color: var(--loom-color-text-muted); flex-shrink: 0; }
-.input {
-  flex: 1;
-  width: 0;
-  min-width: 0;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  outline: 0;
-  box-shadow: none;
-  color: var(--loom-color-text);
-  background: transparent;
-  font: inherit;
-  font-size: var(--loom-font-size-7);
-  &::placeholder { color: var(--loom-color-text-subtle); }
-}
 .iconButton, .filterButton, .token {
   display: inline-flex;
   align-items: center;
@@ -100,10 +20,6 @@
   &:focus-visible { outline: 2px solid var(--loom-color-accent); outline-offset: 2px; }
 }
 .iconButton { width: 28px; height: 28px; padding: 0; border-radius: 50%; }
-.filters { position: relative; display: flex; flex-shrink: 0; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 18px 12px; }
-.filters::after, .footer::before { content: ''; position: absolute; left: 18px; right: 18px; height: 1px; background: var(--loom-color-border); pointer-events: none; }
-.filters::after { bottom: 0; }
-.footer::before { top: 0; }
 .filterButton { height: 25px; padding: 0 7px; border-radius: 6px; }
 .filterButton[aria-pressed='true'] { color: var(--loom-color-accent); }
 .token {
@@ -117,15 +33,6 @@
   svg { flex-shrink: 0; }
 }
 .spinner { margin-left: auto; color: var(--loom-color-text-subtle); animation: loom-spin 1s linear infinite; }
-.list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 6px;
-  scroll-padding-block: 8px;
-  :global([cmdk-group-heading]) { padding: 9px 12px 5px; color: var(--loom-color-text-subtle); font-size: var(--loom-font-size-2); font-weight: 500; }
-}
 .item {
   display: flex;
   align-items: center;
@@ -153,23 +60,11 @@
 .status button { border: 0; padding: 3px 6px; color: var(--loom-color-accent-strong); background: transparent; cursor: pointer; }
 .errorDetail { color: var(--loom-color-text-subtle); font-size: var(--loom-font-size-2); overflow-wrap: anywhere; }
 .more { justify-content: center; color: var(--loom-color-text-muted); font-size: var(--loom-font-size-3); }
-.footer { position: relative; display: flex; flex-shrink: 0; align-items: center; gap: 16px; padding: 10px 18px; color: var(--loom-color-text-subtle); font-size: var(--loom-font-size-2); }
-.footer span { display: inline-flex; align-items: center; gap: 5px; }
 .escape { margin-left: auto; }
-.command kbd { font: inherit; font-size: var(--loom-font-size-1); color: var(--loom-color-text-subtle); }
 
-@keyframes search-enter { from { opacity: 0; transform: translateY(-6px) scale(0.99); } to { opacity: 1; transform: none; } }
-@keyframes search-exit { from { opacity: 1; } to { opacity: 0; } }
-@keyframes backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
-@keyframes backdrop-exit { to { opacity: 0; } }
-
-:global(html[data-loom-motion='reduce']) .dialog,
-:global(html[data-loom-motion='reduce']) .dialog::backdrop,
-:global(html[data-loom-motion='reduce']) .spinner { animation: none !important; }
+:global(html[data-loom-motion='reduce']) .spinner { animation: none; }
 @include reduced-motion {
-  :global(html:not([data-loom-motion='full'])) .dialog,
-  :global(html:not([data-loom-motion='full'])) .dialog::backdrop,
-  :global(html:not([data-loom-motion='full'])) .spinner { animation: none !important; }
+  :global(html:not([data-loom-motion='full'])) .spinner { animation: none; }
 }
 
 .quickChip,

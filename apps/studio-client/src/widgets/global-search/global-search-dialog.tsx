@@ -1,4 +1,3 @@
-import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import { InfoDialog } from '../../shared/ui/info-dialog/info-dialog.js'
 import { SearchHighlight as Highlight } from '../../shared/ui/search-highlight.js'
 import { globalSearchResourceValue, globalSearchScopeValue } from '../../features/global-search/model/global-search-model.js'
@@ -8,9 +7,10 @@ import type {
   QuickSwitchKind,
   QuickSwitchResourceItem,
 } from '../../features/global-search/model/quick-switch-model.js'
-import { useEffect, useRef, useState } from 'react'
-import { CommandMenu, Dialog } from '@loom-studio/ui'
-import { ArrowLeft, ArrowUpDown, BookOpen, Check, CornerDownLeft, Filter, FolderSearch, Globe, Layers, LoaderCircle, MessageSquare, Package, Plus, Search, SlidersHorizontal, Sparkles, Star, UserRound, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CommandMenu } from '@loom-studio/ui'
+import { CommandPaletteShell } from '../../shared/ui/command-palette-shell/command-palette-shell.js'
+import { ArrowLeft, ArrowUpDown, BookOpen, Check, CornerDownLeft, Filter, FolderSearch, Globe, Layers, LoaderCircle, MessageSquare, Package, Plus, SlidersHorizontal, Sparkles, Star, UserRound, X } from 'lucide-react'
 import type { GlobalSearchHit, GlobalSearchKind } from '@loom-studio/shared'
 import type { ModelProfile, PromptResource, ProviderAccount } from '../../entities/index.js'
 import type { StudioApi } from '../../shared/api/studio-api.js'
@@ -20,7 +20,6 @@ import { ModelBrandIcon } from '../../features/provider-settings/ui/model-brand-
 import { PresetModelQuickPicker } from '../preset-workbench/preset-model-quick-picker.js'
 import type { StudioPanelId } from '../../shared/studio-shell/studio-layout-store.js'
 import type { Translator } from '../../shared/i18n/index.js'
-import { useEffectiveMotion } from '../../shared/hooks/use-motion-preference.js'
 import styles from './global-search-dialog.module.scss'
 
 export type QuickSwitchDialogState = {
@@ -72,10 +71,7 @@ const kindIcons = { card: UserRound, lore: BookOpen, preset: Sparkles, timeline:
 const scopeIcons = { card: UserRound, resource: BookOpen, extension: Layers }
 
 export function GlobalSearchDialog({ open, search, recent, quickSwitch, t, onClose, onOpenPanel, onOpenResult }: GlobalSearchDialogProps) {
-  const motion = useEffectiveMotion()
-  const [presented, setPresented] = useState(open)
   const [selected, setSelected] = useState('')
-  const inputRef = useRef<HTMLInputElement>(null)
   const emptyQuery = !search.query.trim() && !search.scope && !search.kind
   const items = emptyQuery ? recent : search.results
   const candidateMode = !quickSwitch && search.mode !== 'results'
@@ -83,19 +79,7 @@ export function GlobalSearchDialog({ open, search, recent, quickSwitch, t, onClo
     ? JSON.stringify(['quick', quickSwitch.kind, quickSwitch.query, quickSwitch.filter])
     : JSON.stringify([search.mode, search.inputValue, search.scope?.kind, search.scope?.id, search.kind])
 
-  useEffect(() => {
-    if (open) { setPresented(true); return }
-    if (motion === 'reduce' || (typeof window !== 'undefined' && window.innerWidth <= 768)) {
-      setPresented(false)
-      return
-    }
-    const timer = window.setTimeout(() => setPresented(false), 380)
-    return () => window.clearTimeout(timer)
-  }, [open, motion])
   useEffect(() => { setSelected('') }, [selectionKey])
-  useEffect(() => {
-    if (open) inputRef.current?.focus()
-  }, [open, search.mode, quickSwitch?.kind])
 
   const dialogTitle = quickSwitch
     ? (quickSwitch.kind === 'lore' ? '切换设定书' : '切换预设')
@@ -328,90 +312,76 @@ export function GlobalSearchDialog({ open, search, recent, quickSwitch, t, onClo
     )
   }
 
+  const filtersSlot = quickSwitch ? (
+    <>
+      {quickSwitch.filters.map(option => {
+        const active = quickSwitch.filter === option.id
+        return (
+          <button
+            key={option.id}
+            type="button"
+            className={active ? styles.quickChipActive : styles.quickChip}
+            aria-pressed={active}
+            onClick={() => quickSwitch.onFilterChange(option.id)}
+          >
+            {option.label}
+          </button>
+        )
+      })}
+      <span className={styles.filtersTrailing}>
+        {quickSwitch.loadingEntries ? <LoaderCircle size={14} className={styles.inlineSpinner} aria-label={t('search.loading')} /> : null}
+        {quickSwitch.onCreateResource ? (
+          <button
+            type="button"
+            className={styles.quickCreateButton}
+            onClick={quickSwitch.onCreateResource}
+          >
+            <Plus size={13} aria-hidden="true" />
+            <span>{quickSwitch.kind === 'preset' ? '新建预设' : '新建设定书'}</span>
+          </button>
+        ) : null}
+      </span>
+    </>
+  ) : (
+    <>
+      {search.scope ? <button className={styles.token} type="button" onClick={search.removeScope} aria-label={`${t('search.removeScope')}: ${search.scope.label}`}>
+        <FolderSearch size={13} /><span>{search.scope.label}</span><X size={12} />
+      </button> : <button type="button" className={styles.filterButton} onClick={search.showScopes} aria-pressed={search.mode === 'scopes'}><FolderSearch size={13} />{t('search.scopes')}<kbd>in:</kbd></button>}
+      {search.kind ? <button className={styles.token} type="button" onClick={search.removeKind} aria-label={t('search.removeType')}>
+        <Filter size={13} /><span>{kindLabel(search.kind, t)}</span><X size={12} />
+      </button> : <button type="button" className={styles.filterButton} onClick={search.showTypes} aria-pressed={search.mode === 'types'}><Filter size={13} />{t('search.types')}<kbd>type:</kbd></button>}
+      {search.loading ? <LoaderCircle size={14} className={styles.spinner} aria-label={t('search.loading')} /> : null}
+    </>
+  )
+
   return (
-    <Dialog closeLabel={defaultDialogT('common.close')} open={open || presented} onClose={onClose} title={dialogTitle} closeOnBackdrop
-      className={`${styles.dialog} ${!open ? styles.closing : ''}`}
+    <CommandPaletteShell
+      open={open}
+      title={dialogTitle}
+      query={quickSwitch ? quickSwitch.query : search.inputValue}
+      onQueryChange={quickSwitch ? quickSwitch.onQueryChange : search.setInputValue}
+      placeholder={placeholder}
+      onClose={onClose}
+      closeLabel={t('search.closeHint')}
+      selectedValue={selected}
+      onSelectedValueChange={setSelected}
+      focusKey={`${search.mode}:${quickSwitch?.kind ?? ''}`}
+      dialogClassName={styles.dialog}
+      leadingAction={candidateMode ? <button className={styles.iconButton} type="button" aria-label={t('search.back')} onClick={search.showResults}><ArrowLeft size={19} /></button> : undefined}
       headerActions={!quickSwitch && search.diagnostics?.length ? <InfoDialog title={t('promptResource.invalidResources')}>
         {search.diagnostics.map(item => <section key={item.resourceId}><h3>{item.resourceId}</h3><p>{item.message}</p></section>)}
-      </InfoDialog> : undefined}>
-      <CommandMenu shouldFilter={false} loop vimBindings={false} value={selected} onValueChange={setSelected} label={dialogTitle}
-        className={styles.command} onKeyDownCapture={event => {
-          if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) {
-            event.preventDefault()
-            event.stopPropagation()
-          } else if (event.key === 'Enter' && event.target instanceof Element) {
-            const button = event.target.closest('button')
-            if (button && !button.hasAttribute('cmdk-item')) event.stopPropagation()
-          }
-          if (event.key === 'Escape' && candidateMode) {
-            event.preventDefault()
-            event.stopPropagation()
-            search.showResults()
-          }
-        }}>
-        <div className={styles.inputRow}>
-          {candidateMode ? <button className={styles.iconButton} type="button" aria-label={t('search.back')} onClick={search.showResults}><ArrowLeft size={19} /></button>
-            : <Search size={21} aria-hidden="true" className={styles.searchIcon} />}
-          <CommandMenu.Input
-            ref={inputRef}
-            autoFocus
-            value={quickSwitch ? quickSwitch.query : search.inputValue}
-            onValueChange={quickSwitch ? quickSwitch.onQueryChange : search.setInputValue}
-            placeholder={placeholder}
-            aria-label={placeholder}
-            maxLength={256}
-            className={styles.input}
-          />
-          <button type="button" className={styles.iconButton} onClick={onClose} aria-label={t('search.closeHint')}><X size={17} /></button>
-        </div>
-        <div className={styles.filters}>
-          {quickSwitch ? (
-            <>
-              {quickSwitch.filters.map(option => {
-                const active = quickSwitch.filter === option.id
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    className={active ? styles.quickChipActive : styles.quickChip}
-                    aria-pressed={active}
-                    onClick={() => quickSwitch.onFilterChange(option.id)}
-                  >
-                    {option.label}
-                  </button>
-                )
-              })}
-              <span className={styles.filtersTrailing}>
-                {quickSwitch.loadingEntries ? <LoaderCircle size={14} className={styles.inlineSpinner} aria-label={t('search.loading')} /> : null}
-                {quickSwitch.onCreateResource ? (
-                  <button
-                    type="button"
-                    className={styles.quickCreateButton}
-                    onClick={quickSwitch.onCreateResource}
-                  >
-                    <Plus size={13} aria-hidden="true" />
-                    <span>{quickSwitch.kind === 'preset' ? '新建预设' : '新建设定书'}</span>
-                  </button>
-                ) : null}
-              </span>
-            </>
-          ) : (
-            <>
-              {search.scope ? <button className={styles.token} type="button" onClick={search.removeScope} aria-label={`${t('search.removeScope')}: ${search.scope.label}`}>
-                <FolderSearch size={13} /><span>{search.scope.label}</span><X size={12} />
-              </button> : <button type="button" className={styles.filterButton} onClick={search.showScopes} aria-pressed={search.mode === 'scopes'}><FolderSearch size={13} />{t('search.scopes')}<kbd>in:</kbd></button>}
-              {search.kind ? <button className={styles.token} type="button" onClick={search.removeKind} aria-label={t('search.removeType')}>
-                <Filter size={13} /><span>{kindLabel(search.kind, t)}</span><X size={12} />
-              </button> : <button type="button" className={styles.filterButton} onClick={search.showTypes} aria-pressed={search.mode === 'types'}><Filter size={13} />{t('search.types')}<kbd>type:</kbd></button>}
-              {search.loading ? <LoaderCircle size={14} className={styles.spinner} aria-label={t('search.loading')} /> : null}
-            </>
-          )}
-        </div>
-        <CommandMenu.List
-          className={styles.list}
-          label={dialogTitle}
-          aria-busy={quickSwitch ? (quickSwitch.loadingEntries || quickSwitch.loadingMoreEntries) : (search.loading || search.loadingMore)}
-        >
+      </InfoDialog> : undefined}
+      filters={filtersSlot}
+      listBusy={quickSwitch ? (quickSwitch.loadingEntries || quickSwitch.loadingMoreEntries) : (search.loading || search.loadingMore)}
+      footer={<><span><ArrowUpDown size={12} />{t('search.moveHint')}</span><span><CornerDownLeft size={12} />{t('search.openHint')}</span><span className={styles.escape}><kbd>esc</kbd>{t('search.closeHint')}</span></>}
+      onKeyDownCapture={event => {
+        if (event.key === 'Escape' && candidateMode) {
+          event.preventDefault()
+          event.stopPropagation()
+          search.showResults()
+        }
+      }}
+    >
           {quickSwitch ? (
             <>
               {quickSwitch.recent.length > 0 ? (
@@ -534,10 +504,7 @@ export function GlobalSearchDialog({ open, search, recent, quickSwitch, t, onClo
               {search.hasMore && !(emptyQuery && search.mode === 'results') ? <CommandMenu.Item className={`${styles.item} ${styles.more}`} value="search:more" disabled={search.loadingMore} onSelect={search.loadMore}>{search.loadingMore ? t('search.loading') : t('search.more')}</CommandMenu.Item> : null}
             </>
           )}
-        </CommandMenu.List>
-        <footer className={styles.footer}><span><ArrowUpDown size={12} />{t('search.moveHint')}</span><span><CornerDownLeft size={12} />{t('search.openHint')}</span><span className={styles.escape}><kbd>esc</kbd>{t('search.closeHint')}</span></footer>
-      </CommandMenu>
-    </Dialog>
+    </CommandPaletteShell>
   )
 }
 

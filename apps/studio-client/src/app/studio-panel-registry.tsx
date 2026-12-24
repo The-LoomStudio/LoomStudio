@@ -70,6 +70,7 @@ export function createStudioPanels(input: {
   setUiScale: (scale: number) => void
   userBackgrounds: UserBackgroundLibrary
   backgrounds: readonly RegisteredClientBackground[]
+  inspectorHeaderMainHost?: HTMLDivElement | null
 }): Record<StudioPanelId, (active: boolean, surface?: 'tool') => ReactNode> {
   const { state, uiState, navigation, rendererHost, clientExtensions, clientLogs, resourcePanels, cardsBusy, providerBusy, activePresetId, sessionBusy, openStateSource, uiScale, setUiScale, backgrounds } = input
   // Shared panels follow the playing Timeline; gallery browsing stays in its own route.
@@ -433,22 +434,59 @@ export function createStudioPanels(input: {
     'text-transform': () => null,
     inspector: active => active ? (
       <LazyInspectorPanel
+        active={active}
+        headerMainHost={input.inspectorHeaderMainHost}
         api={state.api}
         endpoint={state.endpoint}
         runId={state.lastRun?.runId}
-        agentTranscript={state.agentMessages}
-        cardSnapshot={currentCard ?? null}
-        promptBuildSteps={state.promptBuildSteps}
-        promptBuildTrace={state.promptBuildTrace ?? null}
+        agentSessionId={state.narrativeAgentSession?.id ?? state.agentChatSession?.id}
+        sessions={[
+          ...(state.narrativeAgentSession ? [{
+            id: state.narrativeAgentSession.id,
+            label: state.narrativeTimeline?.title ? `剧情 · ${state.narrativeTimeline.title}` : '当前剧情会话',
+            kind: 'narrative' as const,
+            presetId: state.narrativeAgentSession.agentPresetId ?? activePresetId,
+            presetLabel: state.agentPresets.find(p => p.id === (state.narrativeAgentSession?.agentPresetId ?? activePresetId))?.rootNode.label,
+          }] : []),
+          ...(state.agentChatSession && state.agentChatSession.id !== state.narrativeAgentSession?.id ? [{
+            id: state.agentChatSession.id,
+            label: state.agentChatSession.title || '右侧助手会话',
+            kind: 'agent' as const,
+            presetId: state.agentChatSession.agentPresetId,
+            presetLabel: state.agentPresets.find(p => p.id === state.agentChatSession?.agentPresetId)?.rootNode.label,
+          }] : []),
+        ]}
+        timelineId={state.narrativeTimeline?.id}
+        timelineTitle={state.narrativeTimeline?.title}
+        branchId={state.branch?.id}
+        branchLabel={state.branch?.title}
+        activePresetId={activePresetId}
+        presets={state.agentPresets}
+        providers={state.providerAccounts}
+        currentInput={state.input}
+        macroSelections={state.macroSelections}
         promptMessages={state.promptMessages ?? null}
-        providerPayloadPreview={state.providerPayloadPreview ?? null}
         tokenEstimate={state.tokenEstimate}
-        runDetails={state.lastRun ?? null}
         buildId={state.promptPreview ? undefined : state.lastRun?.buildId}
         loadBuild={id => state.api.observations.getBuild(id)}
-        resolvePromptBuildSteps={state.resolvePromptBuildSteps}
-        toolPromptBuildTrace={state.promptPreview?.toolPromptBuildTrace ?? null}
-        macroInspection={state.promptPreview?.macroInspection ?? null}
+        macroInspection={state.promptPreview?.macroInspection ?? state.macroInspection ?? null}
+        onOpenMacroPanel={() => { void navigation.openPanel('macro') }}
+        onOpenStatePanel={path => {
+          uiState.setVariableView('state')
+          if (path) {
+            const params = new URLSearchParams({ statePath: `/${path.replace(/^timeline\.|^global\./, '').replaceAll('.', '/')}` })
+            void navigation.openPath(`/studio/state?${params}`)
+          } else {
+            void navigation.openPanel('state')
+          }
+        }}
+        onOpenLogs={() => { void navigation.openPanel('logs') }}
+        onOpenResource={(resourceId, nodeId) => {
+          const resource = state.promptResources.find(r => r.id === resourceId)
+          if (resource) {
+            void navigation.openResource(resource.resourceKind === 'preset' ? 'agent' : 'resource', resource.id, nodeId ?? resource.rootNode.id)
+          }
+        }}
         t={state.t}
       />
     ) : null,

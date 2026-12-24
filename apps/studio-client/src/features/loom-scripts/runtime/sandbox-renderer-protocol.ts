@@ -4,6 +4,12 @@ import { mountIsolatedFrame } from '../../../shared/iframe-runtime/frame-lifecyc
 import { isFrameRecord, serveFrameRequests } from '../../../shared/iframe-runtime/frame-channel.js'
 import { boundFrameHeight, observeFrameSize } from '../../../shared/iframe-runtime/frame-size.js'
 import { readClientNotification, readClientNotificationId } from '../../../shared/extension-renderer-runtime/renderer-notifications.js'
+import {
+  recordMountedRendererDiagnostic,
+  registerMountedRendererDebug,
+  unregisterMountedRendererDebug,
+  updateMountedRendererDebug,
+} from './sandbox-renderer-debug-registry.js'
 
 export type LoomSandboxRendererInstanceOptions = {
   contributionId: string
@@ -27,6 +33,18 @@ export function mountLoomSandboxRenderer(root: HTMLElement, context: ClientRende
   let ready = false
   let disposed = false
   let currentContext = toWireContext(context, options, options.inputs)
+  const reportDiagnostic = (input: { code: string; message: string }) => {
+    recordMountedRendererDiagnostic(instanceId, input)
+    options.onDiagnostic(input)
+  }
+  registerMountedRendererDebug({
+    instanceId,
+    scriptDocumentId: options.scriptDocumentId,
+    documentVersion: options.documentVersion,
+    contributionId: options.contributionId,
+    grantedCapabilities: options.grantedCapabilities,
+    wireContext: currentContext,
+  })
   const requests = serveFrameRequests(channel.port1, {
     async handle(method, params) {
       if (method === 'notifications.dismiss') {
@@ -40,7 +58,7 @@ export function mountLoomSandboxRenderer(root: HTMLElement, context: ClientRende
       const capability = method === 'state.read' ? 'state.read' : method === 'notifications.show' ? 'ui.notify' : undefined
       return resolveLoomSandboxCapability({ capability, input: params }, options.grantedCapabilities, options.stateRead, options.notify)
     },
-    onInvalidMessage: () => options.onDiagnostic({ code: 'renderer.sandbox_failed', message: 'Invalid iframe request envelope' }),
+    onInvalidMessage: () => reportDiagnostic({ code: 'renderer.sandbox_failed', message: 'Invalid iframe request envelope' }),
   })
   channel.port1.addEventListener('message', event => {
     const message: unknown = event.data
@@ -56,7 +74,7 @@ export function mountLoomSandboxRenderer(root: HTMLElement, context: ClientRende
       if (height !== undefined) instance.frame.style.height = `${height}px`
     } else if (message.type === 'loom.renderer.diagnostic'
       && typeof message.code === 'string' && typeof message.message === 'string') {
-      options.onDiagnostic({ code: message.code.slice(0, 128), message: message.message.slice(0, 4000) })
+      reportDiagnostic({ code: message.code.slice(0, 128), message: message.message.slice(0, 4000) })
     }
   })
   const instance = mountIsolatedFrame(root, {
@@ -64,8 +82,8 @@ export function mountLoomSandboxRenderer(root: HTMLElement, context: ClientRende
     source: { html: createBootstrapHtml(options) },
     onLoad: ({ frame }) => frame.contentWindow?.postMessage({ type: 'loom.renderer.connect', instanceId }, '*', [channel.port2]),
     onFailure: message => {
+      reportDiagnostic({ code: 'renderer.sandbox_failed', message })
       dispose()
-      options.onDiagnostic({ code: 'renderer.sandbox_failed', message })
     },
   })
   instance.frame.dataset.loomScriptRendererFrame = instanceId
@@ -74,6 +92,7 @@ export function mountLoomSandboxRenderer(root: HTMLElement, context: ClientRende
     if (disposed) return
     post({ type: 'loom.renderer.dispose', instanceId })
     disposed = true
+    unregisterMountedRendererDebug(instanceId)
     requests.dispose()
     channel.port1.close()
     channel.port2.close()
@@ -84,6 +103,7 @@ export function mountLoomSandboxRenderer(root: HTMLElement, context: ClientRende
   return {
     update(nextContext: ClientRendererContext, inputs = options.inputs) {
       currentContext = toWireContext(nextContext, options, inputs)
+      updateMountedRendererDebug(instanceId, currentContext)
       if (ready) post({ type: 'loom.renderer.update', instanceId, context: currentContext })
     },
     dispose,

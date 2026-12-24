@@ -1,5 +1,6 @@
-import type { ChatMessage, MacroInspection } from '@loom-studio/shared'
+import type { ChatMessage, MacroInspection, VariableRenderSpan } from '@loom-studio/shared'
 import type { ToolPromptBuildTrace } from '../agents/tool-prompt-build.js'
+import type { ActivationReasonCode, EvaluatedConditionFact } from '../prompt/prompt-activation.js'
 import type { PromptBuildTrace } from '../prompt/prompt-build-pipeline.js'
 import type { CompiledPrompt } from '../prompt/prompt-builder.js'
 
@@ -35,6 +36,8 @@ export type ObservationSource = {
   version?: number | string
   active: boolean
   reason: string
+  reasonCode?: ActivationReasonCode
+  evaluatedFacts?: EvaluatedConditionFact[]
   original?: string
   rendered?: string
   fragmentIds?: string[]
@@ -53,6 +56,7 @@ export type ObservationBuild = {
   messageFragments?: string[][]
   sources?: ObservationSource[]
   variables?: ObservationVariable[]
+  variableSpans?: VariableRenderSpan[]
   transformations?: unknown[]
   diagnostics?: unknown[]
   trace?: unknown

@@ -10,6 +10,7 @@ export type StudioTrpcContext = {
   services?: StudioRpcServices
   runtime: ApplicationRuntime
   request: RuntimeRequestContext
+  remoteAddress?: string
   logger?: Logger
   convertPromptResource?: import('../../extensions/import-conversion.js').PromptResourceConverter
 }

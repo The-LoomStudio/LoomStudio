@@ -4,6 +4,7 @@ import { ChartNoAxesCombined, ChevronRight } from 'lucide-react'
 import type { Translator } from '../../shared/i18n/index.js'
 import type { StudioPanelId } from '../../shared/studio-shell/studio-layout-store.js'
 import { useProviderConnectionStatus } from '../../shared/notifications/provider-connection-store.js'
+import { useDeveloperPreferencesStore } from '../../shared/studio-shell/developer-preferences-store.js'
 import { STUDIO_PANEL_PRESENTATION } from '../../shared/studio-shell/studio-panel-presentation.js'
 import styles from './studio-page.module.scss'
 
@@ -43,6 +44,7 @@ export function StudioRail(props: StudioRailProps) {
   const recentOpen = recentView === 'expanded'
   const isAdvancedActive = props.activePanel !== null && ADVANCED_RAIL_PANELS.has(props.activePanel)
   const advancedOpen = advancedView === 'expanded' || isAdvancedActive
+  const creatorDebugToolsEnabled = useDeveloperPreferencesStore(state => state.creatorDebugToolsEnabled)
   const hasConnectionError = useProviderConnectionStatus(state => state.hasError)
   const connectionError = useProviderConnectionStatus(state => state.lastError)
   const modelStatus = hasConnectionError
@@ -117,7 +119,9 @@ export function StudioRail(props: StudioRailProps) {
               <RailTab activePanel={props.activePanel} panel="macro" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
               <RailTab activePanel={props.activePanel} panel="text-transform" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
               <RailTab activePanel={props.activePanel} panel="extensions" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
-              <RailTab activePanel={props.activePanel} panel="inspector" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
+              {(creatorDebugToolsEnabled || props.activePanel === 'inspector') ? (
+                <RailTab activePanel={props.activePanel} panel="inspector" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
+              ) : null}
               <RailTab activePanel={props.activePanel} panel="logs" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
               <button
                 className={styles.railTab}

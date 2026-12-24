@@ -1,3 +1,4 @@
+import { TRPCError } from '@trpc/server'
 import { readLogQuery, type LogQuery } from '@loom-studio/logging'
 import { z } from 'zod'
 import { retainAiGatewayRun, requireAiGatewayRun } from './ai-operations.js'
@@ -76,6 +77,28 @@ export const logsRouter = t.router({
   }),
 })
 
+export function isLoopbackRemoteAddress(address?: string): boolean {
+  if (!address) return false
+  const normalized = address.trim().toLowerCase()
+  return normalized === '127.0.0.1'
+    || normalized === '::1'
+    || normalized === '::ffff:127.0.0.1'
+    || normalized === 'localhost'
+}
+
+const fakeDebugProcedure = procedure.use(({ ctx, next }) => {
+  const loopback = isLoopbackRemoteAddress(ctx.remoteAddress)
+  const devEnv = process.env.LOOM_STUDIO_DEV === '1'
+  const developerBridge = Boolean(ctx.request.clientId?.startsWith('dev-bridge:'))
+  if (!loopback || (!devEnv && !developerBridge)) {
+    throw new TRPCError({
+      code: 'FORBIDDEN',
+      message: 'Fake debug endpoints require LOOM_STUDIO_DEV=1 (or Developer Bridge) on loopback',
+    })
+  }
+  return next()
+})
+
 const aiProcedure = procedure.use(({ ctx, next }) => {
   const registry = ctx.services.aiCapabilities ?? ctx.services.applicationRuntime.extensionPorts.aiCapabilities
   const gateway = ctx.services.aiGateway ?? ctx.services.applicationRuntime.extensionPorts.aiGateway
@@ -125,7 +148,17 @@ export const aiRouter = t.router({
     }),
   }),
   fakeDebug: t.router({
-    registerScenario: procedure.input(z.object({
+    status: procedure.query(({ ctx }) => {
+      const devEnv = process.env.LOOM_STUDIO_DEV === '1'
+      const loopback = isLoopbackRemoteAddress(ctx.remoteAddress)
+      const developerBridge = Boolean(ctx.request.clientId?.startsWith('dev-bridge:'))
+      return {
+        enabled: loopback && (devEnv || developerBridge),
+        devEnv,
+        loopback,
+      }
+    }),
+    registerScenario: fakeDebugProcedure.input(z.object({
       id: z.string().min(1),
       version: z.number().int().optional(),
       description: z.string().optional(),
@@ -133,32 +166,32 @@ export const aiRouter = t.router({
     })).mutation(({ ctx, input }) => ctx.services.applicationRuntime.extensionPorts.fakeDebug.registerScenario(
       input as import('@loom-studio/ai-gateway').FakeScenarioDefinition,
     )),
-    unregisterScenario: procedure.input(z.object({ scenarioId: z.string().min(1) }))
+    unregisterScenario: fakeDebugProcedure.input(z.object({ scenarioId: z.string().min(1) }))
       .mutation(({ ctx, input }) => ({ removed: ctx.services.applicationRuntime.extensionPorts.fakeDebug.unregisterScenario(input.scenarioId) })),
-    listScenarios: procedure.query(({ ctx }) => ({
+    listScenarios: fakeDebugProcedure.query(({ ctx }) => ({
       scenarios: ctx.services.applicationRuntime.extensionPorts.fakeDebug.listScenarios(),
     })),
-    bindExecution: procedure.input(z.object({
+    bindExecution: fakeDebugProcedure.input(z.object({
       debugRunId: z.string().min(1).optional(),
       scenarioId: z.string().min(1),
       sessionId: z.string().min(1).optional(),
       runId: z.string().min(1).optional(),
       timelineId: z.string().min(1).optional(),
     })).mutation(({ ctx, input }) => ctx.services.applicationRuntime.extensionPorts.fakeDebug.bindExecution(input)),
-    getExecution: procedure.input(z.object({ debugRunId: z.string().min(1) }))
+    getExecution: fakeDebugProcedure.input(z.object({ debugRunId: z.string().min(1) }))
       .query(({ ctx, input }) => ({ execution: ctx.services.applicationRuntime.extensionPorts.fakeDebug.getExecution(input.debugRunId) ?? null })),
-    listExecutions: procedure.query(({ ctx }) => ({
+    listExecutions: fakeDebugProcedure.query(({ ctx }) => ({
       executions: ctx.services.applicationRuntime.extensionPorts.fakeDebug.listExecutions(),
     })),
-    pause: procedure.input(z.object({ debugRunId: z.string().min(1) }))
+    pause: fakeDebugProcedure.input(z.object({ debugRunId: z.string().min(1) }))
       .mutation(({ ctx, input }) => ctx.services.applicationRuntime.extensionPorts.fakeDebug.pause(input.debugRunId)),
-    resume: procedure.input(z.object({ debugRunId: z.string().min(1) }))
+    resume: fakeDebugProcedure.input(z.object({ debugRunId: z.string().min(1) }))
       .mutation(({ ctx, input }) => ctx.services.applicationRuntime.extensionPorts.fakeDebug.resume(input.debugRunId)),
-    step: procedure.input(z.object({ debugRunId: z.string().min(1) }))
+    step: fakeDebugProcedure.input(z.object({ debugRunId: z.string().min(1) }))
       .mutation(({ ctx, input }) => ctx.services.applicationRuntime.extensionPorts.fakeDebug.step(input.debugRunId)),
-    abort: procedure.input(z.object({ debugRunId: z.string().min(1), reason: z.string().optional() }))
+    abort: fakeDebugProcedure.input(z.object({ debugRunId: z.string().min(1), reason: z.string().optional() }))
       .mutation(({ ctx, input }) => ctx.services.applicationRuntime.extensionPorts.fakeDebug.abort(input.debugRunId, input.reason)),
-    disposeExecution: procedure.input(z.object({ debugRunId: z.string().min(1) }))
+    disposeExecution: fakeDebugProcedure.input(z.object({ debugRunId: z.string().min(1) }))
       .mutation(({ ctx, input }) => ({ disposed: ctx.services.applicationRuntime.extensionPorts.fakeDebug.disposeExecution(input.debugRunId) })),
   }),
 })

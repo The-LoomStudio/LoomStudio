@@ -40,32 +40,31 @@ describe('bounded inspector previews', () => {
     expect(result.text.length).toBeLessThanOrEqual(24001)
   })
 
-  it('does not read collapsed data and releases its preview when closed', () => {
-    let reads = 0
-    const card = { get title() { reads += 1; return 'Card preview' } }
+  it('renders the redesigned Debug Inspector with stream messages, tabs and token summary', () => {
     const container = document.createElement('div')
     document.body.append(container)
     const root = createRoot(container)
     try {
       act(() => root.render(createElement(InspectorPanel, {
-        cardSnapshot: card, agentTranscript: [], promptBuildSteps: [], promptBuildTrace: null,
-        promptMessages: null, providerPayloadPreview: null, runDetails: null,
+        promptMessages: [
+          { role: 'system', content: '你是雾港叙事导演。' },
+          { role: 'user', content: '推开酒馆大门' },
+        ],
+        tokenEstimate: {
+          baseTokens: 320,
+          estimatedTokens: 320,
+          messages: [240, 80],
+          tools: [],
+          basis: { encoding: 'o200k_base', implementation: 'gpt-tokenizer', implementationVersion: '4.0.0', algorithm: 'literal-text-v1', multiplier: 1 },
+          scope: 'canonical-content-v1',
+          uncounted: [],
+        },
         t: createTranslator('zh-CN'),
       })))
-      expect(reads).toBe(0)
-      expect(container.querySelector('pre')).toBeNull()
-      const section = container.querySelector('details')!
-      act(() => {
-        section.open = true
-        section.dispatchEvent(new Event('toggle'))
-      })
-      expect(reads).toBe(1)
-      expect(container.querySelector('pre')?.textContent).toContain('Card preview')
-      act(() => {
-        section.open = false
-        section.dispatchEvent(new Event('toggle'))
-      })
-      expect(container.querySelector('pre')).toBeNull()
+      expect(container.textContent).toContain('发送预览')
+      expect(container.textContent).toContain('环境快照')
+      expect(container.textContent).toContain('你是雾港叙事导演。')
+      expect(container.textContent).toContain('320')
     } finally {
       act(() => root.unmount())
       container.remove()

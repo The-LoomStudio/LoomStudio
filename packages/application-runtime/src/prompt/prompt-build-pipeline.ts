@@ -50,6 +50,8 @@ export type PromptDataModel = {
   activationFacts?: ActivationFacts
   /** Pre-evaluated keyword regex results from the isolated Worker. */
   regexCache?: ReadonlyMap<string, boolean>
+  /** Opt-in detailed activation reasonCode & evaluatedFacts collection for Debug Inspector. */
+  collectActivationDetail?: boolean
 }
 
 function hasKeywordActivation(activation?: PromptActivation): boolean {
@@ -83,7 +85,8 @@ export function planPromptBlocks(input: PromptDataModel, observation?: Observati
     ? buildKeywordScanText(contributions, input.currentInput, input.keywordScanDepth ?? DEFAULT_KEYWORD_SCAN_DEPTH)
     : ''
   const lowerCurrentInput = needsKeywordScan ? scanInput.toLocaleLowerCase() : ''
-  const recordActivation = (id: string, result: { active: boolean; reason: string }) => captureBuildEvidence(() => {
+  const collectDetail = Boolean(input.collectActivationDetail)
+  const recordActivation = (id: string, result: import('./prompt-activation.js').ActivationEvaluation) => captureBuildEvidence(() => {
     const source = sourcesById.get(id)
     if (source) Object.assign(source, result)
   })
@@ -91,8 +94,8 @@ export function planPromptBlocks(input: PromptDataModel, observation?: Observati
   
   const activeContributions = contributions.filter(c => {
     const result = disabledNodeIds.has(c.sourceRef.sourceNodeId)
-      ? { active: false, reason: 'author or ancestor disabled' }
-      : evaluatePromptActivation({ activation: c.capabilities.activation, currentInput: scanInput, lowerCurrentInput, facts: activationFacts ?? {}, regexCache })
+      ? { active: false, reason: 'author or ancestor disabled', ...(collectDetail ? { reasonCode: 'disabled' as const } : {}) }
+      : evaluatePromptActivation({ activation: c.capabilities.activation, currentInput: scanInput, lowerCurrentInput, facts: activationFacts ?? {}, regexCache, collectDetail })
     recordActivation(c.sourceRef.sourceNodeId, result)
     return result.active
   })
@@ -115,8 +118,8 @@ export function planPromptBlocks(input: PromptDataModel, observation?: Observati
   }
   const isActiveNode = (node: SourceNode) => {
     const result = node.enabled === false
-      ? { active: false, reason: node.evidence?.disabledReason ?? 'author or ancestor disabled' }
-      : evaluatePromptActivation({ activation: node.capabilities?.activation, currentInput: scanInput, lowerCurrentInput, facts: activationFacts ?? {}, regexCache })
+      ? { active: false, reason: node.evidence?.disabledReason ?? 'author or ancestor disabled', ...(collectDetail ? { reasonCode: 'disabled' as const } : {}) }
+      : evaluatePromptActivation({ activation: node.capabilities?.activation, currentInput: scanInput, lowerCurrentInput, facts: activationFacts ?? {}, regexCache, collectDetail })
     recordActivation(node.id, result)
     return result.active
   }
@@ -286,7 +289,7 @@ const evidenceBudgets = new WeakMap<ObservationBuild, { remaining: number; items
 export function captureBuildEvidence(work: () => void): void {
   try { work() } catch { /* best-effort observation must not change Prompt behavior */ }
 }
-export function appendBuildEvidence<K extends 'sources' | 'variables' | 'transformations' | 'diagnostics'>(
+export function appendBuildEvidence<K extends 'sources' | 'variables' | 'variableSpans' | 'transformations' | 'diagnostics'>(
   observation: ObservationBuild | undefined, key: K, value: NonNullable<ObservationBuild[K]>[number],
 ): void {
   if (!observation) return
@@ -402,6 +405,9 @@ export function recordMacroReads(observation: ObservationBuild, trace: import('@
       name: read.requestedPath, path: read.resolvedPath, source: read.source,
       value: read.value, hostId: read.hostId, stage: read.stage,
     })
+    if (trace.spans?.length) {
+      for (const span of trace.spans) appendBuildEvidence(observation, 'variableSpans', span)
+    }
     for (const diagnostic of trace.diagnostics) appendBuildEvidence(observation, 'diagnostics', diagnostic)
   })
 }

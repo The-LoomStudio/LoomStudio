@@ -162,7 +162,14 @@ export const agentsProcedures = {
   'agent.run.resume': procedure.input(jsonInput((params: JsonValue | undefined): { runId?: string; agentSessionId?: string } => ({ runId: readOptionalString(params, 'runId'), agentSessionId: readOptionalString(params, 'agentSessionId') }))).mutation(({ ctx, input }) => ctx.runtime.runs.resume(input, ctx.request)),
   'agent.run.state': procedure.input(jsonInput((params: JsonValue | undefined) => ({ runId: readString(params, 'runId'), agentSessionId: readOptionalString(params, 'agentSessionId') }))).query(({ ctx, input }) => ctx.runtime.runs.state(input.runId, input.agentSessionId)),
   'previewAgentTurn': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['previewAgentTurn']>[0] => {
-    return readAgentTurnInput(params)
+    return {
+      ...readAgentTurnInput(params),
+      allowEmptyInput: readOptionalBoolean(params, 'allowEmptyInput'),
+      presetIdOverride: readOptionalString(params, 'presetIdOverride'),
+      statePatch: readOptionalObject(params, 'statePatch'),
+      includeDebugTrace: readOptionalBoolean(params, 'includeDebugTrace'),
+      persistObservation: readOptionalBoolean(params, 'persistObservation'),
+    }
   })).query(({ ctx, input }) => ctx.runtime.previewAgentTurn(input, ctx.request)),
   'inspectMacros': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['inspectMacros']>[0] => {
     return {
