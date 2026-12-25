@@ -172,6 +172,8 @@ export function RendererInstanceRoot(props: {
         channel.port2.close()
         ;(context as ClientRendererContext & { controller: AbortController }).controller.abort()
       }
+      let frameReady = false
+      let lastShortcutSignature: string | undefined
       const instance = mountIsolatedFrame(root, {
         title: props.registration.frame?.title ?? props.registration.definition.name,
         source: { url: source },
@@ -180,6 +182,7 @@ export function RendererInstanceRoot(props: {
         },
         onLoad: ({ frame, markReady }) => {
           markReady()
+          frameReady = true
           context.host.themeSnapshot = readClientThemeSnapshot()
           frame.contentWindow?.postMessage({
             type: 'loom:ctx.connect', protocolVersion: 1, instanceId,
@@ -194,9 +197,11 @@ export function RendererInstanceRoot(props: {
           } satisfies ClientRendererFrameHostMessage, '*')
           if (props.registration.owner.kind === 'extension') {
             const { packageId, moduleId, target } = props.registration.owner
+            const shortcuts = listExtensionModuleShortcutSnapshots(packageId, moduleId, target)
+            lastShortcutSignature = JSON.stringify(shortcuts)
             frame.contentWindow?.postMessage({
               type: 'loom:renderer-shortcuts',
-              shortcuts: listExtensionModuleShortcutSnapshots(packageId, moduleId, target),
+              shortcuts,
             } satisfies ClientRendererFrameHostMessage, '*')
           }
         },
@@ -219,13 +224,12 @@ export function RendererInstanceRoot(props: {
       const unsubscribeShortcuts = props.registration.owner.kind === 'extension'
         ? (() => {
             const { packageId, moduleId, target } = props.registration.owner
-            let lastSignature = JSON.stringify(listExtensionModuleShortcutSnapshots(packageId, moduleId, target))
             return subscribeExtensionShortcutChanges(() => {
-              if (disposed) return
+              if (disposed || !frameReady) return
               const shortcuts = listExtensionModuleShortcutSnapshots(packageId, moduleId, target)
               const nextSignature = JSON.stringify(shortcuts)
-              if (nextSignature === lastSignature) return
-              lastSignature = nextSignature
+              if (nextSignature === lastShortcutSignature) return
+              lastShortcutSignature = nextSignature
               frame.contentWindow?.postMessage({ type: 'loom:renderer-shortcuts', shortcuts } satisfies ClientRendererFrameHostMessage, '*')
             })
           })()

@@ -10,6 +10,7 @@ import { invalidateCardMedia } from '../../../shared/lib/card-media.js'
 import { createClientExtensionHost, type ClientExtensionDataApi, type ClientTimelineParticipation } from './client-extension-host.js'
 import type { ComposerSubmitTransformRegistry } from './composer-submit-transform-registry.js'
 import { createExtensionShortcutsBridge, syncExtensionShortcutCommands } from './extension-shortcuts-bridge.js'
+import { t as translate } from '../../../shared/i18n/index.js'
 import type { ClientRendererHost } from '../../../shared/extension-renderer-runtime/client-renderer-host.js'
 import { createRendererSessionHost } from './renderer-session.js'
 import { migrateOfficialBackground } from './resolve-background.js'
@@ -87,7 +88,11 @@ export function useClientExtensionRuntime(input: {
     packages: [...packages, ...cardPackages],
     host,
     onExecutionFailure: (title, message) => {
-      input.notify('studio:shortcuts', { level: 'error', message: `${title}: ${message}` })
+      input.notify('studio:shortcuts', {
+        level: 'error',
+        message: translate('misc.app.extensionCommandFailed', { name: title }),
+        description: message,
+      })
     },
   }), [packages, cardPackages, host, input.notify])
   const lifecycle = useRef<{ host: typeof host; signal: AbortSignal } | null>(null)
