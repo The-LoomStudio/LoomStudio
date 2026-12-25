@@ -157,16 +157,18 @@ DropdownMenuContent.displayName = DropdownMenuPrimitive.Content.displayName
 type DropdownMenuItemProps = React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Item> & {
   icon?: React.ReactNode
   inset?: boolean
+  shortcut?: React.ReactNode
   tone?: 'default' | 'danger'
 }
 
 export const DropdownMenuItem = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.Item>,
   DropdownMenuItemProps
->(({ children, className, icon, inset, tone, ...props }, ref) => (
+>(({ children, className, icon, inset, shortcut, tone, ...props }, ref) => (
   <DropdownMenuPrimitive.Item {...props} ref={ref} className={menuClass('loom-ui-menu-item', className)} data-inset={inset || undefined} data-tone={tone}>
     {icon ? <span aria-hidden="true" className="loom-ui-menu-leading">{icon}</span> : null}
     <span className="loom-ui-menu-label">{children}</span>
+    {shortcut ? <span aria-hidden="true" className="loom-ui-menu-shortcut">{shortcut}</span> : null}
   </DropdownMenuPrimitive.Item>
 ))
 DropdownMenuItem.displayName = DropdownMenuPrimitive.Item.displayName

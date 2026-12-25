@@ -597,9 +597,57 @@ html[data-loom-glass-panels='true'] .loom-ui-menu {
 .loom-ui-menu-leading { width: var(--loom-icon-size-4); height: var(--loom-icon-size-4); flex: 0 0 var(--loom-icon-size-4); display: flex; align-items: center; justify-content: center; }
 .loom-ui-menu-leading svg { width: var(--loom-icon-size-3); height: var(--loom-icon-size-3); stroke-width: 1.4; }
 .loom-ui-menu-label { min-width: 0; flex: 1; overflow: hidden; font-size: var(--loom-font-size-2); text-overflow: ellipsis; white-space: nowrap; }
+.loom-ui-menu-shortcut { flex: 0 0 auto; margin-left: 16px; display: inline-flex; align-items: center; color: var(--loom-color-text-subtle); }
 .loom-ui-menu-sub-chevron { width: var(--loom-icon-size-3); height: var(--loom-icon-size-3); flex: 0 0 auto; margin-left: auto; color: var(--loom-color-text-subtle); }
 .loom-ui-menu-separator { flex: 0 0 1px; height: 1px; margin: 5px 8px; background: var(--loom-color-border); }
 .loom-ui-menu-group-label { padding: 2px 8px 3px; color: var(--loom-color-text-subtle); font-size: var(--loom-font-size-1); font-weight: 500; user-select: none; }
+
+/* Keyboard shortcut keycaps */
+.loom-ui-kbd-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: middle;
+  user-select: none;
+}
+.loom-ui-kbd-separator {
+  color: var(--loom-color-text-subtle);
+  font-size: 10px;
+  line-height: 1;
+}
+.loom-ui-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--loom-color-border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--loom-color-surface-subtle) 86%, var(--loom-color-surface));
+  color: var(--loom-color-text-muted);
+  font-family: var(--loom-font-family-sans, system-ui, -apple-system, sans-serif);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.loom-ui-kbd-group[data-size='sm'] .loom-ui-kbd {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-bottom-width: 1px;
+  border-radius: 4px;
+  font-size: 10px;
+}
+.loom-ui-kbd-group[data-variant='subtle'] .loom-ui-kbd {
+  border-color: color-mix(in srgb, var(--loom-color-border) 75%, transparent);
+  border-bottom-width: 1px;
+  background: color-mix(in srgb, var(--loom-color-surface-subtle) 55%, transparent);
+  color: var(--loom-color-text-subtle);
+}
 
 @keyframes loom-ui-menu-enter {
   from {

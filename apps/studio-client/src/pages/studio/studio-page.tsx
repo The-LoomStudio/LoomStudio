@@ -24,6 +24,7 @@ import { useEffectiveMotion } from '../../shared/hooks/use-motion-preference.js'
 import { resolveRailPresentation } from './studio-shell-layout.js'
 import type { WindowResizeAxis } from '../../shared/studio-shell/window-resize.js'
 import type { AgentSession } from '../../entities/index.js'
+import { formatTitleWithShortcut, useShortcutHintText } from '../../shared/shortcuts/index.js'
 import { StageAgentCapsule } from './stage-agent-capsule.js'
 import styles from './studio-page.module.scss'
 
@@ -424,6 +425,11 @@ export function StudioPage(props: StudioPageProps) {
     }
   }, [activePanel, dockPinned, isImmersive, windowResize.resizing, closePanel])
 
+  const searchShortcutText = useShortcutHintText('search.open')
+  const sidebarShortcutText = useShortcutHintText('workspace.toggleSidebar')
+  const backShortcutText = useShortcutHintText('workspace.goBack')
+  const forwardShortcutText = useShortcutHintText('workspace.goForward')
+
   useStudioShortcuts({
     mobileDrawerOpen: mobileDrawerOpen || mobileDrawerProgress !== null,
     closeMobileDrawer,
@@ -438,6 +444,12 @@ export function StudioPage(props: StudioPageProps) {
     isImmersive,
     onRedo: props.onRedo,
     onUndo: props.onUndo,
+    onToggleWorkspace: handleToggleWorkspace,
+    onToggleAgentPanel: toggleAgentPanel,
+    onOpenPanel: panel => { void props.navigation.openPanel(panel) },
+    onOpenDashboard: props.onOpenDashboard,
+    onHistoryBack: () => handleHistoryNavigation('back'),
+    onHistoryForward: () => handleHistoryNavigation('forward'),
     setAssetMetadataOpen,
     togglePanelWindowMode,
   })
@@ -591,7 +603,7 @@ export function StudioPage(props: StudioPageProps) {
                 styles.stageHeaderButton,
                 isWorkspaceOpen ? styles.stageHeaderButtonActive : '',
               ].filter(Boolean).join(' ')}
-              title={isMobile ? props.t('rail.label') : isWorkspaceOpen ? props.t('rail.closePanel') : props.t('rail.label')}
+              title={isMobile ? props.t('rail.label') : formatTitleWithShortcut(isWorkspaceOpen ? props.t('rail.closePanel') : props.t('rail.label'), sidebarShortcutText)}
               type="button"
               onClick={handleToggleWorkspace}
               onMouseEnter={handleMouseEnter}
@@ -602,7 +614,7 @@ export function StudioPage(props: StudioPageProps) {
             <button
               aria-label={props.t('navigation.back')}
               className={styles.stageHeaderButton}
-              title={props.t('navigation.back')}
+              title={formatTitleWithShortcut(props.t('navigation.back'), backShortcutText)}
               type="button"
               onClick={() => handleHistoryNavigation('back')}
             >
@@ -611,7 +623,7 @@ export function StudioPage(props: StudioPageProps) {
             <button
               aria-label={props.t('navigation.forward')}
               className={styles.stageHeaderButton}
-              title={props.t('navigation.forward')}
+              title={formatTitleWithShortcut(props.t('navigation.forward'), forwardShortcutText)}
               type="button"
               onClick={() => handleHistoryNavigation('forward')}
             >
@@ -620,7 +632,7 @@ export function StudioPage(props: StudioPageProps) {
           </div>
 
             <div className={styles.stageSearchCapsule}>
-              <button type="button" className={styles.stageSearchOpen} onClick={props.onOpenSearch} aria-label={props.t('search.open')} title={`${props.t('search.open')} (⌘K / Ctrl+K)`} aria-haspopup="dialog">
+              <button type="button" className={styles.stageSearchOpen} onClick={props.onOpenSearch} aria-label={props.t('search.open')} title={formatTitleWithShortcut(props.t('search.open'), searchShortcutText)} aria-haspopup="dialog">
                 <Search size={16} aria-hidden="true" />
                 {props.searchQuery ? <span className={styles.stageSearchQuery} title={props.searchQuery}>{props.searchQuery}</span> : null}
               </button>

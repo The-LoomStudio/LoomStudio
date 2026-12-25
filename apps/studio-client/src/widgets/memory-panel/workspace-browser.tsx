@@ -10,6 +10,7 @@ import type { StudioApi } from '../../shared/api/studio-api.js'
 import { LongTextEditor } from '../../shared/ui/long-text-editor/long-text-editor.js'
 import { confirm } from '../../shared/ui/confirm-dialog/index.js'
 import { t as defaultT, type Translator } from '../../shared/i18n/index.js'
+import { ShortcutKbd } from '../../shared/shortcuts/index.js'
 import { useWorkspaceFiles, type WorkspaceEntry, type WorkspaceOperation } from '../../features/memory/model/use-workspace-files.js'
 import styles from './workspace-browser.module.scss'
 
@@ -130,10 +131,10 @@ export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange, t: 
   }
   function actions(entry: WorkspaceEntry): MenuAction[] {
     return [
-      { id: 'rename', label: t('workspace.action.rename'), icon: <Pencil size={14} />, disabled: busy, onSelect: () => openDialog('rename', entry) },
+      { id: 'rename', label: t('workspace.action.rename'), icon: <Pencil size={14} />, shortcut: <ShortcutKbd commandId="tree.rename" />, disabled: busy, onSelect: () => openDialog('rename', entry) },
       { id: 'move', label: t('workspace.action.move'), icon: <Folder size={14} />, disabled: busy, onSelect: () => openDialog('move', entry) },
-      { id: 'copy', label: t('workspace.action.copy'), icon: <Copy size={14} />, disabled: busy, onSelect: () => openDialog('copy', entry) },
-      { id: 'delete', label: t('workspace.action.delete'), icon: <Trash2 size={14} />, tone: 'danger', disabled: busy, onSelect: () => openDialog('delete', entry) },
+      { id: 'copy', label: t('workspace.action.copy'), icon: <Copy size={14} />, shortcut: <ShortcutKbd commandId="tree.copy" />, disabled: busy, onSelect: () => openDialog('copy', entry) },
+      { id: 'delete', label: t('workspace.action.delete'), icon: <Trash2 size={14} />, shortcut: <ShortcutKbd commandId="tree.delete" />, tone: 'danger', disabled: busy, onSelect: () => openDialog('delete', entry) },
     ]
   }
   function rootActions(): MenuAction[] {
@@ -158,7 +159,7 @@ export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange, t: 
       </div></div>}
       toolbar={<SearchField clearLabel={t('workspace.searchClear')} onClear={() => setSearch('')} value={search} onChange={event => setSearch(event.target.value)} placeholder={t('workspace.searchFile')} aria-label={t('workspace.searchAria')} />}
       explorer={<div className={styles.explorer}>
-        {revision ? <FileTree canOpenFolderDetails={() => true} iconDomain="workspace" ariaLabel={t('workspace.treeAria')} nodes={[{ id: workspaceRootId, label: '/workspace', kind: 'folder', children: tree() }]} selectedId={selectedId ?? workspaceRootId}
+        {revision ? <FileTree canOpenFolderDetails={() => true} selectOnArrowNavigate={!dirty} iconDomain="workspace" ariaLabel={t('workspace.treeAria')} nodes={[{ id: workspaceRootId, label: '/workspace', kind: 'folder', children: tree() }]} selectedId={selectedId ?? workspaceRootId}
           expandedIds={search ? [workspaceRootId, ...entries.filter(entry => entry.kind === 'directory').map(entry => entry.id)] : expandedIds}
           onExpandedIdsChange={setExpandedIds} onSelect={node => select(entries.find(entry => entry.id === node.id))}
           getDisclosureLabel={(node, expanded) => `${expanded ? t('workspace.collapse') : t('workspace.expand')} ${node.label}`} getDragLabel={node => node.label}

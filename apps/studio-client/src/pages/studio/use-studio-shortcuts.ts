@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useCommandHandler, useShortcutScope } from '../../shared/shortcuts/index.js'
 import type { StudioPanelId } from '../../shared/studio-shell/studio-layout-store.js'
 
 type UseStudioShortcutsOptions = {
@@ -15,6 +15,12 @@ type UseStudioShortcutsOptions = {
   closePanel(): void
   onRedo(): void
   onUndo(): void
+  onToggleWorkspace(): void
+  onToggleAgentPanel(): void
+  onOpenPanel(panel: StudioPanelId): void
+  onOpenDashboard(): void
+  onHistoryBack(): void
+  onHistoryForward(): void
   setAssetMetadataOpen(open: boolean): void
   togglePanelWindowMode(): void
 }
@@ -34,57 +40,106 @@ export function useStudioShortcuts(options: UseStudioShortcutsOptions) {
     isImmersive,
     onRedo,
     onUndo,
+    onToggleWorkspace,
+    onToggleAgentPanel,
+    onOpenPanel,
+    onOpenDashboard,
+    onHistoryBack,
+    onHistoryForward,
     setAssetMetadataOpen,
     togglePanelWindowMode,
   } = options
 
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.defaultPrevented || document.querySelector('dialog:modal')) return
-      if (event.key === 'Escape' && isEditableTarget(event.target)) return
-      if (event.key === 'Escape' && mobileDrawerOpen) {
-        event.preventDefault()
-        closeMobileDrawer()
-        return
-      }
-      if (event.key === 'Escape' && assetMetadataOpen && (activePanel === 'resource' || activePanel === 'preset' || activePanel === 'agent')) {
-        event.preventDefault()
-        setAssetMetadataOpen(false)
-        return
-      }
-      if (event.key === 'Escape' && activePanel !== null && isImmersive) {
-        event.preventDefault()
-        togglePanelWindowMode()
-        return
-      }
-      if (event.key === 'Escape' && (activePanel !== null || dockOpen)) {
-        event.preventDefault()
-        if (activePanel !== null) closePanel()
-        else closeDock()
-        return
-      }
-      if (busy || isEditableTarget(event.target)) return
-      if (!event.metaKey && !event.ctrlKey) return
+  useShortcutScope('panel', activePanel !== null)
 
-      const key = event.key.toLowerCase()
-      if (key === 'z' && event.shiftKey && canRedo) {
-        event.preventDefault()
-        onRedo()
-      } else if (key === 'z' && !event.shiftKey && canUndo) {
-        event.preventDefault()
-        onUndo()
-      } else if (key === 'y' && canRedo) {
-        event.preventDefault()
-        onRedo()
-      }
+  useCommandHandler('ui.dismiss', () => {
+    if (mobileDrawerOpen) {
+      closeMobileDrawer()
+      return true
     }
+    if (assetMetadataOpen && (activePanel === 'resource' || activePanel === 'preset' || activePanel === 'agent')) {
+      setAssetMetadataOpen(false)
+      return true
+    }
+    if (activePanel !== null && isImmersive) {
+      togglePanelWindowMode()
+      return true
+    }
+    if (activePanel !== null || dockOpen) {
+      if (activePanel !== null) closePanel()
+      else closeDock()
+      return true
+    }
+    return false
+  }, { priority: 10 })
 
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [mobileDrawerOpen, closeMobileDrawer, activePanel, assetMetadataOpen, busy, canRedo, canUndo, closeDock, closePanel, dockOpen, isImmersive, onRedo, onUndo, setAssetMetadataOpen, togglePanelWindowMode])
-}
+  useCommandHandler('edit.undo', () => {
+    if (busy || !canUndo) return false
+    onUndo()
+    return true
+  })
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  return target.isContentEditable || Boolean(target.closest('input, textarea, select, [contenteditable="true"]'))
+  useCommandHandler('edit.redo', () => {
+    if (busy || !canRedo) return false
+    onRedo()
+    return true
+  })
+
+  useCommandHandler('workspace.toggleSidebar', () => {
+    onToggleWorkspace()
+    return true
+  })
+
+  useCommandHandler('workspace.toggleAgentPanel', () => {
+    onToggleAgentPanel()
+    return true
+  })
+
+  useCommandHandler('workspace.openSettings', () => {
+    onOpenPanel('settings')
+    return true
+  })
+
+  useCommandHandler('workspace.goBack', () => {
+    if (activePanel === null) return false
+    onHistoryBack()
+    return true
+  })
+
+  useCommandHandler('workspace.goForward', () => {
+    if (activePanel === null) return false
+    onHistoryForward()
+    return true
+  })
+
+  useCommandHandler('workspace.toggleImmersive', () => {
+    if (activePanel === null) return false
+    togglePanelWindowMode()
+    return true
+  })
+
+  useCommandHandler('panel.openResources', () => {
+    onOpenPanel('resource')
+    return true
+  })
+
+  useCommandHandler('panel.openPresets', () => {
+    onOpenPanel('agent')
+    return true
+  })
+
+  useCommandHandler('panel.openMemory', () => {
+    onOpenPanel('memory')
+    return true
+  })
+
+  useCommandHandler('panel.openInspector', () => {
+    onOpenPanel('inspector')
+    return true
+  })
+
+  useCommandHandler('panel.openDashboard', () => {
+    onOpenDashboard()
+    return true
+  })
 }

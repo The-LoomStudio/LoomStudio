@@ -3,6 +3,7 @@ import { isPromptMessageSequence } from '@loom-studio/shared'
 import { Anchor, ArrowRightLeft, Book, Bot, Code2, Cog, Copy, Cpu, FileText, Folder, FolderOpen, FolderPlus, MessageSquare, MessagesSquare, Pencil, Plus, Trash2, UserRound, Wrench } from 'lucide-react'
 import type { ContextAssetNode } from '../../../entities/index.js'
 import { t as defaultT, type Translator } from '../../../shared/i18n/index.js'
+import { ShortcutKbd } from '../../../shared/shortcuts/index.js'
 import type { MenuAction } from '@loom-studio/ui'
 export { resolveVirtualDisplayName } from '../model/context-asset-tree.js'
 
@@ -208,7 +209,7 @@ export function readContextAssetTreeActions(
   if (canDuplicate || !isReadOnlyContextAssetTreeNode(node)) {
     items.push({ id: 'edit-separator', type: 'separator', label: input.t('context.menuGroupEdit') })
   }
-  if (canDuplicate) items.push({ icon: <Copy aria-hidden="true" />, id: 'duplicate', label: input.t('context.actionDuplicate'), onSelect: () => input.onDuplicate(node.id) })
+  if (canDuplicate) items.push({ icon: <Copy aria-hidden="true" />, id: 'duplicate', label: input.t('context.actionDuplicate'), shortcut: <ShortcutKbd commandId="tree.duplicate" />, onSelect: () => input.onDuplicate(node.id) })
   if (canDuplicate && input.onCopyToResource) {
     items.push({ icon: <Copy aria-hidden="true" />, id: 'copyToResource', label: input.t('context.actionCopyToBook'), onSelect: () => input.onCopyToResource!(node.id) })
   }
@@ -216,11 +217,11 @@ export function readContextAssetTreeActions(
     items.push({ icon: <ArrowRightLeft aria-hidden="true" />, id: 'moveToResource', label: input.t('context.actionMoveToBook'), onSelect: () => input.onMoveToResource!(node.id) })
   }
   if (!isReadOnlyContextAssetTreeNode(node)) {
-    items.push({ icon: <Pencil aria-hidden="true" />, id: 'rename', label: input.t('context.actionRename'), onSelect: () => input.onRename?.(node.id) })
+    items.push({ icon: <Pencil aria-hidden="true" />, id: 'rename', label: input.t('context.actionRename'), shortcut: <ShortcutKbd commandId="tree.rename" />, onSelect: () => input.onRename?.(node.id) })
   }
   if (canDuplicate || (isPromptMessageSequence(node) && !isReadOnlyContextAssetTreeNode(node))) {
     if (items.length > 0) items.push({ id: 'delete-separator', type: 'separator', label: input.t('context.menuGroupDelete') })
-    items.push({ icon: <Trash2 aria-hidden="true" />, id: 'delete', label: input.t('context.actionDelete'), onSelect: () => input.onDelete(node.id), tone: 'danger' })
+    items.push({ icon: <Trash2 aria-hidden="true" />, id: 'delete', label: input.t('context.actionDelete'), shortcut: <ShortcutKbd commandId="tree.delete" />, onSelect: () => input.onDelete(node.id), tone: 'danger' })
   }
   return items
 }

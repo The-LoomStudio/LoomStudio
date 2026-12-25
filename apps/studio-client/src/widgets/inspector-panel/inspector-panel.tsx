@@ -42,6 +42,7 @@ import { DebugStreamView, type MacroOccurrenceMatch } from './debug-stream-view.
 import { DebugEnvironmentView } from './debug-environment-view.js'
 import { DebugNodeDetail, type DebugNodeSelection } from './debug-node-detail.js'
 import { DebugPromptTree } from './debug-prompt-tree.js'
+import { useCommandHandler, useShortcutHintText, useShortcutScope } from '../../shared/shortcuts/index.js'
 import styles from './inspector-panel.module.scss'
 
 type InspectorTab = 'preview' | 'environment'
@@ -285,38 +286,41 @@ export function InspectorPanel(props: InspectorPanelProps) {
     [baselineProjection, projection],
   )
 
-  // Scoped keyboard shortcuts: ⌘P quick jump, ⌘F inline stream search, 4-level ESC stack
-  useEffect(() => {
-    if (!isActive) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing) return
-      const mod = event.metaKey || event.ctrlKey
-      if (mod && !event.altKey && !event.shiftKey && event.code === 'KeyP') {
-        event.preventDefault()
-        setOpenPopover(null)
-        setQuickJumpOpen(true)
-      } else if (mod && !event.altKey && !event.shiftKey && event.code === 'KeyF') {
-        event.preventDefault()
-        setTab('preview')
-        setSelection({ kind: 'stream' })
-        setMobilePane('detail')
-        window.setTimeout(() => searchInputRef.current?.focus(), 0)
-      } else if (event.key === 'Escape' && !quickJumpOpen) {
-        if (activeMacroName) {
-          event.stopPropagation()
-          clearMacroFocus()
-        } else if (openPopover) {
-          event.stopPropagation()
-          setOpenPopover(null)
-        } else if (streamSearch.query) {
-          event.stopPropagation()
-          streamSearch.clear()
-        }
-      }
+  const quickJumpShortcutText = useShortcutHintText('inspector.quickJump')
+  const findShortcutText = useShortcutHintText('inspector.find')
+
+  useShortcutScope('inspector', isActive)
+
+  useCommandHandler('inspector.quickJump', () => {
+    setOpenPopover(null)
+    setQuickJumpOpen(true)
+    return true
+  }, { enabled: isActive })
+
+  useCommandHandler('inspector.find', () => {
+    setTab('preview')
+    setSelection({ kind: 'stream' })
+    setMobilePane('detail')
+    window.setTimeout(() => searchInputRef.current?.focus(), 0)
+    return true
+  }, { enabled: isActive })
+
+  useCommandHandler('ui.dismiss', () => {
+    if (quickJumpOpen) return false
+    if (activeMacroName) {
+      clearMacroFocus()
+      return true
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isActive, quickJumpOpen, activeMacroName, clearMacroFocus, openPopover, streamSearch])
+    if (openPopover) {
+      setOpenPopover(null)
+      return true
+    }
+    if (streamSearch.query) {
+      streamSearch.clear()
+      return true
+    }
+    return false
+  }, { enabled: isActive, priority: 20 })
 
   const selectedNode: DebugPromptNode | undefined = selection.kind === 'node'
     ? projection.flatActiveNodes.find(n => n.id === selection.id)
@@ -716,7 +720,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         <input
                           ref={searchInputRef}
                           type="text"
-                          placeholder="流内查找 (⌘F)…"
+                          placeholder={findShortcutText ? `流内查找 (${findShortcutText})…` : '流内查找…'}
                           aria-label="在完整发送流中查找"
                           value={streamSearch.query}
                           onChange={event => streamSearch.setQuery(event.target.value)}
@@ -1042,7 +1046,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
 
       {/* ─── Footer ────────────────────────────────────────────────────── */}
       <footer className={styles.footer}>
-        <span>⌘P 全盘跳转 · ⌘F 文内查找 · 点击高亮宏查看展开来源</span>
+        <span>
+          {[quickJumpShortcutText && `${quickJumpShortcutText} 全盘跳转`, findShortcutText && `${findShortcutText} 文内查找`, '点击高亮宏查看展开来源'].filter(Boolean).join(' · ')}
+        </span>
         <div className={styles.footerLinks}>
           {props.onOpenMacroPanel ? (
             <button type="button" className={styles.footerLink} onClick={props.onOpenMacroPanel}>

@@ -5,8 +5,8 @@ import type { UserBackgroundLibrary } from '../../features/backgrounds/model/use
 import { useStudioLayoutStore } from '../../shared/studio-shell/studio-layout-store.js'
 import { ThemeSettings } from '../../features/themes/ui/theme-settings.js'
 import type { ThemeController } from '../../features/themes/model/theme-controller.js'
-import { useEffect, useState, type FormEvent } from 'react'
-import { AlignJustify, Columns3, Copy, DatabaseBackup, Eye, EyeOff, FileText, Globe, Info, Layers, Network, Palette, RefreshCw, RotateCcw, Save, Terminal, Type, ZoomIn } from 'lucide-react'
+import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
+import { AlignJustify, Columns3, Copy, DatabaseBackup, Eye, EyeOff, FileText, Globe, Info, Keyboard, Layers, Network, Palette, RefreshCw, RotateCcw, Save, Terminal, Type, ZoomIn } from 'lucide-react'
 import { Button, Slider, Checkbox } from '@loom-studio/ui'
 import type { ModelProfile, ProviderAccount } from '../../entities/index.js'
 import type { NetworkSettings, StudioApi } from '../../shared/api/studio-api.js'
@@ -19,10 +19,15 @@ import { useMotionPreferenceStore, type MotionPreference } from '../../shared/ho
 import { APPEARANCE_DEFAULTS, useAppearanceStore, type SendShortcut } from '../../shared/studio-shell/appearance-store.js'
 import { useDeveloperPreferencesStore } from '../../shared/studio-shell/developer-preferences-store.js'
 import { useTokenDisplaySettings } from '../../shared/tokenizer/settings.js'
+import { useShortcutCapability } from '../../shared/shortcuts/index.js'
 import { BackgroundMaterialsView, type BackgroundOption } from './background-materials-view.js'
 import styles from './settings-panel.module.scss'
 
-type SettingsCategory = 'general' | 'network' | 'appearance' | 'about'
+const LazyShortcutsSettingsView = lazy(async () => ({
+  default: (await import('./shortcuts-settings-view.js')).ShortcutsSettingsView,
+}))
+
+type SettingsCategory = 'general' | 'shortcuts' | 'network' | 'appearance' | 'about'
 
 export function resolveNetworkSettingsPayload(
   proxyMode: NetworkSettings['proxyMode'],
@@ -62,7 +67,11 @@ export function SettingsPanel(props: {
   onUpdateNetworkSettings(value: { proxyMode: NetworkSettings['proxyMode']; proxyUrl?: string }): Promise<void>
   t: Translator
 }) {
-  const [category, setCategory] = useWorkbenchView<SettingsCategory>('settings.category', 'general', ['general', 'network', 'appearance', 'about'])
+  const shortcutsEnabled = useShortcutCapability()
+  const [category, setCategory] = useWorkbenchView<SettingsCategory>('settings.category', 'general', ['general', 'shortcuts', 'network', 'appearance', 'about'])
+  useEffect(() => {
+    if (!shortcutsEnabled && category === 'shortcuts') setCategory('general')
+  }, [shortcutsEnabled, category, setCategory])
   const [mobilePane, setMobilePane] = useState<'master' | 'detail'>('master')
   const [backingUp, setBackingUp] = useState(false)
   const [backupSettings, setBackupSettings] = useState<{ enabled: boolean; retentionDays: number; backupDirectory?: string; effectiveBackupDirectory: string }>()
@@ -160,12 +169,13 @@ export function SettingsPanel(props: {
     opacity: explicitOverrides.opacity ? previewMaterial.opacity : computedAppearance.opacity,
   }
   const backgrounds = props.backgrounds ?? []
-  const categories = [
+  const categories: ReadonlyArray<{ id: SettingsCategory; label: string; icon: typeof Globe }> = [
     { id: 'general', label: props.t('settings.general'), icon: Globe },
+    ...(shortcutsEnabled ? [{ id: 'shortcuts' as const, label: props.t('settings.shortcuts'), icon: Keyboard }] : []),
     { id: 'network', label: props.t('settings.network'), icon: Network },
     { id: 'appearance', label: props.t('settings.appearance'), icon: Palette },
     { id: 'about', label: props.t('settings.about'), icon: Info },
-  ] as const
+  ]
 
   useEffect(() => {
     setProxyMode(props.networkSettings.proxyMode)
@@ -266,18 +276,20 @@ export function SettingsPanel(props: {
                     </select>
                   </label>
                 ) : null}
-                <label className={styles.settingRow}>
-                  <span className={styles.labelWithHelp}>
-                    <span>{props.t('settings.sendShortcut')}</span>
-                    <HelpPopover label={props.t('settings.sendShortcut')}>
-                      {props.t('settings.sendShortcutHelp')}
-                    </HelpPopover>
-                  </span>
-                  <select value={sendShortcut} onChange={event => setSendShortcut(event.target.value as SendShortcut)}>
-                    <option value="enter">{props.t('settings.sendShortcutEnter')}</option>
-                    <option value="mod-enter">{props.t('settings.sendShortcutModEnter')}</option>
-                  </select>
-                </label>
+                {!shortcutsEnabled ? (
+                  <label className={styles.settingRow}>
+                    <span className={styles.labelWithHelp}>
+                      <span>{props.t('settings.sendShortcut')}</span>
+                      <HelpPopover label={props.t('settings.sendShortcut')}>
+                        {props.t('settings.sendShortcutHelp')}
+                      </HelpPopover>
+                    </span>
+                    <select value={sendShortcut} onChange={event => setSendShortcut(event.target.value as SendShortcut)}>
+                      <option value="enter">{props.t('settings.sendShortcutEnter')}</option>
+                      <option value="mod-enter">{props.t('settings.sendShortcutModEnter')}</option>
+                    </select>
+                  </label>
+                ) : null}
               </section>
 
               <section className={styles.settingSection}>
@@ -565,6 +577,10 @@ export function SettingsPanel(props: {
                 </div>
               </details>
             </>
+          ) : category === 'shortcuts' && shortcutsEnabled ? (
+            <Suspense fallback={null}>
+              <LazyShortcutsSettingsView t={props.t} />
+            </Suspense>
           ) : category === 'network' ? (
             <form className={styles.settingSection} onSubmit={event => { void saveNetworkSettings(event) }}>
               <label className={styles.settingRow}>

@@ -48,6 +48,7 @@ import type { ClientRendererScope } from '../shared/extension-renderer-runtime/c
 import { toast } from 'sonner'
 import { NotificationToaster } from '../shared/ui/notification-toaster/notification-toaster.js'
 import { ConfirmDialogHost } from '../shared/ui/confirm-dialog/index.js'
+import { ShortcutsRuntimeHost, useCommandHandler } from '../shared/shortcuts/index.js'
 import { ConversationMessageAction } from '../shared/ui/conversation-message-chrome/conversation-message-chrome.js'
 import type { NarrativeNode } from '../entities/index.js'
 import type { StudioApi } from '../shared/api/studio-api.js'
@@ -268,21 +269,46 @@ export function App(props: {
     void navigation.openResource('preset', resource.id, resource.rootNode.id)
     setPresetConfigureRequest(previous => ({ presetId: resource.id, requestId: (previous?.requestId ?? 0) + 1 }))
   }, [navigation, state.endpoint, uiState])
-  useEffect(() => {
-    function onSearchShortcut(event: KeyboardEvent) {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.code !== 'KeyK' || event.isComposing) return
-      if (!searchOpen && document.querySelector('dialog[open]')) return
-      event.preventDefault()
-      if (searchOpen && !quickSwitch) {
-        setSearchOpen(false)
-      } else {
-        setQuickSwitch(undefined)
-        setSearchOpen(true)
-      }
+  useCommandHandler('search.open', () => {
+    if (searchOpen && !quickSwitch) {
+      setSearchOpen(false)
+    } else {
+      setQuickSwitch(undefined)
+      setSearchOpen(true)
     }
-    window.addEventListener('keydown', onSearchShortcut)
-    return () => window.removeEventListener('keydown', onSearchShortcut)
-  }, [searchOpen, quickSwitch])
+    return true
+  })
+
+  useCommandHandler('editor.save', () => {
+    window.dispatchEvent(new CustomEvent('loom:shortcut-save'))
+    return true
+  }, { priority: -10 })
+
+  // Strictly switch among already-generated swipe candidates; never trigger new LLM generation on Arrow keys.
+  useCommandHandler('narrative.swipePrev', () => {
+    const swipe = latestState.current.narrativeSwipe
+    if (!swipe || latestState.current.narrativeSwipeBusy || swipe.candidates.length <= 1) return false
+    const index = swipe.candidates.findIndex(candidate => candidate.id === swipe.selectedCandidateId)
+    if (index <= 0) return false
+    void latestState.current.selectNarrativeSwipe(swipe.candidates[index - 1]!.id)
+    return true
+  })
+
+  useCommandHandler('narrative.swipeNext', () => {
+    const swipe = latestState.current.narrativeSwipe
+    if (!swipe || latestState.current.narrativeSwipeBusy || swipe.candidates.length <= 1) return false
+    const index = swipe.candidates.findIndex(candidate => candidate.id === swipe.selectedCandidateId)
+    if (index < 0 || index >= swipe.candidates.length - 1) return false
+    void latestState.current.selectNarrativeSwipe(swipe.candidates[index + 1]!.id)
+    return true
+  })
+
+  useCommandHandler('narrative.regenerate', () => {
+    const swipe = latestState.current.narrativeSwipe
+    if (!swipe || latestState.current.narrativeSwipeBusy || !swipe.canGenerate) return false
+    void latestState.current.generateNarrativeSwipe('swipe', false)
+    return true
+  })
   async function openSearchResult(hit: GlobalSearchHit, query: string) {
     setSearchOpen(false)
     const target = hit.target
@@ -1218,6 +1244,7 @@ export function App(props: {
       </>}
       <NotificationToaster label={state.t('notification.label')} />
       <ConfirmDialogHost />
+      <ShortcutsRuntimeHost />
     </ExtensionIdentityContext.Provider>
   )
 }

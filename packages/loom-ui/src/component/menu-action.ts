@@ -7,6 +7,7 @@ export type MenuAction = {
   id: string
   label: string
   onSelect(): void
+  shortcut?: ReactNode
   tone?: 'default' | 'danger'
   type?: 'item'
 } | {
