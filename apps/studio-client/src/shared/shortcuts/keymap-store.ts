@@ -2,11 +2,19 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { isRecord } from '@loom-studio/shared'
 import { safeLocalStorage } from '../browser/safe-local-storage.js'
-import { COMMAND_BY_ID, COMMAND_DEFINITIONS } from './command-registry.js'
+import {
+  areBindingsEqual,
+  getAllCommandDefinitions,
+  getCommandDefinition,
+  normalizeBinding,
+  scopesCanConflict,
+} from './command-registry.js'
 import type { CommandId, ConflictInfo, KeyBinding, ShortcutScope } from './types.js'
 
 const STORAGE_KEY = 'loom-studio-shortcuts'
 const STORAGE_VERSION = 1
+
+export { areBindingsEqual, normalizeBinding, scopesCanConflict }
 
 export type KeymapOverrides = Partial<Record<CommandId, KeyBinding | null>>
 
@@ -24,46 +32,18 @@ type KeymapStore = {
   resetAll(): void
 }
 
-export function normalizeBinding(binding: KeyBinding): KeyBinding {
-  return {
-    code: binding.code,
-    ...(binding.mod ? { mod: true } : {}),
-    ...(binding.ctrl ? { ctrl: true } : {}),
-    ...(binding.alt ? { alt: true } : {}),
-    ...(binding.shift ? { shift: true } : {}),
-  }
-}
-
-export function areBindingsEqual(a: KeyBinding | null | undefined, b: KeyBinding | null | undefined): boolean {
-  if (!a && !b) return true
-  if (!a || !b) return false
-  return (
-    a.code === b.code &&
-    Boolean(a.mod) === Boolean(b.mod) &&
-    Boolean(a.ctrl) === Boolean(b.ctrl) &&
-    Boolean(a.alt) === Boolean(b.alt) &&
-    Boolean(a.shift) === Boolean(b.shift)
-  )
-}
-
 export function resolveBinding(commandId: CommandId, overrides: KeymapOverrides): KeyBinding | null {
   if (Object.prototype.hasOwnProperty.call(overrides, commandId)) {
     return overrides[commandId] ?? null
   }
-  return COMMAND_BY_ID[commandId].defaultBinding
+  return getCommandDefinition(commandId)?.defaultBinding ?? null
 }
 
 export function isCommandCustomized(commandId: CommandId, overrides: KeymapOverrides): boolean {
   if (!Object.prototype.hasOwnProperty.call(overrides, commandId)) return false
-  return !areBindingsEqual(overrides[commandId] ?? null, COMMAND_BY_ID[commandId].defaultBinding)
-}
-
-export function scopesCanConflict(a: ShortcutScope, b: ShortcutScope): boolean {
-  if (a === b) return true
-  if (a === 'global' || b === 'global') return true
-  // Composer lives inside the narrative surface
-  if ((a === 'composer' && b === 'narrative') || (a === 'narrative' && b === 'composer')) return true
-  return false
+  const def = getCommandDefinition(commandId)
+  if (!def) return true
+  return !areBindingsEqual(overrides[commandId] ?? null, def.defaultBinding)
 }
 
 export function findConflicts(
@@ -71,11 +51,12 @@ export function findConflicts(
   targetCommandId: CommandId,
   overrides: KeymapOverrides,
 ): ConflictInfo[] {
-  const targetDef = COMMAND_BY_ID[targetCommandId]
+  const targetDef = getCommandDefinition(targetCommandId)
+  if (!targetDef) return []
   const normalized = normalizeBinding(binding)
   const conflicts: ConflictInfo[] = []
 
-  for (const def of COMMAND_DEFINITIONS) {
+  for (const def of getAllCommandDefinitions()) {
     if (def.id === targetCommandId) continue
     const current = resolveBinding(def.id, overrides)
     if (!current) continue
@@ -102,13 +83,24 @@ function sanitizeBinding(value: unknown): KeyBinding | null | undefined {
 function sanitizeOverrides(value: unknown): KeymapOverrides {
   if (!isRecord(value)) return {}
   const next: KeymapOverrides = {}
-  for (const def of COMMAND_DEFINITIONS) {
-    if (def.readonly) continue
-    if (!Object.prototype.hasOwnProperty.call(value, def.id)) continue
-    const parsed = sanitizeBinding(value[def.id])
-    if (parsed === undefined) continue
-    if (!areBindingsEqual(parsed, def.defaultBinding)) {
-      next[def.id] = parsed
+  for (const [id, raw] of Object.entries(value)) {
+    const def = getCommandDefinition(id)
+    if (def) {
+      if (def.readonly) continue
+      const parsed = sanitizeBinding(raw)
+      if (parsed === undefined) continue
+      if (!areBindingsEqual(parsed, def.defaultBinding)) {
+        next[id] = parsed
+      }
+      continue
+    }
+    // Preserve persisted overrides for dynamically registered extension commands
+    // that have not yet finished loading at initial store hydration.
+    if (id.startsWith('ext:')) {
+      const parsed = sanitizeBinding(raw)
+      if (parsed !== undefined) {
+        next[id] = parsed
+      }
     }
   }
   return next
@@ -142,8 +134,8 @@ export const useKeymapStore = create<KeymapStore>()(
         }
       }),
       setBinding: (commandId, binding) => set(state => {
-        const def = COMMAND_BY_ID[commandId]
-        if (def.readonly) return state
+        const def = getCommandDefinition(commandId)
+        if (!def || def.readonly) return state
         const normalized = normalizeBinding(binding)
         const next = { ...state.overrides }
         if (areBindingsEqual(normalized, def.defaultBinding)) {
@@ -154,13 +146,14 @@ export const useKeymapStore = create<KeymapStore>()(
         return { overrides: next }
       }),
       replaceBinding: (commandId, binding, conflictingIds) => set(state => {
-        const def = COMMAND_BY_ID[commandId]
-        if (def.readonly) return state
+        const def = getCommandDefinition(commandId)
+        if (!def || def.readonly) return state
         const normalized = normalizeBinding(binding)
         const next = { ...state.overrides }
         for (const conflictId of conflictingIds) {
-          if (COMMAND_BY_ID[conflictId].readonly) continue
-          if (COMMAND_BY_ID[conflictId].defaultBinding === null) {
+          const conflictDef = getCommandDefinition(conflictId)
+          if (!conflictDef || conflictDef.readonly) continue
+          if (conflictDef.defaultBinding === null) {
             delete next[conflictId]
           } else {
             next[conflictId] = null
@@ -174,8 +167,8 @@ export const useKeymapStore = create<KeymapStore>()(
         return { overrides: next }
       }),
       clearBinding: commandId => set(state => {
-        const def = COMMAND_BY_ID[commandId]
-        if (def.readonly) return state
+        const def = getCommandDefinition(commandId)
+        if (!def || def.readonly) return state
         const next = { ...state.overrides }
         if (def.defaultBinding === null) {
           delete next[commandId]

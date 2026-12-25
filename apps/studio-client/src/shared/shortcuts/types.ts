@@ -28,8 +28,9 @@ export type CommandCategory =
   | 'narrative'
   | 'workspace'
   | 'editor'
+  | 'extensions'
 
-export type CommandId =
+export type BuiltInCommandId =
   | 'search.open'
   | 'editor.save'
   | 'edit.undo'
@@ -66,12 +67,31 @@ export type CommandId =
   | 'inspector.quickJump'
   | 'inspector.find'
 
+/** Open command identifier: preserves autocomplete for built-in commands while allowing dynamic/extension IDs. */
+export type CommandId = BuiltInCommandId | (string & {})
+
+export type CommandSource =
+  | { kind: 'builtin' }
+  | {
+      kind: 'extension'
+      packageId: string
+      moduleId: string
+      commandId: string
+      displayName: string
+    }
+
 export type CommandDefinition = {
   id: CommandId
   category: CommandCategory
   scope: ShortcutScope
-  labelKey: MessageKey
+  /** Built-in i18n message key (preferred for core commands). */
+  labelKey?: MessageKey
+  /** Direct display label (used by dynamic or extension-contributed commands). */
+  label?: string
   descriptionKey?: MessageKey
+  description?: string
+  /** Optional sub-group label shown in Settings (e.g. extension package display name). */
+  groupLabel?: string
   defaultBinding: KeyBinding | null
   /** Optional non-Mac secondary default binding (e.g. Ctrl+Y for redo on Windows). */
   windowsAltDefault?: KeyBinding
@@ -81,6 +101,9 @@ export type CommandDefinition = {
   allowInModal?: boolean
   /** Read-only system/fixed shortcut displayed in Settings for discoverability without rebinding. */
   readonly?: boolean
+  /** Synchronous activation guard checked before dispatching (e.g. card-scoped extension availability). */
+  when?: () => boolean
+  source?: CommandSource
 }
 
 export type ConflictInfo = {

@@ -18,6 +18,7 @@ export type ChatComposerQuickAction = {
   icon?: ReactNode
   id: string
   label: string
+  shortcut?: ReactNode
   onSelect(): void
 }
 
@@ -198,7 +199,7 @@ export function ChatComposer(props: ChatComposerProps) {
                         </DropdownMenuItem>
                       ) : null}
                       {props.quickActions?.map(action => (
-                        <DropdownMenuItem disabled={action.disabled} icon={action.icon} key={action.id} onSelect={action.onSelect}>
+                        <DropdownMenuItem disabled={action.disabled} icon={action.icon} key={action.id} shortcut={action.shortcut} onSelect={action.onSelect}>
                           {action.label}
                         </DropdownMenuItem>
                       ))}

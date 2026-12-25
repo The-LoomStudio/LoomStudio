@@ -1,4 +1,6 @@
-import type { CommandDefinition, CommandId, ShortcutScope } from './types.js'
+import { useSyncExternalStore } from 'react'
+import { isReservedBrowserBinding } from './format-shortcut.js'
+import type { CommandDefinition, CommandId, KeyBinding, ShortcutScope } from './types.js'
 
 export const SCOPE_PRIORITY: Record<ShortcutScope, number> = {
   modal: 60,
@@ -355,6 +357,119 @@ export const COMMAND_DEFINITIONS: readonly CommandDefinition[] = [
   },
 ] as const
 
-export const COMMAND_BY_ID: Readonly<Record<CommandId, CommandDefinition>> = Object.fromEntries(
+export const COMMAND_BY_ID: Readonly<Record<string, CommandDefinition>> = Object.fromEntries(
   COMMAND_DEFINITIONS.map(definition => [definition.id, definition]),
-) as Record<CommandId, CommandDefinition>
+)
+
+const dynamicCommands = new Map<CommandId, CommandDefinition>()
+const registryListeners = new Set<() => void>()
+let cachedAllCommands: readonly CommandDefinition[] = COMMAND_DEFINITIONS
+
+function rebuildAllCommands(): void {
+  cachedAllCommands = dynamicCommands.size === 0
+    ? COMMAND_DEFINITIONS
+    : [...COMMAND_DEFINITIONS, ...dynamicCommands.values()]
+}
+
+function notifyRegistryListeners(): void {
+  rebuildAllCommands()
+  for (const listener of registryListeners) listener()
+}
+
+export function normalizeBinding(binding: KeyBinding): KeyBinding {
+  return {
+    code: binding.code,
+    ...(binding.mod ? { mod: true } : {}),
+    ...(binding.ctrl ? { ctrl: true } : {}),
+    ...(binding.alt ? { alt: true } : {}),
+    ...(binding.shift ? { shift: true } : {}),
+  }
+}
+
+export function areBindingsEqual(a: KeyBinding | null | undefined, b: KeyBinding | null | undefined): boolean {
+  if (!a && !b) return true
+  if (!a || !b) return false
+  return (
+    a.code === b.code &&
+    Boolean(a.mod) === Boolean(b.mod) &&
+    Boolean(a.ctrl) === Boolean(b.ctrl) &&
+    Boolean(a.alt) === Boolean(b.alt) &&
+    Boolean(a.shift) === Boolean(b.shift)
+  )
+}
+
+export function scopesCanConflict(a: ShortcutScope, b: ShortcutScope): boolean {
+  if (a === b) return true
+  if (a === 'global' || b === 'global') return true
+  // Composer lives inside the narrative surface
+  if ((a === 'composer' && b === 'narrative') || (a === 'narrative' && b === 'composer')) return true
+  return false
+}
+
+export function getAllCommandDefinitions(): readonly CommandDefinition[] {
+  return cachedAllCommands
+}
+
+export function getCommandDefinition(id: CommandId): CommandDefinition | undefined {
+  return COMMAND_BY_ID[id] ?? dynamicCommands.get(id)
+}
+
+export function extensionShortcutCommandId(commandKey: string): CommandId {
+  return `ext:${commandKey}`
+}
+
+/**
+ * Registers a dynamic or extension-contributed command definition.
+ * Extension default bindings that conflict with reserved browser keys, built-in commands,
+ * or previously registered commands are silently degraded to null (unbound) to prevent hijacking.
+ */
+export function registerDynamicCommand(definition: CommandDefinition): () => void {
+  if (COMMAND_BY_ID[definition.id]) {
+    throw new Error(`Cannot override built-in shortcut command: ${definition.id}`)
+  }
+
+  let effectiveDefault = definition.defaultBinding ? normalizeBinding(definition.defaultBinding) : null
+  if (effectiveDefault) {
+    const conflictsWithBrowser =
+      isReservedBrowserBinding(effectiveDefault, true) || isReservedBrowserBinding(effectiveDefault, false)
+    const conflictsWithExisting = getAllCommandDefinitions().some(existing =>
+      existing.id !== definition.id &&
+      existing.defaultBinding !== null &&
+      areBindingsEqual(existing.defaultBinding, effectiveDefault) &&
+      scopesCanConflict(existing.scope, definition.scope),
+    )
+    if (conflictsWithBrowser || conflictsWithExisting) {
+      effectiveDefault = null
+    }
+  }
+
+  const stored: CommandDefinition = {
+    ...definition,
+    defaultBinding: effectiveDefault,
+  }
+  dynamicCommands.set(definition.id, stored)
+  notifyRegistryListeners()
+
+  return () => {
+    if (dynamicCommands.get(definition.id) === stored) {
+      dynamicCommands.delete(definition.id)
+      notifyRegistryListeners()
+    }
+  }
+}
+
+export function unregisterDynamicCommand(id: CommandId): void {
+  if (!dynamicCommands.delete(id)) return
+  notifyRegistryListeners()
+}
+
+export function subscribeCommandRegistry(listener: () => void): () => void {
+  registryListeners.add(listener)
+  return () => {
+    registryListeners.delete(listener)
+  }
+}
+
+export function useCommandDefinitions(): readonly CommandDefinition[] {
+  return useSyncExternalStore(subscribeCommandRegistry, getAllCommandDefinitions, getAllCommandDefinitions)
+}

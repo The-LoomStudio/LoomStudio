@@ -128,7 +128,7 @@ Navigation Surface 可以注册多个入口，但同一宿主容器只展示当�
 
 - `direct`：直接挂载到 Host-owned Root，继承 Studio CSS Token；不是样式或 DOM 隔离；
 - `shadow`：Host 创建 open Shadow Root，并注入最小 box-sizing、字体和颜色桥接；提供样式边界，不提供恶意代码隔离；
-- `sandbox-iframe`：Host 创建 `sandbox="allow-scripts"` iframe，不授予 `allow-same-origin`。Extension iframe 使用受信任 Client Module 提供的 frame URL；Loom Script 在 srcdoc 内创建 Blob module，使用受限 CSP 与专用 `MessageChannel`。IFrame 不继承父 Document 的 CSS，Host 会随 Context 发送公共 Theme Token Snapshot，并在主题变化时发送 `loom:renderer-theme`。
+- `sandbox-iframe`：Host 创建 `sandbox="allow-scripts"` iframe，不授予 `allow-same-origin`。Extension iframe 使用受信任 Client Module 提供的 frame URL；Loom Script 在 srcdoc 内创建 Blob module，使用受限 CSP 与专用 `MessageChannel`。IFrame 不继承父 Document 的 CSS，Host 会随 Context 发送公共 Theme Token Snapshot，并在主题变化时发送 `loom:renderer-theme`；当模块声明了快捷键命令时，Host 亦在帧加载完成及键位变更后推送 `loom:renderer-shortcuts` 快照。
 
 三条 iframe 渲染路径复用 [`iframe-runtime`](../ui/iframe-runtime.md) 的生命周期、通信或尺寸模块。Extension iframe 后续导航会撤销通道，不重新发送 Context。Loom Script update 绑定到实际 UI Instance；不能把注册级 update 当作 sandbox 实例更新。
 
@@ -141,6 +141,7 @@ Client Module 当前可使用：
 ```text
 ctx.renderers.register/open/close/openStandalone
 ctx.commands.register
+ctx.shortcuts.get/list/subscribe
 ctx.composerTransforms.register
 ctx.records.list/get
 ctx.configs.list/get/upsert/subscribe
@@ -168,13 +169,14 @@ ctx.logger / ctx.signal / ctx.extension
 - 当前没有 Client State mutation、任意 Application RPC 或通用 Event Subscription。
 - `notifications.show` 需要 `ui.notify` 声明与用户授权，只允许有限流的站内纯文本；iframe 使用 `connectIframeContext()`，不会直接获得整个 Client Context。普通消息 HTML 不接入这条业务桥。
 - `composerTransforms.register` 需要 `composer.submitTransform` 声明；它只接收同步纯文本转换，不暴露 DOM、表单事件、附件内容或 Composer setter。
+- `shortcuts.get/list/subscribe` 为只读视图，仅返回当前 Module Manifest `contributes.commands` 中已声明命令的快捷键快照（含当前绑定、平台格式化按键数组与展示文案），并在模块 abort 时自动解除订阅。
 
 ## 6. Client Command 与 Action Placement
 
 Command 元数据与 Placement 静态声明在 Client Module Manifest：
 
 ```text
-contributes.commands[]
+contributes.commands[] -> id, title, shortcut? { default?, when?, allowInInput? }
 contributes.actions[] -> commandId + ClientActionSurface
 ```
 
@@ -187,7 +189,9 @@ extension.workbench.actions
 
 Host 在调用时从当前 Renderer Scope Snapshot 构造 `workspaceId`、可选 `timelineId`、可选 `agentSessionId` 与 `sourceSurface`，不向 Extension 暴露 DOM Event 或内部 Store。`when.active` 当前只支持 `timeline | agent-session`。
 
-运行时 Handler 只能注册当前 Module Manifest 已声明的 Command。未声明 Placement、Module disabled、按需激活失败、Handler 缺失和执行异常都会返回 typed failure；执行异常只影响当前 Command 并产生 Diagnostic，不会卸载整个 Studio Shell。
+扩展命令亦可仅通过 Manifest `shortcut` 声明接入全局快捷键系统（无需强制声明 UI Action Placement）：宿主经 `extension-shortcuts-bridge.ts` 将启用模块的命令注册为 `ext:<commandKey>`，默认键若与浏览器保留键、内置命令或已注册命令冲突则静默降级为未绑定；用户触发快捷键时，Host 以 `sourceSurface: 'shortcut'` 按需激活模块并投递脱敏后的 `shortcut: { binding, displayText, scope, repeat }` 上下文。引擎与设置页合同见 [`keyboard-shortcuts.md`](../ui/keyboard-shortcuts.md)。
+
+运行时 Handler 只能注册当前 Module Manifest 已声明的 Command。非快捷键入口未声明 Placement、Module disabled、按需激活失败、Handler 缺失和执行异常都会返回 typed failure；执行异常只影响当前 Command 并产生 Diagnostic，不会卸载整个 Studio Shell。
 
 Module reload 会释放旧 Handler，再由新 Instance 注册；Manifest Command 与 Placement 仍由 Catalog 保持可解释。Host 只渲染标题和受控图标集合，Extension 不能借 Action Placement 注入 JSX、HTML、CSS 或任意 SVG。
 

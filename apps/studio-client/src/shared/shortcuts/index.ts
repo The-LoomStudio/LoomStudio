@@ -1,5 +1,25 @@
-export type { CommandCategory, CommandDefinition, CommandId, ConflictInfo, KeyBinding, ShortcutScope } from './types.js'
-export { COMMAND_BY_ID, COMMAND_DEFINITIONS, SCOPE_PRIORITY } from './command-registry.js'
+export type {
+  BuiltInCommandId,
+  CommandCategory,
+  CommandDefinition,
+  CommandId,
+  CommandSource,
+  ConflictInfo,
+  KeyBinding,
+  ShortcutScope,
+} from './types.js'
+export {
+  COMMAND_BY_ID,
+  COMMAND_DEFINITIONS,
+  SCOPE_PRIORITY,
+  extensionShortcutCommandId,
+  getAllCommandDefinitions,
+  getCommandDefinition,
+  registerDynamicCommand,
+  subscribeCommandRegistry,
+  unregisterDynamicCommand,
+  useCommandDefinitions,
+} from './command-registry.js'
 export { formatCodeLabel, formatKeyBindingParts, formatKeyBindingText, isReservedBrowserBinding } from './format-shortcut.js'
 export {
   areBindingsEqual,

@@ -144,6 +144,7 @@ export const messages = {
   'shortcuts.group.narrative': '叙事与输入',
   'shortcuts.group.workspace': '工作区',
   'shortcuts.group.editor': '编辑与检视',
+  'shortcuts.group.extensions': '扩展',
   'shortcuts.scope.global': '全局',
   'shortcuts.scope.narrative': '叙事画布',
   'shortcuts.scope.composer': '主输入框',

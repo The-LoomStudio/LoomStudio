@@ -1,5 +1,5 @@
 import { dispatchCommand, hasRegisteredHandler } from './command-bus.js'
-import { COMMAND_DEFINITIONS, SCOPE_PRIORITY } from './command-registry.js'
+import { getAllCommandDefinitions, SCOPE_PRIORITY } from './command-registry.js'
 import { resolveBinding, useKeymapStore } from './keymap-store.js'
 import { isMacPlatform } from './platform.js'
 import type { CommandDefinition, KeyBinding, ShortcutScope } from './types.js'
@@ -151,11 +151,12 @@ export function handleGlobalKeyDown(event: KeyboardEvent, isMac = isMacPlatform(
 
   // Collect matching commands with active scope and registered handlers, sorted by scope priority desc
   const candidates: CommandDefinition[] = []
-  for (const def of COMMAND_DEFINITIONS) {
+  for (const def of getAllCommandDefinitions()) {
     if (!hasRegisteredHandler(def.id)) continue
     if (modalOpen && !def.allowInModal && def.scope !== 'modal') continue
     if (editable && !def.allowInInput) continue
     if (!isScopeActive(def.scope, state.scopeCounts, event.target)) continue
+    if (def.when && !def.when()) continue
 
     const isCustomized = Object.prototype.hasOwnProperty.call(state.overrides, def.id)
     const resolved = resolveBinding(def.id, state.overrides)

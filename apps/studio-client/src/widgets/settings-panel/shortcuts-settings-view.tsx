@@ -7,14 +7,14 @@ import { useAppearanceStore } from '../../shared/studio-shell/appearance-store.j
 import {
   areBindingsEqual,
   BindingKbd,
-  COMMAND_BY_ID,
-  COMMAND_DEFINITIONS,
   findConflicts,
   formatKeyBindingText,
+  getCommandDefinition,
   isCommandCustomized,
   isMacPlatform,
   isReservedBrowserBinding,
   resolveBinding,
+  useCommandDefinitions,
   useKeymapStore,
   type CommandCategory,
   type CommandDefinition,
@@ -26,13 +26,25 @@ import {
 import { captureEventToBinding, isImeComposing } from '../../shared/shortcuts/shortcuts-engine.js'
 import styles from './shortcuts-settings-view.module.scss'
 
-const CATEGORY_ORDER: readonly CommandCategory[] = ['global', 'narrative', 'workspace', 'editor']
+const CATEGORY_ORDER: readonly CommandCategory[] = ['global', 'narrative', 'workspace', 'editor', 'extensions']
 
 const CATEGORY_LABEL_KEY: Record<CommandCategory, MessageKey> = {
   global: 'shortcuts.group.global',
   narrative: 'shortcuts.group.narrative',
   workspace: 'shortcuts.group.workspace',
   editor: 'shortcuts.group.editor',
+  extensions: 'shortcuts.group.extensions',
+}
+
+function readCommandLabel(def: CommandDefinition | undefined, t: Translator): string {
+  if (!def) return ''
+  if (def.labelKey) return t(def.labelKey)
+  return def.label ?? def.id
+}
+
+function readCommandDescription(def: CommandDefinition, t: Translator): string {
+  if (def.descriptionKey) return t(def.descriptionKey)
+  return def.description ?? ''
 }
 
 const SCOPE_LABEL_KEY: Record<ShortcutScope, MessageKey> = {
@@ -57,6 +69,7 @@ export function ShortcutsSettingsView(props: { t: Translator }) {
   const isMac = useMemo(() => isMacPlatform(), [])
   const sendShortcut = useAppearanceStore(state => state.sendShortcut)
   const setSendShortcut = useAppearanceStore(state => state.setSendShortcut)
+  const commandDefinitions = useCommandDefinitions()
 
   const overrides = useKeymapStore(state => state.overrides)
   const setRecording = useKeymapStore(state => state.setRecording)
@@ -123,7 +136,7 @@ export function ShortcutsSettingsView(props: { t: Translator }) {
       const conflicts = findConflicts(captured, recordingCommandId, useKeymapStore.getState().overrides)
       if (conflicts.length > 0) {
         // If conflicting with a readonly system command (e.g. Escape), block replacement cleanly
-        if (conflicts.some(item => COMMAND_BY_ID[item.commandId].readonly)) {
+        if (conflicts.some(item => getCommandDefinition(item.commandId)?.readonly)) {
           setReservedWarningFor(recordingCommandId)
           return
         }
@@ -168,7 +181,7 @@ export function ShortcutsSettingsView(props: { t: Translator }) {
     const normalizedQuery = query.trim().toLowerCase()
     const grouped = new Map<CommandCategory, CommandDefinition[]>()
 
-    for (const def of COMMAND_DEFINITIONS) {
+    for (const def of commandDefinitions) {
       const binding = resolveBinding(def.id, overrides)
 
       if (reverseLookupBinding) {
@@ -176,13 +189,15 @@ export function ShortcutsSettingsView(props: { t: Translator }) {
       }
 
       if (normalizedQuery) {
-        const label = t(def.labelKey).toLowerCase()
-        const desc = def.descriptionKey ? t(def.descriptionKey).toLowerCase() : ''
+        const label = readCommandLabel(def, t).toLowerCase()
+        const desc = readCommandDescription(def, t).toLowerCase()
+        const groupLabel = def.groupLabel?.toLowerCase() ?? ''
         const scopeLabel = t(SCOPE_LABEL_KEY[def.scope]).toLowerCase()
         const keyText = formatKeyBindingText(binding, isMac).toLowerCase()
         if (
           !label.includes(normalizedQuery) &&
           !desc.includes(normalizedQuery) &&
+          !groupLabel.includes(normalizedQuery) &&
           !scopeLabel.includes(normalizedQuery) &&
           !keyText.includes(normalizedQuery)
         ) {
@@ -198,7 +213,7 @@ export function ShortcutsSettingsView(props: { t: Translator }) {
     return CATEGORY_ORDER
       .map(category => ({ category, items: grouped.get(category) ?? [] }))
       .filter(section => section.items.length > 0)
-  }, [query, reverseLookupBinding, overrides, t, isMac])
+  }, [commandDefinitions, query, reverseLookupBinding, overrides, t, isMac])
 
   async function handleResetAll() {
     const approved = await confirm({
@@ -341,14 +356,17 @@ export function ShortcutsSettingsView(props: { t: Translator }) {
                       <div className={styles.row} data-recording={isRecording || undefined}>
                         <div className={styles.rowInfo}>
                           <div className={styles.rowHeading}>
-                            <span className={styles.rowLabel}>{t(def.labelKey)}</span>
+                            <span className={styles.rowLabel}>{readCommandLabel(def, t)}</span>
+                            {def.groupLabel ? (
+                              <span className={styles.scopeBadge}>{def.groupLabel}</span>
+                            ) : null}
                             {def.scope !== 'global' ? (
                               <span className={styles.scopeBadge}>{t(SCOPE_LABEL_KEY[def.scope])}</span>
                             ) : null}
                             {customized ? <span className={styles.modifiedDot} aria-hidden="true" /> : null}
                           </div>
-                          {def.descriptionKey ? (
-                            <p className={styles.rowDesc}>{t(def.descriptionKey)}</p>
+                          {readCommandDescription(def, t) ? (
+                            <p className={styles.rowDesc}>{readCommandDescription(def, t)}</p>
                           ) : null}
                         </div>
 
@@ -414,7 +432,7 @@ export function ShortcutsSettingsView(props: { t: Translator }) {
                             <BindingKbd binding={conflict.binding} isMac={isMac} size="sm" />
                             <span>
                               {t('shortcuts.conflictMessage', {
-                                command: conflict.conflicts.map(c => t(COMMAND_BY_ID[c.commandId].labelKey)).join('、'),
+                                command: conflict.conflicts.map(c => readCommandLabel(getCommandDefinition(c.commandId), t) || c.commandId).join('、'),
                               })}
                             </span>
                           </div>

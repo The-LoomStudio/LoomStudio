@@ -146,6 +146,7 @@ export const messages = {
   'shortcuts.group.narrative': 'ストーリーと入力',
   'shortcuts.group.workspace': 'ワークスペース',
   'shortcuts.group.editor': 'エディターとインスペクター',
+  'shortcuts.group.extensions': '拡張機能',
   'shortcuts.scope.global': 'グローバル',
   'shortcuts.scope.narrative': 'ストーリー画面',
   'shortcuts.scope.composer': '入力欄',

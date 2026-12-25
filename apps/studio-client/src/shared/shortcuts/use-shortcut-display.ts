@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useCommandDefinitions } from './command-registry.js'
 import { formatKeyBindingParts, formatKeyBindingText } from './format-shortcut.js'
 import { resolveBinding, useKeymapStore } from './keymap-store.js'
 import { isMacPlatform } from './platform.js'
@@ -7,7 +8,8 @@ import type { CommandId, KeyBinding } from './types.js'
 
 export function useShortcutBinding(commandId: CommandId): KeyBinding | null {
   const overrides = useKeymapStore(state => state.overrides)
-  return useMemo(() => resolveBinding(commandId, overrides), [commandId, overrides])
+  const definitions = useCommandDefinitions()
+  return useMemo(() => resolveBinding(commandId, overrides), [commandId, overrides, definitions])
 }
 
 export function useShortcutParts(commandId: CommandId): { parts: string[]; isMac: boolean; enabled: boolean } {

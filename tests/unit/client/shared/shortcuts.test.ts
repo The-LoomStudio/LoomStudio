@@ -2,15 +2,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   COMMAND_BY_ID,
+  extensionShortcutCommandId,
   findConflicts,
   formatKeyBindingParts,
   formatKeyBindingText,
+  getCommandDefinition,
   isCommandCustomized,
   isReservedBrowserBinding,
   registerCommandHandler,
+  registerDynamicCommand,
   resolveBinding,
   useKeymapStore,
 } from '../../../../apps/studio-client/src/shared/shortcuts/index.js'
+import { createClientRendererHost } from '../../../../apps/studio-client/src/shared/extension-renderer-runtime/client-renderer-host.js'
+import { createClientExtensionHost, type ClientExtensionDataApi, type ManagedClientExtensionPackage } from '../../../../apps/studio-client/src/features/extension-renderers/model/client-extension-host.js'
+import { createExtensionShortcutsBridge, syncExtensionShortcutCommands } from '../../../../apps/studio-client/src/features/extension-renderers/model/extension-shortcuts-bridge.js'
+import type { ClientCommandInvocationContext, ClientShortcutSnapshot } from '@loom-studio/extension-sdk'
 import {
   captureEventToBinding,
   handleGlobalKeyDown,
@@ -319,5 +326,178 @@ describe('shortcuts runtime dispatch & scope priority', () => {
       closedAlertDialog.remove()
       tree.remove()
     }
+  })
+})
+
+describe('dynamic & extension shortcuts extensibility', () => {
+  const cleanups: Array<() => void> = []
+
+  beforeEach(() => {
+    useKeymapStore.getState().resetAll()
+    useKeymapStore.getState().setRecording(false)
+  })
+
+  afterEach(() => {
+    while (cleanups.length > 0) {
+      cleanups.pop()?.()
+    }
+    useKeymapStore.setState({ scopeCounts: {}, recording: false })
+  })
+
+  it('degrades conflicting dynamic default bindings to null while keeping non-conflicting ones active', () => {
+    const reservedId = extensionShortcutCommandId('demo/mod/reserved')
+    const coreConflictId = extensionShortcutCommandId('demo/mod/core-conflict')
+    const firstExtId = extensionShortcutCommandId('demo/mod/first')
+    const secondExtId = extensionShortcutCommandId('demo/mod/second')
+
+    cleanups.push(registerDynamicCommand({
+      id: reservedId,
+      category: 'extensions',
+      scope: 'global',
+      label: 'Reserved',
+      defaultBinding: { code: 'KeyW', mod: true },
+    }))
+    cleanups.push(registerDynamicCommand({
+      id: coreConflictId,
+      category: 'extensions',
+      scope: 'global',
+      label: 'Core Conflict',
+      defaultBinding: { code: 'KeyK', mod: true },
+    }))
+    cleanups.push(registerDynamicCommand({
+      id: firstExtId,
+      category: 'extensions',
+      scope: 'global',
+      label: 'First Ext',
+      defaultBinding: { code: 'KeyJ', mod: true, shift: true },
+    }))
+    cleanups.push(registerDynamicCommand({
+      id: secondExtId,
+      category: 'extensions',
+      scope: 'global',
+      label: 'Second Ext',
+      defaultBinding: { code: 'KeyJ', mod: true, shift: true },
+    }))
+
+    expect(getCommandDefinition(reservedId)?.defaultBinding).toBeNull()
+    expect(getCommandDefinition(coreConflictId)?.defaultBinding).toBeNull()
+    expect(getCommandDefinition(firstExtId)?.defaultBinding).toEqual({ code: 'KeyJ', mod: true, shift: true })
+    expect(getCommandDefinition(secondExtId)?.defaultBinding).toBeNull()
+  })
+
+  it('respects synchronous when() guards on dynamic commands', () => {
+    let enabled = false
+    const cmdId = extensionShortcutCommandId('demo/mod/guarded')
+    const spy = vi.fn()
+
+    cleanups.push(registerDynamicCommand({
+      id: cmdId,
+      category: 'extensions',
+      scope: 'global',
+      label: 'Guarded',
+      defaultBinding: { code: 'KeyU', mod: true, shift: true },
+      when: () => enabled,
+    }))
+    cleanups.push(registerCommandHandler(cmdId, spy))
+
+    expect(handleGlobalKeyDown(createKeyEvent({ code: 'KeyU', metaKey: true, shiftKey: true }), true)).toBe(false)
+    expect(spy).not.toHaveBeenCalled()
+
+    enabled = true
+    expect(handleGlobalKeyDown(createKeyEvent({ code: 'KeyU', metaKey: true, shiftKey: true }), true)).toBe(true)
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('delivers sanitized shortcut trigger context and reactive ctx.shortcuts snapshots to client extensions', async () => {
+    const rendererHost = createClientRendererHost()
+    rendererHost.setScopeSnapshot({ workspace: 'workspace', timelineId: 'tl-1', branchId: 'br-1' })
+
+    const receivedContexts: ClientCommandInvocationContext[] = []
+    const subscriptionUpdates: ClientShortcutSnapshot[][] = []
+    let initialSnapshot: ClientShortcutSnapshot | null = null
+    let initialList: ClientShortcutSnapshot[] = []
+    let unknownSnapshot: ClientShortcutSnapshot | null = null
+
+    const pkg: ManagedClientExtensionPackage = {
+      packageId: 'acme.dice',
+      version: '1.0.0',
+      displayName: 'Acme Dice',
+      available: true,
+      modules: [
+        {
+          moduleId: 'dice-client',
+          runtimeKind: 'client',
+          entryUrl: '/extensions/acme.dice/1.0.0/client.js',
+          desired: { enabled: true },
+          contributions: {
+            commands: [
+              {
+                id: 'roll-dice',
+                title: 'Roll Dice',
+                shortcut: {
+                  default: { code: 'KeyM', mod: true, shift: true },
+                  when: 'global',
+                },
+              },
+            ],
+          },
+        },
+      ],
+    }
+
+    const stubData = {} as unknown as ClientExtensionDataApi
+    const host = createClientExtensionHost({
+      rendererHost,
+      data: stubData,
+      shortcuts: createExtensionShortcutsBridge(),
+      loadModule: async () => ({
+        activate: ctx => {
+          initialSnapshot = ctx.shortcuts.get('roll-dice')
+          unknownSnapshot = ctx.shortcuts.get('not-declared')
+          initialList = ctx.shortcuts.list()
+          ctx.shortcuts.subscribe(next => {
+            subscriptionUpdates.push(next)
+          })
+          ctx.commands.register('roll-dice', invocation => {
+            receivedContexts.push(invocation)
+          })
+        },
+      }),
+    })
+    cleanups.push(() => { void host.dispose() })
+
+    await host.reconcile([pkg])
+    cleanups.push(syncExtensionShortcutCommands({ packages: [pkg], host }))
+
+    // Trigger via keyboard shortcut without any UI action placement
+    const keyEvent = createKeyEvent({ code: 'KeyM', metaKey: true, shiftKey: true })
+    expect(handleGlobalKeyDown(keyEvent, true)).toBe(true)
+    expect(keyEvent.defaultPrevented).toBe(true)
+
+    // Wait for async executeCommand (which lazy-activates the module and invokes handler)
+    await vi.waitFor(() => {
+      expect(receivedContexts).toHaveLength(1)
+    })
+
+    const invocation = receivedContexts[0]!
+    expect(invocation.sourceSurface).toBe('shortcut')
+    expect(invocation.timelineId).toBe('tl-1')
+    expect(invocation.shortcut).toBeDefined()
+    expect(invocation.shortcut?.binding).toEqual({ code: 'KeyM', mod: true, shift: true })
+    expect(invocation.shortcut?.scope).toBe('global')
+    expect(invocation.shortcut?.repeat).toBe(false)
+    expect('target' in (invocation.shortcut ?? {})).toBe(false)
+
+    expect(unknownSnapshot).toBeNull()
+    expect(initialSnapshot?.commandId).toBe('roll-dice')
+    expect(initialSnapshot?.binding).toEqual({ code: 'KeyM', mod: true, shift: true })
+    expect(initialList).toHaveLength(1)
+
+    // Rebinding in keymap store pushes updated snapshot to ctx.shortcuts.subscribe
+    const shortcutId = extensionShortcutCommandId('acme.dice/dice-client/roll-dice')
+    useKeymapStore.getState().setBinding(shortcutId, { code: 'KeyL', mod: true, shift: true })
+
+    expect(subscriptionUpdates).toHaveLength(1)
+    expect(subscriptionUpdates[0]?.[0]?.binding).toEqual({ code: 'KeyL', mod: true, shift: true })
   })
 })

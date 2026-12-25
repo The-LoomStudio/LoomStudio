@@ -9,6 +9,7 @@ import type { StudioApi } from '../../../shared/api/studio-api.js'
 import { invalidateCardMedia } from '../../../shared/lib/card-media.js'
 import { createClientExtensionHost, type ClientExtensionDataApi, type ClientTimelineParticipation } from './client-extension-host.js'
 import type { ComposerSubmitTransformRegistry } from './composer-submit-transform-registry.js'
+import { createExtensionShortcutsBridge, syncExtensionShortcutCommands } from './extension-shortcuts-bridge.js'
 import type { ClientRendererHost } from '../../../shared/extension-renderer-runtime/client-renderer-host.js'
 import { createRendererSessionHost } from './renderer-session.js'
 import { migrateOfficialBackground } from './resolve-background.js'
@@ -71,6 +72,7 @@ export function useClientExtensionRuntime(input: {
     dismissNotification: input.dismissNotification,
     clearOwnerNotifications: input.clearOwnerNotifications,
     composerTransforms: input.composerTransforms,
+    shortcuts: createExtensionShortcutsBridge(),
   }), [data, input.rendererHost, input.logger, input.clientLogs, input.notify, input.dismissNotification, input.clearOwnerNotifications, input.composerTransforms, sessionHost, setAppearanceBackground, setScopedBackground, clearScopedBackground])
   const [packages, setPackages] = useState<ManagedExtensionPackage[]>([])
   const [cardPackages, setCardPackages] = useState<ManagedExtensionPackage[]>([])
@@ -81,6 +83,13 @@ export function useClientExtensionRuntime(input: {
   const [configRevision, setConfigRevision] = useState(0)
   const [, setBackgroundRevision] = useState(0)
   useEffect(() => host.subscribe(() => setBackgroundRevision(revision => revision + 1)), [host])
+  useEffect(() => syncExtensionShortcutCommands({
+    packages: [...packages, ...cardPackages],
+    host,
+    onExecutionFailure: (title, message) => {
+      input.notify('studio:shortcuts', { level: 'error', message: `${title}: ${message}` })
+    },
+  }), [packages, cardPackages, host, input.notify])
   const lifecycle = useRef<{ host: typeof host; signal: AbortSignal } | null>(null)
   const globalPackages = useRef<ManagedExtensionPackage[]>([])
   const currentPackages = useRef<ManagedExtensionPackage[]>([])

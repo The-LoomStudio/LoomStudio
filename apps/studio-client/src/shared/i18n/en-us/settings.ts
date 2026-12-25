@@ -146,6 +146,7 @@ export const messages = {
   'shortcuts.group.narrative': 'Story & input',
   'shortcuts.group.workspace': 'Workspace',
   'shortcuts.group.editor': 'Editor & inspector',
+  'shortcuts.group.extensions': 'Extensions',
   'shortcuts.scope.global': 'Global',
   'shortcuts.scope.narrative': 'Story canvas',
   'shortcuts.scope.composer': 'Composer',

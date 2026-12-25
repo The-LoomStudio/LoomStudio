@@ -39,7 +39,7 @@ import { useClientExtensionRuntime } from '../features/extension-renderers/model
 import { createComposerSubmitTransformRegistry } from '../features/extension-renderers/model/composer-submit-transform-registry.js'
 import { OfficialExtensionSetup } from '../features/extension-renderers/ui/remote-extension-install.js'
 import { resolveBackground } from '../features/extension-renderers/model/resolve-background.js'
-import { listClientActions } from '../features/extension-renderers/model/client-actions.js'
+import { clientCommandKey, listClientActions } from '../features/extension-renderers/model/client-actions.js'
 import { ClientActionIcon } from '../features/extension-renderers/ui/client-action-icon.js'
 import { type LoomScriptInputProjection, type LoomScriptRendererContribution } from '../features/loom-scripts/runtime/index.js'
 import { useScriptRuntime } from '../features/loom-scripts/model/use-script-runtime.js'
@@ -48,7 +48,7 @@ import type { ClientRendererScope } from '../shared/extension-renderer-runtime/c
 import { toast } from 'sonner'
 import { NotificationToaster } from '../shared/ui/notification-toaster/notification-toaster.js'
 import { ConfirmDialogHost } from '../shared/ui/confirm-dialog/index.js'
-import { ShortcutsRuntimeHost, useCommandHandler } from '../shared/shortcuts/index.js'
+import { extensionShortcutCommandId, ShortcutKbd, ShortcutsRuntimeHost, useCommandHandler } from '../shared/shortcuts/index.js'
 import { ConversationMessageAction } from '../shared/ui/conversation-message-chrome/conversation-message-chrome.js'
 import type { NarrativeNode } from '../entities/index.js'
 import type { StudioApi } from '../shared/api/studio-api.js'
@@ -470,6 +470,7 @@ export function App(props: {
     id: action.key,
     label: action.command.title,
     ...(action.command.icon ? { icon: <ClientActionIcon name={action.command.icon} /> } : {}),
+    shortcut: <ShortcutKbd commandId={extensionShortcutCommandId(clientCommandKey(action.packageId, action.moduleId, action.command.id, action.target))} />,
     onSelect: () => {
       void clientExtensions.host.executeCommand({
         packageId: action.packageId,

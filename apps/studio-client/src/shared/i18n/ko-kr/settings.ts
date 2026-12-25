@@ -146,6 +146,7 @@ export const messages = {
   'shortcuts.group.narrative': '스토리 및 입력',
   'shortcuts.group.workspace': '작업 공간',
   'shortcuts.group.editor': '편집기 및 인스펙터',
+  'shortcuts.group.extensions': '확장',
   'shortcuts.scope.global': '전역',
   'shortcuts.scope.narrative': '스토리 캔버스',
   'shortcuts.scope.composer': '입력창',
