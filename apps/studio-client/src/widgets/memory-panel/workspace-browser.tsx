@@ -186,7 +186,7 @@ export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange, t: 
           {busy && <p role="status" className={styles.hint}>{t('workspace.processing')}</p>}
           {orphanDrafts.map(([key, cached]) => <details key={key} className={styles.recovered}><summary>{t('workspace.orphanDraft')}</summary><textarea aria-label={t('workspace.orphanDraftAria')} readOnly value={cached.text} rows={6} /><Button size="small" onClick={() => {
             void (async () => {
-              if (!await confirm({ title: t('workspace.discardDraft'), message: t('workspace.discardDraftConfirm'), danger: true })) return
+              if (!await confirm({ title: t('workspace.discardDraft'), message: t('workspace.discardDraftConfirm'), confirmText: t('workspace.discardDraft'), danger: true })) return
               discardOrphanDraft(key)
             })()
           }}>{t('workspace.discardDraft')}</Button></details>)}

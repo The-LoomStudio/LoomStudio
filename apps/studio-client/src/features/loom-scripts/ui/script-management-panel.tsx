@@ -396,7 +396,7 @@ export function ScriptManagementPanel(props: {
   }
   async function deleteScript() {
     if (!draft?.script || !props.api.remove || !await canReplaceDraft()) return
-    if (!await confirm({ title: props.t('scripts.deleteTitle'), message: props.t('scripts.deleteConfirm', { name: draft.script.name }), danger: true })) return
+    if (!await confirm({ title: props.t('scripts.deleteTitle'), message: props.t('scripts.deleteConfirm', { name: draft.script.name }), confirmText: props.t('common.confirmDelete'), danger: true })) return
     const script = draft.script
     await run(async () => { await props.api.remove!({ scriptDocumentId: script.id }); setDraft(undefined); setMobilePane('master'); await load(); props.onScriptsChanged() })
   }

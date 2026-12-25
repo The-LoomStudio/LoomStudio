@@ -301,6 +301,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
                         message: props.t('sessions.confirmDeleteSession', {
                           title: props.session.title ?? props.t('sessions.untitledAgentSession'),
                         }),
+                        confirmText: props.t('common.confirmDelete'),
                         danger: true,
                       })) {
                         props.onDeleteSession?.(props.session.id)

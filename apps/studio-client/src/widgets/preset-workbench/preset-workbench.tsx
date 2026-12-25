@@ -227,7 +227,7 @@ export function PresetWorkbench(props: PresetWorkbenchProps) {
         onExportPreset={id => { void configureOperation(() => props.onExportResource(id)).catch(() => undefined) }}
         onDeletePreset={preset => {
           void (async () => {
-            if (await confirm({ title: props.t('preset.workbench.deletePreset'), message: props.t('preset.workbench.deleteConfirm', { name: preset.rootNode.label }), danger: true })) {
+            if (await confirm({ title: props.t('preset.workbench.deletePreset'), message: props.t('preset.workbench.deleteConfirm', { name: preset.rootNode.label }), confirmText: props.t('common.confirmDelete'), danger: true })) {
               void configureOperation(() => props.onDeleteResource(preset.id)).catch(() => undefined)
             }
           })()
@@ -240,7 +240,7 @@ export function PresetWorkbench(props: PresetWorkbenchProps) {
         <IconButton aria-label={props.t('preset.workbench.exportPreset')} size="small" onClick={() => { void configureOperation(() => props.onExportResource(configured.id)).catch(() => undefined) }}><Download size={16} /></IconButton>
         <IconButton aria-label={props.t('preset.workbench.deletePreset')} size="small" variant="danger" onClick={() => {
           void (async () => {
-            if (!await confirm({ title: props.t('preset.workbench.deletePreset'), message: props.t('preset.workbench.deleteConfirm', { name: configured.rootNode.label }), danger: true })) return
+            if (!await confirm({ title: props.t('preset.workbench.deletePreset'), message: props.t('preset.workbench.deleteConfirm', { name: configured.rootNode.label }), confirmText: props.t('common.confirmDelete'), danger: true })) return
             void configureOperation(() => props.onDeleteResource(configured.id)).then(() => setConfigurationId(undefined)).catch(() => undefined)
           })()
         }}><Trash2 size={16} /></IconButton>

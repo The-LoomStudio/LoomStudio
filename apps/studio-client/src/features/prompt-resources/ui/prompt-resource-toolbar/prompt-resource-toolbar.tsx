@@ -95,7 +95,7 @@ export function PromptResourceToolbar(props: PromptResourceToolbarProps) {
             disabled={savingDraft}
             onClick={() => {
               void (async () => {
-                if (await confirm({ title: props.t('context.discardDraft'), message: props.t('context.discardDraftConfirm'), danger: true })) {
+                if (await confirm({ title: props.t('context.discardDraft'), message: props.t('context.discardDraftConfirm'), confirmText: props.t('context.discardDraft'), danger: true })) {
                   props.onDiscardDraft(selected.id)
                 }
               })()
