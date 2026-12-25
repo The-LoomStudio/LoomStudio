@@ -68,10 +68,10 @@ export function ConfirmDialogHost() {
       onClose={() => resolve?.(false)}
       actions={
         <>
-          <Button variant="ghost" onClick={() => resolve?.(false)}>
+          <Button variant="ghost" autoFocus={danger} onClick={() => resolve?.(false)}>
             {cancelText}
           </Button>
-          <Button variant={danger ? 'danger' : 'default'} onClick={() => resolve?.(true)}>
+          <Button variant={danger ? 'danger' : 'default'} autoFocus={!danger} onClick={() => resolve?.(true)}>
             {confirmText}
           </Button>
         </>

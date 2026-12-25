@@ -308,7 +308,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
                     })()
                   }}
                 >
-                  {props.t('sessions.delete')}
+                  {`${props.t('sessions.delete')}…`}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

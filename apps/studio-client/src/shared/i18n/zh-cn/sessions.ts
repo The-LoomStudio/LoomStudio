@@ -17,7 +17,7 @@ export const messages = {
   'sessions.presetUnavailable': '预设不可用',
   'sessions.timelineUnavailable': '故事不可用',
 
-  'sessions.searchPlaceholder': '搜索时间线、角色或会话...',
+  'sessions.searchPlaceholder': '搜索时间线、角色或会话…',
   'sessions.selectTimelineNamed': '选择时间线 {{name}}',
   'sessions.selectSessionNamed': '选择会话 {{name}}',
   'sessions.expandRelated': '展开关联会话',
@@ -44,7 +44,7 @@ export const messages = {
   'sessions.retryImported': '刷新并打开已导入的时间线',
   'sessions.importTimeline': '导入时间线',
   'sessions.importChat': '导入 SillyTavern 会话',
-  'sessions.previewLoading': '正在读取预览...',
+  'sessions.previewLoading': '正在读取预览…',
   'sessions.retryPreview': '重试预览',
   'timeline.anchorUnavailable': '指定消息在当前分支中不可用。',
   'timeline.anchorLoadFailed': '无法加载指定消息，请重试加载更早的消息。',

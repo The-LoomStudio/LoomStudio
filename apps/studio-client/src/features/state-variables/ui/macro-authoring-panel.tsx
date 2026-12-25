@@ -344,21 +344,25 @@ export function MacroAuthoringExplorer(props: { controller: MacroAuthoringContro
               const sourceId = node.id.split(':')[1]!
               const source = controller.sources.find(s => s.id === sourceId)
               if (source?.readonly) return null
+              const isDirty = controller.dirtySources[sourceId] ?? false
               return (
-                <button
-                  aria-label={t('macroAuthoring.add')}
-                  className={styles.navAddBtn}
-                  type="button"
-                  onClick={event => {
-                    event.stopPropagation()
-                    if (!expandedIds.includes(node.id)) setExpandedIds([...expandedIds, node.id])
-                    setQuery('')
-                    controller.addRow(sourceId)
-                    props.onAdd?.()
-                  }}
-                >
-                  <Plus aria-hidden="true" size={13} />
-                </button>
+                <span className={styles.navFolderTrailing}>
+                  {isDirty ? <span className={styles.navDirtyDot} title="有未保存修改" aria-label="有未保存修改" /> : null}
+                  <button
+                    aria-label={t('macroAuthoring.add')}
+                    className={styles.navAddBtn}
+                    type="button"
+                    onClick={event => {
+                      event.stopPropagation()
+                      if (!expandedIds.includes(node.id)) setExpandedIds([...expandedIds, node.id])
+                      setQuery('')
+                      controller.addRow(sourceId)
+                      props.onAdd?.()
+                    }}
+                  >
+                    <Plus aria-hidden="true" size={13} />
+                  </button>
+                </span>
               )
             }
             return null

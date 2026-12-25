@@ -288,6 +288,7 @@ export function SettingsPanel(props: {
                   min={13}
                   max={24}
                   step={1}
+                  defaultValue={APPEARANCE_DEFAULTS.narrativeFontSize}
                   value={narrativeFontSize ?? 15}
                   formatValue={v => `${v}px`}
                   onValueChange={val => setNarrativeFontSize(val)}
@@ -298,6 +299,7 @@ export function SettingsPanel(props: {
                   min={1.3}
                   max={2.2}
                   step={0.05}
+                  defaultValue={APPEARANCE_DEFAULTS.narrativeLineHeight}
                   value={narrativeLineHeight ?? 1.75}
                   formatValue={v => v.toFixed(2)}
                   onValueChange={val => setNarrativeLineHeight(Number(val.toFixed(2)))}
@@ -608,6 +610,7 @@ export function SettingsPanel(props: {
                       min={80}
                       max={125}
                       step={5}
+                      defaultValue={100}
                       value={uiScaleOverridden ? props.uiScale : computedAppearance.uiScale}
                       formatValue={v => `${v}%`}
                       onValueChange={val => props.onChangeUiScale(val)}
@@ -627,6 +630,7 @@ export function SettingsPanel(props: {
                       min={540}
                       max={1120}
                       step={20}
+                      defaultValue={APPEARANCE_DEFAULTS.canvasWidth}
                       value={explicitOverrides.canvasWidth ? previewCanvasWidth : computedAppearance.canvasWidth}
                       formatValue={v => `${v}px`}
                       onValueChange={val => setPreviewCanvasWidth(val)}
@@ -667,6 +671,7 @@ export function SettingsPanel(props: {
                           min={0}
                           max={50}
                           step={1}
+                          defaultValue={5}
                           value={narrativeOverscan}
                           formatValue={v => `${v}`}
                           onValueChange={val => setNarrativeOverscan(val)}

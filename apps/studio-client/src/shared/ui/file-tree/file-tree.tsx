@@ -78,6 +78,8 @@ export function FileTree(props: FileTreeProps) {
   const draggedIdRef = useRef<string | undefined>(undefined)
   const draggedElementRef = useRef<HTMLElement | undefined>(undefined)
   const dragOverRef = useRef<{ element: HTMLElement; position: 'before' | 'inside' | 'after' } | undefined>(undefined)
+  const springLoadTimerRef = useRef<{ id: string; timer: ReturnType<typeof setTimeout> } | undefined>(undefined)
+  const toggleExpandRef = useRef<(id: string) => void>(() => {})
   const stopDragScrollRef = useRef<(() => void) | undefined>(undefined)
   const treeRef = useRef<HTMLDivElement>(null)
   const virtualContentRef = useRef<HTMLDivElement>(null)
@@ -215,6 +217,7 @@ export function FileTree(props: FileTreeProps) {
   useEffect(() => () => {
     for (const animation of virtualAnimationsRef.current.values()) animation.cancel()
     stopDragScrollRef.current?.()
+    if (springLoadTimerRef.current) clearTimeout(springLoadTimerRef.current.timer)
   }, [])
 
   function toggleExpand(id: string) {
@@ -229,6 +232,7 @@ export function FileTree(props: FileTreeProps) {
     else next.add(id)
     props.onExpandedIdsChange([...next])
   }
+  toggleExpandRef.current = toggleExpand
 
   function focusNode(id: string | undefined, align: 'auto' | 'center' = 'auto') {
     if (!id) return
@@ -288,6 +292,17 @@ export function FileTree(props: FileTreeProps) {
   function handleDragStart(event: DragEvent<HTMLElement>, node: FileTreeNode) {
     event.dataTransfer.effectAllowed = 'move'
     event.dataTransfer.setData('text/plain', node.id)
+    if (typeof document !== 'undefined' && typeof event.dataTransfer.setDragImage === 'function') {
+      const ghost = document.createElement('div')
+      ghost.className = 'loom-drag-ghost'
+      const label = document.createElement('span')
+      label.className = 'loom-drag-ghost__label'
+      label.textContent = props.formatLabel ? props.formatLabel(node) : node.label
+      ghost.appendChild(label)
+      document.body.appendChild(ghost)
+      event.dataTransfer.setDragImage(ghost, 14, 14)
+      requestAnimationFrame(() => ghost.remove())
+    }
     draggedIdRef.current = node.id
     draggedElementRef.current = event.currentTarget.closest<HTMLElement>('[data-file-tree-node-id]') ?? undefined
     draggedElementRef.current?.classList.add(styles.dragging)
@@ -374,7 +389,14 @@ export function FileTree(props: FileTreeProps) {
     return (props.canDrop?.(sourceId, target.id, position) ?? true) ? position : undefined
   }
 
+  function clearSpringLoadTimer() {
+    if (!springLoadTimerRef.current) return
+    clearTimeout(springLoadTimerRef.current.timer)
+    springLoadTimerRef.current = undefined
+  }
+
   function clearDragOverHighlight() {
+    clearSpringLoadTimer()
     const current = dragOverRef.current
     if (!current) return
     current.element.classList.remove(styles.dragOver, styles.dragOverBefore, styles.dragOverAfter)
@@ -407,6 +429,21 @@ export function FileTree(props: FileTreeProps) {
     event.preventDefault()
     event.dataTransfer.dropEffect = 'move'
     paintDragOver(event.currentTarget, position)
+    if (position === 'inside' && node.children !== undefined && !node.isSection && !expandedIds.has(node.id)) {
+      if (springLoadTimerRef.current?.id !== node.id) {
+        clearSpringLoadTimer()
+        const targetId = node.id
+        springLoadTimerRef.current = {
+          id: targetId,
+          timer: setTimeout(() => {
+            springLoadTimerRef.current = undefined
+            if (draggedIdRef.current) toggleExpandRef.current(targetId)
+          }, 550),
+        }
+      }
+    } else {
+      clearSpringLoadTimer()
+    }
   }
 
   function handleDrop(event: DragEvent<HTMLElement>, targetNode: FileTreeNode) {
@@ -444,7 +481,7 @@ export function FileTree(props: FileTreeProps) {
       ? (selection.selected.has(node.id) ? selectedNodes : singleActions.length ? [] : [node]) : []
     if (batch.length && node && !selection.selected.has(node.id)) selection.setSelected(new Set([node.id]))
     const actions: MenuAction[] = batch.length ? (props.getBatchActions?.(batch) ?? []).map(action => ({
-      id: action.id, label: action.label, icon: action.icon, tone: action.tone,
+      id: action.id, label: action.confirm && !action.label.endsWith('…') ? `${action.label}…` : action.label, icon: action.icon, tone: action.tone,
       disabled: action.disabled || batchLocked, onSelect: () => requestBatch(action, batch),
     })) : singleActions
     if (actions.length === 0) {

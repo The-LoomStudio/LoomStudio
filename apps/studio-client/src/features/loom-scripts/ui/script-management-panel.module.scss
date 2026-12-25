@@ -106,3 +106,46 @@
 .ruleOption { display: inline-flex; align-items: center; gap: var(--loom-page-header-padding); }
 .usageItem + .usageItem { margin-top: var(--loom-divider-space); padding-top: var(--loom-divider-space); border-top: 1px solid var(--loom-color-divider); }
 @media (max-width: 600px) { .ruleDepths { grid-template-columns: 1fr; gap: 0; } }
+
+.closeButton {
+  position: relative;
+}
+
+.closeIcon {
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.dirtyDot {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--loom-color-accent);
+  opacity: 0;
+  transform: scale(0.6);
+  pointer-events: none;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .closeButton[data-dirty='true']:not(:hover):not(:focus-visible) .closeIcon {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+
+  .closeButton[data-dirty='true']:not(:hover):not(:focus-visible) .dirtyDot {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .closeButton[data-dirty='true'] .dirtyDot {
+    top: 4px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    opacity: 1;
+    transform: scale(1);
+  }
+}

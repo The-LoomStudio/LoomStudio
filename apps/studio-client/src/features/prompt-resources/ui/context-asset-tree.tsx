@@ -183,7 +183,7 @@ export function readContextAssetTreeActions(
 
   if (node.category === 'lore-root' && input.onViewAnchors) {
     if (items.length) items.push({ id: 'view-separator', type: 'separator' })
-    items.push({ icon: <Anchor aria-hidden="true" />, id: 'viewAnchors', label: input.t('context.anchors.title'), onSelect: () => input.onViewAnchors!(node.id) })
+    items.push({ icon: <Anchor aria-hidden="true" />, id: 'viewAnchors', label: `${input.t('context.anchors.title')}…`, onSelect: () => input.onViewAnchors!(node.id) })
   }
 
   if (node.kind === 'message' && input.onChangeRole) {

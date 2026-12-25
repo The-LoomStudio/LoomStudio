@@ -178,6 +178,8 @@ export const Slider = React.forwardRef<HTMLDivElement, SliderProps>((props, forw
   const isClickRef = React.useRef(true)
   const wrapperRectRef = React.useRef<DOMRect | null>(null)
   const scaleRef = React.useRef(1)
+  const fineDragAnchorRef = React.useRef<{ clientX: number; value: number } | null>(null)
+  const lastDragValueRef = React.useRef<number>(currentValue)
   const animRef = React.useRef<(() => void) | null>(null)
   const rubberAnimRef = React.useRef<(() => void) | null>(null)
 
@@ -332,13 +334,15 @@ export const Slider = React.forwardRef<HTMLDivElement, SliderProps>((props, forw
   // 当处于非交互状态且无动画在途时，同步外部受控数值
   React.useEffect(() => {
     if (!isInteracting && !animRef.current) {
+      lastDragValueRef.current = currentValue
       visualPercentRef.current = percentage
       updateVisualDOM(percentage)
     }
-  }, [percentage, isInteracting, updateVisualDOM])
+  }, [currentValue, percentage, isInteracting, updateVisualDOM])
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (disabled || e.button !== 0) return
+    if (e.detail >= 2 && defaultValue !== undefined) return
     e.preventDefault()
     if (typeof e.currentTarget.setPointerCapture === 'function') {
       try {
@@ -349,6 +353,8 @@ export const Slider = React.forwardRef<HTMLDivElement, SliderProps>((props, forw
     }
 
     pointerDownPos.current = { x: e.clientX, y: e.clientY }
+    fineDragAnchorRef.current = null
+    lastDragValueRef.current = currentValue
     isClickRef.current = true
     setIsInteracting(true)
     pendingPointerFocusRef.current = true
@@ -403,7 +409,20 @@ export const Slider = React.forwardRef<HTMLDivElement, SliderProps>((props, forw
       }
     }
 
-    const newValue = positionToValue(e.clientX)
+    let newValue: number
+    if (e.shiftKey) {
+      if (!fineDragAnchorRef.current) {
+        fineDragAnchorRef.current = { clientX: e.clientX, value: lastDragValueRef.current }
+      }
+      const nativeWidth = wrapperRef.current?.offsetWidth || wrapperRectRef.current?.width || 1
+      const deltaSceneX = (e.clientX - fineDragAnchorRef.current.clientX) / scaleRef.current
+      const fineDelta = (deltaSceneX / nativeWidth) * range * 0.25
+      newValue = clamp(fineDragAnchorRef.current.value + fineDelta, min, max)
+    } else {
+      fineDragAnchorRef.current = null
+      newValue = positionToValue(e.clientX)
+    }
+    lastDragValueRef.current = newValue
     animRef.current?.()
     animRef.current = null
 
@@ -450,7 +469,16 @@ export const Slider = React.forwardRef<HTMLDivElement, SliderProps>((props, forw
 
     setIsInteracting(false)
     setIsDragging(false)
+    fineDragAnchorRef.current = null
     pointerDownPos.current = null
+  }
+
+  const handleDoubleClick = () => {
+    if (disabled || defaultValue === undefined) return
+    const snapped = roundValue(clamp(defaultValue, min, max), step)
+    lastDragValueRef.current = snapped
+    animateFillTo(percentFromValue(snapped))
+    updateValue(snapped)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -530,6 +558,7 @@ export const Slider = React.forwardRef<HTMLDivElement, SliderProps>((props, forw
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
+          onDoubleClick={handleDoubleClick}
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
           onKeyDown={handleKeyDown}

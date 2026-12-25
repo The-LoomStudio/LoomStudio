@@ -146,7 +146,7 @@
 .strip[data-left]::before, .strip[data-right]::after { opacity: 1; }
 .card[data-tone='image'] .status { background: rgb(0 0 0 / 40%); color: white; }
 .retry { padding: 2px 6px; font-size: 12px; }
-.navigation { color: #eee; font-size: 12px; }
+.navigation { color: #eee; font-size: 12px; font-variant-numeric: tabular-nums; }
 .previous, .next {
   position: fixed;
   top: 50%;

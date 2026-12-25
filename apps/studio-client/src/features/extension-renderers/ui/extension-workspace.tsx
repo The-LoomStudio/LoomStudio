@@ -697,14 +697,14 @@ export function ExtensionWorkspace(props: {
                       icon={<ToggleRight />}
                       onSelect={() => void handleBatchToggle(true)}
                     >
-                      {`批量启用${batchEnableTargets.length > 0 ? ` (${batchEnableTargets.length})` : ''}`}
+                      {`批量启用${batchEnableTargets.length > 0 ? ` (${batchEnableTargets.length})` : ''}…`}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       disabled={batchDisableTargets.length === 0 || Boolean(busyKey)}
                       icon={<ToggleLeft />}
                       onSelect={() => void handleBatchToggle(false)}
                     >
-                      {`批量停用${batchDisableTargets.length > 0 ? ` (${batchDisableTargets.length})` : ''}`}
+                      {`批量停用${batchDisableTargets.length > 0 ? ` (${batchDisableTargets.length})` : ''}…`}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -907,7 +907,7 @@ export function ExtensionWorkspace(props: {
                                         })
                                       }}
                                     >
-                                      {hasUpdate ? `更新到 v${archive.version}` : props.t('renderer.updateCardPackage')}
+                                      {hasUpdate ? `更新到 v${archive.version}…` : `${props.t('renderer.updateCardPackage')}…`}
                                     </DropdownMenuItem>
                                   ) : null}
                                   {archive && cardPkg ? (
@@ -938,7 +938,7 @@ export function ExtensionWorkspace(props: {
                                         })()
                                       }}
                                     >
-                                      {props.t('renderer.removeCardResources')}
+                                      {`${props.t('renderer.removeCardResources')}…`}
                                     </DropdownMenuItem>
                                   ) : null}
                                   {installed ? (
@@ -958,7 +958,7 @@ export function ExtensionWorkspace(props: {
                                           })()
                                         }}
                                       >
-                                        {props.t('renderer.uninstall')}
+                                        {`${props.t('renderer.uninstall')}…`}
                                       </DropdownMenuItem>
                                     </>
                                   ) : null}
@@ -975,7 +975,7 @@ export function ExtensionWorkspace(props: {
                                         })()
                                       }}
                                     >
-                                      {props.t('renderer.detachPackage')}
+                                      {`${props.t('renderer.detachPackage')}…`}
                                     </DropdownMenuItem>
                                   ) : null}
                                 </DropdownMenuContent>
@@ -1120,7 +1120,7 @@ export function ExtensionWorkspace(props: {
                                 })()
                               }}
                             >
-                              {props.t('renderer.attachPackage')}
+                              {`${props.t('renderer.attachPackage')}…`}
                             </DropdownMenuItem>
                           ) : null}
                           {packageResourceCount(selected) > 0 ? (
@@ -1137,7 +1137,7 @@ export function ExtensionWorkspace(props: {
                                 icon={<Trash2 />}
                                 onSelect={() => void run(`${selected.packageId}/resources`, () => removeResources(selected.packageId))}
                               >
-                                {props.t('renderer.removeResources')}
+                                {`${props.t('renderer.removeResources')}…`}
                               </DropdownMenuItem>
                             </>
                           ) : null}
@@ -1149,7 +1149,7 @@ export function ExtensionWorkspace(props: {
                                 icon={<PackageMinus />}
                                 onSelect={() => void run(`${selected.packageId}/uninstall`, () => uninstallPackage(selected.packageId, selected.version))}
                               >
-                                {props.t('renderer.uninstall')}
+                                {`${props.t('renderer.uninstall')}…`}
                               </DropdownMenuItem>
                             </>
                           ) : null}

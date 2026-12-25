@@ -6,6 +6,7 @@
   background: var(--loom-color-background);
   font-family: var(--loom-font-family-sans);
   font-size: var(--loom-font-size-body);
+  font-optical-sizing: auto;
 
   --loom-ui-scale: 1;
   --loom-viewport-height: 100dvh;
@@ -330,6 +331,12 @@ button:hover:not(:disabled) {
 }
 
 button:focus-visible,
+[role='button']:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--loom-color-accent);
+  outline-offset: 2px;
+}
+
 textarea:focus,
 select:focus,
 input:focus {
@@ -480,8 +487,57 @@ h2 {
   font-size: var(--loom-font-size-3);
   line-height: var(--loom-line-height-tight);
   font-weight: var(--loom-font-weight-9);
-  text-transform: uppercase;
   color: var(--loom-color-text-muted);
+}
+
+.loom-tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.loom-middle-truncate {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.loom-middle-truncate__start {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.loom-middle-truncate__end {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.loom-drag-ghost {
+  position: fixed;
+  top: -1000px;
+  left: -1000px;
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  padding: 6px 12px;
+  border: 1px solid var(--loom-color-border-strong);
+  border-radius: 999px;
+  background: var(--loom-color-surface-raised);
+  color: var(--loom-color-text);
+  font-size: var(--loom-font-size-3);
+  font-weight: var(--loom-font-weight-5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 10px 24px rgba(0, 0, 0, 0.34);
+  pointer-events: none;
+}
+
+.loom-drag-ghost__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 h3 {
