@@ -235,12 +235,6 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
   const expansionKey = (id: string) => JSON.stringify([props.session?.id, id])
   for (const item of renderItems) {
     if (item.kind === 'reasoning' && item.isStreaming) liveExpandedRows.current.add(expansionKey(item.id))
-    if (item.kind === 'tool-group') for (const tool of item.tools) {
-      if (tool.status === 'preparing' || tool.status === 'running') {
-        liveExpandedRows.current.add(expansionKey(item.id))
-        liveExpandedRows.current.add(expansionKey(tool.id))
-      }
-    }
   }
   const initiallyOpen = (id: string) => liveExpandedRows.current.has(expansionKey(id))
   const expansion: RowExpansion = {

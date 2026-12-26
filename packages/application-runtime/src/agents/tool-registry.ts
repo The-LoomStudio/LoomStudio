@@ -68,6 +68,7 @@ export type ToolTransport = 'native-function' | 'provider-custom' | 'content'
 export type ToolInvocation = {
   id: string
   toolId: string
+  intent?: string
   arguments?: JsonObject
   rawInput?: string
   transport?: ToolTransport

@@ -96,7 +96,7 @@ export function projectSessionHistory(
           nativeIds.add(id)
           return {
             id, type: 'function' as const,
-            function: { name: call.exposedName, arguments: JSON.stringify(call.arguments ?? {}) },
+            function: { name: call.exposedName, arguments: JSON.stringify(replayToolArguments(call)) },
           }
         })
         native.forEach(({ call, result }, position) => toolEvidence.push({ callId: calls[position]!.id, name: call.exposedName, input: call.arguments ?? {}, status: result!.status }))
@@ -110,7 +110,7 @@ export function projectSessionHistory(
         messages.push({
           role: 'assistant',
           content: content.map(({ call }) =>
-            `<loom_tool name="${escapeAttribute(call.exposedName)}"><metadata>${JSON.stringify(call.arguments ?? {})}</metadata><content>${call.rawInput ?? ''}</content></loom_tool>`,
+            `<loom_tool name="${escapeAttribute(call.exposedName)}"><metadata>${JSON.stringify(replayToolArguments(call))}</metadata><content>${call.rawInput ?? ''}</content></loom_tool>`,
           ).join('\n'),
         })
         content.forEach(({ call, result }) => messages.push({
@@ -202,6 +202,14 @@ function remapReplayToolCallIds(
       return nextId ? { ...part, toolCallId: nextId } : part
     }),
   }
+}
+
+function replayToolArguments(call: Invocation): Record<string, import('@loom-studio/shared').JsonValue> {
+  const base = call.arguments ?? {}
+  if (call.intent && !('intent' in base)) {
+    return { intent: call.intent, ...base }
+  }
+  return base
 }
 
 function escapeAttribute(value: string): string {

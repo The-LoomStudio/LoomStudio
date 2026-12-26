@@ -111,7 +111,14 @@ export function AgentToolActionItem(props: StepToolItem & { defaultOpen?: boolea
         aria-expanded={open}
       >
         <span className={styles.toolItemIcon}>{renderIcon()}</span>
-        <span className={styles.toolItemLabel}>{props.label}</span>
+        <span className={styles.toolItemLabel} title={props.intent ?? props.label}>
+          {props.intent ?? props.label}
+        </span>
+        {props.intent ? (
+          <span className={styles.toolItemSubtleMeta} title={props.label}>
+            {props.label}
+          </span>
+        ) : null}
         {props.status && <span className={styles.toolStatus} data-status={props.status} role="img"
           aria-label={tr(({ success: 'misc.tool.executedSuccess', error: 'misc.tool.executedFailed', interrupted: 'misc.tool.executedInterrupted', preparing: 'misc.tool.preparingParams', running: 'misc.tool.running' } as const)[props.status])}
           title={tr(({ success: 'misc.tool.executedSuccess', error: 'misc.tool.executedFailed', interrupted: 'misc.tool.executedInterrupted', preparing: 'misc.tool.preparingParams', running: 'misc.tool.running' } as const)[props.status])}>
@@ -129,8 +136,7 @@ export function AgentToolActionItem(props: StepToolItem & { defaultOpen?: boolea
 
 /**
  * 连续工具聚合块 (Tool Group Block)
- * 只要有工具连在一起，就是一个单独的滚动区间 (上限 260px)
- * 若仅有单工具，直接展示单工具项，避免形式主义套壳
+ * 所有 Agent 对话默认折叠（包括单工具），避免剧透或出戏；展开后以左侧直线链路呈现各步意图与工具明细
  */
 export function AgentToolGroupBlock(props: {
   id?: string
@@ -145,23 +151,26 @@ export function AgentToolGroupBlock(props: {
 }) {
   const [localOpen, setLocalOpen] = useState(props.defaultOpen ?? false)
   const open = props.id && props.expansion ? props.expansion.isOpen(props.id, props.defaultOpen) : localOpen
+  const hasActiveTool = props.tools.some(tool => tool.status === 'preparing' || tool.status === 'running')
 
   return (
     <div className={styles.toolGroupBlock}>
-      {props.tools.length > 1 ? <button
+      <button
         type="button"
         className={styles.toolGroupHeader}
         onClick={() => props.id && props.expansion ? props.expansion.toggle(props.id, props.defaultOpen) : setLocalOpen(prev => !prev)}
         aria-expanded={open}
       >
-        <span className={styles.toolItemIcon}>
-          <BookOpen aria-hidden="true" />
-        </span>
+        {hasActiveTool ? (
+          <span className={styles.toolItemIcon}>
+            <RefreshCw className={styles.toolSpinner} aria-hidden="true" />
+          </span>
+        ) : null}
         <span>{props.label}</span>
         <ChevronRight className={styles.toolGroupChevron} data-open={open || undefined} aria-hidden="true" />
-      </button> : null}
+      </button>
 
-      <ToolCollapse open={props.tools.length === 1 || open}>
+      <ToolCollapse open={open}>
         <div className={styles.toolGroupViewport}>
           {props.tools.map((tool, index) => (
             <AgentToolActionItem

@@ -9,12 +9,12 @@ export type CodeActTutorialOptions = {
 
 function renderTransportRule(transport?: 'content' | 'native-function'): string {
   if (transport === 'content') {
-    return '调用方式：在回复正文中输出 `<loom_tool name="codeact"><metadata>{}</metadata><content>原始 JavaScript</content></loom_tool>`。'
+    return '调用方式：在回复正文中输出 `<loom_tool name="codeact"><metadata>{}</metadata><content>原始 JavaScript</content></loom_tool>`（可选在 `<metadata>` 中附带 `{"intent": "简短步骤意图"}`）。'
   }
   if (transport === 'native-function') {
-    return '调用方式：通过原生工具调用 `codeact_json`，参数为 `{"code": "JavaScript 源码"}`。'
+    return '调用方式：通过原生工具调用 `codeact_json`，参数为 `{"code": "JavaScript 源码"}`（可选附带 `"intent": "简短步骤意图"`）。'
   }
-  return '调用方式：`codeact` 使用 `<loom_tool name="codeact"><metadata>{}</metadata><content>原始 JavaScript</content></loom_tool>`；`codeact_json` 使用原生工具参数 `{"code": "JavaScript 源码"}`。'
+  return '调用方式：`codeact` 使用 `<loom_tool name="codeact"><metadata>{}</metadata><content>原始 JavaScript</content></loom_tool>`（可选 `{"intent": "简短步骤意图"}`）；`codeact_json` 使用原生工具参数 `{"code": "JavaScript 源码"}`（可选附带 `"intent"`）。'
 }
 
 export function renderCodeActTutorial(options: CodeActTutorialOptions = {}): string {

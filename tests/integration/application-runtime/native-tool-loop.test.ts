@@ -1022,11 +1022,16 @@ describe('Native Function Tool Loop', () => {
         description:
           'Read deterministic context for User.\n\nReturn only context visible to User.',
         inputSchema: expect.objectContaining({
+          required: ['query'],
           properties: {
             query: {
               type: 'string',
               description: 'Query selected by User.',
             },
+            intent: expect.objectContaining({
+              type: 'string',
+              maxLength: 160,
+            }),
           },
         }),
       }),
