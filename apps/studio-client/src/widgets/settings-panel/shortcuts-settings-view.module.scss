@@ -166,16 +166,24 @@
   display: flex;
   flex-direction: column;
   border: 1px solid var(--loom-color-divider);
-  border-radius: var(--loom-radius-control, 8px);
+  border-radius: 10px;
   overflow: hidden;
 }
 
 .rowBlock {
+  position: relative;
   display: flex;
   flex-direction: column;
 
-  & + & {
-    border-top: 1px solid var(--loom-color-divider);
+  & + &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 14px;
+    right: 14px;
+    height: 1px;
+    background: var(--loom-color-divider);
+    pointer-events: none;
   }
 }
 

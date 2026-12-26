@@ -4,7 +4,7 @@ import { useStudioLayoutStore } from '../../../shared/studio-shell/studio-layout
 import { useEffect, useState, type MouseEvent } from 'react'
 import { Folder } from 'lucide-react'
 import type { ThemeTransitionOrigin } from '../model/theme-transition.js'
-import { Button, Checkbox } from '@loom-studio/ui'
+import { Button, Toggle } from '@loom-studio/ui'
 import type { StyleParameterValue } from '@loom-studio/extension-sdk'
 import type { Translator } from '../../../shared/i18n/index.js'
 import type { ThemeController } from '../model/theme-controller.js'
@@ -59,109 +59,320 @@ export function ThemeSettings({ controller, t }: { controller: ThemeController; 
   }
   function scriptControls(entry: ThemeEntry) {
     if (!entry.definition.moduleId) return null
-    return <div className={styles.actions}>
-      <Button type="button" aria-label={`${t(entry.module?.desired.enabled ? 'settings.themeJsAuthorized' : 'settings.themeAuthorizeJs')}: ${entry.definition.label}`} disabled={controller.busy || !entry.available || entry.module?.desired.enabled}
-        onClick={() => { void run(() => controller.authorize(entry)) }}>
-        {t(entry.module?.desired.enabled ? 'settings.themeJsAuthorized' : 'settings.themeAuthorizeJs')}
-      </Button>
-      {entry.definition.supportsCssOnly ? <label className={styles.checkbox}>
-        <Checkbox disabled={controller.busy} checked={draft.cssOnly.includes(entry.key)} onChange={event => {
-          setDraft({ ...draft, cssOnly: event.target.checked ? [...draft.cssOnly, entry.key] : draft.cssOnly.filter(key => key !== entry.key) })
-        }} />{t('settings.themeCssOnly')}
-      </label> : null}
-    </div>
+    return (
+      <div className={styles.actions}>
+        <Button
+          type="button"
+          aria-label={`${t(entry.module?.desired.enabled ? 'settings.themeJsAuthorized' : 'settings.themeAuthorizeJs')}: ${entry.definition.label}`}
+          disabled={controller.busy || !entry.available || entry.module?.desired.enabled}
+          onClick={() => { void run(() => controller.authorize(entry)) }}
+        >
+          {t(entry.module?.desired.enabled ? 'settings.themeJsAuthorized' : 'settings.themeAuthorizeJs')}
+        </Button>
+        {entry.definition.supportsCssOnly ? (
+          <div className={styles.inlineToggle}>
+            <span>{t('settings.themeCssOnly')}</span>
+            <Toggle
+              disabled={controller.busy}
+              checked={draft.cssOnly.includes(entry.key)}
+              label={`${t('settings.themeCssOnly')}: ${entry.definition.label}`}
+              onChange={checked => {
+                setDraft({
+                  ...draft,
+                  cssOnly: checked
+                    ? [...draft.cssOnly, entry.key]
+                    : draft.cssOnly.filter(key => key !== entry.key),
+                })
+              }}
+            />
+          </div>
+        ) : null}
+      </div>
+    )
   }
 
-  return <section className={styles.section} aria-busy={controller.busy}>
-    <h4>{t('settings.themes')}</h4>
-    <div className={styles.themeGrid} role="group" aria-label={t('settings.themeMain')}>
-      <button type="button" className={styles.themeChoice} aria-pressed={draft.theme === null} disabled={controller.busy}
-        onClick={event => selectTheme(null, event)}>
-        <span>{t('settings.themeDefault')}</span><ThemeSwatches colors={['#252b31', '#394149', '#b9c7cf']} />
-      </button>
-      {themes.map(entry => <button type="button" key={entry.key} className={styles.themeChoice}
-        aria-pressed={draft.theme === entry.key} disabled={controller.busy || !entry.available}
-        title={`${entry.definition.label} · ${entry.packageLabel}`}
-        onClick={event => selectTheme(entry.key, event)}>
-        <span>{entry.definition.label}{entry.packageId !== 'official.themes' && <small>{entry.packageLabel}</small>}</span>
-        {entry.definition.previewColors && <ThemeSwatches colors={entry.definition.previewColors} />}
-      </button>)}
-    </div>
-    {draft.theme && !selectedTheme && <p role="status">{t('settings.themeUnavailable')}</p>}
-    {selectedTheme ? <div className={styles.entry}>
-      {selectedTheme.definition.description ? <p>{selectedTheme.definition.description}</p> : null}
-      {scriptControls(selectedTheme)}
-    </div> : null}
-    <h4>文件树图标</h4>
-    <div className={styles.themeGrid} role="group" aria-label="文件树图标">
-      <button type="button" className={styles.themeChoice} aria-pressed={controller.iconPack === null} disabled={controller.busy}
-        onClick={() => controller.selectIconPack(null)}>
-        <span>原生线性</span>
-        <span className={styles.iconPreviews} aria-hidden="true"><Folder size={16} /></span>
-      </button>
-      {controller.iconPacks.map(pack => <button type="button" key={pack.key} className={styles.themeChoice}
-        aria-pressed={controller.iconPack === pack.key} disabled={controller.busy || !pack.available}
-        title={pack.definition.description ? `${pack.definition.label} · ${pack.definition.description}` : `${pack.definition.label} · ${pack.packageLabel}`}
-        onClick={() => controller.selectIconPack(pack.key)}>
-        <span>{pack.definition.label}{!pack.packageId.startsWith('official.') && <small>{pack.packageLabel}</small>}</span>
-        {pack.previewUrls.length > 0 && <span className={styles.iconPreviews} aria-hidden="true">
-          {pack.previewUrls.map((url, index) => <img key={index} src={url} alt="" decoding="async" draggable={false} />)}
-        </span>}
-      </button>)}
-    </div>
-    <label className={styles.checkbox}>
-      <Checkbox
-        checked={controller.loreRootCharacterAvatar}
-        onChange={event => controller.setLoreRootCharacterAvatar(event.target.checked)}
-      />
-      角色世界书根节点显示角色头像
-    </label>
-    <h4>{t('settings.themeEnhancements')}</h4>
-    {!ordered.length ? <p>{t('settings.themeEnhancementsEmpty')}</p> : null}
-    {ordered.map(entry => {
-      const index = draft.enhancements.indexOf(entry.key)
-      return <div key={entry.key} className={styles.entry}>
-        <label className={styles.checkbox}>
-          <Checkbox disabled={controller.busy || (!entry.available && index < 0)} checked={index >= 0} onChange={event => {
-            setDraft({ ...draft, enhancements: event.target.checked ? [...draft.enhancements, entry.key] : draft.enhancements.filter(key => key !== entry.key) })
-          }} />{entry.definition.label} · {entry.packageLabel}
-        </label>
-        {entry.definition.description ? <p>{entry.definition.description}</p> : null}
-        {index >= 0 ? <div className={styles.actions}>
-          <Button type="button" disabled={controller.busy || index === 0} aria-label={`${t('settings.themeMoveUp')}: ${entry.definition.label}`} onClick={() => move(entry.key, -1)}>{t('settings.themeMoveUp')}</Button>
-          <Button type="button" disabled={controller.busy || index === draft.enhancements.length - 1} aria-label={`${t('settings.themeMoveDown')}: ${entry.definition.label}`} onClick={() => move(entry.key, 1)}>{t('settings.themeMoveDown')}</Button>
-        </div> : null}
-        {scriptControls(entry)}
-      </div>
-    })}
-    {(localError || controller.error) ? <p role="alert">{localError || controller.error}</p> : null}
-    {active.filter(entry => entry.definition.parameters?.length).map(entry => <fieldset key={entry.key} className={styles.parameters} disabled={controller.busy}>
-      <legend>{entry.definition.label} · {t('settings.themeParameters')}</legend>
-      {entry.definition.parameters?.map(parameter => {
-        const shared = isSharedAppearanceParameter(parameter.variable)
-        const sharedValue = readSharedAppearanceParameter(parameter.variable)
-        const value = sharedValue ?? overrides[entry.key]?.[parameter.id] ?? parameter.default
-        const overridden = shared ? sharedValue !== undefined : overrides[entry.key]?.[parameter.id] !== undefined
-        const update = (next: StyleParameterValue | undefined) => { void run(() => controller.setParameter(entry, parameter.id, next)) }
-        return <div key={parameter.id} className={styles.parameter}>
-          <label className={styles.field}>
-            <span>{parameter.label}</span>
-            {parameter.type === 'number' ? <input key={String(value)} type="number" min={parameter.min} max={parameter.max} step={parameter.step ?? 'any'} defaultValue={Number(value)} onBlur={event => {
-              const next = event.currentTarget.valueAsNumber
-              if (Number.isFinite(next) && next !== value) update(next)
-            }} /> : parameter.type === 'boolean' ? <Checkbox checked={Boolean(value)} onChange={event => update(event.target.checked)} />
-              : parameter.type === 'select' ? <select value={String(value)} onChange={event => update(event.target.value)}>{parameter.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
-                : <input key={String(value)} type="text" spellCheck={false} defaultValue={String(value)} onBlur={event => { if (event.target.value !== String(value)) update(event.target.value) }} />}
-          </label>
-          <Button type="button" disabled={!overridden} aria-label={`${t('settings.themeRestoreParameter')}: ${parameter.label}`} onClick={() => update(undefined)}>{t('settings.themeRestoreParameter')}</Button>
+  return (
+    <div className={styles.section} aria-busy={controller.busy}>
+      <section className={styles.group} data-setting-id="themes">
+        <h4 className={styles.groupTitle}>{t('settings.themes')}</h4>
+        <div className={styles.card}>
+          <div className={styles.gridRow}>
+            <div className={styles.themeGrid} role="group" aria-label={t('settings.themeMain')}>
+              <button
+                type="button"
+                className={styles.themeChoice}
+                aria-pressed={draft.theme === null}
+                disabled={controller.busy}
+                onClick={event => selectTheme(null, event)}
+              >
+                <span>{t('settings.themeDefault')}</span>
+                <ThemeSwatches colors={['#252b31', '#394149', '#b9c7cf']} />
+              </button>
+              {themes.map(entry => (
+                <button
+                  type="button"
+                  key={entry.key}
+                  className={styles.themeChoice}
+                  aria-pressed={draft.theme === entry.key}
+                  disabled={controller.busy || !entry.available}
+                  title={`${entry.definition.label} · ${entry.packageLabel}`}
+                  onClick={event => selectTheme(entry.key, event)}
+                >
+                  <span>
+                    {entry.definition.label}
+                    {entry.packageId !== 'official.themes' ? <small>{entry.packageLabel}</small> : null}
+                  </span>
+                  {entry.definition.previewColors ? <ThemeSwatches colors={entry.definition.previewColors} /> : null}
+                </button>
+              ))}
+            </div>
+          </div>
+          {draft.theme && !selectedTheme ? (
+            <div className={styles.row}>
+              <p className={styles.rowDesc} role="status">{t('settings.themeUnavailable')}</p>
+            </div>
+          ) : null}
+          {selectedTheme && (selectedTheme.definition.description || selectedTheme.definition.moduleId) ? (
+            <div className={styles.stackedRow}>
+              {selectedTheme.definition.description ? (
+                <p className={styles.rowDesc}>{selectedTheme.definition.description}</p>
+              ) : null}
+              {scriptControls(selectedTheme)}
+            </div>
+          ) : null}
         </div>
-      })}
-    </fieldset>)}
-    <Button type="button" onClick={() => { setLocalError(undefined); updateDraft(defaultThemeSelection); controller.reset() }}>{t('settings.themeReset')}</Button>
-    <p>{t('settings.themeRecoveryHint')}</p>
-  </section>
+      </section>
+
+      <section className={styles.group} data-setting-id="fileTreeIcons">
+        <h4 className={styles.groupTitle}>{t('settings.fileTreeIcons')}</h4>
+        <div className={styles.card}>
+          <div className={styles.gridRow}>
+            <div className={styles.themeGrid} role="group" aria-label={t('settings.fileTreeIcons')}>
+              <button
+                type="button"
+                className={styles.themeChoice}
+                aria-pressed={controller.iconPack === null}
+                disabled={controller.busy}
+                onClick={() => controller.selectIconPack(null)}
+              >
+                <span>{t('settings.fileTreeIconsDefault')}</span>
+                <span className={styles.iconPreviews} aria-hidden="true"><Folder size={16} /></span>
+              </button>
+              {controller.iconPacks.map(pack => (
+                <button
+                  type="button"
+                  key={pack.key}
+                  className={styles.themeChoice}
+                  aria-pressed={controller.iconPack === pack.key}
+                  disabled={controller.busy || !pack.available}
+                  title={pack.definition.description ? `${pack.definition.label} · ${pack.definition.description}` : `${pack.definition.label} · ${pack.packageLabel}`}
+                  onClick={() => controller.selectIconPack(pack.key)}
+                >
+                  <span>
+                    {pack.definition.label}
+                    {!pack.packageId.startsWith('official.') ? <small>{pack.packageLabel}</small> : null}
+                  </span>
+                  {pack.previewUrls.length > 0 ? (
+                    <span className={styles.iconPreviews} aria-hidden="true">
+                      {pack.previewUrls.map((url, index) => (
+                        <img key={index} src={url} alt="" decoding="async" draggable={false} />
+                      ))}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className={styles.row} data-setting-id="loreRootCharacterAvatar">
+            <div className={styles.rowInfo}>
+              <span className={styles.rowTitle}>{t('settings.loreRootCharacterAvatar')}</span>
+              <p className={styles.rowDesc}>{t('settings.loreRootCharacterAvatarDesc')}</p>
+            </div>
+            <div className={styles.rowControl}>
+              <Toggle
+                checked={controller.loreRootCharacterAvatar}
+                label={t('settings.loreRootCharacterAvatar')}
+                onChange={controller.setLoreRootCharacterAvatar}
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className={styles.group} data-setting-id="themeEnhancements">
+        <h4 className={styles.groupTitle}>{t('settings.themeEnhancements')}</h4>
+        <div className={styles.card}>
+          {!ordered.length ? (
+            <div className={styles.row}>
+              <p className={styles.rowDesc}>{t('settings.themeEnhancementsEmpty')}</p>
+            </div>
+          ) : null}
+          {ordered.map(entry => {
+            const index = draft.enhancements.indexOf(entry.key)
+            const enabled = index >= 0
+            return (
+              <div key={entry.key} className={styles.enhancementRow}>
+                <div className={styles.enhancementTop}>
+                  <div className={styles.rowInfo}>
+                    <span className={styles.rowTitle}>{entry.definition.label} · {entry.packageLabel}</span>
+                    {entry.definition.description ? (
+                      <p className={styles.rowDesc}>{entry.definition.description}</p>
+                    ) : null}
+                  </div>
+                  <div className={styles.rowControl}>
+                    <Toggle
+                      disabled={controller.busy || (!entry.available && !enabled)}
+                      checked={enabled}
+                      label={`${entry.definition.label} · ${entry.packageLabel}`}
+                      onChange={checked => {
+                        setDraft({
+                          ...draft,
+                          enhancements: checked
+                            ? [...draft.enhancements, entry.key]
+                            : draft.enhancements.filter(key => key !== entry.key),
+                        })
+                      }}
+                    />
+                  </div>
+                </div>
+                {enabled ? (
+                  <div className={styles.actions}>
+                    <Button
+                      type="button"
+                      disabled={controller.busy || index === 0}
+                      aria-label={`${t('settings.themeMoveUp')}: ${entry.definition.label}`}
+                      onClick={() => move(entry.key, -1)}
+                    >
+                      {t('settings.themeMoveUp')}
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={controller.busy || index === draft.enhancements.length - 1}
+                      aria-label={`${t('settings.themeMoveDown')}: ${entry.definition.label}`}
+                      onClick={() => move(entry.key, 1)}
+                    >
+                      {t('settings.themeMoveDown')}
+                    </Button>
+                  </div>
+                ) : null}
+                {scriptControls(entry)}
+              </div>
+            )
+          })}
+        </div>
+      </section>
+
+      {(localError || controller.error) ? (
+        <p className={styles.errorAlert} role="alert">{localError || controller.error}</p>
+      ) : null}
+
+      {active.filter(entry => entry.definition.parameters?.length).map(entry => (
+        <fieldset key={entry.key} className={styles.groupFieldset} disabled={controller.busy}>
+          <legend className={styles.groupTitle}>{entry.definition.label} · {t('settings.themeParameters')}</legend>
+          <div className={styles.card}>
+            {entry.definition.parameters?.map(parameter => {
+              const shared = isSharedAppearanceParameter(parameter.variable)
+              const sharedValue = readSharedAppearanceParameter(parameter.variable)
+              const value = sharedValue ?? overrides[entry.key]?.[parameter.id] ?? parameter.default
+              const overridden = shared ? sharedValue !== undefined : overrides[entry.key]?.[parameter.id] !== undefined
+              const update = (next: StyleParameterValue | undefined) => { void run(() => controller.setParameter(entry, parameter.id, next)) }
+              return (
+                <div key={parameter.id} className={styles.row}>
+                  <div className={styles.rowInfo}>
+                    <span className={styles.rowTitle}>{parameter.label}</span>
+                  </div>
+                  <div className={styles.rowControl}>
+                    {parameter.type === 'number' ? (
+                      <input
+                        className={`${styles.input} ${styles.numberInput}`}
+                        aria-label={parameter.label}
+                        key={String(value)}
+                        type="number"
+                        min={parameter.min}
+                        max={parameter.max}
+                        step={parameter.step ?? 'any'}
+                        defaultValue={Number(value)}
+                        onBlur={event => {
+                          const next = event.currentTarget.valueAsNumber
+                          if (Number.isFinite(next) && next !== value) update(next)
+                        }}
+                      />
+                    ) : parameter.type === 'boolean' ? (
+                      <Toggle
+                        checked={Boolean(value)}
+                        label={parameter.label}
+                        onChange={checked => update(checked)}
+                      />
+                    ) : parameter.type === 'select' ? (
+                      <select
+                        className={styles.select}
+                        aria-label={parameter.label}
+                        value={String(value)}
+                        onChange={event => update(event.target.value)}
+                      >
+                        {parameter.options.map(option => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        className={styles.input}
+                        aria-label={parameter.label}
+                        key={String(value)}
+                        type="text"
+                        spellCheck={false}
+                        defaultValue={String(value)}
+                        onBlur={event => {
+                          if (event.target.value !== String(value)) update(event.target.value)
+                        }}
+                      />
+                    )}
+                    <Button
+                      type="button"
+                      disabled={!overridden}
+                      aria-label={`${t('settings.themeRestoreParameter')}: ${parameter.label}`}
+                      onClick={() => update(undefined)}
+                    >
+                      {t('settings.themeRestoreParameter')}
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </fieldset>
+      ))}
+
+      <section className={styles.group}>
+        <div className={styles.card}>
+          <div className={styles.row} data-setting-id="themeReset">
+            <div className={styles.rowInfo}>
+              <span className={styles.rowTitle}>{t('settings.themeReset')}</span>
+            </div>
+            <div className={styles.rowControl}>
+              <Button
+                type="button"
+                onClick={() => {
+                  setLocalError(undefined)
+                  updateDraft(defaultThemeSelection)
+                  controller.reset()
+                }}
+              >
+                {t('settings.themeRestoreParameter')}
+              </Button>
+            </div>
+          </div>
+        </div>
+        <p className={styles.groupFooter}>{t('settings.themeRecoveryHint')}</p>
+      </section>
+    </div>
+  )
 }
 
 function ThemeSwatches({ colors }: { colors: readonly string[] }) {
-  return <span className={styles.swatches} aria-hidden="true">{colors.map((color, index) => <span key={index} style={{ backgroundColor: color }} />)}</span>
+  return (
+    <span className={styles.swatches} aria-hidden="true">
+      {colors.map((color, index) => <span key={index} style={{ backgroundColor: color }} />)}
+    </span>
+  )
 }
