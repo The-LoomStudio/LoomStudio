@@ -182,7 +182,12 @@ export function ScriptManagementPanel(props: {
     try { await operation() } catch (cause) { setError(readError(cause)) } finally { setBusy(false) }
   }
   async function canReplaceDraft() {
-    const accepted = !dirty && !settingsDirty && dirtyRuleUsageMounts.size === 0 || await confirm(props.t('scripts.confirm.discardDraft'))
+    const accepted = !dirty && !settingsDirty && dirtyRuleUsageMounts.size === 0 || await confirm({
+      title: '放弃未保存的修改',
+      message: props.t('scripts.confirm.discardDraft'),
+      confirmText: '放弃修改',
+      danger: true,
+    })
     if (accepted) setSettingsDrafts({})
     return accepted
   }
@@ -301,7 +306,12 @@ export function ScriptManagementPanel(props: {
   }
   async function removeMount(mount: LoomScriptMount) {
     if (!props.api.removeMount) return
-    if (settingsDrafts[mount.id] && !sameSettings(settingsDrafts[mount.id]!, mount.settings ?? {}) && !await confirm(props.t('scripts.confirm.discardScopeConfig'))) return
+    if (settingsDrafts[mount.id] && !sameSettings(settingsDrafts[mount.id]!, mount.settings ?? {}) && !await confirm({
+      title: '放弃未保存的配置',
+      message: props.t('scripts.confirm.discardScopeConfig'),
+      confirmText: '放弃配置',
+      danger: true,
+    })) return
     await run(async () => {
       await props.api.removeMount!({ mountId: mount.id })
       setSettingsDrafts(current => { const next = { ...current }; delete next[mount.id]; return next })
@@ -386,7 +396,7 @@ export function ScriptManagementPanel(props: {
   }
   async function deleteScript() {
     if (!draft?.script || !props.api.remove || !await canReplaceDraft()) return
-    if (!await confirm({ title: props.t('scripts.deleteTitle'), message: props.t('scripts.deleteConfirm', { name: draft.script.name }), danger: true })) return
+    if (!await confirm({ title: props.t('scripts.deleteTitle'), message: props.t('scripts.deleteConfirm', { name: draft.script.name }), confirmText: props.t('common.confirmDelete'), danger: true })) return
     const script = draft.script
     await run(async () => { await props.api.remove!({ scriptDocumentId: script.id }); setDraft(undefined); setMobilePane('master'); await load(); props.onScriptsChanged() })
   }
@@ -543,7 +553,7 @@ export function ScriptManagementPanel(props: {
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
       {draft ? <>
         <header className={styles.heading}>
-          <div className={styles.title}><h3>{draft.script?.name ?? props.t('scripts.newScript')}</h3><small>{ownerLabel(draft.owner)} · {draft.script ? `v${draft.script.version}` : props.t('scripts.unsaved')}{dirty && draft.script ? ` · ${props.t('scripts.unsavedChanges')}` : ''}</small></div>
+          <div className={styles.title}><h3>{draft.script?.name ?? props.t('scripts.newScript')}</h3><small>{ownerLabel(draft.owner)} · {draft.script ? `v${draft.script.version}` : props.t('scripts.unsaved')}</small></div>
           <div className={styles.actions}>
             {draft.script && !draftIsRule && headerMount?.enabled && headerMount.adoptedSourceDigest !== undefined && headerMount.adoptedSourceDigest !== draft.script.sourceDigest && (
               <Button size="small" variant="secondary" disabled={busy} onClick={() => void refreshMount(headerMount)}>应用新版</Button>
@@ -578,7 +588,18 @@ export function ScriptManagementPanel(props: {
             {enabledMounts.length > 0 && <Button size="small" variant="ghost" disabled={busy} onClick={() => void stopScript(draft.script!.id)}><Power size={14} aria-hidden="true" />{props.t('scripts.disableAll')}</Button>}
             <Button size="small" variant="ghost" disabled={busy || !draft.script || !props.api.remove} onClick={() => void deleteScript()}>{props.t('scripts.delete')}</Button>
             <Button size="small" disabled={busy || !dirty} onClick={() => void save()}>{props.t('textTransform.save')}</Button>
-            <IconButton size="small" disabled={busy} aria-label={props.t('scripts.closeDetail')} onClick={() => void closeDetail()}><X size={16} aria-hidden="true" /></IconButton>
+            <IconButton
+              size="small"
+              className={styles.closeButton}
+              data-dirty={dirty || settingsDirty || dirtyRuleUsageMounts.size > 0 ? 'true' : undefined}
+              disabled={busy}
+              aria-label={props.t('scripts.closeDetail')}
+              title={dirty || settingsDirty || dirtyRuleUsageMounts.size > 0 ? `${props.t('scripts.closeDetail')}（${props.t('scripts.unsavedChanges')}）` : props.t('scripts.closeDetail')}
+              onClick={() => void closeDetail()}
+            >
+              <span className={styles.dirtyDot} aria-hidden="true" />
+              <X className={styles.closeIcon} size={16} aria-hidden="true" />
+            </IconButton>
           </div>
         </header>
         <Tabs<'source' | 'run'>

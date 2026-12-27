@@ -71,6 +71,7 @@ export type {
   MacroSourceKind,
   VariableDiagnostic,
   VariableRenderContext,
+  VariableRenderSpan,
   VariableRenderTrace,
   VariableReadTrace,
   VariableSnapshot,

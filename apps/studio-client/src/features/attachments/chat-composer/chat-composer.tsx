@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@loom-studio/ui'
 import type { AttachmentComposerProps } from '../use-attachment-drafts.js'
+import { formatTitleWithShortcut, ShortcutKbd, useCommandHandler, useShortcutHintText } from '../../../shared/shortcuts/index.js'
 import styles from './chat-composer.module.scss'
 
 export type ChatComposerQuickAction = {
@@ -17,6 +18,7 @@ export type ChatComposerQuickAction = {
   icon?: ReactNode
   id: string
   label: string
+  shortcut?: ReactNode
   onSelect(): void
 }
 
@@ -65,6 +67,35 @@ export function ChatComposer(props: ChatComposerProps) {
   const baseContentRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<HTMLFormElement>(null)
   const chromeHeightRef = useRef<number | undefined>(undefined)
+  const toggleModeShortcutText = useShortcutHintText('composer.toggleInputMode')
+
+  const isNarrativeComposer = Boolean(props.inputMode)
+
+  useCommandHandler('composer.focus', () => {
+    const textarea = composerRef.current?.querySelector('textarea')
+    if (!textarea || textarea.disabled) return false
+    textarea.focus()
+    return true
+  }, { enabled: isNarrativeComposer })
+
+  useCommandHandler('composer.toggleInputMode', event => {
+    if (!props.inputMode || !props.onInputModeChange) return false
+    if (!(event.target instanceof Node) || !composerRef.current?.contains(event.target)) return false
+    props.onInputModeChange(props.inputMode === 'discussion' ? 'roleplay' : 'discussion')
+    return true
+  }, { enabled: isNarrativeComposer })
+
+  useCommandHandler('composer.previewPrompt', () => {
+    if (!props.onPreviewPrompt || !props.canPreviewPrompt) return false
+    props.onPreviewPrompt()
+    return true
+  }, { enabled: isNarrativeComposer })
+
+  useCommandHandler('ui.dismiss', () => {
+    if (props.runStatus !== 'running' || !props.onPause) return false
+    props.onPause()
+    return true
+  }, { enabled: isNarrativeComposer, priority: -10 })
 
   useLayoutEffect(() => {
     const composer = composerRef.current
@@ -141,7 +172,7 @@ export function ChatComposer(props: ChatComposerProps) {
                     aria-pressed={props.inputMode === 'discussion'}
                     className={styles.modeToggle}
                     data-mode={props.inputMode}
-                    title={t(props.inputMode === 'discussion' ? 'misc.composer.switchToRoleplay' : 'misc.composer.switchToChat')}
+                    title={formatTitleWithShortcut(t(props.inputMode === 'discussion' ? 'misc.composer.switchToRoleplay' : 'misc.composer.switchToChat'), toggleModeShortcutText)}
                     type="button"
                     disabled={!props.onInputModeChange}
                     onClick={event => {
@@ -161,14 +192,14 @@ export function ChatComposer(props: ChatComposerProps) {
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" side="top">
-                      {props.onAddAttachments ? <DropdownMenuItem icon={<Paperclip aria-hidden="true" />} onSelect={() => fileRef.current?.click()}>{t('misc.composer.uploadFile')}</DropdownMenuItem> : null}
+                      {props.onAddAttachments ? <DropdownMenuItem icon={<Paperclip aria-hidden="true" />} onSelect={() => fileRef.current?.click()}>{`${t('misc.composer.uploadFile')}…`}</DropdownMenuItem> : null}
                       {props.onPreviewPrompt ? (
-                        <DropdownMenuItem disabled={!props.canPreviewPrompt} icon={<Eye aria-hidden="true" />} onSelect={props.onPreviewPrompt}>
-                          {props.previewLabel}
+                        <DropdownMenuItem disabled={!props.canPreviewPrompt} icon={<Eye aria-hidden="true" />} shortcut={<ShortcutKbd commandId="composer.previewPrompt" />} onSelect={props.onPreviewPrompt}>
+                          {props.previewLabel.endsWith('…') ? props.previewLabel : `${props.previewLabel}…`}
                         </DropdownMenuItem>
                       ) : null}
                       {props.quickActions?.map(action => (
-                        <DropdownMenuItem disabled={action.disabled} icon={action.icon} key={action.id} onSelect={action.onSelect}>
+                        <DropdownMenuItem disabled={action.disabled} icon={action.icon} key={action.id} shortcut={action.shortcut} onSelect={action.onSelect}>
                           {action.label}
                         </DropdownMenuItem>
                       ))}

@@ -5,10 +5,12 @@ import { Button, Dialog, TextInput, SearchField, DropdownMenu, DropdownMenuTrigg
 import { ArrowLeft, Check, ChevronRight, Copy, Download, File, FileCode2, FilePlus2, FileText, Folder, FolderOpen, FolderPlus, Image, MoreHorizontal, Pencil, Plus, Save, Trash2, Upload } from 'lucide-react'
 import { AssetWorkbenchLayout } from '../../shared/ui/asset-workbench-layout/asset-workbench-layout.js'
 import { FileTree, type FileTreeNode } from '../../shared/ui/file-tree/file-tree.js'
+import { MiddleTruncate } from '../../shared/ui/middle-truncate/middle-truncate.js'
 import type { StudioApi } from '../../shared/api/studio-api.js'
 import { LongTextEditor } from '../../shared/ui/long-text-editor/long-text-editor.js'
 import { confirm } from '../../shared/ui/confirm-dialog/index.js'
 import { t as defaultT, type Translator } from '../../shared/i18n/index.js'
+import { ShortcutKbd } from '../../shared/shortcuts/index.js'
 import { useWorkspaceFiles, type WorkspaceEntry, type WorkspaceOperation } from '../../features/memory/model/use-workspace-files.js'
 import styles from './workspace-browser.module.scss'
 
@@ -129,17 +131,17 @@ export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange, t: 
   }
   function actions(entry: WorkspaceEntry): MenuAction[] {
     return [
-      { id: 'rename', label: t('workspace.action.rename'), icon: <Pencil size={14} />, disabled: busy, onSelect: () => openDialog('rename', entry) },
+      { id: 'rename', label: t('workspace.action.rename'), icon: <Pencil size={14} />, shortcut: <ShortcutKbd commandId="tree.rename" />, disabled: busy, onSelect: () => openDialog('rename', entry) },
       { id: 'move', label: t('workspace.action.move'), icon: <Folder size={14} />, disabled: busy, onSelect: () => openDialog('move', entry) },
-      { id: 'copy', label: t('workspace.action.copy'), icon: <Copy size={14} />, disabled: busy, onSelect: () => openDialog('copy', entry) },
-      { id: 'delete', label: t('workspace.action.delete'), icon: <Trash2 size={14} />, tone: 'danger', disabled: busy, onSelect: () => openDialog('delete', entry) },
+      { id: 'copy', label: t('workspace.action.copy'), icon: <Copy size={14} />, shortcut: <ShortcutKbd commandId="tree.copy" />, disabled: busy, onSelect: () => openDialog('copy', entry) },
+      { id: 'delete', label: t('workspace.action.delete'), icon: <Trash2 size={14} />, shortcut: <ShortcutKbd commandId="tree.delete" />, tone: 'danger', disabled: busy, onSelect: () => openDialog('delete', entry) },
     ]
   }
   function rootActions(): MenuAction[] {
     return [
-      { id: 'file', label: t('workspace.newFile'), icon: <FilePlus2 size={14} />, disabled: busy, onSelect: () => openDialog('file', undefined, {}) },
-      { id: 'directory', label: t('workspace.newDirectory'), icon: <FolderPlus size={14} />, disabled: busy, onSelect: () => openDialog('directory', undefined, {}) },
-      { id: 'upload', label: t('workspace.uploadFile'), icon: <Upload size={14} />, disabled: busy, onSelect: () => chooseUpload() },
+      { id: 'file', label: `${t('workspace.newFile')}…`, icon: <FilePlus2 size={14} />, disabled: busy, onSelect: () => openDialog('file', undefined, {}) },
+      { id: 'directory', label: `${t('workspace.newDirectory')}…`, icon: <FolderPlus size={14} />, disabled: busy, onSelect: () => openDialog('directory', undefined, {}) },
+      { id: 'upload', label: `${t('workspace.uploadFile')}…`, icon: <Upload size={14} />, disabled: busy, onSelect: () => chooseUpload() },
     ]
   }
   const dialogTitle = dialog && ({ file: t('workspace.dialog.file'), directory: t('workspace.dialog.directory'), rename: t('workspace.dialog.rename'), move: t('workspace.dialog.move'), copy: t('workspace.dialog.copy'), delete: t('workspace.dialog.delete') })[dialog.kind]
@@ -149,19 +151,20 @@ export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange, t: 
       viewMode="master-detail" hasSelection={Boolean(revision)} mobilePane={mobilePane} onMobilePaneChange={setMobilePane} resizeLabel={t('workspace.resize')}
       header={<div className={styles.explorerHeading}><span>{t('workspace.files')}</span><div className={styles.actions}>
         <DropdownMenu><DropdownMenuTrigger asChild><Button size="small" variant="ghost" disabled={busy || !revision} aria-label={t('workspace.newOrUpload')} title={t('workspace.newOrUpload')}><Plus size={16} /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent><DropdownMenuItem icon={<FilePlus2 />} onSelect={() => openDialog('file')}>{t('workspace.newFile')}</DropdownMenuItem>
-            <DropdownMenuItem icon={<FolderPlus />} onSelect={() => openDialog('directory')}>{t('workspace.newDirectory')}</DropdownMenuItem>
-            <DropdownMenuItem icon={<Upload />} onSelect={() => chooseUpload(directoryId)}>{t('workspace.uploadFile')}</DropdownMenuItem></DropdownMenuContent>
+          <DropdownMenuContent><DropdownMenuItem icon={<FilePlus2 />} onSelect={() => openDialog('file')}>{`${t('workspace.newFile')}…`}</DropdownMenuItem>
+            <DropdownMenuItem icon={<FolderPlus />} onSelect={() => openDialog('directory')}>{`${t('workspace.newDirectory')}…`}</DropdownMenuItem>
+            <DropdownMenuItem icon={<Upload />} onSelect={() => chooseUpload(directoryId)}>{`${t('workspace.uploadFile')}…`}</DropdownMenuItem></DropdownMenuContent>
         </DropdownMenu>
         {error && <Button size="small" variant="ghost" disabled={busy || dirty} onClick={() => void refresh()}>{t('workspace.retryRead')}</Button>}
       </div></div>}
       toolbar={<SearchField clearLabel={t('workspace.searchClear')} onClear={() => setSearch('')} value={search} onChange={event => setSearch(event.target.value)} placeholder={t('workspace.searchFile')} aria-label={t('workspace.searchAria')} />}
       explorer={<div className={styles.explorer}>
-        {revision ? <FileTree canOpenFolderDetails={() => true} iconDomain="workspace" ariaLabel={t('workspace.treeAria')} nodes={[{ id: workspaceRootId, label: '/workspace', kind: 'folder', children: tree() }]} selectedId={selectedId ?? workspaceRootId}
+        {revision ? <FileTree canOpenFolderDetails={() => true} selectOnArrowNavigate={!dirty} iconDomain="workspace" ariaLabel={t('workspace.treeAria')} nodes={[{ id: workspaceRootId, label: '/workspace', kind: 'folder', children: tree() }]} selectedId={selectedId ?? workspaceRootId}
           expandedIds={search ? [workspaceRootId, ...entries.filter(entry => entry.kind === 'directory').map(entry => entry.id)] : expandedIds}
           onExpandedIdsChange={setExpandedIds} onSelect={node => select(entries.find(entry => entry.id === node.id))}
           getDisclosureLabel={(node, expanded) => `${expanded ? t('workspace.collapse') : t('workspace.expand')} ${node.label}`} getDragLabel={node => node.label}
           moreActionsLabel={t('workspace.fileActions')} getActions={node => { if (node.id === workspaceRootId) return rootActions(); const entry = entries.find(entry => entry.id === node.id); return entry ? actions(entry) : [] }}
+          renderLabel={node => <MiddleTruncate text={node.label} />}
           renderIcon={(node, expanded) => icon(entries.find(entry => entry.id === node.id), expanded)} />
           : <p className={styles.treeHint}>{busy ? t('workspace.loadingFiles') : t('workspace.loadFailed')}</p>}
         {revision && !tree().length && <p className={styles.treeHint}>{search ? t('workspace.noMatches') : t('workspace.empty')}</p>}
@@ -169,7 +172,7 @@ export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange, t: 
       <div className={styles.detail}>
         <header className={styles.fileHeader}>
           <div className={styles.fileIdentity}><Button className={styles.back} size="small" variant="ghost" onClick={() => setMobilePane('explorer')} aria-label={t('workspace.backToTree')}><ArrowLeft size={16} /></Button>
-            {icon(selected)}<div><strong>{selected?.name ?? t('workspace.workspace')}</strong><span>{selected ? `/workspace${directoryPath(selected.parentId)}` : '/workspace'}</span></div>
+            {icon(selected)}<div><strong>{selected ? <MiddleTruncate text={selected.name} /> : t('workspace.workspace')}</strong><span>{selected ? `/workspace${directoryPath(selected.parentId)}` : '/workspace'}</span></div>
           </div>
           <div className={styles.actions}>
             {text !== undefined && <><span className={styles.saveState}>{dirty ? t('workspace.unsaved') : <><Check size={12} />{t('workspace.saved')}</>}</span><Button size="small" disabled={busy || !dirty} onClick={saveDraft}><Save size={14} />{t('workspace.save')}</Button></>}
@@ -184,7 +187,7 @@ export function WorkspaceBrowser({ api, timelineId, branchId, onDirtyChange, t: 
           {busy && <p role="status" className={styles.hint}>{t('workspace.processing')}</p>}
           {orphanDrafts.map(([key, cached]) => <details key={key} className={styles.recovered}><summary>{t('workspace.orphanDraft')}</summary><textarea aria-label={t('workspace.orphanDraftAria')} readOnly value={cached.text} rows={6} /><Button size="small" onClick={() => {
             void (async () => {
-              if (!await confirm({ title: t('workspace.discardDraft'), message: t('workspace.discardDraftConfirm'), danger: true })) return
+              if (!await confirm({ title: t('workspace.discardDraft'), message: t('workspace.discardDraftConfirm'), confirmText: t('workspace.discardDraft'), danger: true })) return
               discardOrphanDraft(key)
             })()
           }}>{t('workspace.discardDraft')}</Button></details>)}

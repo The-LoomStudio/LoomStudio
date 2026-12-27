@@ -15,4 +15,18 @@ export const observabilityProcedures = {
   'observations.get': procedure.input(identity).query(({ ctx, input }) => ctx.runtime.getObservation(input)),
   'observations.getRequest': procedure.input(identity).query(({ ctx, input }) => ctx.runtime.getObservationRequest(input)),
   'observations.getBuild': procedure.input(identity).query(({ ctx, input }) => ctx.runtime.getObservationBuild(input)),
+  'observations.getEnvironmentSnapshot': procedure.input(z.object({
+    timelineId: z.string().optional(),
+    branchId: z.string().optional(),
+    agentSessionId: z.string().optional(),
+    presetId: z.string().optional(),
+  }).optional()).query(({ ctx, input }) => ctx.runtime.getEnvironmentSnapshot(input)),
+  'observations.readEnvironmentVfsFile': procedure.input(z.object({
+    timelineId: z.string().optional(),
+    branchId: z.string().optional(),
+    agentSessionId: z.string().optional(),
+    path: z.string().min(1).max(1024),
+    source: z.enum(['workspace', 'extension']),
+    maxBytes: z.number().int().min(1024).max(1024 * 1024).optional(),
+  })).query(({ ctx, input }) => ctx.runtime.readEnvironmentVfsFile(input)),
 }

@@ -5,6 +5,7 @@ import { useEffect, useId, useState, type CSSProperties, type ReactNode } from '
 import { Check, Eye, ImageOff, Sparkles, SunMedium, Trash2, X } from 'lucide-react'
 import { Button, Dialog, IconButton, RadioGroup, SearchField, Slider, Tabs } from '@loom-studio/ui'
 import type { Translator } from '../../shared/i18n/index.js'
+import { APPEARANCE_DEFAULTS } from '../../shared/studio-shell/appearance-store.js'
 import styles from './background-materials-view.module.scss'
 
 export type BackgroundOption = {
@@ -159,6 +160,7 @@ export function BackgroundMaterialsView(props: {
                       min={0}
                       max={32}
                       step={1}
+                      defaultValue={APPEARANCE_DEFAULTS.material.blur}
                       value={props.material.blur}
                       formatValue={v => `${v}px`}
                       onValueChange={blur => props.onMaterialChange({ ...props.material, blur })}
@@ -170,6 +172,7 @@ export function BackgroundMaterialsView(props: {
                       min={0}
                       max={100}
                       step={1}
+                      defaultValue={APPEARANCE_DEFAULTS.material.opacity}
                       value={props.material.opacity}
                       formatValue={v => `${v}%`}
                       onValueChange={opacity => props.onMaterialChange({ ...props.material, opacity })}

@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client'
 import { createExtensionLogWriter, readLogFailure, type ExtensionHostLogWriter, type ExtensionLogQuery, type ExtensionLogPage } from '@loom-studio/logging'
 import { countText } from '../../../shared/tokenizer/client.js'
 import type {
-  ClientActionSurface,
   ClientCommandHandler,
   ClientCommandInvocationContext,
+  ClientCommandInvocationSurface,
+  ClientCommandShortcutTrigger,
+  ClientShortcutSnapshot,
   ClientHistorySource,
   ClientNotification,
   ClientComposerSubmitTransform,
@@ -35,6 +37,7 @@ import { createClientWorkerModule, type ClientWorkerHandle } from '../../../shar
 import type { RendererSessionHost } from './renderer-session.js'
 import { rendererContributionKey } from '../../../shared/extension-renderer-runtime/renderer-registry.js'
 import { clientCommandKey, clientModuleKey as moduleKey, matchesClientActionCondition } from './client-actions.js'
+import type { ClientExtensionShortcutsBridge } from './extension-shortcuts-bridge.js'
 import { readClientNotification, readClientNotificationId } from '../../../shared/extension-renderer-runtime/renderer-notifications.js'
 import { styleKey, styleRegistry } from '../../themes/model/style-registry.js'
 import { createComposerSubmitTransformRegistry, type ComposerSubmitTransformRegistry } from './composer-submit-transform-registry.js'
@@ -78,7 +81,8 @@ export type ClientExtensionHost = {
     packageId: string
     moduleId: string
     commandId: string
-    sourceSurface: ClientActionSurface
+    sourceSurface: ClientCommandInvocationSurface
+    shortcut?: ClientCommandShortcutTrigger
     branchId?: string
     nodeId?: string
     messageRole?: 'assistant' | 'user'
@@ -187,6 +191,7 @@ export function createClientExtensionHost(options: {
   dismissNotification?(owner: string, id: string): void
   clearOwnerNotifications?(owner: string): void
   composerTransforms?: ComposerSubmitTransformRegistry
+  shortcuts?: ClientExtensionShortcutsBridge
 }): ClientExtensionHost {
   const active = new Map<string, ActiveClientModule>()
   const catalog = new Map<string, { extensionPackage: ManagedClientExtensionPackage; module: ManagedClientExtensionModule }>()
@@ -376,6 +381,7 @@ export function createClientExtensionHost(options: {
         notify: options.notify,
         dismissNotification: options.dismissNotification,
         clearOwnerNotifications: options.clearOwnerNotifications,
+        shortcuts: options.shortcuts,
         emit,
       })
       const returnedHandle = await extensionModule.activate(context)
@@ -646,6 +652,7 @@ export function createClientExtensionHost(options: {
         ...(input.nodeId ? { nodeId: input.nodeId } : {}),
         ...(input.messageRole ? { messageRole: input.messageRole } : {}),
         ...(scopes.agentSessionId ? { agentSessionId: scopes.agentSessionId } : {}),
+        ...(input.shortcut ? { shortcut: structuredClone(input.shortcut) } : {}),
       }
       const resolved = await serialize(async () => {
         if (revision !== lifecycleRevision) {
@@ -660,11 +667,13 @@ export function createClientExtensionHost(options: {
         if (!catalogEntry || !command) {
           return commandFailure('command.not_found', `Client Command is not declared: ${clientCommandKey(input.packageId, input.moduleId, input.commandId)}`)
         }
-        const placement = catalogEntry.module.contributions.actions?.find(action => action.commandId === input.commandId
-          && action.surface === input.sourceSurface
-          && matchesClientActionCondition(action, context))
-        if (!placement) {
-          return commandFailure('command.placement_not_found', `Client Command has no active Action Placement on ${input.sourceSurface}: ${input.commandId}`)
+        if (input.sourceSurface !== 'shortcut') {
+          const placement = catalogEntry.module.contributions.actions?.find(action => action.commandId === input.commandId
+            && action.surface === input.sourceSurface
+            && matchesClientActionCondition(action, context))
+          if (!placement) {
+            return commandFailure('command.placement_not_found', `Client Command has no active Action Placement on ${input.sourceSurface}: ${input.commandId}`)
+          }
         }
         if (!catalogEntry.module.desired.enabled || !isPackageAvailable(catalogEntry.extensionPackage)) {
           return commandFailure('command.disabled', `Client Command module is disabled: ${key}`)
@@ -765,6 +774,7 @@ function createActivationContext(input: {
   notify?(owner: string, input: ClientNotification): void
   dismissNotification?(owner: string, id: string): void
   clearOwnerNotifications?(owner: string): void
+  shortcuts?: ClientExtensionShortcutsBridge
   emit(): void
   registerCommand(
     extensionPackage: ManagedClientExtensionPackage,
@@ -893,6 +903,68 @@ function createActivationContext(input: {
     },
     commands: {
       register: (commandId, handler) => { assertActive(); return input.registerCommand(input.extensionPackage, input.module, input.record, commandId, handler) },
+    },
+    shortcuts: {
+      get: commandId => {
+        assertActive()
+        const declared = input.module.contributions.commands?.find(command => command.id === commandId)
+        if (!declared) return null
+        const key = clientCommandKey(input.extensionPackage.packageId, input.module.moduleId, commandId, installationTarget)
+        const snapshot = input.shortcuts?.getSnapshot(key, commandId)
+        return snapshot ? structuredClone(snapshot) : null
+      },
+      list: () => {
+        assertActive()
+        const declared = input.module.contributions.commands ?? []
+        if (!input.shortcuts) return []
+        const result: ClientShortcutSnapshot[] = []
+        for (const command of declared) {
+          const key = clientCommandKey(input.extensionPackage.packageId, input.module.moduleId, command.id, installationTarget)
+          const snapshot = input.shortcuts.getSnapshot(key, command.id)
+          if (snapshot) result.push(structuredClone(snapshot))
+        }
+        return result
+      },
+      subscribe: listener => {
+        assertActive()
+        if (!input.shortcuts) return { dispose: () => {} }
+        const readCurrent = (): ClientShortcutSnapshot[] => {
+          const declared = input.module.contributions.commands ?? []
+          const result: ClientShortcutSnapshot[] = []
+          for (const command of declared) {
+            const key = clientCommandKey(input.extensionPackage.packageId, input.module.moduleId, command.id, installationTarget)
+            const snapshot = input.shortcuts?.getSnapshot(key, command.id)
+            if (snapshot) result.push(structuredClone(snapshot))
+          }
+          return result
+        }
+        let lastSignature = JSON.stringify(readCurrent())
+        let disposed = false
+        const unsub = input.shortcuts.subscribe(() => {
+          if (disposed || signal.aborted) return
+          const next = readCurrent()
+          const nextSignature = JSON.stringify(next)
+          if (nextSignature === lastSignature) return
+          lastSignature = nextSignature
+          try {
+            listener(structuredClone(next))
+          } catch (error) {
+            input.logger.error('Client shortcut subscription failed', {
+              error: error instanceof Error ? error.message : String(error),
+            })
+          }
+        })
+        const dispose = () => {
+          if (disposed) return
+          disposed = true
+          unsub()
+          signal.removeEventListener('abort', dispose)
+        }
+        const handle = { dispose }
+        input.record.handles.push(handle)
+        signal.addEventListener('abort', dispose, { once: true })
+        return handle
+      },
     },
     composerTransforms: {
       register: (contributionId, transform) => {

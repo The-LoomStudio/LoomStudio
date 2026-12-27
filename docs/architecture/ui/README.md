@@ -25,6 +25,7 @@ Architecture / Application / UI:
 - [`css-and-theming.md`](css-and-theming.md)：SCSS Modules、`--loom-*` token、自定义 CSS 公共边界。
 - [`extension-themes.md`](extension-themes.md)：Extension 主题与样式增强、外观参数、授权及面板动画接管。
 - [`localization-and-accessibility.md`](localization-and-accessibility.md)：当前 I18N 实现与基础无障碍 contract。
+- [`keyboard-shortcuts.md`](keyboard-shortcuts.md)：PC 端键盘快捷键引擎、作用域分发、键位持久化、设置页与扩展动态注册。
 - [`iframe-runtime.md`](iframe-runtime.md)：消息 HTML、Loom Script 与 Extension iframe 的共享基建、受控 ctx 和通知授权边界。
 
 ## 边界

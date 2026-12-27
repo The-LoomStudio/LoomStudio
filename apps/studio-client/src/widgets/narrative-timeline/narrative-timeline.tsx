@@ -41,6 +41,7 @@ import { TextTokenSummary, TokenSummary } from '../../features/prompt-resources/
 import { useTokenCounts } from '../../shared/tokenizer/use-token-counts.js'
 import { useTokenDisplaySettings } from '../../shared/tokenizer/settings.js'
 import { applyTokenMultiplier } from '@loom-studio/shared/tokenizer/contracts'
+import { useCommandHandler } from '../../shared/shortcuts/index.js'
 
 const ConversationMarkdown = lazy(async () => {
   const module = await import('../../features/message-content/ui/message-content.js')
@@ -336,6 +337,26 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
     pendingAnchorScrollRef.current = undefined
     smooth.resume()
   }
+
+  useCommandHandler('narrative.scrollToLatest', () => {
+    if (smooth.following) return false
+    returnToLatest()
+    return true
+  })
+
+  useCommandHandler('composer.editLastMessage', event => {
+    if (editingId || props.busy) return false
+    if (!(event.target instanceof HTMLTextAreaElement)) return false
+    if (event.target.value.trim().length > 0) return false
+    for (let i = props.timeline.length - 1; i >= 0; i -= 1) {
+      const node = props.timeline[i]!
+      if (readNarrativeNodeRole(props.timeline, i) === 'user') {
+        beginEdit(node)
+        return true
+      }
+    }
+    return false
+  })
 
   function communicationKey(round: TimelineSessionRound, communication: TimelineSessionCommunication) {
     return `${round.candidateId ?? round.id}:${communication.id}`

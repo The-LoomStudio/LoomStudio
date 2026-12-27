@@ -1,0 +1,301 @@
+@use '@/styles/abstracts' as *;
+
+.dialog:global([data-loom-ui-dialog]) {
+  width: min(640px, calc(100vw - 32px));
+  height: min(620px, calc(100dvh - 48px));
+  max-height: min(620px, calc(100dvh - 48px));
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--loom-color-border) 70%, transparent);
+  border-radius: var(--loom-radius-dialog);
+  overflow: visible;
+  background: var(--loom-color-surface);
+
+  &:global([open]) {
+    animation: palette-shell-enter var(--loom-shell-motion-duration-enter, 320ms) var(--loom-shell-motion-easing, cubic-bezier(0.2, 0, 0.2, 1)) backwards;
+  }
+
+  &::backdrop {
+    animation: palette-backdrop-enter var(--loom-shell-motion-duration-enter, 320ms) var(--loom-shell-motion-easing, cubic-bezier(0.2, 0, 0.2, 1)) both;
+  }
+
+  :global([data-loom-ui-dialog-header]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  :global([data-loom-ui-dialog-frame]) {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    border-radius: inherit;
+  }
+
+  :global([data-loom-ui-dialog-body]) {
+    flex: 1;
+    padding: 0;
+    overflow: hidden;
+  }
+}
+
+.closing:global([data-loom-ui-dialog][open]) {
+  animation: palette-shell-exit var(--loom-shell-motion-duration-exit, 380ms) var(--loom-shell-motion-easing, cubic-bezier(0.2, 0, 0.2, 1)) forwards;
+}
+
+.closing:global([data-loom-ui-dialog])::backdrop {
+  animation: palette-backdrop-exit var(--loom-shell-motion-duration-exit, 380ms) var(--loom-shell-motion-easing, cubic-bezier(0.2, 0, 0.2, 1)) forwards;
+}
+
+.command {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.command :where(button) {
+  min-height: 0;
+  border: 0;
+}
+
+.command kbd {
+  font: inherit;
+  font-size: var(--loom-font-size-1);
+  color: var(--loom-color-text-subtle);
+}
+
+.inputRow {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px 10px;
+}
+
+.searchIcon {
+  color: var(--loom-color-text-muted);
+  flex-shrink: 0;
+}
+
+.input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  box-shadow: none;
+  color: var(--loom-color-text);
+  background: transparent;
+  font: inherit;
+  font-size: var(--loom-font-size-6);
+
+  &::placeholder {
+    color: var(--loom-color-text-subtle);
+  }
+}
+
+.closeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--loom-color-text-muted);
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--loom-color-text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--loom-color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.filters {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 16px 10px;
+}
+
+.filters::after,
+.footer::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  height: 1px;
+  background: var(--loom-color-divider);
+  pointer-events: none;
+}
+
+.filters::after {
+  bottom: 0;
+}
+
+.footer::before {
+  top: 0;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  scroll-padding-block: 8px;
+
+  :global([cmdk-group-heading]) {
+    padding: 8px 12px 4px;
+    color: var(--loom-color-text-subtle);
+    font-size: var(--loom-font-size-1);
+    font-weight: var(--loom-font-weight-5);
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+  }
+}
+
+.footer {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 16px;
+  padding: 9px 16px;
+  color: var(--loom-color-text-subtle);
+  font-size: var(--loom-font-size-2);
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+}
+
+@include respond-below('mobile') {
+  .dialog:global([data-loom-ui-dialog][data-mobile-sheet='true']) {
+    position: fixed;
+    inset: auto 0 0;
+    margin: 0;
+    width: 100%;
+    max-width: 100%;
+    height: min(82dvh, calc(var(--loom-viewport-height, 100dvh) - max(48px, env(safe-area-inset-top))));
+    max-height: calc(var(--loom-viewport-height, 100dvh) - max(48px, env(safe-area-inset-top)));
+    border-inline: 0;
+    border-bottom: 0;
+    border-radius: var(--loom-radius-dialog) var(--loom-radius-dialog) 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    transform: translateY(var(--loom-sheet-offset, 0px));
+
+    &:global([open]) {
+      animation: loom-ui-sheet-enter 220ms ease-out;
+    }
+
+    &:global([data-sheet-dragging='true']) {
+      animation: none;
+    }
+
+    :global([data-loom-ui-dialog-header]) {
+      position: static;
+      width: auto;
+      height: auto;
+      overflow: visible;
+      clip-path: none;
+      display: flex;
+      justify-content: center;
+      padding: 6px 0 0;
+    }
+
+    :global([data-loom-ui-dialog-title-row]) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+
+  .closing:global([data-loom-ui-dialog][data-mobile-sheet='true'][open]) {
+    animation: none;
+  }
+
+  .inputRow {
+    padding: 8px 16px 10px;
+  }
+
+  .filters {
+    padding: 0 16px 12px;
+  }
+
+  .footer {
+    display: none;
+  }
+}
+
+@keyframes palette-shell-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.99);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes palette-shell-exit {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes palette-backdrop-enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes palette-backdrop-exit {
+  to {
+    opacity: 0;
+  }
+}
+
+:global(html[data-loom-motion='reduce']) .dialog,
+:global(html[data-loom-motion='reduce']) .dialog::backdrop {
+  animation: none;
+}
+
+@include reduced-motion {
+  :global(html:not([data-loom-motion='full'])) .dialog,
+  :global(html:not([data-loom-motion='full'])) .dialog::backdrop {
+    animation: none;
+  }
+}

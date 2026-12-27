@@ -817,7 +817,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
                               icon={<Pencil size={13} />}
                               onSelect={() => void handleRenameTimeline(timeline)}
                             >
-                              {props.t('sessions.rename')}
+                              {`${props.t('sessions.rename')}…`}
                             </ContextMenuItem>
                             <ContextMenuSeparator />
                             <ContextMenuItem
@@ -835,7 +835,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
                               tone="danger"
                               onSelect={() => void handleDeleteTimeline(timeline)}
                             >
-                              {props.t('sessions.delete')}
+                              {`${props.t('sessions.delete')}…`}
                             </ContextMenuItem>
                           </ContextMenuContent>
                         </ContextMenu>
@@ -921,7 +921,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
                                       icon={<Pencil size={13} />}
                                       onSelect={() => void handleRenameSession(session)}
                                     >
-                                      {props.t('sessions.rename')}
+                                      {`${props.t('sessions.rename')}…`}
                                     </ContextMenuItem>
                                     <ContextMenuSeparator />
                                     <ContextMenuItem
@@ -939,7 +939,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
                                       tone="danger"
                                       onSelect={() => void handleDeleteSession(session)}
                                     >
-                                      {props.t('sessions.delete')}
+                                      {`${props.t('sessions.delete')}…`}
                                     </ContextMenuItem>
                                   </ContextMenuContent>
                                 </ContextMenu>
@@ -1074,7 +1074,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
                             icon={<Pencil size={13} />}
                             onSelect={() => void handleRenameSession(session)}
                           >
-                            {props.t('sessions.rename')}
+                            {`${props.t('sessions.rename')}…`}
                           </ContextMenuItem>
                           <ContextMenuSeparator />
                           <ContextMenuItem
@@ -1092,7 +1092,7 @@ export function SessionsPanel(props: SessionsPanelProps) {
                             tone="danger"
                             onSelect={() => void handleDeleteSession(session)}
                           >
-                            {props.t('sessions.delete')}
+                            {`${props.t('sessions.delete')}…`}
                           </ContextMenuItem>
                         </ContextMenuContent>
                       </ContextMenu>
@@ -1570,9 +1570,9 @@ function SessionDetail(props: {
           </button>
           <DropdownMenu><DropdownMenuTrigger asChild><Button size="small" variant="ghost" aria-label={props.t('misc.sessions.moreActions')}><MoreHorizontal size={18} /></Button></DropdownMenuTrigger>
             <DropdownMenuContent>
-              {props.onRename && <DropdownMenuItem icon={<Pencil />} onSelect={props.onRename}>{props.t('sessions.rename')}</DropdownMenuItem>}
-              <DropdownMenuItem onSelect={() => setSessionDetailsOpen(true)}>{props.t('misc.sessions.details')}</DropdownMenuItem>
-              {props.onDelete && <DropdownMenuItem tone="danger" icon={<Trash2 />} onSelect={props.onDelete}>{props.t('sessions.delete')}</DropdownMenuItem>}
+              {props.onRename && <DropdownMenuItem icon={<Pencil />} onSelect={props.onRename}>{`${props.t('sessions.rename')}…`}</DropdownMenuItem>}
+              <DropdownMenuItem onSelect={() => setSessionDetailsOpen(true)}>{`${props.t('misc.sessions.details')}…`}</DropdownMenuItem>
+              {props.onDelete && <DropdownMenuItem tone="danger" icon={<Trash2 />} onSelect={props.onDelete}>{`${props.t('sessions.delete')}…`}</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

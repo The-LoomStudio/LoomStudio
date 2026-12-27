@@ -42,7 +42,7 @@ describe('resolveAgentRuntimePhase', () => {
     expect(resolveAgentRuntimePhase(runningRun, messages)).toEqual({
       kind: 'running',
       action: 'reasoning',
-      text: '思考中...',
+      text: '思考中…',
     })
   })
 
@@ -61,7 +61,7 @@ describe('resolveAgentRuntimePhase', () => {
     expect(resolveAgentRuntimePhase(runningRun, searchMessages)).toEqual({
       kind: 'running',
       action: 'searching',
-      text: '检索中...',
+      text: '检索中…',
     })
 
     const readMessages: AgentTranscriptEntry[] = [
@@ -76,7 +76,7 @@ describe('resolveAgentRuntimePhase', () => {
     expect(resolveAgentRuntimePhase(runningRun, readMessages)).toEqual({
       kind: 'running',
       action: 'reading',
-      text: '读取中...',
+      text: '读取中…',
     })
 
     const writeMessages: AgentTranscriptEntry[] = [
@@ -91,7 +91,7 @@ describe('resolveAgentRuntimePhase', () => {
     expect(resolveAgentRuntimePhase(runningRun, writeMessages)).toEqual({
       kind: 'running',
       action: 'writing',
-      text: '写作中...',
+      text: '写作中…',
     })
   })
 
@@ -125,7 +125,7 @@ describe('resolveAgentRuntimePhase', () => {
     expect(resolveAgentRuntimePhase(runningRun, messages)).toEqual({
       kind: 'running',
       action: 'reasoning',
-      text: '思考中...',
+      text: '思考中…',
     })
   })
 
@@ -144,7 +144,7 @@ describe('resolveAgentRuntimePhase', () => {
     expect(resolveAgentRuntimePhase(runningRun, messages)).toEqual({
       kind: 'running',
       action: 'generating',
-      text: '生成中...',
+      text: '生成中…',
     })
   })
 })

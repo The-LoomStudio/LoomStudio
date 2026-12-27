@@ -429,6 +429,52 @@ export type ClientActionSurface =
   | 'stage.header.actions'
   | 'narrative.message.actions'
 
+export type ClientCommandInvocationSurface = ClientActionSurface | 'shortcut'
+
+export type ClientShortcutKeyBinding = {
+  /** Physical KeyboardEvent.code (e.g. 'KeyR', 'ArrowLeft', 'Slash'). */
+  code: string
+  /** Cross-platform primary modifier: Cmd on macOS, Ctrl on Windows/Linux. */
+  mod?: boolean
+  /** Explicit Control modifier. */
+  ctrl?: boolean
+  /** Alt / Option modifier. */
+  alt?: boolean
+  /** Shift modifier. */
+  shift?: boolean
+}
+
+export type ClientShortcutScope = 'global' | 'narrative' | 'composer'
+
+export type ClientCommandShortcutDeclaration = {
+  /** Suggested default binding; host degrades to unbound if it conflicts with core, browser, or existing shortcuts. */
+  default?: ClientShortcutKeyBinding
+  /** Context scope where this shortcut is active (defaults to 'global'). */
+  when?: ClientShortcutScope
+  /** Whether the shortcut may fire while focus is inside an input or editor (defaults to false). */
+  allowInInput?: boolean
+}
+
+export type ClientCommandShortcutTrigger = {
+  binding: ClientShortcutKeyBinding
+  /** Platform-formatted shortcut text, e.g. '⇧⌘R' on macOS or 'Ctrl+Shift+R' on Windows. */
+  displayText: string
+  /** Scope that matched the shortcut invocation. */
+  scope: string
+  /** True when fired from an OS key-repeat event. */
+  repeat: boolean
+}
+
+export type ClientShortcutSnapshot = {
+  commandId: string
+  binding: ClientShortcutKeyBinding | null
+  /** Ordered keycap labels for rendering, e.g. ['⇧', '⌘', 'R']. */
+  parts: string[]
+  /** Platform-formatted shortcut text, or empty string when unbound. */
+  displayText: string
+  platform: 'mac' | 'other'
+}
+
 export type ClientHostIconName = 'image' | 'refresh' | 'settings' | 'sparkles'
 
 export type ClientCommandDeclaration = {
@@ -439,6 +485,8 @@ export type ClientCommandDeclaration = {
   appearance?: 'default' | 'orb'
   /** Renders a custom icon host slot (`[data-loom-action-icon="<commandId>"]`) inside the button for dynamic Shadow DOM icons. */
   customIcon?: boolean
+  /** Optional keyboard shortcut suggestion; all declared commands are also bindable in Studio Settings. */
+  shortcut?: ClientCommandShortcutDeclaration
 }
 
 export type ClientActionCondition = {
@@ -514,13 +562,15 @@ export type ExtensionSettingContribution =
 
 export type ClientCommandInvocationContext = {
   cardId?: string
-  sourceSurface: ClientActionSurface
+  sourceSurface: ClientCommandInvocationSurface
   workspaceId: string
   timelineId?: string
   branchId?: string
   nodeId?: string
   messageRole?: 'assistant' | 'user'
   agentSessionId?: string
+  /** Present when sourceSurface is 'shortcut'; contains sanitized key trigger metadata. */
+  shortcut?: ClientCommandShortcutTrigger
 }
 
 export type ClientCommandHandler = (context: ClientCommandInvocationContext) => void | Promise<void>
@@ -717,6 +767,7 @@ export type ClientRendererFrameHostMessage =
       host: ClientRendererContext['host']
     }
   | { type: 'loom:renderer-theme'; theme: ClientThemeSnapshot }
+  | { type: 'loom:renderer-shortcuts'; shortcuts: ClientShortcutSnapshot[] }
 
 export type ClientRendererFrameMessage = { type: 'loom:renderer-close' }
 
@@ -805,6 +856,12 @@ export type ClientExtensionActivationContext = {
   logs: ExtensionLogAccess
   commands: {
     register(commandId: string, handler: ClientCommandHandler): ExtensionRegistrationHandle
+  }
+  /** Read-only access to the current keybindings for commands declared by this extension module. */
+  shortcuts: {
+    get(commandId: string): ClientShortcutSnapshot | null
+    list(): ClientShortcutSnapshot[]
+    subscribe(handler: (snapshots: ClientShortcutSnapshot[]) => void | Promise<void>): ExtensionRegistrationHandle
   }
   composerTransforms: {
     register(contributionId: string, transform: ClientComposerSubmitTransform): ExtensionRegistrationHandle

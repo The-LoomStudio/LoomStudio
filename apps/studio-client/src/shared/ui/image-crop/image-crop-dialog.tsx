@@ -298,6 +298,7 @@ function ImageCropDialogContent(props: ImageCropDialogProps & { file: File }) {
             min={MIN_ZOOM}
             max={MAX_ZOOM}
             step={0.01}
+            defaultValue={MIN_ZOOM}
             value={sliderValue}
             formatValue={value => `${Math.round(value * 100)}%`}
             onValueChange={value => source && setView(current => zoomCropView(current, value, source.size, viewport))}

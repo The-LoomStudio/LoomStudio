@@ -11,6 +11,7 @@ import {
 import { Dialog, IconButton, SkeletonText } from '@loom-studio/ui'
 import { createTranslator, type Translator } from '../../i18n/index.js'
 import { useCopyFeedback } from '../../hooks/use-copy-feedback.js'
+import { formatTitleWithShortcut, useCommandHandler, useShortcutHintText } from '../../shortcuts/index.js'
 import styles from './long-text-editor.module.scss'
 
 const CodeMirrorEditor = lazy(async () => {
@@ -82,6 +83,7 @@ function cssLength(value: number | string): string {
 
 export const LongTextEditor = forwardRef<LongTextEditorHandle, LongTextEditorProps>(function LongTextEditor(props, ref) {
   const labelId = useId()
+  const containerRef = useRef<HTMLElement>(null)
   const codeEditorRef = useRef<CodeMirrorEditorHandle>(null)
   const initialValueRef = useRef(props.value)
   const revealedRequestRef = useRef<string | undefined>(undefined)
@@ -95,6 +97,21 @@ export const LongTextEditor = forwardRef<LongTextEditorHandle, LongTextEditorPro
   const { feedback, copy } = useCopyFeedback()
   const copyStatus = feedback?.status ?? 'idle'
   const onModeChange = props.sourceOnly ? undefined : props.onModeChange
+  const togglePreviewShortcutText = useShortcutHintText('editor.togglePreview')
+
+  useCommandHandler('editor.togglePreview', event => {
+    if (props.sourceOnly || !onModeChange) return false
+    if (event.target instanceof Node && containerRef.current && !containerRef.current.contains(event.target)) return false
+    onModeChange(props.mode === 'source' ? 'preview' : 'source')
+    return true
+  }, { enabled: !props.sourceOnly })
+
+  useCommandHandler('editor.save', event => {
+    if (props.disabled) return false
+    if (event.target instanceof Node && containerRef.current && !containerRef.current.contains(event.target)) return false
+    props.onCommit(props.value)
+    return true
+  }, { priority: 10 })
 
   useEffect(() => {
     const match = props.revealMatch
@@ -169,6 +186,7 @@ export const LongTextEditor = forwardRef<LongTextEditorHandle, LongTextEditorPro
 
   return (
     <section
+      ref={containerRef}
       className={styles.editor}
       data-copy-state={copyStatus}
       data-compact={props.compact ? 'true' : 'false'}
@@ -191,6 +209,7 @@ export const LongTextEditor = forwardRef<LongTextEditorHandle, LongTextEditorPro
               aria-label={props.mode === 'source' ? props.previewModeLabel : props.sourceModeLabel}
               aria-pressed={props.mode === 'preview'}
               className={`${styles.action} ${props.mode === 'preview' ? styles.modeActionActive : ''}`}
+              title={formatTitleWithShortcut(props.mode === 'source' ? props.previewModeLabel : props.sourceModeLabel, togglePreviewShortcutText)}
               onClick={() => props.onModeChange?.(props.mode === 'source' ? 'preview' : 'source')}
               onMouseDown={event => event.preventDefault()}
             >

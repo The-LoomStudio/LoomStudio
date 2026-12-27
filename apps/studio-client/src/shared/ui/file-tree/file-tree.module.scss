@@ -197,6 +197,7 @@
   color: var(--loom-color-accent-strong);
   background: color-mix(in srgb, var(--loom-color-accent-strong) 14%, var(--loom-color-surface));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--loom-color-accent-strong) 25%, transparent);
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 
   .icon {
     color: var(--loom-color-accent-strong);
@@ -204,6 +205,18 @@
 
   .label {
     color: var(--loom-color-accent-strong);
+  }
+}
+
+/* macOS-style inactive dimming when keyboard focus is in another pane */
+.tree:not(:focus-within) .selected {
+  color: var(--loom-color-text);
+  background: color-mix(in srgb, var(--loom-color-text) 8%, var(--loom-color-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--loom-color-text) 12%, transparent);
+
+  .icon,
+  .label {
+    color: var(--loom-color-text);
   }
 }
 
@@ -361,6 +374,7 @@
   color: var(--loom-color-text-subtle);
   font-size: var(--loom-font-size-1);
   font-weight: var(--loom-font-weight-2);
+  font-variant-numeric: tabular-nums;
 }
 
 .flatTree .sectionRow {
@@ -460,6 +474,7 @@
   margin-left: 2px;
   color: var(--loom-color-text-subtle);
   font-weight: var(--loom-font-weight-4, 500);
+  font-variant-numeric: tabular-nums;
   user-select: none;
 }
 
@@ -519,7 +534,7 @@
   margin-inline: auto; padding: 6px 8px; box-sizing: border-box; overflow-x: auto;
   border: 1px solid var(--loom-color-border); border-radius: var(--loom-radius-popover);
   background: var(--loom-color-surface); box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
-  > span { white-space: nowrap; font-size: var(--loom-font-size-2); color: var(--loom-color-text-muted); }
+  > span { white-space: nowrap; font-size: var(--loom-font-size-2); font-variant-numeric: tabular-nums; color: var(--loom-color-text-muted); }
   > button { flex-shrink: 0; }
 }
 .batchError { position: sticky; top: 48px; z-index: 6; background: var(--loom-color-surface); color: var(--loom-color-danger); padding: 8px; }

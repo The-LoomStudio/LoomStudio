@@ -70,9 +70,27 @@ export type PromptActivation =
   | { kind: 'condition'; conditions: ActivationCondition[] }
   | { kind: 'all'; activations: PromptActivation[] }
 
+export type ActivationReasonCode =
+  | 'matched'
+  | 'budget_trimmed'
+  | 'condition_failed'
+  | 'keyword_missed'
+  | 'disabled'
+  | 'manual'
+
+export type EvaluatedConditionFact = {
+  path: string
+  operator: 'equals' | 'notEquals' | 'gt' | 'gte' | 'lt' | 'lte' | 'includes' | 'exists'
+  expected?: JsonValue
+  actual?: JsonValue
+  passed: boolean
+}
+
 export type ActivationEvaluation = {
   active: boolean
   reason: string
+  reasonCode?: ActivationReasonCode
+  evaluatedFacts?: EvaluatedConditionFact[]
 }
 
 export function combineActivationGates(activations: PromptActivation[]): PromptActivation | undefined {
@@ -87,12 +105,24 @@ export function evaluatePromptActivation(input: {
   lowerCurrentInput?: string
   facts?: ActivationFacts
   regexCache?: ReadonlyMap<string, boolean>
+  collectDetail?: boolean
 }): ActivationEvaluation {
   const activation = input.activation ?? { kind: 'always' }
+  const detail = Boolean(input.collectDetail)
 
-  if (activation.kind === 'always') return { active: true, reason: 'activation: always' }
-  if (activation.kind === 'manual') return { active: false, reason: 'activation: manual' }
+  if (activation.kind === 'always') {
+    return detail
+      ? { active: true, reason: 'activation: always', reasonCode: 'matched' }
+      : { active: true, reason: 'activation: always' }
+  }
+  if (activation.kind === 'manual') {
+    return detail
+      ? { active: false, reason: 'activation: manual', reasonCode: 'manual' }
+      : { active: false, reason: 'activation: manual' }
+  }
   if (activation.kind === 'all') {
+    const collectedFacts: EvaluatedConditionFact[] = []
+    let blocked: ActivationEvaluation | undefined
     for (const item of activation.activations) {
       const evaluation = evaluatePromptActivation({
         activation: item,
@@ -100,12 +130,34 @@ export function evaluatePromptActivation(input: {
         lowerCurrentInput: input.lowerCurrentInput,
         facts: input.facts,
         regexCache: input.regexCache,
+        collectDetail: detail,
       })
+      if (detail && evaluation.evaluatedFacts?.length) {
+        collectedFacts.push(...evaluation.evaluatedFacts)
+      }
       if (!evaluation.active) {
-        return { active: false, reason: `activation: all blocked (${evaluation.reason})` }
+        if (!detail) {
+          return { active: false, reason: `activation: all blocked (${evaluation.reason})` }
+        }
+        blocked ??= evaluation
       }
     }
-    return { active: true, reason: 'activation: all matched' }
+    if (blocked) {
+      return {
+        active: false,
+        reason: `activation: all blocked (${blocked.reason})`,
+        reasonCode: blocked.reasonCode,
+        ...(collectedFacts.length > 0 ? { evaluatedFacts: collectedFacts } : {}),
+      }
+    }
+    return detail
+      ? {
+          active: true,
+          reason: 'activation: all matched',
+          reasonCode: 'matched',
+          ...(collectedFacts.length > 0 ? { evaluatedFacts: collectedFacts } : {}),
+        }
+      : { active: true, reason: 'activation: all matched' }
   }
   if (activation.kind === 'keyword') {
     const rawText = input.currentInput ?? ''
@@ -129,7 +181,9 @@ export function evaluatePromptActivation(input: {
     }
     const primaryHit = activation.keywords.some(matchesOne)
     if (!primaryHit) {
-      return { active: false, reason: 'activation: keyword not matched' }
+      return detail
+        ? { active: false, reason: 'activation: keyword not matched', reasonCode: 'keyword_missed' }
+        : { active: false, reason: 'activation: keyword not matched' }
     }
     const secondary = activation.secondaryKeywords?.filter(Boolean) ?? []
     if (secondary.length > 0) {
@@ -140,22 +194,106 @@ export function evaluatePromptActivation(input: {
           ? !secondary.some(matchesOne)
           : secondary.some(matchesOne)
       if (!secondaryPass) {
-        return { active: false, reason: `activation: keyword secondary blocked (${logic})` }
+        return detail
+          ? { active: false, reason: `activation: keyword secondary blocked (${logic})`, reasonCode: 'keyword_missed' }
+          : { active: false, reason: `activation: keyword secondary blocked (${logic})` }
       }
     }
-    return {
-      active: true,
-      reason: 'activation: keyword matched',
-    }
+    return detail
+      ? { active: true, reason: 'activation: keyword matched', reasonCode: 'matched' }
+      : { active: true, reason: 'activation: keyword matched' }
   }
 
   const facts = input.facts ?? {}
-  const active = activation.conditions.every(condition => evaluateCondition(condition, facts))
-
+  if (!detail) {
+    const active = activation.conditions.every(condition => evaluateCondition(condition, facts))
+    return {
+      active,
+      reason: active ? 'activation: conditions matched' : 'activation: conditions not matched',
+    }
+  }
+  const evaluatedFacts: EvaluatedConditionFact[] = []
+  let active = true
+  for (const condition of activation.conditions) {
+    if (!evaluateConditionWithTrace(condition, facts, evaluatedFacts)) {
+      active = false
+    }
+  }
   return {
     active,
     reason: active ? 'activation: conditions matched' : 'activation: conditions not matched',
+    reasonCode: active ? 'matched' : 'condition_failed',
+    evaluatedFacts,
   }
+}
+
+function evaluateConditionWithTrace(
+  condition: ActivationCondition,
+  facts: ActivationFacts,
+  out: EvaluatedConditionFact[],
+): boolean {
+  if ('allOf' in condition) {
+    let allPassed = true
+    for (const item of condition.allOf) {
+      if (!evaluateConditionWithTrace(item, facts, out)) allPassed = false
+    }
+    return allPassed
+  }
+  if ('anyOf' in condition) {
+    let anyPassed = false
+    for (const item of condition.anyOf) {
+      if (evaluateConditionWithTrace(item, facts, out)) anyPassed = true
+    }
+    return anyPassed
+  }
+  if ('not' in condition) {
+    const startIndex = out.length
+    const inner = evaluateConditionWithTrace(condition.not, facts, out)
+    for (let index = startIndex; index < out.length; index++) {
+      out[index] = { ...out[index]!, passed: !out[index]!.passed }
+    }
+    return !inner
+  }
+
+  const actual = readFact(facts, condition.fact)
+  if ('exists' in condition) {
+    const passed = condition.exists ? actual !== undefined : actual === undefined
+    out.push({ path: condition.fact, operator: 'exists', expected: condition.exists, actual, passed })
+    return passed
+  }
+  if ('equals' in condition) {
+    const passed = jsonEquals(actual, condition.equals)
+    out.push({ path: condition.fact, operator: 'equals', expected: condition.equals, actual, passed })
+    return passed
+  }
+  if ('notEquals' in condition) {
+    const passed = !jsonEquals(actual, condition.notEquals)
+    out.push({ path: condition.fact, operator: 'notEquals', expected: condition.notEquals, actual, passed })
+    return passed
+  }
+  if ('includes' in condition) {
+    const passed = valueIncludes(actual, condition.includes)
+    out.push({ path: condition.fact, operator: 'includes', expected: condition.includes, actual, passed })
+    return passed
+  }
+  if ('gt' in condition) {
+    const passed = typeof actual === 'number' && actual > condition.gt
+    out.push({ path: condition.fact, operator: 'gt', expected: condition.gt, actual, passed })
+    return passed
+  }
+  if ('gte' in condition) {
+    const passed = typeof actual === 'number' && actual >= condition.gte
+    out.push({ path: condition.fact, operator: 'gte', expected: condition.gte, actual, passed })
+    return passed
+  }
+  if ('lt' in condition) {
+    const passed = typeof actual === 'number' && actual < condition.lt
+    out.push({ path: condition.fact, operator: 'lt', expected: condition.lt, actual, passed })
+    return passed
+  }
+  const passed = typeof actual === 'number' && actual <= condition.lte
+  out.push({ path: condition.fact, operator: 'lte', expected: condition.lte, actual, passed })
+  return passed
 }
 
 export function evaluateCondition(condition: ActivationCondition, facts: ActivationFacts): boolean {

@@ -21,16 +21,18 @@ ContextMenuContent.displayName = ContextMenuPrimitive.Content.displayName
 type ContextMenuItemProps = React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.Item> & {
   icon?: React.ReactNode
   inset?: boolean
+  shortcut?: React.ReactNode
   tone?: 'default' | 'danger'
 }
 
 export const ContextMenuItem = React.forwardRef<
   React.ElementRef<typeof ContextMenuPrimitive.Item>,
   ContextMenuItemProps
->(({ children, className, icon, inset, tone, ...props }, ref) => (
+>(({ children, className, icon, inset, shortcut, tone, ...props }, ref) => (
   <ContextMenuPrimitive.Item {...props} ref={ref} className={menuClass('loom-ui-menu-item', className)} data-inset={inset || undefined} data-tone={tone}>
     {icon ? <span aria-hidden="true" className="loom-ui-menu-leading">{icon}</span> : null}
     <span className="loom-ui-menu-label">{children}</span>
+    {shortcut ? <span aria-hidden="true" className="loom-ui-menu-shortcut">{shortcut}</span> : null}
   </ContextMenuPrimitive.Item>
 ))
 ContextMenuItem.displayName = ContextMenuPrimitive.Item.displayName

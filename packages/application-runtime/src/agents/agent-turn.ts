@@ -64,6 +64,7 @@ export async function composeAgentTurnPrompt(input: {
   processing?: { registry: PromptProcessorRegistry; context: ExtensionPromptProcessingContext }
   resumeMessages?: ChatMessage[]
   resumeProcessingSnapshot?: ProcessedPromptSnapshot
+  includeDebugTrace?: boolean
 }): Promise<{ messages: ChatMessage[]; projection: CompiledPrompt; promptBuildTrace: PromptBuildTrace; toolExecutionScope: ToolExecutionScope; processingSnapshot?: ProcessedPromptSnapshot }> {
   const variables = input.variables ?? createVariableRenderContext()
   const observation = input.observation ?? {}
@@ -171,6 +172,7 @@ export async function composeAgentTurnPrompt(input: {
       contributions,
       currentInput: input.userInput,
       activationFacts: input.activationFacts,
+      ...(input.includeDebugTrace ? { collectActivationDetail: true } : {}),
     }
     const processed = input.processing && !input.resumeMessages
       ? await processPrompt(model, {

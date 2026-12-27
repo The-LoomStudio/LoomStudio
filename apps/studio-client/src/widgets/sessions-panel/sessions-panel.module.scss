@@ -75,6 +75,7 @@
 
 .selectedCountLabel {
   font-size: var(--loom-font-size-3);
+  font-variant-numeric: tabular-nums;
   color: var(--loom-color-text-subtle);
   margin-left: 2px;
 }
@@ -351,6 +352,7 @@
   small {
     display: block;
     font-size: var(--loom-font-size-2);
+    font-variant-numeric: tabular-nums;
     color: var(--loom-color-text-subtle);
     @include text-ellipsis;
   }
@@ -432,6 +434,7 @@
   small {
     @include text-ellipsis;
     font-size: var(--loom-font-size-2);
+    font-variant-numeric: tabular-nums;
     color: var(--loom-color-text-subtle);
   }
 }
@@ -445,6 +448,7 @@
   padding: 0 4px;
   border-radius: 9px;
   font-size: var(--loom-font-size-2);
+  font-variant-numeric: tabular-nums;
   background: var(--loom-color-surface-subtle);
   color: var(--loom-color-text-subtle);
 }
@@ -456,6 +460,7 @@
   padding: 2px 6px;
   border-radius: var(--loom-radius-sm);
   font-size: var(--loom-font-size-2);
+  font-variant-numeric: tabular-nums;
   background: var(--loom-color-surface-raised);
   color: var(--loom-color-text-muted);
 }
@@ -670,6 +675,7 @@
   justify-content: space-between;
   gap: 8px;
   font-size: var(--loom-font-size-2);
+  font-variant-numeric: tabular-nums;
   color: var(--loom-color-text-subtle);
 }
 
@@ -964,6 +970,17 @@
   strong,
   > svg,
   .avatarPlaceholder > svg { color: var(--loom-color-accent-strong); }
+}
+
+.masterNav:not(:focus-within) .itemRow[data-active='true'],
+.masterNav:not(:focus-within) .childItemRow[data-active='true'] {
+  color: var(--loom-color-text);
+  background: color-mix(in srgb, var(--loom-color-text) 8%, var(--loom-color-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--loom-color-text) 12%, transparent);
+
+  strong,
+  > svg,
+  .avatarPlaceholder > svg { color: var(--loom-color-text); }
 }
 
 .childItemRow > .primaryIcon,

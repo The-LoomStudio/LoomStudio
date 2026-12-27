@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { AlertCircle, ChevronLeft, ChevronRight, FileText, LoaderCircle, X } from 'lucide-react'
 import { t as defaultTranslator, type Translator } from '../../shared/i18n/index.js'
 import { ImageViewer } from '../../shared/ui/media-viewer/image-viewer.js'
+import { MiddleTruncate } from '../../shared/ui/middle-truncate/middle-truncate.js'
 import type { AttachmentDraft } from './use-attachment-drafts.js'
 import styles from './attachment-cards.module.scss'
 
@@ -128,7 +129,7 @@ function AttachmentCard({ item, onRemove, onRetry, onPreview, t }: { item: Attac
     {image ? <img className={styles.thumbnail} src={url} alt="" draggable={false} /> : <span className={styles.document}>
       <FileText size={22} strokeWidth={1.5} aria-hidden="true" /><strong>{format}</strong>
     </span>}
-    <span className={styles.name}>{label}</span>
+    <span className={styles.name}><MiddleTruncate text={label} title={item.name} /></span>
     {uploading || item.error ? <span className={styles.status} role={item.error ? 'alert' : 'status'}>
       {item.error ? <AlertCircle size={18} /> : <LoaderCircle className={styles.spinner} size={18} />}
       {item.error ? t('misc.attachments.uploadFailed') : t('misc.attachments.uploading')}

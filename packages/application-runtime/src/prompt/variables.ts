@@ -7,6 +7,7 @@ export type {
   VariableDiagnostic,
   VariableReadTrace,
   VariableRenderContext,
+  VariableRenderSpan,
   VariableRenderTrace,
   VariableSnapshot,
 } from '@loom-studio/shared'

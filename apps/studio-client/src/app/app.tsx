@@ -10,7 +10,7 @@ import { StudioPanelLoading } from '../pages/studio/studio-panel-loading.js'
 import { useRecentCharacters } from '../features/recent-characters/model/use-recent-characters.js'
 import type { RecentCharacter } from '../features/recent-characters/model/recent-characters.js'
 import { Button, Dialog } from '@loom-studio/ui'
-import { ChartNoAxesCombined } from 'lucide-react'
+import { ChartNoAxesCombined, Wrench } from 'lucide-react'
 import { assistantPresetId, completeOnboarding, readOnboardingComplete, resetOnboarding } from '../features/onboarding/model/onboarding-preferences.js'
 import { onboardingCopy } from '../features/onboarding/model/onboarding-copy.js'
 import onboardingStyles from '../features/onboarding/ui/studio-onboarding.module.scss'
@@ -39,7 +39,7 @@ import { useClientExtensionRuntime } from '../features/extension-renderers/model
 import { createComposerSubmitTransformRegistry } from '../features/extension-renderers/model/composer-submit-transform-registry.js'
 import { OfficialExtensionSetup } from '../features/extension-renderers/ui/remote-extension-install.js'
 import { resolveBackground } from '../features/extension-renderers/model/resolve-background.js'
-import { listClientActions } from '../features/extension-renderers/model/client-actions.js'
+import { clientCommandKey, listClientActions } from '../features/extension-renderers/model/client-actions.js'
 import { ClientActionIcon } from '../features/extension-renderers/ui/client-action-icon.js'
 import { type LoomScriptInputProjection, type LoomScriptRendererContribution } from '../features/loom-scripts/runtime/index.js'
 import { useScriptRuntime } from '../features/loom-scripts/model/use-script-runtime.js'
@@ -48,6 +48,7 @@ import type { ClientRendererScope } from '../shared/extension-renderer-runtime/c
 import { toast } from 'sonner'
 import { NotificationToaster } from '../shared/ui/notification-toaster/notification-toaster.js'
 import { ConfirmDialogHost } from '../shared/ui/confirm-dialog/index.js'
+import { extensionShortcutCommandId, ShortcutKbd, ShortcutsRuntimeHost, useCommandHandler } from '../shared/shortcuts/index.js'
 import { ConversationMessageAction } from '../shared/ui/conversation-message-chrome/conversation-message-chrome.js'
 import type { NarrativeNode } from '../entities/index.js'
 import type { StudioApi } from '../shared/api/studio-api.js'
@@ -62,7 +63,9 @@ import { useStudioUiState } from './use-studio-ui-state.js'
 import { useStudioDerivedState } from './use-studio-derived-state.js'
 import { StudioResourcePanels } from './studio-resource-panels.js'
 import { createStudioPanels } from './studio-panel-registry.js'
-import { preloadStudioPanel } from './studio-panel-modules.js'
+import { LazyInspectorPanel, preloadStudioPanel } from './studio-panel-modules.js'
+import { useDeveloperPreferencesStore } from '../shared/studio-shell/developer-preferences-store.js'
+import { useLoomDebugConsole } from '../features/debug-inspector/model/use-loom-debug-console.js'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { projectTimelineRounds } from '../features/narrative-runtime/model/timeline-execution-projection.js'
 import { isTransientAgentEntryId, useDisplayProjection, useOpeningDisplayProjection } from '../features/message-content/model/use-display-projection.js'
@@ -206,8 +209,13 @@ export function App(props: {
   useEffect(() => {
     if (navigation.referenceUri) setReferenceVisited(true)
   }, [navigation.referenceUri])
+  const creatorDebugToolsEnabled = useDeveloperPreferencesStore(store => store.creatorDebugToolsEnabled)
   const [dashboardOpen, setDashboardOpen] = useState(false)
   const [dashboardVisited, setDashboardVisited] = useState(false)
+  const [debugInspectorOpen, setDebugInspectorOpen] = useState(false)
+  const [debugInspectorVisited, setDebugInspectorVisited] = useState(false)
+  const [inspectorHeaderMainHost, setInspectorHeaderMainHost] = useState<HTMLDivElement | null>(null)
+  const [debugDialogHeaderHost, setDebugDialogHeaderHost] = useState<HTMLDivElement | null>(null)
   const [dashboardHeaderHost, setDashboardHeaderHost] = useState<HTMLDivElement | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchVisited, setSearchVisited] = useState(false)
@@ -261,21 +269,46 @@ export function App(props: {
     void navigation.openResource('preset', resource.id, resource.rootNode.id)
     setPresetConfigureRequest(previous => ({ presetId: resource.id, requestId: (previous?.requestId ?? 0) + 1 }))
   }, [navigation, state.endpoint, uiState])
-  useEffect(() => {
-    function onSearchShortcut(event: KeyboardEvent) {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.code !== 'KeyK' || event.isComposing) return
-      if (!searchOpen && document.querySelector('dialog[open]')) return
-      event.preventDefault()
-      if (searchOpen && !quickSwitch) {
-        setSearchOpen(false)
-      } else {
-        setQuickSwitch(undefined)
-        setSearchOpen(true)
-      }
+  useCommandHandler('search.open', () => {
+    if (searchOpen && !quickSwitch) {
+      setSearchOpen(false)
+    } else {
+      setQuickSwitch(undefined)
+      setSearchOpen(true)
     }
-    window.addEventListener('keydown', onSearchShortcut)
-    return () => window.removeEventListener('keydown', onSearchShortcut)
-  }, [searchOpen, quickSwitch])
+    return true
+  })
+
+  useCommandHandler('editor.save', () => {
+    window.dispatchEvent(new CustomEvent('loom:shortcut-save'))
+    return true
+  }, { priority: -10 })
+
+  // Strictly switch among already-generated swipe candidates; never trigger new LLM generation on Arrow keys.
+  useCommandHandler('narrative.swipePrev', () => {
+    const swipe = latestState.current.narrativeSwipe
+    if (!swipe || latestState.current.narrativeSwipeBusy || swipe.candidates.length <= 1) return false
+    const index = swipe.candidates.findIndex(candidate => candidate.id === swipe.selectedCandidateId)
+    if (index <= 0) return false
+    void latestState.current.selectNarrativeSwipe(swipe.candidates[index - 1]!.id)
+    return true
+  })
+
+  useCommandHandler('narrative.swipeNext', () => {
+    const swipe = latestState.current.narrativeSwipe
+    if (!swipe || latestState.current.narrativeSwipeBusy || swipe.candidates.length <= 1) return false
+    const index = swipe.candidates.findIndex(candidate => candidate.id === swipe.selectedCandidateId)
+    if (index < 0 || index >= swipe.candidates.length - 1) return false
+    void latestState.current.selectNarrativeSwipe(swipe.candidates[index + 1]!.id)
+    return true
+  })
+
+  useCommandHandler('narrative.regenerate', () => {
+    const swipe = latestState.current.narrativeSwipe
+    if (!swipe || latestState.current.narrativeSwipeBusy || !swipe.canGenerate) return false
+    void latestState.current.generateNarrativeSwipe('swipe', false)
+    return true
+  })
   async function openSearchResult(hit: GlobalSearchHit, query: string) {
     setSearchOpen(false)
     const target = hit.target
@@ -437,6 +470,7 @@ export function App(props: {
     id: action.key,
     label: action.command.title,
     ...(action.command.icon ? { icon: <ClientActionIcon name={action.command.icon} /> } : {}),
+    shortcut: <ShortcutKbd commandId={extensionShortcutCommandId(clientCommandKey(action.packageId, action.moduleId, action.command.id, action.target))} />,
     onSelect: () => {
       void clientExtensions.host.executeCommand({
         packageId: action.packageId,
@@ -611,6 +645,23 @@ export function App(props: {
     })
   }, [rendererHost, narrativeNavigating, state.agentChatSession?.id, state.narrativeTimeline?.id, state.narrativeTimeline?.createdFrom?.cardId, state.branch?.id, state.branch?.timelineId, state.selectedCardId])
 
+  useLoomDebugConsole({
+    api: state.api,
+    context: {
+      endpoint: state.endpoint,
+      ...(appearanceCardId ? { cardId: appearanceCardId } : {}),
+      ...(state.narrativeTimeline ? { timelineId: state.narrativeTimeline.id } : {}),
+      ...(state.branch ? { branchId: state.branch.id } : {}),
+      ...(state.narrativeAgentSession?.id ?? state.agentChatSession?.id
+        ? { agentSessionId: state.narrativeAgentSession?.id ?? state.agentChatSession?.id } : {}),
+      ...(activePresetId ? { activePresetId } : {}),
+      ...(state.lastRun?.runId ? { lastRunId: state.lastRun.runId } : {}),
+      ...(state.lastRun?.buildId ? { lastBuildId: state.lastRun.buildId } : {}),
+    },
+    currentInput: state.input,
+    macroSelections: state.macroSelections,
+  })
+
   useScriptRuntime({
     t: state.t,
     onInspectScript: scriptId => { void navigation.openPanel('extensions', { search: new URLSearchParams({ extensionView: 'scripts', scriptFilter: 'runtime', ...(scriptId ? { scriptId } : {}) }).toString() }) },
@@ -691,7 +742,7 @@ export function App(props: {
     onOpenQuickSwitch: openQuickSwitch,
     searchMatch: !globalSearchQuery.trim() ? undefined : searchMatch?.query === globalSearchQuery ? searchMatch
       : navigation.route.resourceId && navigation.route.assetId ? { resourceId: navigation.route.resourceId, nodeId: navigation.route.assetId, query: globalSearchQuery, requestId: 0 } : undefined })
-  const panels = createStudioPanels({ state, onDeleteCards: deleteCards, onRerunOnboarding: () => { resetOnboarding(); setOnboardingComplete(false) }, recentCharacters, openRecentCharacter, extensionCardContext, uiState, navigation, rendererHost, clientExtensions, themeController, clientLogs: props.clientLogs, resourcePanels, assetWorkspaceId, cardsBusy, providerBusy, agentPresetBusy, activePresetId, sourceCardId, sessionBusy, openStateSource, openAgentSession, onTextTransformsChanged, uiScale, setUiScale, backgrounds: clientExtensions.host.backgrounds(), userBackgrounds })
+  const panels = createStudioPanels({ state, onDeleteCards: deleteCards, onRerunOnboarding: () => { resetOnboarding(); setOnboardingComplete(false) }, recentCharacters, openRecentCharacter, extensionCardContext, uiState, navigation, rendererHost, clientExtensions, themeController, clientLogs: props.clientLogs, resourcePanels, assetWorkspaceId, cardsBusy, providerBusy, agentPresetBusy, activePresetId, sourceCardId, sessionBusy, openStateSource, openAgentSession, onTextTransformsChanged, uiScale, setUiScale, backgrounds: clientExtensions.host.backgrounds(), userBackgrounds, inspectorHeaderMainHost })
 
   const studio = (
     <StudioPage
@@ -843,6 +894,7 @@ export function App(props: {
             workspaceId={contextWorkspaceId}
           />
         ),
+        inspector: <div ref={setInspectorHeaderMainHost} style={{ display: 'contents' }} />,
       }}
       recentSessions={(
         <RecentPlayRail
@@ -987,7 +1039,7 @@ export function App(props: {
             canRestoreRunInput={state.canRestoreRunInput}
             reconnectAgentRun={state.reconnectNarrativeRun}
             restoreRunInput={state.restoreRunInput}
-            canPreviewPrompt={state.canPreviewPrompt}
+            canPreviewPrompt={creatorDebugToolsEnabled && state.canPreviewPrompt}
             attachmentNotice={state.narrativeAttachments.notice} onRetryAttachment={state.narrativeAttachments.retry} attachments={state.narrativeAttachments.items} onAddAttachments={state.narrativeAttachments.add} onRemoveAttachment={state.narrativeAttachments.remove}
             canSendNarrative={state.canSend && !narrativeNavigating}
             taskCard={(
@@ -1019,7 +1071,8 @@ export function App(props: {
             }}
             onHeightChange={uiState.setComposerHeight}
             onPreviewPrompt={() => {
-              void state.previewPrompt()
+              setDebugInspectorVisited(true)
+              setDebugInspectorOpen(true)
             }}
             onSubmitNarrative={async event => {
               await state.submitTurn(event)
@@ -1083,6 +1136,66 @@ export function App(props: {
         if (target.panel === 'preset') useStudioLayoutStore.getState().openAssetDetail('preset', contextWorkspaceId, target.nodeId)
       }} />
       </Suspense></ContentErrorBoundary> : null}
+      {debugInspectorVisited ? <Dialog closeLabel={defaultDialogT('common.close')} layout="workbench" open={debugInspectorOpen} onClose={() => setDebugInspectorOpen(false)} title="调试预览" titleIcon={<Wrench size={18} />} headerActions={<div ref={setDebugDialogHeaderHost} style={{ display: 'contents' }} />}>
+        <ContentErrorBoundary resetKey={debugInspectorOpen} fallback={error => <p role="alert">{error.message}</p>}><Suspense fallback={<StudioPanelLoading />}>
+          <LazyInspectorPanel
+            active={debugInspectorOpen}
+            headerActionsHost={debugDialogHeaderHost}
+            api={state.api}
+            endpoint={state.endpoint}
+            runId={state.lastRun?.runId}
+            agentSessionId={state.narrativeAgentSession?.id ?? state.agentChatSession?.id}
+            sessions={[
+              ...(state.narrativeAgentSession ? [{
+                id: state.narrativeAgentSession.id,
+                label: state.narrativeTimeline?.title || '当前剧情',
+                kind: 'narrative' as const,
+                presetId: state.narrativeAgentSession.agentPresetId,
+                presetLabel: state.agentPresets.find(p => p.id === state.narrativeAgentSession?.agentPresetId)?.rootNode.label,
+              }] : []),
+              ...(state.agentChatSession && state.agentChatSession.id !== state.narrativeAgentSession?.id ? [{
+                id: state.agentChatSession.id,
+                label: state.agentChatSession.title || 'Agent 会话',
+                kind: 'agent' as const,
+                presetId: state.agentChatSession.agentPresetId,
+                presetLabel: state.agentPresets.find(p => p.id === state.agentChatSession?.agentPresetId)?.rootNode.label,
+              }] : []),
+            ]}
+            timelineId={state.narrativeTimeline?.id}
+            branchId={state.branch?.id}
+            activePresetId={activePresetId}
+            presets={state.agentPresets}
+            providers={state.providerAccounts}
+            currentInput={state.input}
+            macroSelections={state.macroSelections}
+            promptMessages={state.promptMessages ?? null}
+            tokenEstimate={state.tokenEstimate}
+            buildId={state.promptPreview ? undefined : state.lastRun?.buildId}
+            loadBuild={id => state.api.observations.getBuild(id)}
+            macroInspection={state.promptPreview?.macroInspection ?? state.macroInspection ?? null}
+            onOpenMacroPanel={() => { setDebugInspectorOpen(false); void navigation.openPanel('macro') }}
+            onOpenStatePanel={path => {
+              setDebugInspectorOpen(false)
+              uiState.setVariableView('state')
+              if (path) {
+                const params = new URLSearchParams({ statePath: `/${path.replace(/^timeline\.|^global\./, '').replaceAll('.', '/')}` })
+                void navigation.openPath(`/studio/state?${params}`)
+              } else {
+                void navigation.openPanel('state')
+              }
+            }}
+            onOpenLogs={() => { setDebugInspectorOpen(false); void navigation.openPanel('logs') }}
+            onOpenResource={(resourceId, nodeId) => {
+              setDebugInspectorOpen(false)
+              const resource = state.promptResources.find(r => r.id === resourceId)
+              if (resource) {
+                void navigation.openResource(resource.resourceKind === 'preset' ? 'agent' : 'resource', resource.id, nodeId ?? resource.rootNode.id)
+              }
+            }}
+            t={state.t}
+          />
+        </Suspense></ContentErrorBoundary>
+      </Dialog> : null}
       {dashboardVisited ? <Dialog closeLabel={defaultDialogT('common.close')} layout="workbench" open={dashboardOpen} onClose={() => setDashboardOpen(false)} title={state.t('dashboard.title')} titleIcon={<ChartNoAxesCombined size={19} />} headerActions={<div ref={setDashboardHeaderHost} style={{ display: 'contents' }} />}>
         <ContentErrorBoundary resetKey={dashboardOpen} fallback={error => <p role="alert">{error.message}</p>}><Suspense fallback={<StudioPanelLoading />}>
           <StudioDashboard embedded headerActionsHost={dashboardHeaderHost} api={state.api} endpoint={state.endpoint} open={dashboardOpen} rendererHost={rendererHost} t={state.t} onClose={() => setDashboardOpen(false)}
@@ -1132,6 +1245,7 @@ export function App(props: {
       </>}
       <NotificationToaster label={state.t('notification.label')} />
       <ConfirmDialogHost />
+      <ShortcutsRuntimeHost />
     </ExtensionIdentityContext.Provider>
   )
 }

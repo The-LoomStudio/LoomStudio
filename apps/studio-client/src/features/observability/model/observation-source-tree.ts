@@ -62,7 +62,7 @@ export function buildSourceTree(sources: ObservationSource[], otherTitle: string
     const parents = ancestry(source)
     const actual = source.injections?.map(item => item.targetAnchorId).filter((id): id is string => !!id) ?? []
     const declared = source.targetAnchorIds?.length ? source.targetAnchorIds : [...parents].reverse().find(item => item.targetAnchorIds?.length)?.targetAnchorIds ?? []
-    const targets = [...new Set((included ? actual : declared).map(id => anchorById.get(id)).filter((anchor): anchor is ObservationSource => !!anchor))]
+    const targets = [...new Set((included && actual.length ? actual : declared).map(id => anchorById.get(id)).filter((anchor): anchor is ObservationSource => !!anchor))]
     if (!targets.length) {
       ownPath(source).included = included
       continue

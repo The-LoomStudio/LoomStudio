@@ -375,6 +375,28 @@ function validateManifest(manifest: Partial<ExtensionManifest>): void {
       if (command.customIcon !== undefined && typeof command.customIcon !== 'boolean') {
         throw new Error(`Manifest Client Command customIcon must be a boolean: ${command.id}`)
       }
+      if (command.shortcut !== undefined) {
+        if (!isRecord(command.shortcut)) {
+          throw new Error(`Manifest Client Command shortcut must be an object: ${command.id}`)
+        }
+        if (command.shortcut.when !== undefined && !['global', 'narrative', 'composer'].includes(command.shortcut.when)) {
+          throw new Error(`Manifest Client Command shortcut.when is invalid: ${command.id}`)
+        }
+        if (command.shortcut.allowInInput !== undefined && typeof command.shortcut.allowInInput !== 'boolean') {
+          throw new Error(`Manifest Client Command shortcut.allowInInput must be a boolean: ${command.id}`)
+        }
+        if (command.shortcut.default !== undefined) {
+          const binding = command.shortcut.default
+          if (!isRecord(binding) || typeof binding.code !== 'string' || !binding.code.trim() || binding.code.length > 64) {
+            throw new Error(`Manifest Client Command shortcut.default.code is invalid: ${command.id}`)
+          }
+          for (const modField of ['mod', 'ctrl', 'alt', 'shift'] as const) {
+            if (binding[modField] !== undefined && typeof binding[modField] !== 'boolean') {
+              throw new Error(`Manifest Client Command shortcut.default.${modField} must be a boolean: ${command.id}`)
+            }
+          }
+        }
+      }
     }
     const actionKeys = new Set<string>()
     for (const action of moduleManifest.contributes?.actions ?? []) {

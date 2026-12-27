@@ -334,6 +334,36 @@ export function ContextAssetExplorer(props: {
           canDrop={(sourceId, targetId, position) => canMoveContextAssetNode(props.displayNodes, sourceId, targetId, position)}
           canDrag={node => node.kind !== 'module' && (node as ContextAssetNode).category !== 'preset-root' && !isReadOnlyContextAssetTreeNode(node as ContextAssetNode)}
           onMoveNode={props.onMoveNode}
+          onPasteNode={(sourceId, targetNode) => {
+            void (async () => {
+              setError(undefined)
+              try {
+                const duplicatedId = await props.onDuplicateNode(sourceId)
+                if (!duplicatedId) return
+                if (targetNode.id !== sourceId) {
+                  if (canMoveContextAssetNode(props.displayNodes, sourceId, targetNode.id, 'inside')) {
+                    const currentExpanded = new Set(props.expandedIds ?? [])
+                    if (!currentExpanded.has(targetNode.id)) {
+                      currentExpanded.add(targetNode.id)
+                      props.onExpandedIdsChange([...currentExpanded])
+                    }
+                    props.onMoveNode(duplicatedId, targetNode.id, 'inside')
+                  } else if (canMoveContextAssetNode(props.displayNodes, sourceId, targetNode.id, 'after')) {
+                    props.onMoveNode(duplicatedId, targetNode.id, 'after')
+                  }
+                }
+                props.onSelectId(duplicatedId)
+              } catch (caught) {
+                if (mountedRef.current) setError(caught instanceof Error ? caught.message : String(caught))
+              }
+            })()
+          }}
+          onToggleEnabled={item => {
+            const node = item as ContextAssetNode
+            if (canToggleContextAssetEnabled(node)) {
+              props.onToggleEnabled(node.id, node.enabled === false)
+            }
+          }}
           onSelect={item => selectNode(item as ContextAssetNode)}
           renderIcon={(item, expanded) => renderContextAssetTreeIcon(item as ContextAssetNode, expanded, props.t)}
           renderLabelSuffix={item => {

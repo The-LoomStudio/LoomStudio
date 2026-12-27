@@ -102,13 +102,14 @@ type NativeToolLoopContext = ApplicationStateContext & Pick<ApplicationRuntimeCo
 
 export async function compileAgentToolSet(input: {
   ctx: AgentToolResolutionContext
-  model: ProviderModelSelection
+  model?: ProviderModelSelection
   toolMounts: PresetToolMount[]
   availableExtensionInstallations?: ReadonlyMap<string, string>
   cardId?: string
   variables: VariableRenderContext
   currentInput: string
   activationFacts?: ActivationFacts
+  allowMissingHandlers?: boolean
 }): Promise<CompiledAgentToolSet> {
   const enabledMounts: PresetToolMount[] = []
   const unavailableDiagnostics: ToolDiagnostic[] = []
@@ -132,6 +133,7 @@ export async function compileAgentToolSet(input: {
     input.ctx,
     input.model,
     enabledMounts.map(mount => mount.toolId),
+    { allowMissingHandlers: input.allowMissingHandlers },
   )
   const mountsByToolId = new Map(enabledMounts.map(mount => [mount.toolId, mount]))
   const toolPromptBuild = compileToolPromptSources({
@@ -1280,28 +1282,33 @@ async function runToolLoop(
 
 async function resolveTools(
   ctx: AgentToolResolutionContext,
-  model: ProviderModelSelection,
+  model: ProviderModelSelection | undefined,
   toolIds: string[],
+  options?: { allowMissingHandlers?: boolean },
 ) {
   const resolved = ctx.agentTools.resolve(toolIds)
   const invalid = resolved.diagnostics.find(
     (diagnostic) => diagnostic.severity === 'error' && diagnostic.code !== 'tool.missing',
   )
   if (invalid) throw new Error(invalid.message)
-  const providerProfile = await ctx.documents.get(model.providerProfileId)
-  if (!providerProfile)
-    throw new Error(`Provider Profile not found: ${model.providerProfileId}`)
-  const content = providerProfile.content as { providerExtensionId?: unknown }
-  if (typeof content.providerExtensionId !== 'string')
-    throw new Error(`Provider Profile is invalid: ${model.providerProfileId}`)
-  const capability = ctx.providerAdapters.getCapability(
-    content.providerExtensionId,
-  )
-  const candidateTools = capability.nativeFunctionTools
+  let nativeFunctionTools = true
+  if (model) {
+    const providerProfile = await ctx.documents.get(model.providerProfileId)
+    if (!providerProfile)
+      throw new Error(`Provider Profile not found: ${model.providerProfileId}`)
+    const content = providerProfile.content as { providerExtensionId?: unknown }
+    if (typeof content.providerExtensionId !== 'string')
+      throw new Error(`Provider Profile is invalid: ${model.providerProfileId}`)
+    const capability = ctx.providerAdapters.getCapability(
+      content.providerExtensionId,
+    )
+    nativeFunctionTools = capability.nativeFunctionTools
+  }
+  const candidateTools = nativeFunctionTools
     ? resolved.tools
     : resolved.tools.filter(tool => tool.id !== 'official/declare_narrative')
   const analysis = ctx.agentTools.analyze(candidateTools.map(tool => tool.id), {
-    nativeFunction: capability.nativeFunctionTools,
+    nativeFunction: nativeFunctionTools,
     providerCustom: false,
     content: true,
   })
@@ -1312,11 +1319,21 @@ async function resolveTools(
   const exposureByToolId = new Map(
     analysis.exposures.map((exposure) => [exposure.toolId, exposure]),
   )
+  const missingHandlerDiagnostics: ToolDiagnostic[] = []
   const tools = candidateTools.map((definition) => {
-    if (!ctx.agentTools.getRegistration(definition.id))
-      throw new Error(
-        `No runtime handler registered for agent tool: ${definition.id}`,
-      )
+    if (!ctx.agentTools.getRegistration(definition.id)) {
+      if (!options?.allowMissingHandlers) {
+        throw new Error(
+          `No runtime handler registered for agent tool: ${definition.id}`,
+        )
+      }
+      missingHandlerDiagnostics.push({
+        severity: 'warning',
+        code: 'tool.handler_unregistered',
+        toolId: definition.id,
+        message: `工具 ${definition.id} 当前未注册运行时处理器，预览模式已保留其 Schema 定义。`,
+      })
+    }
     const transport = exposureByToolId.get(definition.id)?.transport
     if (!transport || transport === 'provider-custom')
       throw new Error(`Unsupported Agent Tool transport: ${definition.id}`)
@@ -1330,10 +1347,13 @@ async function resolveTools(
   }
   return {
     tools,
-    diagnostics: resolved.diagnostics.map(diagnostic => ({
-      ...diagnostic,
-      severity: diagnostic.code === 'tool.missing' ? 'warning' as const : diagnostic.severity,
-    })),
+    diagnostics: [
+      ...resolved.diagnostics.map(diagnostic => ({
+        ...diagnostic,
+        severity: diagnostic.code === 'tool.missing' ? 'warning' as const : diagnostic.severity,
+      })),
+      ...missingHandlerDiagnostics,
+    ],
   }
 }
 

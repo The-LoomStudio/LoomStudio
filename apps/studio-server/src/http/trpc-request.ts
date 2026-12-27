@@ -30,7 +30,14 @@ export async function handleTrpcRequest(
       router: studioTrpcRouter,
       allowBatching: false,
       allowMethodOverride: true,
-      createContext: () => ({ runtime, request: context, logger, services, convertPromptResource: services?.convertPromptResource }),
+      createContext: () => ({
+        runtime,
+        request: context,
+        remoteAddress: request.socket?.remoteAddress,
+        logger,
+        services,
+        convertPromptResource: services?.convertPromptResource,
+      }),
       onError: ({ error, path }) => {
         const failure = readLogFailure(error)
         logger?.error(`${path ?? 'unknown'} failed · ${failure.failureReason}`, {

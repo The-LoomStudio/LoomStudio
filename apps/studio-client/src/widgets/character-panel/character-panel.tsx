@@ -787,7 +787,7 @@ export function CharacterPanel(props: CharacterPanelProps) {
                       disabled={props.busy}
                       onSelect={() => setPendingDeleteIds([selected.id])}
                     >
-                      {props.t('character.delete')}
+                      {`${props.t('character.delete')}…`}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -1027,7 +1027,7 @@ function CharacterCard(props: {
     { checked: props.selected, icon: <Circle aria-hidden="true" />, id: 'select', label: props.selected ? props.t('character.deselect') : props.t('character.select'), onSelect: props.selected ? props.onToggleSelection : props.onSelect },
     { icon: <Folder aria-hidden="true" />, id: 'move-group', label: props.t('character.moveToGroup'), onSelect: props.onOpenGroups },
     { id: 'separator', type: 'separator' as const },
-    { icon: <Trash2 aria-hidden="true" />, id: 'delete', label: props.t('character.delete'), onSelect: props.onDelete, tone: 'danger' as const },
+    { icon: <Trash2 aria-hidden="true" />, id: 'delete', label: `${props.t('character.delete')}…`, onSelect: props.onDelete, tone: 'danger' as const },
   ]
   const className = [
     props.mode === 'grid' ? styles.gridCard : styles.listCard,

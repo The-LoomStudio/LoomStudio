@@ -1,6 +1,6 @@
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { DialogPortalContext } from './dialog-portal-context.js'
-import { Check } from 'lucide-react'
+import { Check, ChevronRight } from 'lucide-react'
 import * as React from 'react'
 
 let lastWindowBlurTime = 0
@@ -61,6 +61,7 @@ export const DropdownMenuSubTrigger = React.forwardRef<
   >
     {icon ? <span aria-hidden="true" className="loom-ui-menu-leading">{icon}</span> : null}
     <span className="loom-ui-menu-label">{children}</span>
+    <ChevronRight aria-hidden="true" className="loom-ui-menu-sub-chevron" />
   </DropdownMenuPrimitive.SubTrigger>
 ))
 DropdownMenuSubTrigger.displayName = DropdownMenuPrimitive.SubTrigger.displayName
@@ -68,7 +69,7 @@ DropdownMenuSubTrigger.displayName = DropdownMenuPrimitive.SubTrigger.displayNam
 export const DropdownMenuSubContent = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.SubContent>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubContent>
->(({ className, sideOffset = 4, children, ...props }, forwardedRef) => {
+>(({ className, sideOffset = 2, children, ...props }, forwardedRef) => {
   const portalContainer = React.useContext(DialogPortalContext)
 
   return (
@@ -156,16 +157,18 @@ DropdownMenuContent.displayName = DropdownMenuPrimitive.Content.displayName
 type DropdownMenuItemProps = React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Item> & {
   icon?: React.ReactNode
   inset?: boolean
+  shortcut?: React.ReactNode
   tone?: 'default' | 'danger'
 }
 
 export const DropdownMenuItem = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.Item>,
   DropdownMenuItemProps
->(({ children, className, icon, inset, tone, ...props }, ref) => (
+>(({ children, className, icon, inset, shortcut, tone, ...props }, ref) => (
   <DropdownMenuPrimitive.Item {...props} ref={ref} className={menuClass('loom-ui-menu-item', className)} data-inset={inset || undefined} data-tone={tone}>
     {icon ? <span aria-hidden="true" className="loom-ui-menu-leading">{icon}</span> : null}
     <span className="loom-ui-menu-label">{children}</span>
+    {shortcut ? <span aria-hidden="true" className="loom-ui-menu-shortcut">{shortcut}</span> : null}
   </DropdownMenuPrimitive.Item>
 ))
 DropdownMenuItem.displayName = DropdownMenuPrimitive.Item.displayName

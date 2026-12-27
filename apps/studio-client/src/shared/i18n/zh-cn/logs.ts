@@ -64,7 +64,7 @@ export const messages = {
   'logs.download': '导出当前日志',
   'logs.returnLatest': '回到最新日志',
   'logs.newRecords': '{{count}} 条新日志',
-  'logs.loading': '正在读取日志...',
+  'logs.loading': '正在读取日志…',
   'logs.empty': '当前筛选条件下没有日志。',
   'logs.count': '{{count}} 条记录',
   'logs.more': '仅显示当前批次，后面还有记录。',

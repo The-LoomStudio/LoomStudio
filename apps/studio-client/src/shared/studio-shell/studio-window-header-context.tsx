@@ -1,4 +1,4 @@
-import { createContext, type ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import type { StudioPanelId } from './studio-layout-store.js'
 
 type StudioWindowHeaderContextValue = {
@@ -13,6 +13,10 @@ const StudioWindowHeaderContext = createContext<StudioWindowHeaderContextValue>(
 
 export function StudioWindowHeaderProvider(props: StudioWindowHeaderContextValue & { children: ReactNode }) {
   return <StudioWindowHeaderContext.Provider value={props}>{props.children}</StudioWindowHeaderContext.Provider>
+}
+
+export function useStudioWindowHeader(): StudioWindowHeaderContextValue {
+  return useContext(StudioWindowHeaderContext)
 }
 
 export function canRenderPanelHeaderContribution(

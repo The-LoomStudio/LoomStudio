@@ -5,6 +5,7 @@ import { getRendererSurfacePolicy, rendererContributionKey } from '../../../shar
 import type { ClientRendererContext, ClientRendererHost, ClientRendererRegistration, ClientRendererScope, ClientRendererInstanceHandle } from '../../../shared/extension-renderer-runtime/client-renderer-host.js'
 import { resolveCurrentLocale } from '../../../shared/i18n/index.js'
 import { readClientThemeSnapshot, subscribeClientTheme } from '../model/client-theme.js'
+import { listExtensionModuleShortcutSnapshots, subscribeExtensionShortcutChanges } from '../model/extension-shortcuts-bridge.js'
 import { mountIsolatedFrame } from '../../../shared/iframe-runtime/frame-lifecycle.js'
 import { isFrameRecord } from '../../../shared/iframe-runtime/frame-channel.js'
 import { serveIframeContext } from '../model/iframe-ctx-bridge.js'
@@ -171,6 +172,8 @@ export function RendererInstanceRoot(props: {
         channel.port2.close()
         ;(context as ClientRendererContext & { controller: AbortController }).controller.abort()
       }
+      let frameReady = false
+      let lastShortcutSignature: string | undefined
       const instance = mountIsolatedFrame(root, {
         title: props.registration.frame?.title ?? props.registration.definition.name,
         source: { url: source },
@@ -179,6 +182,7 @@ export function RendererInstanceRoot(props: {
         },
         onLoad: ({ frame, markReady }) => {
           markReady()
+          frameReady = true
           context.host.themeSnapshot = readClientThemeSnapshot()
           frame.contentWindow?.postMessage({
             type: 'loom:ctx.connect', protocolVersion: 1, instanceId,
@@ -191,6 +195,15 @@ export function RendererInstanceRoot(props: {
             part: context.part,
             host: context.host,
           } satisfies ClientRendererFrameHostMessage, '*')
+          if (props.registration.owner.kind === 'extension') {
+            const { packageId, moduleId, target } = props.registration.owner
+            const shortcuts = listExtensionModuleShortcutSnapshots(packageId, moduleId, target)
+            lastShortcutSignature = JSON.stringify(shortcuts)
+            frame.contentWindow?.postMessage({
+              type: 'loom:renderer-shortcuts',
+              shortcuts,
+            } satisfies ClientRendererFrameHostMessage, '*')
+          }
         },
         onFailure: message => {
           revoke()
@@ -208,9 +221,23 @@ export function RendererInstanceRoot(props: {
         context.host.themeSnapshot = snapshot
         frame.contentWindow?.postMessage({ type: 'loom:renderer-theme', theme: snapshot } satisfies ClientRendererFrameHostMessage, '*')
       })
+      const unsubscribeShortcuts = props.registration.owner.kind === 'extension'
+        ? (() => {
+            const { packageId, moduleId, target } = props.registration.owner
+            return subscribeExtensionShortcutChanges(() => {
+              if (disposed || !frameReady) return
+              const shortcuts = listExtensionModuleShortcutSnapshots(packageId, moduleId, target)
+              const nextSignature = JSON.stringify(shortcuts)
+              if (nextSignature === lastShortcutSignature) return
+              lastShortcutSignature = nextSignature
+              frame.contentWindow?.postMessage({ type: 'loom:renderer-shortcuts', shortcuts } satisfies ClientRendererFrameHostMessage, '*')
+            })
+          })()
+        : () => {}
       return () => {
         revoke()
         unsubscribeTheme()
+        unsubscribeShortcuts()
         props.registration.frameNotifications?.signal.removeEventListener('abort', abort)
         instance.dispose()
         void instanceHandle.dispose()

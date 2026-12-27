@@ -456,7 +456,7 @@ export function ExtensionWorkspace(props: {
   }
 
   async function removeResources(packageId: string) {
-    if (!await confirm({ title: props.t('renderer.removeResources'), message: props.t('renderer.removeResourcesConfirm'), danger: true })) return
+    if (!await confirm({ title: props.t('renderer.removeResources'), message: props.t('renderer.removeResourcesConfirm'), confirmText: props.t('renderer.removeResources'), danger: true })) return
     setActionError(undefined)
     try {
       await props.onRemoveResources(packageId)
@@ -528,6 +528,7 @@ export function ExtensionWorkspace(props: {
       message: enabled
         ? '启用后将直接激活所选扩展的模块及其声明的权限，是否继续？'
         : '停用后所选扩展将停止运行，可随时重新启用。',
+      confirmText: enabled ? '批量启用' : '批量停用',
       danger: !enabled,
     })
     if (!confirmed) return
@@ -721,14 +722,14 @@ export function ExtensionWorkspace(props: {
                       icon={<ToggleRight />}
                       onSelect={() => void handleBatchToggle(true)}
                     >
-                      {`批量启用${batchEnableTargets.length > 0 ? ` (${batchEnableTargets.length})` : ''}`}
+                      {`批量启用${batchEnableTargets.length > 0 ? ` (${batchEnableTargets.length})` : ''}…`}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       disabled={batchDisableTargets.length === 0 || Boolean(busyKey)}
                       icon={<ToggleLeft />}
                       onSelect={() => void handleBatchToggle(false)}
                     >
-                      {`批量停用${batchDisableTargets.length > 0 ? ` (${batchDisableTargets.length})` : ''}`}
+                      {`批量停用${batchDisableTargets.length > 0 ? ` (${batchDisableTargets.length})` : ''}…`}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -931,7 +932,7 @@ export function ExtensionWorkspace(props: {
                                         })
                                       }}
                                     >
-                                      {hasUpdate ? `更新到 v${archive.version}` : props.t('renderer.updateCardPackage')}
+                                      {hasUpdate ? `更新到 v${archive.version}…` : `${props.t('renderer.updateCardPackage')}…`}
                                     </DropdownMenuItem>
                                   ) : null}
                                   {archive && cardPkg ? (
@@ -952,7 +953,7 @@ export function ExtensionWorkspace(props: {
                                       icon={<PackageMinus />}
                                       onSelect={() => {
                                         void (async () => {
-                                          if (!await confirm({ title: props.t('renderer.removeCardResources'), message: props.t('renderer.removeCardResourcesConfirm', { name: displayName }), danger: true })) return
+                                          if (!await confirm({ title: props.t('renderer.removeCardResources'), message: props.t('renderer.removeCardResourcesConfirm', { name: displayName }), confirmText: props.t('renderer.removeCardResources'), danger: true })) return
                                           void run(`${card.id}/${archive.packageId}/remove`, async () => {
                                             await props.onRemoveCardResources({
                                               cardId: card.id, packageId: archive.packageId, expectedInstallationVersion: installed.version,
@@ -962,7 +963,7 @@ export function ExtensionWorkspace(props: {
                                         })()
                                       }}
                                     >
-                                      {props.t('renderer.removeCardResources')}
+                                      {`${props.t('renderer.removeCardResources')}…`}
                                     </DropdownMenuItem>
                                   ) : null}
                                   {installed ? (
@@ -972,7 +973,7 @@ export function ExtensionWorkspace(props: {
                                         icon={<Trash2 />}
                                         onSelect={() => {
                                           void (async () => {
-                                            if (!await confirm({ title: props.t('renderer.uninstall'), message: props.t('renderer.uninstallCardConfirm', { name: displayName }), danger: true })) return
+                                            if (!await confirm({ title: props.t('renderer.uninstall'), message: props.t('renderer.uninstallCardConfirm', { name: displayName }), confirmText: props.t('renderer.uninstall'), danger: true })) return
                                             void run(`${card.id}/${packageId}/uninstall`, async () => {
                                               await props.onUninstallCardPackage({
                                                 cardId: card.id, packageId, expectedInstallationVersion: installed.version,
@@ -982,7 +983,7 @@ export function ExtensionWorkspace(props: {
                                           })()
                                         }}
                                       >
-                                        {props.t('renderer.uninstall')}
+                                        {`${props.t('renderer.uninstall')}…`}
                                       </DropdownMenuItem>
                                     </>
                                   ) : null}
@@ -991,7 +992,7 @@ export function ExtensionWorkspace(props: {
                                       icon={<Trash2 />}
                                       onSelect={() => {
                                         void (async () => {
-                                          if (!await confirm({ title: props.t('renderer.detachPackage'), message: props.t('renderer.detachPackageConfirm', { name: displayName }), danger: true })) return
+                                          if (!await confirm({ title: props.t('renderer.detachPackage'), message: props.t('renderer.detachPackageConfirm', { name: displayName }), confirmText: props.t('renderer.detachPackage'), danger: true })) return
                                           void run(`${card.id}/${archive.packageId}/detach`, async () => {
                                             await props.onDetachPackage(card.id, card.version, archive.packageId)
                                             notify.success(props.t('notify.success.deleted'))
@@ -999,7 +1000,7 @@ export function ExtensionWorkspace(props: {
                                         })()
                                       }}
                                     >
-                                      {props.t('renderer.detachPackage')}
+                                      {`${props.t('renderer.detachPackage')}…`}
                                     </DropdownMenuItem>
                                   ) : null}
                                 </DropdownMenuContent>
@@ -1145,7 +1146,7 @@ export function ExtensionWorkspace(props: {
                                 })()
                               }}
                             >
-                              {props.t('renderer.attachPackage')}
+                              {`${props.t('renderer.attachPackage')}…`}
                             </DropdownMenuItem>
                           ) : null}
                           {packageResourceCount(selected) > 0 ? (
@@ -1162,7 +1163,7 @@ export function ExtensionWorkspace(props: {
                                 icon={<Trash2 />}
                                 onSelect={() => void run(`${selected.packageId}/resources`, () => removeResources(selected.packageId))}
                               >
-                                {props.t('renderer.removeResources')}
+                                {`${props.t('renderer.removeResources')}…`}
                               </DropdownMenuItem>
                             </>
                           ) : null}
@@ -1174,7 +1175,7 @@ export function ExtensionWorkspace(props: {
                                 icon={<PackageMinus />}
                                 onSelect={() => void run(`${selected.packageId}/uninstall`, () => uninstallPackage(selected.packageId, selected.version))}
                               >
-                                {props.t('renderer.uninstall')}
+                                {`${props.t('renderer.uninstall')}…`}
                               </DropdownMenuItem>
                             </>
                           ) : null}
