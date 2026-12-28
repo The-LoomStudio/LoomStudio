@@ -51,6 +51,10 @@ export function parseProviderOptions(
           : kind === 'google'
             ? googleOptions.parse(input)
             : compatibleOptions.parse(input)
-  const namespace = kind === 'openai-responses' ? 'openai' : kind
+  const namespace = kind === 'openai-responses'
+    ? 'openai'
+    : kind === 'deepseek' || kind === 'openrouter'
+      ? 'openaiCompatible'
+      : kind
   return { [namespace]: parsed as JsonObject }
 }

@@ -34,6 +34,7 @@ type ApplicationAdapter = Pick<Parameters<typeof createExtensionHost>[0],
   | 'registerReadonlyFiles'
   | 'extensionAgentTasks'
   | 'aiCapabilities'
+  | 'registerChatProvider'
   | 'assets'
   | 'portablePayloads'
   | 'aiGateway'
@@ -78,6 +79,7 @@ export function createExtensionApplicationAdapter({
   const {
     aiCapabilities,
     aiGateway,
+    providerAdapters,
     agentTools,
     macroProviders,
     promptProcessors,
@@ -214,6 +216,12 @@ export function createExtensionApplicationAdapter({
       },
     },
     aiCapabilities,
+    registerChatProvider: (descriptor, owner) => {
+      if (!providerAdapters.registerChatProvider) {
+        throw new Error('Chat provider registration is not supported by this provider adapter registry')
+      }
+      return providerAdapters.registerChatProvider(descriptor, owner)
+    },
     aiGateway,
     invokeModel: async (input, owner) => {
       if (typeof input.model?.providerProfileId !== 'string' || !input.model.providerProfileId.trim()

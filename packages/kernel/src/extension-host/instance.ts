@@ -726,6 +726,25 @@ export function createContext(
         instance.registeredAiProviderIds.add(providerId)
         return handle
       },
+      registerChatProvider: descriptor => {
+        assertScopeActive(instance)
+        if (!options.registerChatProvider) throw new Error('Chat Provider registration is not available in this host')
+        const providerId = descriptor.id
+        if (providerId.startsWith('official.')) {
+          throw new Error(`Extension cannot register reserved official chat provider id: ${providerId}`)
+        }
+        if (!providerId.startsWith(`${packageManifest.id}.`)) {
+          throw new Error(`Extension Chat Provider must use package namespace: ${providerId}`)
+        }
+        const handle = options.registerChatProvider(descriptor, {
+          kind: 'extension',
+          packageId: packageManifest.id,
+          moduleId: moduleManifest.id,
+          instanceId: instance.instanceId,
+        })
+        instance.scope.track(`ai-chat-provider:${providerId}`, handle)
+        return handle
+      },
       listProviders: () => {
         assertScopeActive(instance)
         return options.aiCapabilities?.list() ?? []

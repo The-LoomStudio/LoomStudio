@@ -1007,6 +1007,7 @@ export function App(props: {
             key={state.narrativeActiveRun.approval.requestId} approval={state.narrativeActiveRun.approval}
             onApprove={state.approveNarrativeMutation} onClose={() => {}} t={state.t} />}
           <AgentComposer
+            usageSnapshot={state.narrativeUsageSnapshot}
             actionsHostRef={setTimelineActionsHost}
             inputMode={state.narrativeInputMode}
             onInputModeChange={state.setNarrativeInputMode}

@@ -275,6 +275,7 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
             displayName: input.displayName,
             config: providerConfig,
             enabledModelIds,
+            ...(input.modelConfigs ? { modelConfigs: pruneModelConfigs(input.modelConfigs, enabledModelIds) } : {}),
             ...(secret ? { secretRef: secret.metadata.ref } : {}),
             ...(secret && credentialHint ? { credentialHint } : {}),
             createdAt: timestamp,
@@ -348,6 +349,12 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
           plaintext: { values: providerCredential },
         }) : undefined
         const timestamp = ctx.now()
+        const rawNextModelConfigs = input.modelConfigs !== undefined
+          ? input.modelConfigs
+          : existing.content.modelConfigs
+        const nextModelConfigs = rawNextModelConfigs
+          ? pruneModelConfigs(rawNextModelConfigs, enabledModelIds)
+          : undefined
         const nextContent: ProviderProfileContent = {
           ...existing.content,
           ...(input.tokenMultipliers !== undefined ? { tokenMultipliers: input.tokenMultipliers } : {}),
@@ -356,6 +363,11 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
           enabledModelIds,
           ...(secret ? { secretRef: secret.metadata.ref } : {}),
           updatedAt: timestamp,
+        }
+        if (nextModelConfigs && Object.keys(nextModelConfigs).length > 0) {
+          nextContent.modelConfigs = nextModelConfigs
+        } else if (input.modelConfigs !== undefined || input.enabledModelIds !== undefined) {
+          delete nextContent.modelConfigs
         }
         if (secret) {
           if (credentialHint) nextContent.credentialHint = credentialHint
@@ -631,6 +643,7 @@ export function createProvidersRuntimeMethods(ctx: ProvidersRuntimeContext) {
       const result = await ctx.gateway.invokeChat({
         request: {
           messages: [{ role: 'user', content: input.text ?? 'hi' }],
+          metadata: { purpose: 'ping' },
         },
         model: { providerProfileId: input.providerProfileId, modelId: input.modelId },
         runId: ctx.createId('run'),
@@ -710,6 +723,7 @@ async function toProviderProfileView(
     config: profile.content.config,
     enabledModelIds: [...profile.content.enabledModelIds],
     ...(profile.content.tokenMultipliers ? { tokenMultipliers: { ...profile.content.tokenMultipliers } } : {}),
+    ...(profile.content.modelConfigs ? { modelConfigs: structuredClone(profile.content.modelConfigs) } : {}),
     credential: {
       configured,
       ...(metadata?.updatedAt ? { updatedAt: metadata.updatedAt } : {}),
@@ -718,6 +732,15 @@ async function toProviderProfileView(
     createdAt: profile.content.createdAt,
     updatedAt: profile.content.updatedAt,
   }
+}
+
+function pruneModelConfigs<T>(configs: Record<string, T>, enabledModelIds: readonly string[]): Record<string, T> {
+  const enabled = new Set(enabledModelIds)
+  const result: Record<string, T> = {}
+  for (const [modelId, value] of Object.entries(configs)) {
+    if (enabled.has(modelId)) result[modelId] = structuredClone(value)
+  }
+  return result
 }
 
 async function toAiCapabilityProfileView(

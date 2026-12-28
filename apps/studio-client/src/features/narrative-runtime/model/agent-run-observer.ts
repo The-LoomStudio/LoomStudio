@@ -1,3 +1,4 @@
+import type { ContextUsageSnapshot } from '@loom-studio/ai-gateway'
 import { t as translate } from '../../../shared/i18n/index.js'
 import type { AgentSession, AgentTranscriptEntry, InvokeAgentTurnResult } from '../../../entities/index.js'
 import type { AgentMutationApproval, StudioApi } from '../../../shared/api/studio-api.js'
@@ -134,6 +135,7 @@ export async function runAgentTurn(
   updateRun: (run: ActiveAgentRun | undefined) => void,
   onConnected: () => void,
   onNarrativeCommitted?: () => Promise<void>,
+  onUsageSnapshot?: (snapshot: ContextUsageSnapshot) => void,
 ): Promise<InvokeAgentTurnResult | undefined> {
   const { api, runId, streamingId } = run
   let lastApprovalId: string | undefined
@@ -231,7 +233,13 @@ export async function runAgentTurn(
           },
         })
       }
+      if (event.type === 'usage' && event.usageSnapshot) {
+        onUsageSnapshot?.(event.usageSnapshot)
+      }
       if (event.type === 'completed') {
+        if (event.result.provider?.usageSnapshot) {
+          onUsageSnapshot?.(event.result.provider.usageSnapshot)
+        }
         run.status = 'completed'
         updateRun({ runId, status: 'completed' })
         return event.result

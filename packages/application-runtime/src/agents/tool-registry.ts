@@ -45,11 +45,14 @@ export type ToolInputDefinition =
       structuredFallback?: StructuredToolFallback
     }
 
+export type ToolExecutionMode = 'executable' | 'declaration-only'
+
 export type ToolDefinition = {
   id: string
   owner: ToolOwnerRef
   name: string
   description: string
+  executionMode?: ToolExecutionMode
   input: ToolInputDefinition
   prompt?: {
     loreRefs?: import('@loom-studio/shared/loom-scripts').LoreReference[]
@@ -524,6 +527,8 @@ function validateDefinition(tool: ToolDefinition): ToolDefinition {
     throw new Error(`Agent tool name cannot be empty: ${tool.id}`)
   if (!isNonEmptyString(tool.description))
     throw new Error(`Agent tool description cannot be empty: ${tool.id}`)
+  if (tool.executionMode !== undefined && tool.executionMode !== 'executable' && tool.executionMode !== 'declaration-only')
+    throw new Error(`Agent tool executionMode is invalid: ${tool.id}`)
   if (tool.prompt) {
     if (tool.prompt.loreRefs) for (const reference of tool.prompt.loreRefs) loreReferenceSchema.parse(reference)
     if (

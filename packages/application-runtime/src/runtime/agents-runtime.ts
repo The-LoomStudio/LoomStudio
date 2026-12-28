@@ -865,6 +865,7 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
               model: loop.providerResult.model,
               ...(loop.providerResult.finishReason ? { finishReason: loop.providerResult.finishReason } : {}),
               ...(loop.providerResult.usage ? { usage: loop.providerResult.usage } : {}),
+              ...(loop.providerResult.usageSnapshot ? { usageSnapshot: loop.providerResult.usageSnapshot } : {}),
               ...(loop.providerResult.providerCallId ? { providerCallId: loop.providerResult.providerCallId } : {}),
             },
             toolExposures: compiledToolSet.tools.map((tool) => tool.exposure),
@@ -1551,6 +1552,24 @@ async function prepareAgentTurnContent(
       : input.promptAddition
     const workspace = narrativePage ? await ctx.workspaces.get(narrativePage.branch.workspaceHeadRevisionId) : undefined
     const sharedMemory = workspace?.entries.find(entry => !entry.parentId && entry.name === 'MEMORY.md')
+    let targetCapabilities: import('../prompt/message-components.js').MessageComponentTargetCapabilities | undefined
+    if (model) {
+      try {
+        const providerProfile = await readDocument<ProviderProfileContent>(
+          ctx.documents,
+          model.providerProfileId,
+          applicationDocumentTypes.providerProfile,
+        )
+        const cap = ctx.providerAdapters.getCapability(providerProfile.content.providerExtensionId)
+        targetCapabilities = {
+          nativeFunctionTools: cap.nativeFunctionTools,
+          plaintextReasoningPrefill: cap.plaintextReasoningPrefill ?? false,
+          explicitCacheControl: cap.explicitCacheBreakpoints ?? false,
+        }
+      } catch {
+        // Leave targetCapabilities undefined if provider profile is unavailable during preview.
+      }
+    }
     prompt = await composeAgentTurnPrompt({
       observation,
       ...(summaryThroughNodeId === undefined && sharedMemory?.kind === 'file' && 'text' in sharedMemory.content
@@ -1558,6 +1577,7 @@ async function prepareAgentTurnContent(
       availableExtensionInstallations: availableInstallations,
       activationFacts: effectiveActivationFacts,
       variables: inspectedVariables,
+      ...(targetCapabilities ? { targetCapabilities } : {}),
       ...(mode === 'preview' && input.includeDebugTrace ? { includeDebugTrace: true } : {}),
       agentMessages: promptEntries,
       promptResources: ctx.promptResources,

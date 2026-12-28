@@ -718,6 +718,7 @@ async function updatePromptResourceAssets(input: {
     body?: string
     capabilities?: PromptResourceContent['rootNode']['capabilities']
     enabled?: boolean
+    extra?: PromptResourceNode['extra'] | null
     label?: string
     meta?: string
   }>
@@ -728,7 +729,17 @@ async function updatePromptResourceAssets(input: {
   const patches = new Map(input.updates.map(update => [update.assetId, update]))
   function applyUpdates(node: PromptResourceNode): PromptResourceNode {
     const update = patches.get(node.id)
-    return { ...node, ...(update ?? {}), ...(node.children ? { children: node.children.map(applyUpdates) } : {}) }
+    if (!update) {
+      return { ...node, ...(node.children ? { children: node.children.map(applyUpdates) } : {}) }
+    }
+    const { extra, ...restUpdate } = update
+    const nextExtra = extra === undefined ? node.extra : extra === null ? undefined : extra
+    return {
+      ...node,
+      ...restUpdate,
+      ...(nextExtra === undefined ? { extra: undefined } : { extra: nextExtra }),
+      ...(node.children ? { children: node.children.map(applyUpdates) } : {}),
+    }
   }
   const nextRoot = applyUpdates(mapped.rootNode)
   for (const update of input.updates) {
@@ -752,6 +763,7 @@ async function updatePromptResourceAssets(input: {
         ...(update.body === undefined ? {} : { body: update.body }),
         ...(update.capabilities === undefined ? {} : { capabilities: normalizeAuthorCapabilities(update.capabilities) }),
         ...(update.enabled === undefined ? {} : { enabled: update.enabled }),
+        ...(update.extra === undefined ? {} : { extra: update.extra }),
         ...(update.meta === undefined ? {} : { meta: update.meta }),
       },
     }

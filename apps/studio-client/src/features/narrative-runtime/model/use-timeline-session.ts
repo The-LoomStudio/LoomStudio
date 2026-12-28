@@ -1,3 +1,4 @@
+import type { ContextUsageSnapshot } from '@loom-studio/ai-gateway'
 import { t as translate } from '../../../shared/i18n/index.js'
 import { useEffect, useRef, useState } from 'react'
 import type { AgentSession, AgentTranscriptEntry, InvokeAgentTurnResult } from '../../../entities/index.js'
@@ -12,6 +13,7 @@ export function useTimelineSession(api: StudioApi, timelineId: string | undefine
   const [connectingSource, setConnectingSource] = useState<object>()
   const [session, setSession] = useState<AgentSession>()
   const [entries, setEntries] = useState<AgentTranscriptEntry[]>([])
+  const [usageSnapshot, setUsageSnapshot] = useState<ContextUsageSnapshot>()
   const source = useRef({ api, timelineId, branchId, selection: 0 })
   if (source.current.api !== api || source.current.timelineId !== timelineId || source.current.branchId !== branchId)
     source.current = { api, timelineId, branchId, selection: source.current.selection + 1 }
@@ -28,6 +30,7 @@ export function useTimelineSession(api: StudioApi, timelineId: string | undefine
         return resolveSessionRun(api, run.sessionId, transcript.entries)
     },
     narrativeCommitted: async () => { await runAction(refreshNarrative) },
+    onUsageSnapshot: (_run, snapshot) => setUsageSnapshot(snapshot),
     completed: (_run, result) => onCompleted?.(result),
     reportFailure: error => notify.providerError(error),
   })
@@ -76,6 +79,7 @@ export function useTimelineSession(api: StudioApi, timelineId: string | undefine
     observed.current = undefined
     setSession(undefined)
     setEntries([])
+    setUsageSnapshot(undefined)
     setActiveRun(undefined)
     setRecovery(undefined)
     if (!timelineId) return
@@ -141,7 +145,7 @@ export function useTimelineSession(api: StudioApi, timelineId: string | undefine
     setActiveRun(active)
     setRecovery(active?.status === 'suspended' ? { target: 'narrative', status: 'suspended', error: active.error } : undefined)
   }
-  return { acceptEntry: (entry: AgentTranscriptEntry) => setEntries(current => current.some(item => item.id === entry.id) ? current.map(item => item.id === entry.id ? entry : item) : [...current, entry]), session: session?.id === timelineId ? session : undefined, entries, activeRun, connecting: connectingSource === source.current, recovery, execute, executeStarted,
+  return { acceptEntry: (entry: AgentTranscriptEntry) => setEntries(current => current.some(item => item.id === entry.id) ? current.map(item => item.id === entry.id ? entry : item) : [...current, entry]), session: session?.id === timelineId ? session : undefined, entries, usageSnapshot, activeRun, connecting: connectingSource === source.current, recovery, execute, executeStarted,
     approve: lifecycle.approve, configure, refresh, refreshTask, reconnect: lifecycle.reconnect,
     pause: lifecycle.pause, resume: lifecycle.resume, abandon: lifecycle.abandon }
 }

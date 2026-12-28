@@ -560,6 +560,7 @@ function readPromptAssetPatch(node: ContextAssetNode) {
     body: node.body,
     capabilities: node.capabilities,
     enabled: node.enabled,
+    extra: node.extra ?? null,
     label: node.label,
     meta: node.meta,
     skeletonPatch: node.skeletonPatch,

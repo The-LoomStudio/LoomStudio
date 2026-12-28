@@ -29,6 +29,7 @@ export type ProfiledAiGateway = {
     profileId: string
     input: JsonValue
     signal?: AbortSignal
+    onProgress?: (progress: JsonValue) => void
     caller?: AiGatewayInvocationCaller
     context?: AiGatewayInvocationContext
   }): Promise<AiGatewayInvokeResult>
@@ -61,6 +62,7 @@ export function createProfiledAiGateway(options: {
         profileConfig: profile.profileConfig,
         input: input.input,
         ...(input.signal ? { signal: input.signal } : {}),
+        ...(input.onProgress ? { onProgress: input.onProgress } : {}),
         ...(input.caller ? { caller: input.caller } : {}),
       })
       return { profileId: profile.profileId, ...result }
@@ -72,11 +74,17 @@ export function createProfiledAiGateway(options: {
 
   return {
     invoke,
-    createRun: input => createProfiledRun(signal => invoke({ ...input, signal }), input.signal),
+    createRun: input => createProfiledRun(
+      (signal, reportProgress) => invoke({ ...input, signal, onProgress: reportProgress }),
+      input.signal,
+    ),
   }
 }
 
-export function createProfiledRun(start: (signal: AbortSignal) => Promise<AiGatewayInvokeResult>, externalSignal?: AbortSignal): AiGatewayRun<AiGatewayInvokeResult> {
+export function createProfiledRun(
+  start: (signal: AbortSignal, reportProgress: (progress: JsonValue) => void) => Promise<AiGatewayInvokeResult>,
+  externalSignal?: AbortSignal,
+): AiGatewayRun<AiGatewayInvokeResult> {
   const id = `gateway-run-${Math.random().toString(36).slice(2)}`
   const controller = new AbortController()
   const events = new GatewayEventStream<AiGatewayInvokeResult>()
@@ -92,10 +100,14 @@ export function createProfiledRun(start: (signal: AbortSignal) => Promise<AiGate
     if (externalSignal.aborted) cancel(readAbortReason(externalSignal))
     else externalSignal.addEventListener('abort', onExternalAbort, { once: true })
   }
+  const reportProgress = (progress: JsonValue) => {
+    if (state !== 'running') return
+    events.push({ type: 'progress', runId: id, progress })
+  }
   const result = (async () => {
     events.push({ type: 'started', runId: id })
     try {
-      const value = await start(controller.signal)
+      const value = await start(controller.signal, reportProgress)
       if (controller.signal.aborted) throw abortError(reason)
       state = 'completed'
       events.push({ type: 'completed', runId: id, result: value })

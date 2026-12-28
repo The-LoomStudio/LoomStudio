@@ -1,13 +1,16 @@
 .host { position: relative; display: flex; align-items: center; }
 .trigger { display: grid; place-items: center; width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 0; border: 0; border-radius: var(--loom-radius-control); background: transparent; color: var(--loom-color-text-muted); cursor: pointer; transition: color var(--loom-motion-duration-fast, 120ms) ease; }
 .trigger:hover { color: var(--loom-color-text); }
+.trigger[data-has-usage="true"] { color: var(--loom-color-text); }
 .trigger svg { width: var(--loom-icon-size-5); height: var(--loom-icon-size-5); display: block; }
 .trigger:focus-visible { outline: 1px solid var(--loom-color-accent); outline-offset: -1px; }
-.panel { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 5; width: min(260px, calc(100vw - 48px)); box-sizing: border-box; padding: 14px 16px; border: 1px solid var(--loom-color-border); border-radius: var(--loom-radius-card); background: var(--loom-color-surface); color: var(--loom-color-text); box-shadow: 0 6px 24px #0003; font-size: var(--loom-font-size-2); }
+.panel { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 5; width: min(272px, calc(100vw - 48px)); box-sizing: border-box; padding: 14px 16px; border: 1px solid var(--loom-color-border); border-radius: var(--loom-radius-card); background: var(--loom-color-surface); color: var(--loom-color-text); box-shadow: 0 6px 24px #0003; font-size: var(--loom-font-size-2); }
 .panel::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 8px; }
-.panel strong { display: block; margin-bottom: 10px; }
+.panelHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.panel strong { display: block; }
+.estimatedBadge { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; font-size: var(--loom-font-size-1); font-weight: 500; background: var(--loom-color-warning-subtle, rgba(234, 179, 8, 0.14)); color: var(--loom-color-warning, #ca8a04); }
 .panel dl { margin: 0; }
 .panel dl > div { display: flex; justify-content: space-between; gap: 16px; margin: 6px 0; }
 .panel dt, .panel p { color: var(--loom-color-text-muted); }
-.panel dd { margin: 0; }
+.panel dd { margin: 0; font-variant-numeric: tabular-nums; }
 .panel p { margin: 12px 0 0; font-size: var(--loom-font-size-1); }

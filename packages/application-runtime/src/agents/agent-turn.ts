@@ -29,6 +29,7 @@ import type { ResolvedNarrativeContext } from '../narrative/context-provider.js'
 import { isExtensionResourceAvailable } from '../runtime/extension-resource-access.js'
 import { readExtensionPromptInputs } from '../prompt/extension-prompt.js'
 import type { ExtensionPromptAddition } from '@loom-studio/extension-sdk'
+import type { MessageComponentTargetCapabilities } from '../prompt/message-components.js'
 
 export async function composeAgentTurnPrompt(input: {
   observation?: ObservationBuild
@@ -64,6 +65,7 @@ export async function composeAgentTurnPrompt(input: {
   processing?: { registry: PromptProcessorRegistry; context: ExtensionPromptProcessingContext }
   resumeMessages?: ChatMessage[]
   resumeProcessingSnapshot?: ProcessedPromptSnapshot
+  targetCapabilities?: MessageComponentTargetCapabilities
   includeDebugTrace?: boolean
 }): Promise<{ messages: ChatMessage[]; projection: CompiledPrompt; promptBuildTrace: PromptBuildTrace; toolExecutionScope: ToolExecutionScope; processingSnapshot?: ProcessedPromptSnapshot }> {
   const variables = input.variables ?? createVariableRenderContext()
@@ -172,6 +174,7 @@ export async function composeAgentTurnPrompt(input: {
       contributions,
       currentInput: input.userInput,
       activationFacts: input.activationFacts,
+      ...(input.targetCapabilities ? { targetCapabilities: input.targetCapabilities } : {}),
       ...(input.includeDebugTrace ? { collectActivationDetail: true } : {}),
     }
     const processed = input.processing && !input.resumeMessages

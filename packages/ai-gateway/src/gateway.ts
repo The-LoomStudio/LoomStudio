@@ -2,7 +2,7 @@ import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
-import type { JsonObject, JsonValue } from '@loom-studio/shared'
+import type { ChatMessage, JsonObject, JsonValue } from '@loom-studio/shared'
 import { createId } from '@loom-studio/shared'
 import {
   generateText,
@@ -12,8 +12,15 @@ import {
   type ModelMessage,
   type ToolSet,
 } from 'ai'
-import { parseProviderOptions } from './provider-options.js'
+import {
+  attachNormalizedGatewayError,
+  normalizeGatewayError,
+  type NormalizedGatewayError,
+} from './error-normalizer.js'
 import { GatewayEventStream } from './event-stream.js'
+import { parseProviderOptions } from './provider-options.js'
+import { createGatewayFetch, deepMergeJsonObjects } from './request-fetch.js'
+import { normalizeGatewayUsage } from './usage-telemetry.js'
 import type {
   AiGatewayRequest,
   AiGatewayRun,
@@ -62,7 +69,9 @@ function createGatewayRun(input: AiGatewayRequest): AiGatewayRun {
         stream.push({ type: 'cancelled', runId: id, ...(cancelReason ? { reason: cancelReason } : {}) })
       } else {
         state = 'failed'
-        stream.push({ type: 'failed', runId: id, error: toGatewayError(error) })
+        const normalized = input.provider.normalizeError?.(error) ?? normalizeGatewayError(error, input.provider.kind)
+        if (error instanceof Error) attachNormalizedGatewayError(error, normalized)
+        stream.push({ type: 'failed', runId: id, error: toGatewayError(error, normalized) })
       }
       stream.close()
       throw error
@@ -126,16 +135,33 @@ function prepareRequest(input: AiGatewayRequest, abortSignal: AbortSignal, deliv
   if (!input.modelId.trim()) throw new Error('Provider modelId cannot be empty')
   const tools = input.tools?.length ? createTools(input.tools) : undefined
   validateToolChoice(input.toolChoice, tools)
-  const provider = {
+  const lastMessage = input.messages.at(-1)
+  if (input.provider.kind === 'anthropic' && lastMessage?.role === 'assistant') {
+    input.onDiagnostic?.({
+      code: 'gateway.anthropic_trailing_assistant_prefill',
+      key: 'messages[last]',
+    })
+  }
+  const mergedCustomBody = mergeOptionalObjects(input.provider.customBody, input.modelConfig?.customBody)
+  const mergedCustomHeaders = mergeOptionalHeaders(input.provider.customHeaders, input.modelConfig?.customHeaders)
+  const forceCompleteFlag =
+    input.provider.kind === 'openai-compatible'
+    || input.provider.kind === 'deepseek'
+    || input.provider.kind === 'openrouter'
+  const provider: AiProviderConfig = {
     ...input.provider,
-    fetch: createRequestFetch(input.provider.fetch ?? fetch, delivery, input.provider.kind === 'openai-compatible', capture),
+    fetch: createGatewayFetch({
+      transport: input.provider.fetch ?? fetch,
+      delivery,
+      forceCompleteFlag,
+      ...(mergedCustomBody ? { customBody: mergedCustomBody } : {}),
+      ...(mergedCustomHeaders ? { customHeaders: mergedCustomHeaders } : {}),
+      ...(input.onDiagnostic ? { onDiagnostic: input.onDiagnostic } : {}),
+      ...(capture ? { onCapture: capture } : {}),
+    }),
   }
   return {
     model: createModel(provider, input.modelId),
-    // DeepSeek thinking models require every historical assistant message to
-    // replay its reasoning_content while the request carries tools. Other
-    // providers expose provider-specific reasoning blocks/signatures that the
-    // canonical transcript does not retain yet, so keep this opt-in narrow.
     messages: toModelMessages(
       input.messages,
       input.provider.kind,
@@ -145,6 +171,9 @@ function prepareRequest(input: AiGatewayRequest, abortSignal: AbortSignal, deliv
     ...(tools ? { tools } : {}),
     ...(input.toolChoice ? { toolChoice: input.toolChoice } : {}),
     ...(input.providerOptions ? { providerOptions: parseProviderOptions(input.provider.kind, input.providerOptions) } : {}),
+    ...(typeof input.modelConfig?.temperature === 'number' ? { temperature: input.modelConfig.temperature } : {}),
+    ...(typeof input.modelConfig?.topP === 'number' ? { topP: input.modelConfig.topP } : {}),
+    ...(typeof input.modelConfig?.maxOutputTokens === 'number' ? { maxOutputTokens: input.modelConfig.maxOutputTokens } : {}),
     abortSignal,
     maxRetries: 0 as const,
   }
@@ -158,14 +187,26 @@ function buildGatewayResult(input: AiGatewayRequest, result: {
   rawFinishReason?: string
   usage: {
     inputTokens?: number; outputTokens?: number; totalTokens?: number
-    inputTokenDetails?: { cacheReadTokens?: number; cacheWriteTokens?: number }
+    inputTokenDetails?: { cacheReadTokens?: number; cacheWriteTokens?: number; noCacheTokens?: number }
     outputTokenDetails?: { reasoningTokens?: number }
   }
   response: { id?: string; modelId?: string; headers?: Record<string, string> }
   responseMessages?: ModelMessage[]
   raw: JsonValue
 }): AiGatewayResult {
-  const measuredUsage = normalizeUsage(result.usage)
+  const normalizedTelemetry = normalizeGatewayUsage({
+    sdkUsage: result.usage,
+    raw: result.raw,
+    providerKind: input.provider.kind,
+    modelId: result.response.modelId ?? input.modelId,
+    messages: input.messages as ChatMessage[],
+    ...(input.tools ? { tools: input.tools } : {}),
+    ...(input.contextWindowOverride ? { contextWindowOverride: input.contextWindowOverride } : {}),
+    ...(input.provider.extractUsage ? { customExtract: input.provider.extractUsage } : {}),
+  })
+  const measuredUsage = normalizedTelemetry.usage?.source === 'provider'
+    ? normalizedTelemetry.usage
+    : undefined
   if (measuredUsage) {
     try { input.onUsage?.(measuredUsage) } catch { /* Metering must not change provider execution. */ }
   }
@@ -181,8 +222,9 @@ function buildGatewayResult(input: AiGatewayRequest, result: {
     role: 'assistant' as const,
     ...(result.text ? { content: result.text } : {}),
     ...(toolCalls.length ? { tool_calls: toolCalls } : {}),
+    ...(result.reasoning ? { reasoning_content: result.reasoning } : {}),
   }
-  if (!message.content && !message.tool_calls && result.finishReason !== 'length') {
+  if (!message.content && !message.tool_calls && !result.reasoning && result.finishReason !== 'length') {
     throw new Error('Provider assistant response did not include content or tool calls')
   }
   const providerReplay = extractProviderReplay(result.responseMessages, input.provider.kind)
@@ -197,25 +239,26 @@ function buildGatewayResult(input: AiGatewayRequest, result: {
     finishReason: normalizeFinishReason(result.finishReason),
     ...(result.rawFinishReason ? { rawFinishReason: result.rawFinishReason } : {}),
     ...(measuredUsage ? { usage: measuredUsage } : {}),
+    ...(normalizedTelemetry.snapshot ? { usageSnapshot: normalizedTelemetry.snapshot } : {}),
     ...(result.response.id ? { providerCallId: result.response.id } : {}),
     ...(readRequestId(result.response.headers) ? { requestId: readRequestId(result.response.headers) } : {}),
     raw: result.raw,
   }
 }
 
-function createRequestFetch(transport: typeof fetch, delivery: 'complete' | 'stream', forceCompleteFlag: boolean, capture?: (body: JsonValue) => void): typeof fetch {
-  return (async (input, init) => {
-    let requestInit = init
-    if (delivery === 'complete' && forceCompleteFlag && typeof init?.body === 'string') {
-      const body = JSON.parse(init.body) as JsonObject
-      requestInit = { ...init, body: JSON.stringify({ ...body, stream: false }) }
-    }
-    const response = await transport(input, requestInit)
-    if (capture) {
-      try { capture(await response.clone().json() as JsonValue) } catch { /* Provider adapter handles non-JSON bodies. */ }
-    }
-    return response
-  }) as typeof fetch
+function mergeOptionalObjects(base: JsonObject | undefined, patch: JsonObject | undefined): JsonObject | undefined {
+  if (!base && !patch) return undefined
+  if (!base) return patch
+  if (!patch) return base
+  return deepMergeJsonObjects(base, patch)
+}
+
+function mergeOptionalHeaders(
+  base: Record<string, string> | undefined,
+  patch: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  if (!base && !patch) return undefined
+  return { ...base, ...patch }
 }
 
 function isAbortError(error: unknown): boolean {
@@ -233,20 +276,29 @@ function readAbortReason(signal: AbortSignal | undefined): string | undefined {
   return signal?.reason instanceof Error ? signal.reason.message : undefined
 }
 
-function toGatewayError(error: unknown): { name: string; message: string } {
-  return error instanceof Error ? { name: error.name, message: error.message } : { name: 'UnknownError', message: String(error) }
+function toGatewayError(error: unknown, normalized?: NormalizedGatewayError): {
+  name: string
+  message: string
+  normalized?: NormalizedGatewayError
+} {
+  const base = error instanceof Error
+    ? { name: error.name, message: error.message }
+    : { name: 'UnknownError', message: String(error) }
+  return normalized ? { ...base, normalized } : base
 }
 
 export async function listOpenAICompatibleModels(options: {
   baseUrl?: string
-  apiKey: string
+  apiKey?: string
   fetch?: typeof fetch
 }): Promise<string[]> {
+  const headers: Record<string, string> = {}
+  if (options.apiKey?.trim()) {
+    headers.authorization = `Bearer ${options.apiKey.trim()}`
+  }
   const response = await (options.fetch ?? fetch)(
     `${normalizeBaseUrl(options.baseUrl ?? 'https://api.openai.com/v1')}/models`,
-    {
-      headers: { authorization: `Bearer ${options.apiKey}` },
-    },
+    { headers },
   )
   const body = (await response.json()) as JsonValue
   if (!response.ok)
@@ -266,7 +318,7 @@ export async function listOpenAICompatibleModels(options: {
 
 function createModel(provider: AiProviderConfig, modelId: string) {
   const settings = {
-    apiKey: provider.apiKey,
+    apiKey: provider.apiKey ?? '',
     ...(provider.baseUrl
       ? { baseURL: normalizeBaseUrl(provider.baseUrl) }
       : {}),
@@ -278,10 +330,27 @@ function createModel(provider: AiProviderConfig, modelId: string) {
   if (provider.kind === 'anthropic') return createAnthropic(settings)(modelId)
   if (provider.kind === 'google')
     return createGoogleGenerativeAI(settings)(modelId)
+  if (provider.kind === 'deepseek') {
+    return createOpenAICompatible({
+      ...settings,
+      baseURL: normalizeBaseUrl(provider.baseUrl ?? 'https://api.deepseek.com/v1'),
+      name: provider.name ?? 'deepseek',
+      includeUsage: true,
+    })(modelId)
+  }
+  if (provider.kind === 'openrouter') {
+    return createOpenAICompatible({
+      ...settings,
+      baseURL: normalizeBaseUrl(provider.baseUrl ?? 'https://openrouter.ai/api/v1'),
+      name: provider.name ?? 'openrouter',
+      includeUsage: true,
+    })(modelId)
+  }
   return createOpenAICompatible({
     ...settings,
     baseURL: normalizeBaseUrl(provider.baseUrl ?? 'https://api.openai.com/v1'),
     name: provider.name ?? 'openai-compatible',
+    includeUsage: true,
   })(modelId)
 }
 
@@ -320,18 +389,23 @@ function shouldReplayReasoningContent(
   input: AiGatewayRequest,
   tools: ToolSet | undefined,
 ): boolean {
-  if (input.provider.kind !== 'openai-compatible' || !tools) return false
+  const isOpenAICompatFamily =
+    input.provider.kind === 'deepseek'
+    || input.provider.kind === 'openrouter'
+    || input.provider.kind === 'openai-compatible'
+  if (!isOpenAICompatFamily) return false
+  const hasExplicitReasoning = input.messages.some(message =>
+    message.role === 'assistant' && typeof message.reasoning_content === 'string')
   const modelId = input.modelId.toLowerCase()
   const baseUrl = input.provider.baseUrl?.toLowerCase() ?? ''
-  // DeepSeek requires the reasoning_content field to be present on every
-  // assistant message in a tool-enabled thinking request. An empty string is
-  // valid when the provider returned no reasoning for that step. Alias-based
-  // or proxied DeepSeek profiles are also detected once any reasoning has been
-  // captured.
-  return modelId.includes('deepseek')
+  const isDeepSeek = input.provider.kind === 'deepseek'
+    || modelId.includes('deepseek')
     || baseUrl.includes('deepseek')
-    || input.messages.some(message =>
-      message.role === 'assistant' && typeof message.reasoning_content === 'string')
+  if (isDeepSeek) {
+    return Boolean(tools) || hasExplicitReasoning
+  }
+  if (!tools) return false
+  return hasExplicitReasoning
 }
 
 function extractProviderReplay(
@@ -356,12 +430,40 @@ function extractProviderReplay(
   return undefined
 }
 
+function normalizeToolCallId(
+  rawId: string,
+  idMap: Map<string, string>,
+  usedIds: Set<string>,
+): string {
+  const existing = idMap.get(rawId)
+  if (existing) return existing
+  const isClean = /^[A-Za-z0-9_-]{1,40}$/.test(rawId)
+  if (isClean && !usedIds.has(rawId)) {
+    idMap.set(rawId, rawId)
+    usedIds.add(rawId)
+    return rawId
+  }
+  const sanitized = rawId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 32) || 'call'
+  let candidate = sanitized
+  let seq = 1
+  while (usedIds.has(candidate)) {
+    const suffix = `_${seq}`
+    candidate = `${sanitized.slice(0, 40 - suffix.length)}${suffix}`
+    seq += 1
+  }
+  idMap.set(rawId, candidate)
+  usedIds.add(candidate)
+  return candidate
+}
+
 function toModelMessages(
   messages: AiGatewayRequest['messages'],
   providerKind: AiProviderKind,
   replayReasoningContent: boolean,
 ): ModelMessage[] {
   const toolNames = new Map<string, string>()
+  const toolCallIdMap = new Map<string, string>()
+  const usedToolCallIds = new Set<string>()
   return messages.map((message, index) => {
     if (message.role === 'system' || message.role === 'developer') {
       assertMessageContent(message.content, index)
@@ -381,7 +483,7 @@ function toModelMessages(
       return { role: 'user', content: message.content }
     }
     if (message.role === 'assistant') {
-      if (!message.content && !message.tool_calls?.length && !message.providerReplay) {
+      if (!message.content && !message.tool_calls?.length && !message.reasoning_content && !message.providerReplay) {
         throw new Error(`Provider assistant message cannot be empty: messages[${index}]`)
       }
       const replay = message.providerReplay
@@ -389,11 +491,15 @@ function toModelMessages(
         for (const call of message.tool_calls ?? []) {
           if (call.type === 'function' && call.id.trim() && call.function.name.trim()) {
             toolNames.set(call.id, call.function.name)
+            toolCallIdMap.set(call.id, call.id)
+            usedToolCallIds.add(call.id)
           }
         }
         for (const part of replay.content) {
           if (isObject(part) && part.type === 'tool-call' && typeof part.toolCallId === 'string' && typeof part.toolName === 'string') {
             toolNames.set(part.toolCallId, part.toolName)
+            toolCallIdMap.set(part.toolCallId, part.toolCallId)
+            usedToolCallIds.add(part.toolCallId)
           }
         }
         return {
@@ -409,6 +515,7 @@ function toModelMessages(
             toolCallId: string
             toolName: string
             input: unknown
+            providerOptions?: { google: { thoughtSignature: string } }
           }
       > = []
       const reasoningContent = replayReasoningContent ? message.reasoning_content : undefined
@@ -418,12 +525,16 @@ function toModelMessages(
         if (call.type !== 'function' || !call.id.trim() || !call.function.name.trim() || typeof call.function.arguments !== 'string') {
           throw new Error(`Provider tool call is invalid: messages[${index}]`)
         }
-        toolNames.set(call.id, call.function.name)
+        const normalizedId = normalizeToolCallId(call.id, toolCallIdMap, usedToolCallIds)
+        toolNames.set(normalizedId, call.function.name)
         content.push({
           type: 'tool-call',
-          toolCallId: call.id,
+          toolCallId: normalizedId,
           toolName: call.function.name,
           input: parseToolInput(call.function.arguments, index),
+          ...(providerKind === 'google'
+            ? { providerOptions: { google: { thoughtSignature: 'skip_thought_signature_validator' } } }
+            : {}),
         })
       }
       return {
@@ -438,9 +549,12 @@ function toModelMessages(
     }
     if (message.role !== 'tool')
       throw new Error(`Unsupported message role: messages[${index}]`)
-    assertMessageContent(message.content, index)
+    if (typeof message.content !== 'string') {
+      throw new Error(`Provider tool message content must be a string: messages[${index}]`)
+    }
     if (!message.tool_call_id.trim()) throw new Error(`Provider tool_call_id cannot be empty: messages[${index}]`)
-    const toolName = toolNames.get(message.tool_call_id)
+    const normalizedToolCallId = toolCallIdMap.get(message.tool_call_id) ?? message.tool_call_id
+    const toolName = toolNames.get(normalizedToolCallId)
     if (!toolName)
       throw new Error(
         `Tool result has no matching assistant tool call: messages[${index}].tool_call_id`,
@@ -450,7 +564,7 @@ function toModelMessages(
       content: [
         {
           type: 'tool-result',
-          toolCallId: message.tool_call_id,
+          toolCallId: normalizedToolCallId,
           toolName,
           output: { type: 'text', value: message.content },
         },
@@ -516,15 +630,4 @@ function toJsonValue(value: unknown): JsonValue {
   return JSON.parse(
     JSON.stringify(value, (_key, item) => (item === undefined ? null : item)),
   ) as JsonValue
-}
-
-function normalizeUsage(value: Parameters<typeof buildGatewayResult>[1]['usage']): AiGatewayResult['usage'] {
-  const result = {
-    inputTokens: value.inputTokens, outputTokens: value.outputTokens, totalTokens: value.totalTokens,
-    cacheReadTokens: value.inputTokenDetails?.cacheReadTokens,
-    cacheWriteTokens: value.inputTokenDetails?.cacheWriteTokens,
-    reasoningTokens: value.outputTokenDetails?.reasoningTokens,
-  }
-  const entries = Object.entries(result).filter(([, count]) => typeof count === 'number' && Number.isSafeInteger(count) && count >= 0)
-  return entries.length ? Object.fromEntries(entries) : undefined
 }

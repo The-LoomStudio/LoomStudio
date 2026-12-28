@@ -52,10 +52,10 @@
 
 .editFields { display: grid; gap: 12px; }
 .editFields label { color: var(--loom-color-text-muted); font-size: 13px; }
-.editName, .descriptionInput { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--loom-color-divider); border-radius: 0; padding: 10px 0; background: transparent; color: var(--loom-color-text); font: inherit; }
-.editName { font-size: 22px; margin-bottom: 12px; }
-.descriptionInput { resize: none; min-height: 140px; max-height: 42dvh; overflow: auto; line-height: 1.8; }
-.editName:focus-visible, .descriptionInput:focus-visible { outline: 2px solid var(--loom-color-accent); outline-offset: 3px; }
+.editName { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--loom-color-divider); border-radius: 0; padding: 10px 0; background: transparent; color: var(--loom-color-text); font: inherit; font-size: 22px; margin-bottom: 12px; }
+.descriptionInput { width: 100%; box-sizing: border-box; border: 0; border-radius: var(--loom-radius-surface); padding: 12px 14px; background: var(--loom-color-surface-subtle); color: var(--loom-color-text); font: inherit; font-size: var(--loom-font-size-body); resize: vertical; min-height: 150px; max-height: 44dvh; overflow: auto; line-height: var(--loom-line-height-reading); }
+.editName:focus-visible { outline: 2px solid var(--loom-color-accent); outline-offset: 3px; }
+.descriptionInput:focus, .descriptionInput:focus-visible { outline: 1px solid color-mix(in srgb, var(--loom-color-accent) 45%, transparent); outline-offset: -1px; }
 .editActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 @container (max-width: 640px) {
   .hero { margin: 20px 0; min-height: 0; display: block; }

@@ -9,7 +9,7 @@ import type { LoomScriptContributionDefinition, LoomScriptMountTarget, CreateLoo
 import type { ListPresetToolMountsInput, ListPresetToolMountsResult, ReplacePresetToolMountsInput, ReplacePresetToolMountsResult } from '@loom-studio/shared/tool-mounts'
 export type { ListPresetToolMountsInput, ListPresetToolMountsResult, PresetToolMountInput, ReplacePresetToolMountsInput, ReplacePresetToolMountsResult } from '@loom-studio/shared/tool-mounts'
 import type { TokenUsage } from '@loom-studio/shared/tokenizer/contracts'
-import type { RequestTokenEstimate } from '@loom-studio/ai-gateway'
+import type { ContextUsageSnapshot, ModelRootConfig, RequestTokenEstimate } from '@loom-studio/ai-gateway'
 import type {
   AgentTranscriptEntry,
   AgentTranscriptPage,
@@ -490,7 +490,7 @@ export type AgentRunEvent =
   | (AgentStreamPosition & { type: 'tool-input-delta'; runId: string; providerRunId: string; providerStep: number; toolCallId: string; toolName?: string; delta: string })
   | { type: 'mutation-approval-requested'; runId: string; requestId: string; preview: VfsMutationPreview }
   | { type: 'history-read-approval-requested'; runId: string; requestId: string; action: import('./narrative/access.js').NarrativeHistoryReadApproval }
-  | { type: 'usage'; runId: string; providerRunId: string; providerStep: number; usage: NonNullable<GatewayChatResult['usage']> }
+  | { type: 'usage'; runId: string; providerRunId: string; providerStep: number; usage: NonNullable<GatewayChatResult['usage']>; usageSnapshot?: ContextUsageSnapshot }
   | { type: 'completed'; runId: string; result: InvokeAgentTurnResult }
   | { type: 'suspended'; runId: string; reason?: string }
   | { type: 'failed'; runId: string; error: { name: string; message: string } }
@@ -1103,6 +1103,7 @@ export type InvokeAgentTurnResult = {
     model: string
     finishReason?: GatewayChatResult['finishReason']
     usage?: GatewayChatResult['usage']
+    usageSnapshot?: ContextUsageSnapshot
     providerCallId?: string
   }
   toolExposures: CompiledToolExposure[]
@@ -1262,6 +1263,7 @@ export type GatewayChatResult = {
   finishReason?: 'stop' | 'length' | 'tool_call' | 'error'
   rawStopReason?: string
   usage?: TokenUsage
+  usageSnapshot?: ContextUsageSnapshot
   providerCallId?: string
   raw?: JsonValue
 }
@@ -1515,6 +1517,7 @@ export type ProviderCredentialStatus = {
 
 export type ProviderProfileView = {
   tokenMultipliers?: Record<string, number>
+  modelConfigs?: Record<string, ModelRootConfig>
   id: string
   version: number
   providerExtensionId: string
@@ -1531,6 +1534,7 @@ export type CreateProviderProfileInput = {
   displayName: string
   config?: JsonObject
   enabledModelIds?: string[]
+  modelConfigs?: Record<string, ModelRootConfig>
   credential?: Record<string, string>
 }
 
@@ -1559,6 +1563,7 @@ export type ListProviderProfilesResult = {
 export type UpdateProviderProfileInput = {
   credential?: Record<string, string>
   tokenMultipliers?: Record<string, number>
+  modelConfigs?: Record<string, ModelRootConfig>
   expectedVersion?: number
   providerProfileId: string
   displayName?: string
@@ -1866,6 +1871,7 @@ export type UpdatePromptResourceAssetInput = {
   assetId: string
   body?: string
   capabilities?: PromptResourceCompositionCapabilities
+  extra?: JsonObject | null
   label?: string
   meta?: string
   enabled?: boolean
@@ -1898,6 +1904,7 @@ export type PromptAssetPatch = {
   assetId: string
   body?: string
   capabilities?: PromptResourceCompositionCapabilities
+  extra?: JsonObject | null
   label?: string
   meta?: string
   enabled?: boolean
@@ -1913,6 +1920,7 @@ export type ExportCardBundleResult = {
 
 export type ProviderProfileContent = {
   tokenMultipliers?: Record<string, number>
+  modelConfigs?: Record<string, ModelRootConfig>
   providerExtensionId: string
   displayName: string
   config: JsonObject

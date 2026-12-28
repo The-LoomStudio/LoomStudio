@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { IconButton, Tabs } from '@loom-studio/ui'
 import type { ChatMessage, MacroInspection, MacroSelectionMap, VariableRenderSpan } from '@loom-studio/shared'
-import type { RequestTokenEstimate } from '@loom-studio/ai-gateway'
+import { computePrefixStability, type RequestTokenEstimate } from '@loom-studio/ai-gateway'
 import type { AgentPreset, ProviderAccount } from '../../entities/index.js'
 import type { ObservationBuild, ObservationEntry } from '../../entities/observation.js'
 import type { StudioApi } from '../../shared/api/studio-api.js'
@@ -110,6 +110,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
   const [showDiff, setShowDiff] = useState(true)
   const [onlyChanged, setOnlyChanged] = useState(false)
   const [impactDrawerOpen, setImpactDrawerOpen] = useState(false)
+  const [payloadDrawerOpen, setPayloadDrawerOpen] = useState(false)
   const [patchDraft, setPatchDraft] = useState('')
   const [selectedSessionIdOverride, setSelectedSessionIdOverride] = useState<string | undefined>(undefined)
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -164,14 +165,48 @@ export function InspectorPanel(props: InspectorPanelProps) {
     ?? effectiveBuild?.macroInspection
     ?? props.macroInspection
 
+  const effectivePromptBuildDiagnostics = debugPreview.preview?.promptBuildTrace?.diagnostics
+
   const projection = useMemo(() => projectDebugPreview({
     build: effectiveBuild,
     messages: effectiveMessages,
     tokenEstimate: effectiveEstimate,
     toolExposures: effectiveTools,
     macroInspection: effectiveMacroInspection,
+    promptBuildDiagnostics: effectivePromptBuildDiagnostics,
     activePresetId: effectivePresetId,
-  }), [effectiveBuild, effectiveMessages, effectiveEstimate, effectiveTools, effectiveMacroInspection, effectivePresetId])
+  }), [effectiveBuild, effectiveMessages, effectiveEstimate, effectiveTools, effectiveMacroInspection, effectivePromptBuildDiagnostics, effectivePresetId])
+
+  const previewScopeKey = `${effectiveSessionId ?? ''}::${effectivePresetId ?? ''}`
+  const lastMessagesSnapshotRef = useRef<{ key: string; messages: ChatMessage[] } | null>(null)
+  const [previousScopeMessages, setPreviousScopeMessages] = useState<ChatMessage[] | null>(null)
+
+  useEffect(() => {
+    const prev = lastMessagesSnapshotRef.current
+    if (!prev || prev.key !== previewScopeKey) {
+      setPreviousScopeMessages(null)
+    } else if (prev.messages !== effectiveMessages) {
+      setPreviousScopeMessages(prev.messages)
+    }
+    lastMessagesSnapshotRef.current = { key: previewScopeKey, messages: effectiveMessages }
+  }, [previewScopeKey, effectiveMessages])
+
+  const prefixStability = useMemo(() => {
+    const compareBase = debugPreview.hasStateOverrides && debugPreview.baselinePreview?.messages
+      ? debugPreview.baselinePreview.messages
+      : previousScopeMessages
+    if (!compareBase || compareBase.length === 0 || effectiveMessages.length === 0) return null
+    return computePrefixStability(compareBase, effectiveMessages)
+  }, [debugPreview.hasStateOverrides, debugPreview.baselinePreview?.messages, previousScopeMessages, effectiveMessages])
+
+  const activeModelSelection = debugPreview.preview?.effectivePreset?.model
+  const activeProviderAccount = useMemo(
+    () => (activeModelSelection ? props.providers?.find(p => p.id === activeModelSelection.providerProfileId) : undefined),
+    [activeModelSelection, props.providers],
+  )
+  const activeModelConfig = activeModelSelection && activeProviderAccount
+    ? activeProviderAccount.modelConfigs?.[activeModelSelection.modelId]
+    : undefined
 
   const streamSearch = useStreamSearch(projection.streamMessages)
 
@@ -277,6 +312,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
       tokenEstimate: base.tokenEstimate,
       toolExposures: base.toolExposures ?? [],
       macroInspection: base.macroInspection ?? base.debugObservation?.macroInspection,
+      promptBuildDiagnostics: base.promptBuildTrace?.diagnostics,
       activePresetId: base.effectivePreset?.id ?? effectivePresetId,
     })
   }, [debugPreview.hasStateOverrides, debugPreview.baselinePreview, effectivePresetId])
@@ -882,6 +918,91 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       <X size={13} aria-hidden="true" />
                     </button>
                   </div>
+                </div>
+              ) : null}
+
+              {/* Collapsible Merged Payload & Cache Prefix Stability Summary Bar */}
+              {selection.kind === 'stream' && (effectiveMessages.length > 0 || activeModelSelection) ? (
+                <div className={styles.impactBar} role="region" aria-label="载荷与缓存前缀摘要">
+                  <div className={styles.impactBarMain}>
+                    <div className={styles.impactSummaryGroup}>
+                      <span>载荷摘要：</span>
+                      <span className={styles.envBadge}>
+                        {activeModelSelection
+                          ? `${activeProviderAccount?.displayName ?? activeModelSelection.providerProfileId} / ${activeModelSelection.modelId}`
+                          : '未绑定模型'}
+                      </span>
+                      <span className={styles.treeMeta}>
+                        {effectiveMessages.length} 消息 · {effectiveTools.length} 工具
+                      </span>
+                      {prefixStability ? (
+                        <span className={prefixStability.prefixStableRatio >= 1 ? styles.envBadgeOk : styles.envBadgeWarn}>
+                          前缀稳定 {Math.round(prefixStability.prefixStableRatio * 100)}%
+                          {prefixStability.firstDivergedIndex !== undefined
+                            ? `（#${prefixStability.firstDivergedIndex + 1} 起击穿）`
+                            : ''}
+                        </span>
+                      ) : null}
+                      {activeModelConfig?.temperature !== undefined ? (
+                        <span className={styles.treeMeta}>temp {activeModelConfig.temperature}</span>
+                      ) : null}
+                      {activeModelConfig?.thinkingEffort ? (
+                        <span className={styles.treeMeta}>thinking {activeModelConfig.thinkingEffort}</span>
+                      ) : null}
+                      {activeModelConfig?.cacheStrategy ? (
+                        <span className={styles.treeMeta}>cache {activeModelConfig.cacheStrategy}</span>
+                      ) : null}
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.headerInlineAction}
+                      aria-expanded={payloadDrawerOpen}
+                      onClick={() => setPayloadDrawerOpen(v => !v)}
+                    >
+                      <span>{payloadDrawerOpen ? '收起载荷摘要' : '展开载荷摘要'}</span>
+                    </button>
+                  </div>
+                  {payloadDrawerOpen ? (
+                    <div className={styles.impactDrawer}>
+                      <div className={styles.impactDrawerGroup}>
+                        <span className={styles.impactDrawerTitle}>模型根级参数（Provider / 模型面板）</span>
+                        <div className={styles.impactDrawerList}>
+                          {activeModelConfig ? (
+                            <span className={styles.treeMeta}>
+                              {[
+                                activeModelConfig.temperature !== undefined ? `temperature=${activeModelConfig.temperature}` : null,
+                                activeModelConfig.topP !== undefined ? `topP=${activeModelConfig.topP}` : null,
+                                activeModelConfig.maxOutputTokens !== undefined ? `maxOutputTokens=${activeModelConfig.maxOutputTokens}` : null,
+                                activeModelConfig.thinkingEffort ? `thinkingEffort=${activeModelConfig.thinkingEffort}` : null,
+                                activeModelConfig.cacheStrategy ? `cacheStrategy=${activeModelConfig.cacheStrategy}` : null,
+                                activeModelConfig.customBody && Object.keys(activeModelConfig.customBody).length > 0
+                                  ? `customBody(${Object.keys(activeModelConfig.customBody).join(', ')})`
+                                  : null,
+                                activeModelConfig.customHeaders && Object.keys(activeModelConfig.customHeaders).length > 0
+                                  ? `customHeaders(${Object.keys(activeModelConfig.customHeaders).join(', ')})`
+                                  : null,
+                              ].filter(Boolean).join(' · ') || '使用模型默认参数'}
+                            </span>
+                          ) : (
+                            <span className={styles.treeMeta}>使用模型默认参数（未配置独立根级参数）</span>
+                          )}
+                        </div>
+                      </div>
+                      {prefixStability ? (
+                        <div className={styles.impactDrawerGroup}>
+                          <span className={styles.impactDrawerTitle}>Prompt 缓存前缀稳定性</span>
+                          <div className={styles.impactDrawerList}>
+                            <span className={styles.treeMeta}>
+                              稳定前缀 {prefixStability.stablePrefixCount}/{prefixStability.totalPreviousCount} 条消息
+                              {prefixStability.firstDivergedIndex !== undefined
+                                ? ` · 首次分叉位于消息 #${prefixStability.firstDivergedIndex + 1}`
+                                : ' · 与上一次预览前缀完全一致'}
+                            </span>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 

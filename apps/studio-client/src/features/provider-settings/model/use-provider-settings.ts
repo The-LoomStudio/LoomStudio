@@ -7,6 +7,7 @@ import { subscribeDataCommits } from '../../../shared/api/data-commit-events.js'
 import type {
   AiGatewayInvokeInput,
   AiGatewayInvokeResult,
+  ModelGenerationConfig,
   ModelProfile,
   ProviderAccount,
 } from '../../../entities/index.js'
@@ -18,6 +19,8 @@ type ProviderAccountDraft = {
   displayName: string
   baseUrl: string
   apiKey: string
+  providerExtensionId?: string
+  authMode?: 'static' | 'none'
 }
 
 type UseProviderSettingsInput = {
@@ -141,19 +144,25 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
 
   async function createProviderAccount(event: FormEvent) {
     event.preventDefault()
-    const normalizedBaseUrl = normalizeOpenAICompatibleBaseUrl(providerAccountDraft.baseUrl)
+    const providerExtensionId = providerAccountDraft.providerExtensionId || 'official.openai-compatible'
+    const normalizedBaseUrl = providerExtensionId === 'official.openai-compatible'
+      ? normalizeOpenAICompatibleBaseUrl(providerAccountDraft.baseUrl)
+      : providerAccountDraft.baseUrl.trim().replace(/\/+$/, '')
     setProviderAccountDraft(current => ({ ...current, baseUrl: normalizedBaseUrl }))
+    const apiKey = providerAccountDraft.apiKey.trim()
+    const authMode = providerAccountDraft.authMode ?? (!apiKey && providerExtensionId === 'official.openai-compatible' ? 'none' : undefined)
 
     await input.runAction(async () => {
       await commitAccountCreation({
-        providerExtensionId: 'official.openai-compatible',
+        providerExtensionId,
         displayName: providerAccountDraft.displayName.trim(),
         config: {
           baseUrl: normalizedBaseUrl,
+          ...(authMode === 'none' ? { authMode: 'none' } : {}),
         },
         enabledModelIds: [],
-        ...(providerAccountDraft.apiKey.trim()
-          ? { credential: { apiKey: providerAccountDraft.apiKey.trim() } }
+        ...(apiKey
+          ? { credential: { apiKey } }
           : {}),
       })
       setProviderAccountDraft({
@@ -316,17 +325,33 @@ export function useProviderSettings(input: UseProviderSettingsInput) {
     })
   }
 
-  async function updateModelProfile(modelProfileId: string, updates: { displayName?: string; providerModelId?: string; config?: Record<string, ClientJsonValue>; tokenMultiplier?: number }) {
+  async function updateModelProfile(modelProfileId: string, updates: {
+    displayName?: string
+    providerModelId?: string
+    config?: Record<string, ClientJsonValue>
+    tokenMultiplier?: number
+    modelConfig?: ModelGenerationConfig
+  }) {
     await input.runAction(async () => {
       const current = modelProfiles.find(model => model.id === modelProfileId)
       const account = current && providerAccounts.find(item => item.id === current.providerAccountId)
       if (!current || !account) throw new Error(`Provider model not found: ${modelProfileId}`)
       const nextModelId = updates.providerModelId?.trim() || current.providerModelId
+      let nextModelConfigs: Record<string, ModelGenerationConfig> | undefined
+      if (updates.modelConfig !== undefined) {
+        nextModelConfigs = { ...(account.modelConfigs ?? {}) }
+        if (Object.keys(updates.modelConfig).length === 0) {
+          delete nextModelConfigs[current.providerModelId]
+        } else {
+          nextModelConfigs[current.providerModelId] = updates.modelConfig
+        }
+      }
       await commitAccountUpdate({
         providerProfileId: account.id,
         ...(updates.tokenMultiplier !== undefined ? {
           tokenMultipliers: { ...account.tokenMultipliers, [current.providerModelId]: updates.tokenMultiplier },
         } : {}),
+        ...(nextModelConfigs !== undefined ? { modelConfigs: nextModelConfigs } : {}),
         enabledModelIds: account.enabledModelIds.map(modelId => modelId === current.providerModelId ? nextModelId : modelId),
       })
       await refreshProviderAccounts()
@@ -424,5 +449,6 @@ function projectModelProfiles(accounts: ProviderAccount[]): ModelProfile[] {
     displayName: modelId,
     providerModelId: modelId,
     tokenMultiplier: account.tokenMultipliers?.[modelId] ?? 1,
+    ...(account.modelConfigs?.[modelId] ? { modelConfig: account.modelConfigs[modelId] } : {}),
   })))
 }

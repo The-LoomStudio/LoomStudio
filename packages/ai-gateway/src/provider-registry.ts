@@ -1,62 +1,40 @@
 import type { JsonObject } from '@loom-studio/shared'
-import { z } from 'zod'
-import { listOpenAICompatibleModels } from './gateway.js'
-import { officialFakeModelId } from './fake-provider.js'
-import type { AiGatewayCapabilityRegistry, AiGatewayFieldDefinition } from './capability-registry.js'
+import type {
+  AiGatewayCapabilityRegistry,
+  AiGatewayFieldDefinition,
+  AiGatewayRegistrationOwner,
+} from './capability-registry.js'
+import { createOfficialChatProviderDescriptors } from './descriptors/official-descriptors.js'
+import type {
+  AuthMode,
+  ChatProviderDescriptor,
+  ChatProviderRegistrationHandle,
+} from './descriptors/types.js'
 import type {
   AiProviderConfig,
-  AiProviderKind,
   ProviderAccountSchema,
   ProviderAdapterRegistry,
-  ProviderModelCapability,
   ResolvedProviderAdapter,
 } from './types.js'
 
-type ProviderAdapter = {
-  id: string
-  kind: AiProviderKind | 'fake'
-  accountConfigSchema: ProviderAccountSchema
-  credentialSchema: ProviderAccountSchema
-  parseAccountConfig(input: JsonObject): JsonObject
-  parseCredential(input: Record<string, string>): { apiKey?: string }
-  capability: ProviderModelCapability
-  listModels?: (input: { config: JsonObject; credential: Record<string, string>; fetch?: typeof fetch }) => Promise<string[]>
-}
-
-const baseUrlSchema = z.strictObject({ baseUrl: z.string().url().optional() })
-const apiKeySchema = z.strictObject({ apiKey: z.string().trim().min(1) })
-const emptySchema = z.strictObject({})
-const fakeAccountConfigParser = z.strictObject({
-  responseTemplate: z.string().optional(),
-  baseUrl: z.string().url().optional(),
-}).transform(() => ({}))
-const accountConfigSchema: ProviderAccountSchema = {
-  type: 'object',
-  properties: { baseUrl: { type: 'string', format: 'uri' } },
-  additionalProperties: false,
-}
-const credentialSchema: ProviderAccountSchema = {
-  type: 'object',
-  properties: { apiKey: { type: 'string', minLength: 1 } },
-  required: ['apiKey'],
-  additionalProperties: false,
-}
-const emptyAccountSchema: ProviderAccountSchema = {
-  type: 'object',
-  properties: {},
-  additionalProperties: false,
-}
+const stableProviderIdPattern = /^[a-z0-9][a-z0-9._-]*$/
 
 export function createOfficialProviderAdapterRegistry(options: {
   aiCapabilities?: AiGatewayCapabilityRegistry
 } = {}): ProviderAdapterRegistry {
-  const adapters = createOfficialAdapters()
-  const adaptersById = new Map(adapters.map(adapter => [adapter.id, adapter]))
+  const officialDescriptors = createOfficialChatProviderDescriptors()
+  const descriptorsById = new Map<string, ChatProviderDescriptor>(
+    officialDescriptors.map(descriptor => [
+      descriptor.id,
+      { ...descriptor, registeredBy: { kind: 'platform' } },
+    ]),
+  )
+  const officialIds = new Set(officialDescriptors.map(descriptor => descriptor.id))
 
-  function requireAdapter(providerExtensionId: string): ProviderAdapter {
-    const adapter = adaptersById.get(providerExtensionId)
-    if (!adapter) throw new Error(`Unsupported provider extension: ${providerExtensionId}`)
-    return adapter
+  function requireDescriptor(providerExtensionId: string): ChatProviderDescriptor {
+    const descriptor = descriptorsById.get(providerExtensionId)
+    if (!descriptor) throw new Error(`Unsupported provider extension: ${providerExtensionId}`)
+    return descriptor
   }
 
   function getDynamicProvider(providerExtensionId: string) {
@@ -64,45 +42,123 @@ export function createOfficialProviderAdapterRegistry(options: {
   }
 
   return {
-    getCapability: providerExtensionId => requireAdapter(providerExtensionId).capability,
-    resolve: (providerExtensionId, input): ResolvedProviderAdapter => {
-      const adapter = requireAdapter(providerExtensionId)
-      const config = adapter.parseAccountConfig(input.config)
-      if (adapter.kind === 'fake') {
-        if (input.credential) adapter.parseCredential(input.credential)
-        return { adapterId: adapter.id, provider: { kind: 'fake', name: 'fake' }, capability: adapter.capability }
+    registerChatProvider: (descriptor: ChatProviderDescriptor, owner: AiGatewayRegistrationOwner): ChatProviderRegistrationHandle => {
+      if (!stableProviderIdPattern.test(descriptor.id)) {
+        throw new Error(`Invalid chat provider id: ${descriptor.id}`)
       }
-      if (!input.credential) throw new Error('Provider credential is not configured')
-      const credential = adapter.parseCredential(input.credential)
-      if (!credential.apiKey) throw new Error('Provider credential is missing apiKey')
-      const provider: AiProviderConfig = {
-        kind: adapter.kind,
-        apiKey: credential.apiKey,
-        name: adapter.kind,
-        ...(typeof config.baseUrl === 'string' ? { baseUrl: config.baseUrl } : {}),
-        ...(input.fetch ? { fetch: input.fetch } : {}),
+      if (officialIds.has(descriptor.id) || (owner.kind === 'extension' && descriptor.id.startsWith('official.'))) {
+        throw new Error(`Cannot overwrite protected official chat provider: ${descriptor.id}`)
       }
-      return { adapterId: adapter.id, provider, capability: adapter.capability }
+      if (descriptorsById.has(descriptor.id)) {
+        throw new Error(`Chat provider is already registered: ${descriptor.id}`)
+      }
+      descriptorsById.set(descriptor.id, {
+        ...descriptor,
+        registeredBy: structuredClone(owner),
+      })
+      let active = true
+      return {
+        dispose: () => {
+          if (!active) return
+          active = false
+          descriptorsById.delete(descriptor.id)
+        },
+      }
     },
+
+    listDescriptors: () => [...descriptorsById.values()].sort((a, b) => a.id.localeCompare(b.id)),
+
+    getDescriptor: providerExtensionId => descriptorsById.get(providerExtensionId),
+
+    getAuthModes: (providerExtensionId): readonly AuthMode[] => {
+      const descriptor = descriptorsById.get(providerExtensionId)
+      if (descriptor) return descriptor.authModes
+      const dynamic = getDynamicProvider(providerExtensionId)
+      if (dynamic) {
+        const requiresCredential = (dynamic.credentialFields ?? []).some(field => field.required)
+        return requiresCredential ? ['static'] : ['static', 'none']
+      }
+      throw new Error(`Unsupported provider extension: ${providerExtensionId}`)
+    },
+
+    getCapability: providerExtensionId => requireDescriptor(providerExtensionId).capability,
+
+    resolve: (providerExtensionId, input): ResolvedProviderAdapter => {
+      const descriptor = requireDescriptor(providerExtensionId)
+      const config = parseDescriptorAccountConfig(descriptor, input.config)
+      if (descriptor.kind === 'fake') {
+        if (input.credential) parseDescriptorCredential(descriptor, input.credential)
+        return {
+          adapterId: descriptor.id,
+          authModes: descriptor.authModes,
+          provider: { kind: 'fake', name: 'fake' },
+          capability: descriptor.capability,
+          descriptor,
+        }
+      }
+      const allowsNoAuth = descriptor.authModes.includes('none')
+      let parsedCredential: Record<string, string> | undefined
+      if (input.credential && Object.keys(input.credential).length > 0) {
+        parsedCredential = parseDescriptorCredential(descriptor, input.credential)
+      } else if (!allowsNoAuth) {
+        throw new Error('Provider credential is not configured')
+      }
+
+      const apiKey = parsedCredential?.apiKey
+      if (!allowsNoAuth && !apiKey && descriptor.authModes.includes('static')) {
+        throw new Error('Provider credential is missing apiKey')
+      }
+
+      const baseUrl = typeof config.baseUrl === 'string'
+        ? config.baseUrl
+        : descriptor.defaultBaseUrl
+      const customHeaders = isStringRecord(config.customHeaders) ? config.customHeaders : undefined
+
+      const provider: AiProviderConfig = {
+        kind: descriptor.kind,
+        ...(apiKey ? { apiKey } : {}),
+        name: descriptor.kind,
+        ...(baseUrl ? { baseUrl } : {}),
+        ...(customHeaders ? { customHeaders } : {}),
+        ...(input.fetch ? { fetch: input.fetch } : {}),
+        ...(descriptor.extractUsage ? { extractUsage: descriptor.extractUsage } : {}),
+        ...(descriptor.normalizeError ? { normalizeError: descriptor.normalizeError } : {}),
+      }
+      return {
+        adapterId: descriptor.id,
+        authModes: descriptor.authModes,
+        provider,
+        capability: descriptor.capability,
+        descriptor,
+      }
+    },
+
     validateAccountConfig: (providerExtensionId, config) => {
-      const adapter = adaptersById.get(providerExtensionId)
-      if (adapter) return adapter.parseAccountConfig(config) as JsonObject
+      const descriptor = descriptorsById.get(providerExtensionId)
+      if (descriptor) return parseDescriptorAccountConfig(descriptor, config)
       if (getDynamicProvider(providerExtensionId)) {
         return options.aiCapabilities!.validateAccountConfig(providerExtensionId, config)
       }
       throw new Error(`Unsupported provider extension: ${providerExtensionId}`)
     },
+
     validateCredential: (providerExtensionId, credential) => {
-      const adapter = adaptersById.get(providerExtensionId)
-      if (adapter) return adapter.parseCredential(credential) as Record<string, string>
+      const descriptor = descriptorsById.get(providerExtensionId)
+      if (descriptor) return parseDescriptorCredential(descriptor, credential)
       if (getDynamicProvider(providerExtensionId)) {
         return options.aiCapabilities!.validateCredential(providerExtensionId, credential)
       }
       throw new Error(`Unsupported provider extension: ${providerExtensionId}`)
     },
+
     getSchemas: providerExtensionId => {
-      const adapter = adaptersById.get(providerExtensionId)
-      if (adapter) return { accountConfig: adapter.accountConfigSchema, credential: adapter.credentialSchema }
+      const descriptor = descriptorsById.get(providerExtensionId)
+      if (descriptor) {
+        return {
+          accountConfig: descriptor.accountConfigSchema,
+          credential: descriptor.credentialSchema,
+        }
+      }
       const provider = getDynamicProvider(providerExtensionId)
       if (!provider) throw new Error(`Unsupported provider extension: ${providerExtensionId}`)
       return {
@@ -110,14 +166,42 @@ export function createOfficialProviderAdapterRegistry(options: {
         credential: readObjectSchema(provider.credentialSchema, provider.credentialFields ?? []),
       }
     },
+
     listModels: async (providerExtensionId, input) => {
-      const adapter = requireAdapter(providerExtensionId)
-      if (!adapter.listModels) throw new Error(`Provider does not support model discovery: ${providerExtensionId}`)
-      const config = adapter.parseAccountConfig(input.config)
-      const credential = adapter.parseCredential(input.credential) as Record<string, string>
-      return await adapter.listModels({ ...input, config, credential })
+      const descriptor = requireDescriptor(providerExtensionId)
+      if (!descriptor.listModels) {
+        throw new Error(`Provider does not support model discovery: ${providerExtensionId}`)
+      }
+      const config = parseDescriptorAccountConfig(descriptor, input.config)
+      const allowsNoAuth = descriptor.authModes.includes('none')
+      const hasCredential = Boolean(input.credential && Object.keys(input.credential).length > 0)
+      const credential = hasCredential
+        ? parseDescriptorCredential(descriptor, input.credential!)
+        : allowsNoAuth
+          ? undefined
+          : (() => { throw new Error('Provider credential is not configured') })()
+      return await descriptor.listModels({
+        ...input,
+        config,
+        ...(credential ? { credential } : {}),
+      })
     },
   }
+}
+
+function parseDescriptorAccountConfig(descriptor: ChatProviderDescriptor, config: JsonObject): JsonObject {
+  if (descriptor.parseAccountConfig) return descriptor.parseAccountConfig(config)
+  return structuredClone(config)
+}
+
+function parseDescriptorCredential(descriptor: ChatProviderDescriptor, credential: Record<string, string>): Record<string, string> {
+  if (descriptor.parseCredential) return descriptor.parseCredential(credential)
+  return { ...credential }
+}
+
+function isStringRecord(value: unknown): value is Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  return Object.values(value).every(item => typeof item === 'string')
 }
 
 function readObjectSchema(schema: JsonObject | undefined, fields: AiGatewayFieldDefinition[]): ProviderAccountSchema {
@@ -138,41 +222,4 @@ function fieldSchema(field: AiGatewayFieldDefinition): JsonObject {
   if (field.type === 'json') return {}
   if (field.type === 'select') return { type: 'string', enum: field.options?.map(option => option.value) ?? [] }
   return { type: 'string' }
-}
-
-function createOfficialAdapters(): ProviderAdapter[] {
-  const discoverModels = async (input: { config: JsonObject; credential: Record<string, string>; fetch?: typeof fetch }) => {
-    return await listOpenAICompatibleModels({
-      ...(typeof input.config.baseUrl === 'string' ? { baseUrl: input.config.baseUrl } : {}),
-      apiKey: input.credential.apiKey!,
-      ...(input.fetch ? { fetch: input.fetch } : {}),
-    })
-  }
-  const provider = (id: string, kind: AiProviderKind, listModels?: ProviderAdapter['listModels']): ProviderAdapter => ({
-    id,
-    kind,
-    accountConfigSchema,
-    credentialSchema,
-    parseAccountConfig: input => baseUrlSchema.parse(input),
-    parseCredential: input => apiKeySchema.parse(input),
-    capability: { streaming: true, nativeFunctionTools: true, providerCustomTools: false },
-    ...(listModels ? { listModels } : {}),
-  })
-  return [
-    provider('official.openai', 'openai', discoverModels),
-    provider('official.openai-responses', 'openai-responses', discoverModels),
-    provider('official.anthropic', 'anthropic'),
-    provider('official.google', 'google'),
-    provider('official.openai-compatible', 'openai-compatible', discoverModels),
-    {
-      id: 'official.fake',
-      kind: 'fake',
-      accountConfigSchema: emptyAccountSchema,
-      credentialSchema: emptyAccountSchema,
-      parseAccountConfig: input => fakeAccountConfigParser.parse(input),
-      parseCredential: input => emptySchema.parse(input),
-      capability: { streaming: true, nativeFunctionTools: true, providerCustomTools: false },
-      listModels: async () => [officialFakeModelId],
-    },
-  ]
 }

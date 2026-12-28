@@ -63,7 +63,7 @@ const MAX_OBSERVED_TOOL_BYTES = 1024 * 1024
 const MAX_PROVIDER_STEPS = 100
 const MAX_CONSECUTIVE_LENGTH_CONTINUATIONS = 8
 
-const safeToolCodes = new Set(['tool.unknown', 'tool.transport_mismatch', 'tool.approval_failed', 'tool.approval_denied', 'tool.denied', 'tool.timeout', 'tool.aborted', 'codeact.source_transformed', 'codeact.incomplete_step'])
+const safeToolCodes = new Set(['tool.unknown', 'tool.declaration_only', 'tool.transport_mismatch', 'tool.approval_failed', 'tool.approval_denied', 'tool.denied', 'tool.timeout', 'tool.aborted', 'codeact.source_transformed', 'codeact.incomplete_step'])
 
 export type AgentRunProgress = {
   stage: string
@@ -542,6 +542,16 @@ async function runToolLoop(
       })
 
       input.requestContext?.abortSignal?.throwIfAborted()
+      if (providerResult.usageSnapshot && providerResult.usage && input.requestContext?.agentRun) {
+        input.requestContext.agentRun.onEvent({
+          type: 'usage',
+          runId: input.requestContext.agentRun.runId,
+          providerRunId: providerResult.providerCallId ?? input.runId,
+          providerStep: step,
+          usage: providerResult.usage,
+          usageSnapshot: providerResult.usageSnapshot,
+        })
+      }
       progress.stage = 'response'
       await appendObservation(() => [{ ...providerObservation(providerResult), measurementId, providerStep: step }])
       const logicalProviderResult = narrativeOutput && pendingAssistantContent
@@ -1322,7 +1332,7 @@ async function resolveTools(
   )
   const missingHandlerDiagnostics: ToolDiagnostic[] = []
   const tools = candidateTools.map((definition) => {
-    if (!ctx.agentTools.getRegistration(definition.id)) {
+    if (definition.executionMode !== 'declaration-only' && !ctx.agentTools.getRegistration(definition.id)) {
       if (!options?.allowMissingHandlers) {
         throw new Error(
           `No runtime handler registered for agent tool: ${definition.id}`,
@@ -1448,6 +1458,13 @@ async function executeInvocation(
       invocation,
       'tool.unknown',
       `Provider called an unknown tool: ${invocation.toolId}`,
+    )
+  const resolvedDefinition = ctx.agentTools.resolve([invocation.toolId]).tools[0]
+  if (resolvedDefinition?.executionMode === 'declaration-only')
+    return failedResult(
+      invocation,
+      'tool.declaration_only',
+      `Tool ${invocation.toolId} is declaration-only and cannot be executed at runtime.`,
     )
   if (expectedTransport !== invocation.transport)
     return failedResult(

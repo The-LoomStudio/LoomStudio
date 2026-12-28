@@ -153,6 +153,7 @@ export type ProjectDebugPreviewInput = {
     definition?: { name?: string; description?: string; parameters?: unknown }
   }> | null
   macroInspection?: MacroInspection | null
+  promptBuildDiagnostics?: readonly unknown[] | null
   activePresetId?: string | null
 }
 
@@ -1072,14 +1073,25 @@ export function projectDebugPreview(input: ProjectDebugPreviewInput): DebugPrevi
   )
   const totalTokens = tokenSegments.reduce((sum, seg) => sum + seg.tokens, 0)
 
-  // 5. Macro references & anomalies aggregation
+  // 5. Macro references & anomalies aggregation (merge build + promptBuildTrace diagnostics, deduplicated)
+  const mergedDiagnostics: unknown[] = []
+  const seenDiagnosticKeys = new Set<string>()
+  for (const diag of [...(build?.diagnostics ?? []), ...(input.promptBuildDiagnostics ?? [])]) {
+    if (diag && typeof diag === 'object') {
+      const rec = diag as Record<string, unknown>
+      const key = `${typeof rec.code === 'string' ? rec.code : ''}:${typeof rec.message === 'string' ? rec.message : JSON.stringify(diag)}`
+      if (seenDiagnosticKeys.has(key)) continue
+      seenDiagnosticKeys.add(key)
+    }
+    mergedDiagnostics.push(diag)
+  }
   const { macroRefs, anomalies } = aggregateMacrosAndAnomalies({
     variables,
     variableSpans,
     sources,
     activeNodesById,
     macroInspection,
-    rawDiagnostics: build?.diagnostics ?? [],
+    rawDiagnostics: mergedDiagnostics,
     budgetTrimmedItems: missedMap.budget_trimmed,
   })
 

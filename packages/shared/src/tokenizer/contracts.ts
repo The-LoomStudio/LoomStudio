@@ -43,11 +43,21 @@ export function applyTokenMultiplier(baseTokens: number, multiplier = 1): TokenC
     },
   };
 }
+export type UsageBilling = {
+  totalCost?: number;
+  currency?: string;
+  cacheDiscount?: number;
+  source: 'provider';
+}
+
 export type TokenUsage = {
   inputTokens?: number;
+  uncachedInputTokens?: number;
   outputTokens?: number;
   totalTokens?: number;
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
   reasoningTokens?: number;
+  billing?: UsageBilling;
+  source?: 'provider' | 'estimated';
 }

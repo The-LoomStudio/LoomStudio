@@ -20,6 +20,7 @@ export const providersProcedures = {
       displayName: readString(params, 'displayName'),
       config: readOptionalObject(params, 'config'),
       enabledModelIds: readOptionalStringArray(params, 'enabledModelIds'),
+      modelConfigs: readModelConfigs(params),
       credential: readOptionalStringRecord(params, 'credential'),
     }
   })).mutation(({ ctx, input }) => ctx.runtime.createProviderProfile(input, ctx.request)),
@@ -41,6 +42,7 @@ export const providersProcedures = {
       config: readOptionalObject(params, 'config'),
       enabledModelIds: readOptionalStringArray(params, 'enabledModelIds'),
       tokenMultipliers: readTokenMultipliers(params),
+      modelConfigs: readModelConfigs(params),
       credential: readOptionalStringRecord(params, 'credential'),
       expectedVersion: readOptionalNumber(params, 'expectedVersion'),
     }
@@ -129,4 +131,15 @@ function readTokenMultipliers(params: JsonValue | undefined): Record<string, num
     }
   }
   return value as Record<string, number>
+}
+
+function readModelConfigs(params: JsonValue | undefined): Parameters<ApplicationRuntime['updateProviderProfile']>[0]['modelConfigs'] {
+  const value = readOptionalObject(params, 'modelConfigs')
+  if (value === undefined) return undefined
+  for (const [key, entry] of Object.entries(value)) {
+    if (!key.trim() || !entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new Error('Expected modelConfigs object record')
+    }
+  }
+  return value as Parameters<ApplicationRuntime['updateProviderProfile']>[0]['modelConfigs']
 }

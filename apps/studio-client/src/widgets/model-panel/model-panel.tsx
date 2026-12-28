@@ -1,7 +1,7 @@
 import { Eye, EyeOff, Layers, Plus, Server, Star, Wrench, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { TextInput, Tabs } from '@loom-studio/ui'
-import type { AgentPreset, AiCapabilityProfile, ModelProfile, ProviderAccount } from '../../entities/index.js'
+import type { AgentPreset, AiCapabilityProfile, ModelGenerationConfig, ModelProfile, ProviderAccount } from '../../entities/index.js'
 import { officialChatProviderIds } from '../../features/provider-settings/model/chat-provider.js'
 import { resolveProviderBrand } from '../../features/provider-settings/model/model-brand.js'
 import { PROVIDER_TEMPLATES } from '../../features/provider-settings/model/provider-templates.js'
@@ -24,6 +24,8 @@ type ProviderAccountDraft = {
   apiKey: string
   baseUrl: string
   displayName: string
+  providerExtensionId?: string
+  authMode?: 'static' | 'none'
 }
 
 export type DefaultModelSelection = {
@@ -39,6 +41,7 @@ export type ModelPanelProps = {
   onOpenPreset?(presetId: string): void
   onSetDefaultModel?(model: DefaultModelSelection | null): Promise<void>
   onUpdateTokenMultiplier?(modelProfileId: string, multiplier: number): Promise<void>
+  onUpdateModelConfig?(modelProfileId: string, config: ModelGenerationConfig): Promise<void>
   busy: boolean
   providerAccountDraft: ProviderAccountDraft
   modelProfiles: ModelProfile[]
@@ -288,6 +291,8 @@ export function ModelPanel(props: ModelPanelProps) {
                             ...props.providerAccountDraft,
                             displayName: tpl.displayName,
                             baseUrl: tpl.baseUrl,
+                            providerExtensionId: tpl.providerExtensionId,
+                            authMode: tpl.apiKeyOptional ? 'none' : 'static',
                           })
                         }}
                       >
@@ -408,6 +413,7 @@ export function ModelPanel(props: ModelPanelProps) {
                   onReplaceCredential={props.onReplaceProviderCredential}
                   onClearCredential={props.onClearProviderCredential}
                   onUpdateTokenMultiplier={props.onUpdateTokenMultiplier}
+                  onUpdateModelConfig={props.onUpdateModelConfig}
                   t={props.t}
                 />
               ) : null}

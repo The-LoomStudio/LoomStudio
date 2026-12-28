@@ -22,6 +22,39 @@ export {
 } from './fake-provider.js'
 export { parseProviderOptions } from './provider-options.js'
 export { createOfficialProviderAdapterRegistry } from './provider-registry.js'
+export { createOfficialChatProviderDescriptors } from './descriptors/official-descriptors.js'
+export type {
+  AuthMode,
+  CacheStrategy,
+  ChatProviderDescriptor,
+  ChatProviderRegistrationHandle,
+  ModelRootConfig,
+  ThinkingEffort,
+  TranslatedModelParams,
+} from './descriptors/types.js'
+export {
+  attachNormalizedGatewayError,
+  normalizeGatewayError,
+  readNormalizedGatewayError,
+  type GatewayErrorCode,
+  type NormalizedGatewayError,
+} from './error-normalizer.js'
+export {
+  createGatewayFetch,
+  deepMergeJsonObjects,
+  PROTECTED_CUSTOM_BODY_KEYS,
+  stripProtectedKeys,
+  type GatewayFetchDiagnostic,
+  type GatewayFetchOptions,
+} from './request-fetch.js'
+export {
+  computePrefixStability,
+  normalizeGatewayUsage,
+  resolveDefaultContextWindow,
+  type ContextUsageSnapshot,
+  type PrefixStabilityResult,
+  type SdkUsageInput,
+} from './usage-telemetry.js'
 export type {
   AiGatewayCapabilityDefinition,
   AiGatewayCapabilityHandler,

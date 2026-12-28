@@ -1,27 +1,36 @@
 @use '@/styles/abstracts' as *;
 
 .trigger {
+  appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 20px;
+  min-width: 20px;
   height: 20px;
+  min-height: 20px;
   padding: 0;
+  margin: 0;
   border: 0;
   border-radius: 999px;
   background: transparent;
+  box-shadow: none;
   color: var(--loom-color-text-subtle);
   cursor: pointer;
   flex-shrink: 0;
-  vertical-align: middle;
+  align-self: center;
+  line-height: 0;
   transition:
     color var(--loom-motion-duration-fast, 120ms) ease,
     background-color var(--loom-motion-duration-fast, 120ms) ease;
 
-  &:hover,
-  &[data-open='true'] {
+  &:hover {
     color: var(--loom-color-accent-strong);
-    background: color-mix(in srgb, var(--loom-color-text) 7%, transparent);
+    background: color-mix(in srgb, var(--loom-color-text) 8%, transparent);
+  }
+
+  &:focus {
+    outline: none;
   }
 
   &:focus-visible {
@@ -32,19 +41,22 @@
 
   &[data-custom-trigger='true'] {
     width: auto;
+    min-width: 0;
     height: auto;
+    min-height: 0;
     border-radius: 0;
     padding: 0;
 
-    &:hover,
-    &[data-open='true'] {
+    &:hover {
       background: transparent;
     }
   }
 
   &[data-size='md'] {
     width: 24px;
+    min-width: 24px;
     height: 24px;
+    min-height: 24px;
 
     .triggerIcon {
       width: 15px;
@@ -54,58 +66,35 @@
 }
 
 .triggerIcon {
-  width: 13.5px;
-  height: 13.5px;
+  width: 14px;
+  height: 14px;
   stroke-width: 1.85;
+  display: block;
 }
 
-.popover {
-  position: fixed;
-  z-index: $z-toast;
-  width: max-content;
-  max-width: min(300px, calc(100vw - 16px));
+.toastBody {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--loom-color-divider);
-  border-radius: var(--loom-radius-popover, 10px);
-  background: var(--loom-color-surface-raised);
-  color: var(--loom-color-text);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 20%);
-  font-size: var(--loom-font-size-2, 12.5px);
-  line-height: 1.5;
-  box-sizing: border-box;
-  animation: help-popover-enter 120ms var(--loom-shell-motion-easing, cubic-bezier(0.2, 0, 0.2, 1));
-}
-
-.popover[data-closing='true'] {
-  pointer-events: none;
-  animation: help-popover-exit 180ms var(--loom-shell-motion-easing, cubic-bezier(0.2, 0, 0.2, 1)) forwards;
-}
-
-:global(html[data-loom-glass-panels='true']) .popover {
-  background: color-mix(in srgb, var(--loom-color-surface) var(--loom-preview-opacity, 68%), transparent);
-  @include backdrop-blur(blur(var(--loom-preview-blur, 18px)) saturate(135%));
-}
-
-.title {
-  font-size: var(--loom-font-size-2, 12.5px);
-  font-weight: 600;
-  color: var(--loom-color-text);
-  line-height: 1.35;
 }
 
 .body {
-  color: var(--loom-color-text-muted);
   word-break: break-word;
+
+  code {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.96);
+    font-family: var(--loom-font-family-mono, ui-monospace, monospace);
+    font-size: 0.92em;
+  }
 }
 
 .recommended {
   padding-top: 6px;
-  border-top: 1px solid color-mix(in srgb, var(--loom-color-divider) 75%, transparent);
-  font-size: var(--loom-font-size-1, 12px);
-  color: var(--loom-color-text);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .docLink {
@@ -113,9 +102,7 @@
   align-items: center;
   gap: 4px;
   width: fit-content;
-  padding-top: 2px;
-  font-size: var(--loom-font-size-1, 12px);
-  color: var(--loom-color-accent-strong);
+  color: var(--loom-color-accent-strong, #8ec5ff);
   text-decoration: none;
 
   &:hover {
@@ -133,34 +120,4 @@
   width: 11px;
   height: 11px;
   stroke-width: 2;
-}
-
-@keyframes help-popover-enter {
-  from {
-    opacity: 0;
-    transform: scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes help-popover-exit {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-:global(html[data-loom-motion='reduce']) .popover {
-  animation: none;
-}
-
-@include reduced-motion {
-  :global(html:not([data-loom-motion='full'])) .popover {
-    animation: none;
-  }
 }

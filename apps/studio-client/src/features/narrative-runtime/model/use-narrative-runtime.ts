@@ -1550,6 +1550,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     selectAgentPreset,
     primarySession,
     rootMessages: root.entries,
+    rootUsageSnapshot: root.usageSnapshot,
     approveRootMutation: root.approve,
     rootActiveRun: root.activeRun,
     rootConnecting: root.connecting || Boolean(connectingInput && connectingInput.sessionId === timeline?.id && connectingInput.branchId === branch?.id),

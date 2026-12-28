@@ -36,6 +36,7 @@ import { AgentModelEditor } from '../../features/prompt-resources/ui/agent-model
 import { NarrativeRangePreview } from './narrative-range-preview.js'
 import { HelpPopover } from '../../shared/ui/help-popover/index.js'
 import { PresetModelQuickPicker } from './preset-model-quick-picker.js'
+import { MessageComponentsEditor } from './message-components-editor.js'
 import type { ModelProfile, ProviderAccount } from '../../entities/index.js'
 
 function toolDisplayGroup(tool: AgentToolDefinition): string {
@@ -722,7 +723,7 @@ export function PresetArrangementWorkbench(props: PresetWorkbenchProps & {
     >
       {(
         <div className={styles.detailStack}>
-          <div className={`${styles.authorDetail} ${detailNode?.kind === 'virtual' ? styles.anchorDetail : ''}`}>
+          <div className={`${styles.authorDetail} ${detailNode?.kind === 'virtual' || detailNode?.kind === 'message' ? styles.anchorDetail : ''}`}>
             <ContextAssetEditor
               activationEditable
               allowTargetAnchor={false}
@@ -741,6 +742,14 @@ export function PresetArrangementWorkbench(props: PresetWorkbenchProps & {
               onEditorModeChange={setTextEditorMode}
               onMetadataOpenChange={setMetadataOpen}
             />
+            {detailNode?.kind === 'message' ? (
+              <MessageComponentsEditor
+                node={detailNode}
+                tools={props.tools}
+                onChangeNode={props.onChangeNode}
+                onCommitNode={props.onCommitNode}
+              />
+            ) : null}
             {declarations ? <section className={styles.declarations}>
               <h3>{props.t('preset.workbench.declaredResources')}</h3>
               <FileTree ariaLabel={props.t('preset.workbench.declaredResources')} nodes={declarationNodes}

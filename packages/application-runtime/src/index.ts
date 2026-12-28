@@ -216,6 +216,23 @@ export type {
   PromptSourceKind,
   SourceNode,
 } from './prompt/prompt-builder.js'
+export {
+  BUILTIN_COMPONENT_TYPES,
+  compileFragmentMessageComponents,
+  createMessageComponentRegistry,
+  getDefaultMessageComponentRegistry,
+  hasStructuredMessageFields,
+  readNodeMessageComponents,
+  type CacheControlComponentData,
+  type MessageComponentCompileContext,
+  type MessageComponentDescriptor,
+  type MessageComponentDiagnostic,
+  type MessageComponentInstance,
+  type MessageComponentRegistry,
+  type MessageComponentTargetCapabilities,
+  type ReasoningContentComponentData,
+  type ToolExchangeComponentData,
+} from './prompt/message-components.js'
 export type { PromptBuildTrace } from './prompt/prompt-build-pipeline.js'
 export {
   cloneVariableRenderTrace,

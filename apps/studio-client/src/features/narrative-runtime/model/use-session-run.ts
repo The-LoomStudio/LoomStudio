@@ -1,3 +1,4 @@
+import type { ContextUsageSnapshot } from '@loom-studio/ai-gateway'
 import { t as translate } from '../../../shared/i18n/index.js'
 import { useRef, useState } from 'react'
 import type { AgentTranscriptEntry, InvokeAgentTurnResult } from '../../../entities/index.js'
@@ -13,6 +14,7 @@ type Input = {
   updateEntries(run: ObservedRun, update: (entries: AgentTranscriptEntry[]) => AgentTranscriptEntry[]): void
   refresh(run: ObservedRun, recovery?: RunRecovery): Promise<ActiveAgentRun | void>
   narrativeCommitted?(run: ObservedRun): Promise<void>
+  onUsageSnapshot?(run: ObservedRun, snapshot: ContextUsageSnapshot): void
   completed(run: ObservedRun, result: InvokeAgentTurnResult): void
   reportFailure(error: unknown): void
   abandonRejected?: string
@@ -70,7 +72,8 @@ export function useSessionRun(input: Input) {
       try {
         result = await runAgentTurn(run, () => owns(run), update => input.updateEntries(run, update), setActiveRun,
           () => setRecovery(current => input.kind === 'timeline' || current?.status === 'disconnected' ? undefined : current),
-          async () => { if (owns(run)) await input.narrativeCommitted?.(run) })
+          async () => { if (owns(run)) await input.narrativeCommitted?.(run) },
+          snapshot => { if (owns(run)) input.onUsageSnapshot?.(run, snapshot) })
       } catch (error) {
         if (!owns(run)) return
         if (run.status === 'failed' || run.status === 'cancelled' || run.status === 'suspended') {

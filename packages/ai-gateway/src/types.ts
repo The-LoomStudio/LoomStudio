@@ -5,16 +5,39 @@ import type {
   JsonObject,
   JsonValue,
 } from '@loom-studio/shared'
+import type { AiGatewayRegistrationOwner } from './capability-registry.js'
+import type {
+  AuthMode,
+  ChatProviderDescriptor,
+  ChatProviderRegistrationHandle,
+  ModelRootConfig,
+} from './descriptors/types.js'
+import type { NormalizedGatewayError } from './error-normalizer.js'
+import type { ContextUsageSnapshot } from './usage-telemetry.js'
+import type { GatewayFetchDiagnostic } from './request-fetch.js'
 
 export type AiProviderKind =
-  'openai' | 'openai-responses' | 'anthropic' | 'google' | 'openai-compatible'
+  | 'openai'
+  | 'openai-responses'
+  | 'anthropic'
+  | 'google'
+  | 'deepseek'
+  | 'openrouter'
+  | 'openai-compatible'
 
 export type AiProviderConfig = {
   kind: AiProviderKind
-  apiKey: string
+  /** Optional when authMode is 'none' (e.g., local Ollama / LM Studio). */
+  apiKey?: string
   baseUrl?: string
   name?: string
   fetch?: typeof fetch
+  customHeaders?: Record<string, string>
+  customBody?: JsonObject
+  /** Custom usage extractor hook (e.g., from extension-registered LLM Chat Provider). */
+  extractUsage?: (raw: JsonValue) => Partial<TokenUsage> | undefined
+  /** Custom error normalizer hook (e.g., from extension-registered LLM Chat Provider). */
+  normalizeError?: (error: unknown) => NormalizedGatewayError | undefined
 }
 
 export type AiFunctionTool = {
@@ -29,6 +52,8 @@ export type AiToolChoice =
 export type AiGatewayRequest = {
   /** Host-only cumulative usage observation; never sent to the provider. */
   onUsage?: (usage: TokenUsage) => void
+  /** Host-only non-blocking diagnostics (e.g., stripped protected customBody keys). */
+  onDiagnostic?: (diagnostic: GatewayFetchDiagnostic) => void
   provider: AiProviderConfig
   modelId: string
   messages: Array<
@@ -44,6 +69,10 @@ export type AiGatewayRequest = {
   tools?: AiFunctionTool[]
   toolChoice?: AiToolChoice
   providerOptions?: JsonObject
+  /** Standard root sampling/thinking/cache/passthrough config (merged into providerOptions & customBody). */
+  modelConfig?: ModelRootConfig
+  /** Optional manual override for context window size used in ContextUsageSnapshot. */
+  contextWindowOverride?: number
   abortSignal?: AbortSignal
   delivery?: 'complete' | 'stream'
 }
@@ -59,6 +88,7 @@ export type AiGatewayResult = {
   finishReason?: 'stop' | 'length' | 'tool_call' | 'error'
   rawFinishReason?: string
   usage?: TokenUsage
+  usageSnapshot?: ContextUsageSnapshot
   providerCallId?: string
   requestId?: string
   raw?: JsonValue
@@ -69,6 +99,7 @@ export type AiGatewayUsage = NonNullable<AiGatewayResult['usage']>
 export type AiGatewayError = {
   name: string
   message: string
+  normalized?: NormalizedGatewayError
 }
 
 export type AiGatewayEvent<Result = AiGatewayResult> =
@@ -76,6 +107,7 @@ export type AiGatewayEvent<Result = AiGatewayResult> =
   | { type: 'reasoning-delta'; runId: string; reasoningId: string; delta: string }
   | { type: 'text-delta'; runId: string; delta: string }
   | { type: 'tool-input-delta'; runId: string; toolCallId: string; toolName?: string; delta: string }
+  | { type: 'progress'; runId: string; progress: JsonValue }
   | { type: 'usage'; runId: string; usage: AiGatewayUsage }
   | { type: 'completed'; runId: string; result: Result }
   | { type: 'failed'; runId: string; error: AiGatewayError }
@@ -103,15 +135,28 @@ export type ProviderModelCapability = {
   streaming: boolean
   nativeFunctionTools: boolean
   providerCustomTools: boolean
+  explicitCacheBreakpoints?: boolean
+  plaintextReasoningPrefill?: boolean
+  assistantPrefill?: boolean
 }
 
 export type ResolvedProviderAdapter = {
   adapterId: string
+  authModes: readonly AuthMode[]
   provider: AiProviderConfig | { kind: 'fake'; name: string }
   capability: ProviderModelCapability
+  descriptor?: ChatProviderDescriptor
 }
 
 export type ProviderAdapterRegistry = {
+  /** Register an extension-provided LLM Chat Provider Descriptor (`official.*` IDs are protected). */
+  registerChatProvider?(
+    descriptor: ChatProviderDescriptor,
+    owner: AiGatewayRegistrationOwner,
+  ): ChatProviderRegistrationHandle
+  listDescriptors?(): ChatProviderDescriptor[]
+  getDescriptor?(providerExtensionId: string): ChatProviderDescriptor | undefined
+  getAuthModes?(providerExtensionId: string): readonly AuthMode[]
   getCapability(providerExtensionId: string): ProviderModelCapability
   resolve(providerExtensionId: string, input: {
     config: JsonObject
@@ -126,7 +171,7 @@ export type ProviderAdapterRegistry = {
   }
   listModels(providerExtensionId: string, input: {
     config: JsonObject
-    credential: Record<string, string>
+    credential?: Record<string, string>
     fetch?: typeof fetch
   }): Promise<string[]>
 }
