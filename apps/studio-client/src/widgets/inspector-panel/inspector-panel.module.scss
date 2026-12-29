@@ -1007,10 +1007,19 @@
 }
 
 .messageCard {
-  border: 1px solid var(--loom-color-divider);
-  border-radius: var(--loom-radius-card);
-  background: var(--loom-color-surface-subtle);
-  overflow: clip;
+  --loom-debug-role-color: var(--loom-color-text-muted);
+  --loom-debug-frame-border: color-mix(in srgb, var(--loom-debug-role-color) 35%, var(--loom-color-divider));
+  margin: 0;
+  padding: 4px 14px 12px;
+  min-width: 0;
+  min-inline-size: 0;
+  background: transparent;
+  border: 1px solid var(--loom-debug-frame-border);
+  border-radius: var(--loom-radius-control);
+
+  &[data-collapsed='true'] {
+    padding-bottom: 8px;
+  }
 }
 
 .diffBadgeAdded,
@@ -1200,60 +1209,77 @@
   margin-right: 4px;
 }
 
+.messageLegend {
+  width: 100%;
+  max-width: 100%;
+  padding: 0;
+}
+
 .messageHeader {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 30px;
-  padding: 4px 12px;
-  border-bottom: 1px solid var(--loom-color-divider);
-  background: var(--loom-color-surface-subtle);
+  gap: 8px;
+  min-width: 0;
+  color: var(--loom-color-text-muted);
+}
+
+.messageFrameLine {
+  flex: 1;
+  min-width: 12px;
+  border-top: 1px solid var(--loom-debug-frame-border);
 }
 
 .messageHeaderLeft {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
   white-space: nowrap;
 }
 
 .messageHeaderRight {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  flex: 1;
+  flex-shrink: 1;
 }
 
-.toolsHeaderToggle {
+.roleBadge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 0;
-  height: 22px;
-  padding: 0 2px;
-  border: 0;
-  background: transparent;
-  color: var(--loom-color-text-muted);
-  cursor: pointer;
+  font-family: var(--loom-font-family-mono);
+  font-size: var(--loom-font-size-2);
+  font-weight: var(--loom-font-weight-5);
+  color: var(--loom-debug-role-color);
+  white-space: nowrap;
 
-  &:hover {
-    color: var(--loom-color-text);
+  svg {
+    flex-shrink: 0;
   }
 }
 
+.messageIndex {
+  font-family: var(--loom-font-family-mono);
+  font-size: var(--loom-font-size-2);
+  color: var(--loom-color-text-muted);
+  white-space: nowrap;
+}
+
+.metaSeparator {
+  color: var(--loom-color-text-subtle);
+  font-size: var(--loom-font-size-1);
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+
+
 %role-tag {
   font-family: var(--loom-font-family-mono);
-  font-size: var(--loom-font-size-1);
-  font-weight: var(--loom-font-weight-6);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-size: var(--loom-font-size-2);
+  font-weight: var(--loom-font-weight-5);
   white-space: nowrap;
 }
 
@@ -1282,12 +1308,36 @@
   color: var(--loom-color-text-muted);
 }
 
-.sourceAnnotations {
+.sourceInlineLink,
+.sourceInlineToggle {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-width: 0;
+  gap: 2px;
+  min-height: 0;
+  height: 20px;
+  max-width: 160px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--loom-color-text-muted);
+  font-size: var(--loom-font-size-1);
+  line-height: 1;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  flex-shrink: 1;
+
+  &:hover {
+    color: var(--loom-color-accent-strong);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.sourceInlineToggle {
+  flex-shrink: 0;
+  color: var(--loom-color-accent-strong);
 }
 
 .sourceChip {
@@ -1295,7 +1345,7 @@
   align-items: center;
   min-height: 0;
   height: 20px;
-  max-width: 140px;
+  max-width: 160px;
   padding: 0 6px;
   border: 0;
   border-radius: var(--loom-radius-control);
@@ -1315,49 +1365,28 @@
   }
 }
 
-.sourceMoreButton {
-  display: inline-flex;
-  align-items: center;
-  min-height: 0;
-  height: 20px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: var(--loom-radius-control);
-  background: color-mix(in srgb, var(--loom-color-accent-strong) 12%, transparent);
-  color: var(--loom-color-accent-strong);
-  font-family: var(--loom-font-family-mono);
-  font-size: var(--loom-font-size-1);
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  flex-shrink: 0;
-
-  &:hover {
-    background: color-mix(in srgb, var(--loom-color-accent-strong) 20%, transparent);
-  }
-}
-
 .sourceExpandedStrip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 5px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--loom-color-divider);
-  background: color-mix(in srgb, var(--loom-color-surface-subtle) 65%, transparent);
+  padding: 6px 0 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--loom-debug-frame-border) 60%, transparent);
+  background: transparent;
 }
 
 .messageTokenMeta {
   font-family: var(--loom-font-family-mono);
   font-size: var(--loom-font-size-1);
-  color: var(--loom-color-text-subtle);
+  color: var(--loom-color-text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .messageBody {
-  padding: 10px 14px;
+  padding: 6px 0 0;
   margin: 0;
   font-family: var(--loom-font-family-mono);
   font-size: var(--loom-font-size-3);
@@ -1368,7 +1397,7 @@
 }
 
 .messageBodySkeleton {
-  margin: 10px 14px;
+  margin: 6px 0 0;
   padding: 0;
   font-family: var(--loom-font-family-mono);
   font-size: var(--loom-font-size-3);
@@ -1383,11 +1412,73 @@
 }
 
 .messageEmptyBody {
-  padding: 10px 14px;
+  padding: 6px 0 0;
   margin: 0;
   font-family: var(--loom-font-family-mono);
   font-size: var(--loom-font-size-3);
   color: var(--loom-color-text-subtle);
+}
+
+.streamToolCalls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 0 0;
+
+  .messageBody + &,
+  .messageBodySkeleton + & {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid color-mix(in srgb, var(--loom-debug-frame-border) 60%, transparent);
+  }
+}
+
+.streamToolCall {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.streamToolCallHeader {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  color: var(--loom-color-accent);
+
+  svg {
+    align-self: center;
+    flex-shrink: 0;
+  }
+}
+
+.streamToolCallName {
+  font-family: var(--loom-font-family-mono);
+  font-size: var(--loom-font-size-3);
+  font-weight: var(--loom-font-weight-5);
+  flex-shrink: 0;
+}
+
+.streamToolCallArgsInline {
+  font-family: var(--loom-font-family-mono);
+  font-size: var(--loom-font-size-2);
+  color: var(--loom-color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.streamToolCallArgsBlock {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--loom-radius-control);
+  background: color-mix(in srgb, var(--loom-color-text) 4%, transparent);
+  font-family: var(--loom-font-family-mono);
+  font-size: var(--loom-font-size-2);
+  line-height: 1.55;
+  color: var(--loom-color-text-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .headerInlineAction {
@@ -1561,48 +1652,95 @@
 .toolList {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
+  gap: 0;
+  padding: 4px 0 0;
 }
 
 .toolCard {
-  border: 1px solid var(--loom-color-divider);
-  border-radius: var(--loom-radius-surface);
-  background: var(--loom-color-surface);
-  overflow: hidden;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--loom-debug-frame-border) 55%, transparent);
+  border-radius: 0;
+  background: transparent;
+
+  &:last-child {
+    border-bottom: 0;
+  }
 }
 
 .toolCardHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 7px 4px;
   border: 0;
+  border-radius: var(--loom-radius-control);
   background: transparent;
   color: var(--loom-color-text);
   font: inherit;
   font-size: var(--loom-font-size-3);
   cursor: pointer;
   text-align: left;
+  transition: background-color 120ms ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--loom-color-text) 6%, transparent);
+    background: color-mix(in srgb, var(--loom-color-text) 4%, transparent);
+
+    .toolRowToggle {
+      color: var(--loom-color-accent-strong);
+    }
   }
+}
+
+.toolCardHeadRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.toolRowToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--loom-font-size-1);
+  color: var(--loom-color-text-muted);
+  white-space: nowrap;
+  transition: color 120ms ease;
 }
 
 .toolCardBody {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
-  padding: 0 10px 10px;
+  gap: 6px;
+  margin: 2px 0 10px 4px;
+  padding: 4px 0 2px 12px;
+  border-left: 1px solid color-mix(in srgb, var(--loom-debug-frame-border) 80%, transparent);
+}
+
+.toolSchemaPre {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--loom-radius-control);
+  background: color-mix(in srgb, var(--loom-color-text) 4%, transparent);
+  font-family: var(--loom-font-family-mono);
+  font-size: var(--loom-font-size-2);
+  line-height: 1.55;
+  color: var(--loom-color-text-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
 }
 
 .toolName {
   font-family: var(--loom-font-family-mono);
-  font-weight: var(--loom-font-weight-6);
+  font-weight: var(--loom-font-weight-5);
+  flex-shrink: 0;
 }
 
 .toolDesc {
@@ -1881,15 +2019,8 @@
     background: transparent;
   }
 
-  .messageCard,
-  .toolCard,
   .envMetaCard {
     background: color-mix(in srgb, var(--loom-color-surface) var(--loom-preview-opacity, 54%), transparent);
-  }
-
-  .messageHeader,
-  .sourceExpandedStrip {
-    background: var(--loom-color-surface-subtle);
   }
 
   .codeBlock,

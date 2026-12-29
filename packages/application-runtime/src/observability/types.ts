@@ -108,6 +108,10 @@ export type ObservationSummary = {
   diagnostic?: string
   /** Model identity for requests, apis, or agent runs using a model. */
   modelId?: string
+  /** Number of child steps recorded under this run. */
+  stepCount?: number
+  /** Number of model request rounds recorded under this run. */
+  requestCount?: number
   /** Returned model output only; hasText does not imply a committed message. */
   output?: { toolNames: string[]; hasText: boolean }
   debug?: { scenarioId?: string; debugRunId?: string; stepIndex?: number; simulated?: boolean }

@@ -227,6 +227,8 @@ export const messages = {
   "observation.comparisonMissing": "尚无可用的相邻请求快照，未推断消息变化。",
   "observation.buildUnavailable": "关联 Build 已清理、过期或不可见",
   "observation.stepCount": "{{count}} 个步骤",
+  "observation.requestCount": "{{count}} 次调用",
+  "observation.totalDuration": "总耗时 {{duration}}",
   "observation.estimatedTokens": "{{count}} tokens · 估算",
   "observation.sourceCount": "{{active}} 已激活 · {{inactive}} 未激活",
   "observation.finish": "停止原因：{{reason}}。当前显示单步数据。",

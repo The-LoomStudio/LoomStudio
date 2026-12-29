@@ -108,17 +108,33 @@ export function createObservationStore(options: {
       })
     })
   }
-  function findChildModelId(entry: ObservationEntry): string | undefined {
-    if (entry.kind === 'run') {
-      for (const item of entries.values()) {
-        if (item.value.parentId === entry.id && item.value.request?.model?.modelId) {
-          return item.value.request.model.modelId
-        }
+  function summarizeRunChildren(entry: ObservationEntry): RunChildRollup | undefined {
+    if (entry.kind !== 'run') return undefined
+    let modelId: string | undefined
+    let stepCount = 0
+    let requestCount = 0
+    let childDurationMs = 0
+    let hasChildDuration = false
+    for (const item of entries.values()) {
+      if (item.value.parentId !== entry.id) continue
+      stepCount += 1
+      if (item.value.kind === 'request') requestCount += 1
+      if (!modelId && item.value.request?.model?.modelId) {
+        modelId = item.value.request.model.modelId
+      }
+      if (typeof item.value.durationMs === 'number' && Number.isFinite(item.value.durationMs)) {
+        childDurationMs += item.value.durationMs
+        hasChildDuration = true
       }
     }
-    return undefined
+    return {
+      modelId,
+      stepCount,
+      requestCount,
+      ...(hasChildDuration ? { durationMs: childDurationMs } : {}),
+    }
   }
-  const summaryEntry = (entry: ObservationEntry) => summary(entry, findChildModelId)
+  const summaryEntry = (entry: ObservationEntry) => summary(entry, summarizeRunChildren)
 
   return {
     capture, write, patch,
@@ -187,13 +203,31 @@ function restoreObservation(value: unknown, entryBytes: number, ttl: number): Ob
   return { ...value, expiresAt: new Date(Math.min(expiresAt, capturedAt + ttl)).toISOString() } as ObservationEntry
 }
 
-export function observationSummary(entry: ObservationEntry, findModelId?: (entry: ObservationEntry) => string | undefined): ObservationSummary {
-  return summary(entry, findModelId)
+type RunChildRollup = {
+  modelId?: string
+  stepCount: number
+  requestCount: number
+  durationMs?: number
 }
-function summary({ build: _build, request, ...rest }: ObservationEntry, findModelId?: (entry: ObservationEntry) => string | undefined): ObservationSummary {
+
+export function observationSummary(entry: ObservationEntry, rollupChildren?: (entry: ObservationEntry) => RunChildRollup | undefined): ObservationSummary {
+  return summary(entry, rollupChildren)
+}
+function summary({ build: _build, request, ...rest }: ObservationEntry, rollupChildren?: (entry: ObservationEntry) => RunChildRollup | undefined): ObservationSummary {
   const output = summarizeOutput(request)
-  const modelId = rest.modelId ?? request?.model?.modelId ?? findModelId?.({ build: _build, request, ...rest })
-  return structuredClone({ ...rest, ...(output ? { output } : {}), ...(modelId ? { modelId } : {}) })
+  const rollup = rollupChildren?.({ build: _build, request, ...rest })
+  const modelId = rest.modelId ?? request?.model?.modelId ?? rollup?.modelId
+  const durationMs = rest.durationMs ?? rollup?.durationMs
+  const stepCount = rest.stepCount ?? rollup?.stepCount
+  const requestCount = rest.requestCount ?? rollup?.requestCount
+  return structuredClone({
+    ...rest,
+    ...(output ? { output } : {}),
+    ...(modelId ? { modelId } : {}),
+    ...(durationMs !== undefined ? { durationMs } : {}),
+    ...(stepCount !== undefined ? { stepCount } : {}),
+    ...(requestCount !== undefined ? { requestCount } : {}),
+  })
 }
 
 function summarizeOutput(request: ObservationEntry['request']): ObservationSummary['output'] {

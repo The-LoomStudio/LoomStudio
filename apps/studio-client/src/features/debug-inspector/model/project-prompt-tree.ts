@@ -100,10 +100,17 @@ export type DebugAnomaly = {
   targetId?: string
 }
 
+export type DebugStreamToolCall = {
+  id: string
+  name: string
+  arguments: string
+}
+
 export type DebugStreamMessage = {
   index: number
   role: string
   text: string
+  toolCalls?: DebugStreamToolCall[]
   sourceLabels: string[]
   sourceIds: string[]
   spans: VariableRenderSpan[]
@@ -1023,14 +1030,27 @@ export function projectDebugPreview(input: ProjectDebugPreviewInput): DebugPrevi
       lastEnd = span.end
     }
 
+    const rawToolCalls = msg.role === 'assistant' && Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0
+      ? msg.tool_calls.map(tc => ({
+        id: tc.id,
+        name: tc.function.name,
+        arguments: tc.function.arguments,
+      }))
+      : undefined
+
     const estimatedTokens = typeof messageTokens[index] === 'number'
       ? messageTokens[index]
-      : estimateTextTokens(text)
+      : estimateTextTokens(
+        rawToolCalls
+          ? `${text}\n${rawToolCalls.map(tc => `${tc.name} ${tc.arguments}`).join('\n')}`
+          : text,
+      )
 
     return {
       index,
       role: msg.role,
       text,
+      ...(rawToolCalls ? { toolCalls: rawToolCalls } : {}),
       sourceLabels: matchedSources.map(s => s.label),
       sourceIds: matchedSources.map(s => s.id),
       spans: msgSpans,

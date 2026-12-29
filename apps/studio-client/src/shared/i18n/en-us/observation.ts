@@ -227,6 +227,8 @@ export const messages = {
   "observation.comparisonMissing": "No adjacent request snapshot is available; message changes are not inferred.",
   "observation.buildUnavailable": "Linked Build was cleared, expired, or is inaccessible",
   "observation.stepCount": "{{count}} steps",
+  "observation.requestCount": "{{count}} calls",
+  "observation.totalDuration": "Total {{duration}}",
   "observation.estimatedTokens": "{{count}} tokens · estimated",
   "observation.sourceCount": "{{active}} active · {{inactive}} inactive",
   "observation.finish": "Finish reason: {{reason}}. Showing one request only.",

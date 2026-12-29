@@ -31,6 +31,7 @@ type StudioRailProps = {
 type RailTabProps = {
   activePanel: StudioPanelId | null
   label?: string
+  title?: string
   panel: StudioPanelId
   status?: 'configured' | 'incomplete' | 'unknown'
   t: Translator
@@ -53,7 +54,7 @@ export function StudioRail(props: StudioRailProps) {
       ? 'unknown'
       : props.modelConfigured ? 'configured' : 'incomplete'
   const baseModelLabel = props.t(props.modelConfigured === false ? 'rail.modelIncomplete' : 'rail.model')
-  const modelLabel = hasConnectionError && connectionError ? `${baseModelLabel} · ${connectionError}` : baseModelLabel
+  const modelTitle = hasConnectionError && connectionError ? `${baseModelLabel} · ${connectionError}` : baseModelLabel
   const advancedLabel = props.t('rail.groupAdvanced')
 
   return (
@@ -61,7 +62,7 @@ export function StudioRail(props: StudioRailProps) {
       <div className={styles.railTopSection}>
         <div className={styles.railGroup}>
           <div className={styles.railGroupLabel}>{props.t('rail.groupConfig')}</div>
-          <RailTab activePanel={props.activePanel} label={modelLabel} panel="model" preloadPanel={props.preloadPanel} status={modelStatus} t={props.t} togglePanel={props.togglePanel} />
+          <RailTab activePanel={props.activePanel} label={baseModelLabel} title={modelTitle} panel="model" preloadPanel={props.preloadPanel} status={modelStatus} t={props.t} togglePanel={props.togglePanel} />
           <RailTab activePanel={props.activePanel} panel="agent" preloadPanel={props.preloadPanel} t={props.t} togglePanel={props.togglePanel} />
         </div>
 
@@ -162,7 +163,7 @@ function RailTab(props: RailTabProps) {
         incomplete ? styles.railTabIncomplete : '',
       ].filter(Boolean).join(' ')}
       data-status={props.status}
-      title={label}
+      title={props.title ?? label}
       type="button"
       onFocus={() => props.preloadPanel?.(props.panel)}
       onMouseEnter={() => props.preloadPanel?.(props.panel)}

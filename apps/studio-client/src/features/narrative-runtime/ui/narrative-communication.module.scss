@@ -61,7 +61,7 @@
   gap: 8px;
   margin-top: 12px;
   color: var(--loom-color-text-subtle);
-  textarea { box-sizing: border-box; width: 100%; min-height: 36px; max-height: 160px; field-sizing: content; resize: none; padding: 8px 0; border: 0; border-bottom: 1px solid var(--loom-color-border); border-radius: 0; background: transparent; color: var(--loom-color-text); font: inherit; }
+  textarea { box-sizing: border-box; width: 100%; min-height: 0; max-height: 160px; field-sizing: content; resize: none; padding: 3px 0 4px; border: 0; border-bottom: 1px solid var(--loom-color-divider); border-radius: 0; background: transparent; color: var(--loom-color-text); font: inherit; line-height: 1.5; }
   textarea:focus { outline: none; border-bottom-color: var(--loom-color-accent); }
   p { grid-column: 2 / -1; color: var(--loom-color-danger); }
 }

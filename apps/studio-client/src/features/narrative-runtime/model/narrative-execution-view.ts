@@ -2,6 +2,7 @@ import { t as translate } from '../../../shared/i18n/index.js'
 import type { StepToolItem } from '../../sessions/model/transcript-render-items.js'
 export type NarrativeSessionStep = {
   id: string
+  presentationKey?: string
   kind: 'thinking' | 'tool' | 'narrative' | 'reply'
   tool?: StepToolItem
   title: string

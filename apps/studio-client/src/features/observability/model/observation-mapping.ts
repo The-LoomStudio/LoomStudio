@@ -8,6 +8,16 @@ export function formatEvidence(value: unknown, t: Translator = defaultTranslator
   return value === undefined ? t('observation.missing') : typeof value === 'string' ? value : JSON.stringify(value, null, 2)
 }
 
+export function formatObservationDuration(durationMs?: number): string | undefined {
+  if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs < 0) return undefined
+  if (durationMs < 1000) return `${durationMs.toLocaleString(undefined, { maximumFractionDigits: 1 })} ms`
+  if (durationMs < 60_000) return `${(durationMs / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} s`
+  const totalSeconds = Math.round(durationMs / 1000)
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`
+}
+
 export function mapObservationSummary(record: ObservationSummary, t: Translator = defaultTranslator): ObservationRecord {
   return {
     id: record.id, title: record.title, kind: record.kind === 'request' ? 'api' : record.kind,
@@ -17,6 +27,10 @@ export function mapObservationSummary(record: ObservationSummary, t: Translator 
     identity: { [record.kind === 'run' ? 'Run' : record.kind === 'build' ? 'Build' : 'Request record']: record.id, Timeline: record.timelineId, Session: record.agentSessionId, Branch: record.branchId, ...record.origin },
     diagnostic: [record.availability === 'partial' && t('observation.partial'), record.diagnostic].filter(Boolean).join(' · ') || undefined,
     steps: [],
+    stepCount: record.stepCount,
+    requestCount: record.requestCount,
+    durationMs: record.durationMs,
+    duration: formatObservationDuration(record.durationMs),
     modelId: record.modelId,
   }
 }
@@ -57,7 +71,7 @@ export function mapObservationStep(summary: ObservationSummary, entry?: Observat
     description: '',
     identity: { 'Request record': summary.kind === 'build' ? undefined : summary.id, Build: summary.buildId ?? (summary.kind === 'build' ? summary.id : undefined), 'Provider call': request?.providerCallId, Provider: request?.model?.providerProfileId, Profile: request?.capability?.profileId },
     status: summary.status, kind: summary.kind === 'build' ? 'build' : 'request',
-    duration: summary.durationMs === undefined ? t('observation.missing') : summary.durationMs >= 1000 ? `${(summary.durationMs / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} s` : `${summary.durationMs.toLocaleString(undefined, { maximumFractionDigits: 1 })} ms`,
+    duration: formatObservationDuration(summary.durationMs) ?? t('observation.missing'),
     model: request?.model ? request.model.modelId : undefined,
     finishReason: request?.finishReason,
     response: assistantContent.trim() ? { id: `${summary.id}:response`, role: 'assistant', content: assistantContent, raw: responseMessage } : undefined,

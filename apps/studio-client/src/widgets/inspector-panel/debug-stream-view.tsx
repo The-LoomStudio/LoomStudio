@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, ChevronsUpDown } from 'lucide-react'
-import { Button } from '@loom-studio/ui'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Bot, ChevronDown, ChevronRight, ChevronsUpDown, Cog, MessagesSquare, UserRound, Wrench } from 'lucide-react'
 import type { VariableRenderSpan } from '@loom-studio/shared'
 import type { DebugPreviewDiff, DiffLine } from '../../features/debug-inspector/model/diff-preview.js'
-import type { DebugStreamMessage, DebugToolNode } from '../../features/debug-inspector/model/project-prompt-tree.js'
+import type { DebugStreamMessage, DebugStreamToolCall, DebugToolNode } from '../../features/debug-inspector/model/project-prompt-tree.js'
 import type { StreamSearchMatch } from '../../features/debug-inspector/model/use-stream-search.js'
 import styles from './inspector-panel.module.scss'
 
@@ -33,6 +32,58 @@ type DebugStreamViewProps = {
   onInspectSpan(span: VariableRenderSpan | null, messageIndex?: number, spanIndex?: number): void
   onSelectSourceNode(nodeId: string): void
   onSelectTool(toolId: string): void
+}
+
+const ROLE_APPEARANCE: Record<string, { color: string; Icon: typeof Bot }> = {
+  system: { color: 'var(--loom-color-info)', Icon: Cog },
+  developer: { color: 'var(--loom-color-accent-strong)', Icon: Cog },
+  assistant: { color: 'var(--loom-color-success)', Icon: Bot },
+  user: { color: 'var(--loom-color-warning)', Icon: UserRound },
+  tool: { color: 'var(--loom-color-accent)', Icon: Wrench },
+}
+const FALLBACK_ROLE_APPEARANCE = { color: 'var(--loom-color-text-muted)', Icon: MessagesSquare }
+
+function getRoleAppearance(role: string): { color: string; Icon: typeof Bot } {
+  return ROLE_APPEARANCE[role] ?? FALLBACK_ROLE_APPEARANCE
+}
+
+function formatToolCallArgs(raw: string): { text: string; multiline: boolean } {
+  const trimmed = raw.trim()
+  if (!trimmed) return { text: '{}', multiline: false }
+  try {
+    const parsed = JSON.parse(trimmed)
+    const compact = JSON.stringify(parsed)
+    if (compact.length <= 120 && !compact.includes('\\n')) {
+      return { text: compact, multiline: false }
+    }
+    return { text: JSON.stringify(parsed, null, 2), multiline: true }
+  } catch {
+    return { text: trimmed, multiline: trimmed.includes('\n') || trimmed.length > 120 }
+  }
+}
+
+function renderStreamToolCalls(toolCalls: readonly DebugStreamToolCall[]): ReactNode {
+  return (
+    <div className={styles.streamToolCalls}>
+      {toolCalls.map((tc, idx) => {
+        const formatted = formatToolCallArgs(tc.arguments)
+        return (
+          <div key={tc.id || `${tc.name}:${idx}`} className={styles.streamToolCall}>
+            <div className={styles.streamToolCallHeader}>
+              <Wrench size={13} aria-hidden="true" />
+              <span className={styles.streamToolCallName}>{tc.name}</span>
+              {!formatted.multiline ? (
+                <code className={styles.streamToolCallArgsInline}>{formatted.text}</code>
+              ) : null}
+            </div>
+            {formatted.multiline ? (
+              <pre className={styles.streamToolCallArgsBlock}>{formatted.text}</pre>
+            ) : null}
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 function formatSignedDelta(delta: number): string {
@@ -67,13 +118,6 @@ function renderDiffLines(lines: readonly DiffLine[]): ReactNode {
       })}
     </div>
   )
-}
-
-function roleClassName(role: string): string {
-  if (role === 'system') return styles.roleSystem
-  if (role === 'developer') return styles.roleDeveloper
-  if (role === 'assistant') return styles.roleAssistant
-  return styles.roleUser
 }
 
 function isLongForSkeleton(text: string): boolean {
@@ -260,21 +304,37 @@ export function DebugStreamView({
     <div className={styles.streamContainer}>
       <div ref={scrollRef} className={styles.streamScroll} data-view-mode={viewMode}>
         {toolNodes.length > 0 && !onlyChanged ? (
-          <section className={styles.messageCard}>
-            <div className={styles.messageHeader}>
-              <button
-                type="button"
-                className={styles.toolsHeaderToggle}
-                onClick={() => setToolsExpanded(prev => !prev)}
-                aria-expanded={toolsExpanded}
-              >
-                {toolsExpanded ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
-                <span className={styles.roleTools}>TOOLS · {toolNodes.length} 个可用工具</span>
-              </button>
-              <span className={styles.messageTokenMeta}>
-                ~{toolNodes.reduce((sum, t) => sum + t.estimatedTokens, 0)} tok
+          <fieldset
+            className={styles.messageCard}
+            data-collapsed={!toolsExpanded ? 'true' : undefined}
+            style={{ '--loom-debug-role-color': 'var(--loom-color-text-muted)' } as CSSProperties}
+          >
+            <legend className={styles.messageLegend}>
+              <span className={styles.messageHeader}>
+                <span className={styles.messageHeaderLeft}>
+                  <span className={styles.roleBadge}>
+                    <Wrench size={14} aria-hidden="true" />
+                    <span>tools</span>
+                  </span>
+                  <span className={styles.messageIndex}>· {toolNodes.length} 个可用工具</span>
+                </span>
+                <span className={styles.messageFrameLine} aria-hidden="true" />
+                <span className={styles.messageHeaderRight}>
+                  <span className={styles.messageTokenMeta}>
+                    ~{toolNodes.reduce((sum, t) => sum + t.estimatedTokens, 0)} tok
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.headerInlineAction}
+                    aria-expanded={toolsExpanded}
+                    onClick={() => setToolsExpanded(prev => !prev)}
+                  >
+                    <ChevronsUpDown size={11} aria-hidden="true" />
+                    <span>{toolsExpanded ? '收起' : '展开'}</span>
+                  </button>
+                </span>
               </span>
-            </div>
+            </legend>
             {toolsExpanded ? (
               <div className={styles.toolList}>
                 {toolNodes.map(tool => {
@@ -284,26 +344,31 @@ export function DebugStreamView({
                       <button
                         type="button"
                         className={styles.toolCardHead}
+                        aria-expanded={openSchema}
                         onClick={() => setExpandedToolSchemas(prev => ({ ...prev, [tool.id]: !prev[tool.id] }))}
                       >
-                        {openSchema ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
                         <span className={styles.toolName}>{tool.name}</span>
                         <span className={styles.toolDesc}>{tool.description}</span>
-                        <span className={styles.treeMeta}>~{tool.estimatedTokens} tok</span>
+                        <span className={styles.toolCardHeadRight}>
+                          <span className={styles.treeMeta}>~{tool.estimatedTokens} tok</span>
+                          <span className={styles.toolRowToggle}>
+                            <ChevronsUpDown size={11} aria-hidden="true" />
+                            <span>{openSchema ? '收起' : '展开'}</span>
+                          </span>
+                        </span>
                       </button>
                       {openSchema ? (
                         <div className={styles.toolCardBody}>
-                          <pre className={styles.codeBlock}>
+                          <pre className={styles.toolSchemaPre}>
                             {tool.schema ? JSON.stringify(tool.schema, null, 2) : '无参数 Schema'}
                           </pre>
-                          <Button
-                            size="small"
-                            variant="ghost"
-                            className={styles.toolbarActionButton}
+                          <button
+                            type="button"
+                            className={styles.headerInlineAction}
                             onClick={() => onSelectTool(tool.id)}
                           >
-                            查看工具完整定义
-                          </Button>
+                            <span>查看工具完整定义</span>
+                          </button>
                         </div>
                       ) : null}
                     </div>
@@ -311,7 +376,7 @@ export function DebugStreamView({
                 })}
               </div>
             ) : null}
-          </section>
+          </fieldset>
         ) : null}
 
         {visibleMessages.length === 0 && removedMessages.length === 0 ? (
@@ -325,6 +390,7 @@ export function DebugStreamView({
         ) : (
           <>
             {visibleMessages.map(msg => {
+              const { color, Icon: RoleIcon } = getRoleAppearance(msg.role)
               const msgMatches = matches.filter(m => m.messageIndex === msg.index)
               const diffInfo = showDiff ? previewDiff?.messageDiffByIndex.get(msg.index) : undefined
               const isAdded = diffInfo?.status === 'added'
@@ -332,82 +398,89 @@ export function DebugStreamView({
               const hasLineDiff = isModified && Boolean(diffInfo?.lines && diffInfo.lines.length > 0)
               const renderAsDiff = hasLineDiff && !rawOverrideIndices[msg.index]
               const isSourcesExpanded = Boolean(expandedSources[msg.index])
-              const maxInlineSources = 3
-              const hasOverflowSources = msg.sourceLabels.length > maxInlineSources
-              const inlineLabels = hasOverflowSources
-                ? msg.sourceLabels.slice(0, maxInlineSources)
-                : msg.sourceLabels
-              const hiddenCount = msg.sourceLabels.length - inlineLabels.length
+              const sourceCount = msg.sourceLabels.length
               const isSkeletonExpanded = Boolean(expandedSkeletons[msg.index])
               const canToggleSkeleton = !renderAsDiff && viewMode === 'skeleton' && isLongForSkeleton(msg.text)
               const isEmptyText = msg.text.trim().length === 0
+              const hasToolCalls = Boolean(msg.toolCalls && msg.toolCalls.length > 0)
 
               return (
-                <article key={msg.index} className={styles.messageCard}>
-                  <header className={styles.messageHeader}>
-                    <div className={styles.messageHeaderLeft}>
-                      <span className={roleClassName(msg.role)}>
-                        #{msg.index + 1} {msg.role}
+                <fieldset
+                  key={msg.index}
+                  className={styles.messageCard}
+                  style={{ '--loom-debug-role-color': color } as CSSProperties}
+                >
+                  <legend className={styles.messageLegend}>
+                    <span className={styles.messageHeader}>
+                      <span className={styles.messageHeaderLeft}>
+                        <span className={styles.roleBadge}>
+                          <RoleIcon size={14} aria-hidden="true" />
+                          <span>{msg.role}</span>
+                        </span>
+                        <span className={styles.messageIndex}>#{msg.index + 1}</span>
+                        {isAdded ? <span className={styles.diffBadgeAdded}>+ 新增</span> : null}
+                        {isModified ? <span className={styles.diffBadgeModified}>~ 修改</span> : null}
+                        {(isAdded || isModified) && diffInfo ? (
+                          <span className={styles.diffTokenDelta}>{formatSignedDelta(diffInfo.tokenDelta)}</span>
+                        ) : null}
                       </span>
-                      {isAdded ? <span className={styles.diffBadgeAdded}>+ 新增</span> : null}
-                      {isModified ? <span className={styles.diffBadgeModified}>~ 修改</span> : null}
-                      {(isAdded || isModified) && diffInfo ? (
-                        <span className={styles.diffTokenDelta}>{formatSignedDelta(diffInfo.tokenDelta)}</span>
-                      ) : null}
-                    </div>
-                    <div className={styles.messageHeaderRight}>
-                      {showAnnotations && inlineLabels.length > 0 ? (
-                        <div className={styles.sourceAnnotations}>
-                          {inlineLabels.map((label, i) => (
+                      <span className={styles.messageFrameLine} aria-hidden="true" />
+                      <span className={styles.messageHeaderRight}>
+                        {showAnnotations && sourceCount === 1 ? (
+                          <>
                             <button
-                              key={`${msg.sourceIds[i] ?? label}:${i}`}
                               type="button"
-                              className={styles.sourceChip}
-                              title={label}
+                              className={styles.sourceInlineLink}
+                              title={msg.sourceLabels[0]}
                               onClick={() => {
-                                const id = msg.sourceIds[i]
+                                const id = msg.sourceIds[0]
                                 if (id) onSelectSourceNode(id)
                               }}
                             >
-                              {label}
+                              {msg.sourceLabels[0]}
                             </button>
-                          ))}
-                          {hasOverflowSources ? (
+                            <span className={styles.metaSeparator} aria-hidden="true">·</span>
+                          </>
+                        ) : null}
+                        {showAnnotations && sourceCount > 1 ? (
+                          <>
                             <button
                               type="button"
-                              className={styles.sourceMoreButton}
+                              className={styles.sourceInlineToggle}
                               aria-expanded={isSourcesExpanded}
                               onClick={() => setExpandedSources(prev => ({ ...prev, [msg.index]: !prev[msg.index] }))}
                             >
-                              {isSourcesExpanded ? '收起' : `+${hiddenCount}`}
+                              <span>{sourceCount} 个来源</span>
+                              {isSourcesExpanded ? <ChevronDown size={11} aria-hidden="true" /> : <ChevronRight size={11} aria-hidden="true" />}
                             </button>
-                          ) : null}
-                        </div>
-                      ) : null}
-                      <span className={styles.messageTokenMeta}>~{msg.estimatedTokens} tok</span>
-                      {hasLineDiff ? (
-                        <button
-                          type="button"
-                          className={styles.headerInlineAction}
-                          onClick={() => setRawOverrideIndices(prev => ({ ...prev, [msg.index]: !prev[msg.index] }))}
-                        >
-                          <span>{renderAsDiff ? '完整正文' : '查看 Diff'}</span>
-                        </button>
-                      ) : null}
-                      {canToggleSkeleton ? (
-                        <button
-                          type="button"
-                          className={styles.headerInlineAction}
-                          aria-expanded={isSkeletonExpanded}
-                          onClick={() => setExpandedSkeletons(prev => ({ ...prev, [msg.index]: !prev[msg.index] }))}
-                        >
-                          <ChevronsUpDown size={11} aria-hidden="true" />
-                          <span>{isSkeletonExpanded ? '收起' : '展开'}</span>
-                        </button>
-                      ) : null}
-                    </div>
-                  </header>
-                  {showAnnotations && hasOverflowSources && isSourcesExpanded ? (
+                            <span className={styles.metaSeparator} aria-hidden="true">·</span>
+                          </>
+                        ) : null}
+                        <span className={styles.messageTokenMeta}>~{msg.estimatedTokens} tok</span>
+                        {hasLineDiff ? (
+                          <button
+                            type="button"
+                            className={styles.headerInlineAction}
+                            onClick={() => setRawOverrideIndices(prev => ({ ...prev, [msg.index]: !prev[msg.index] }))}
+                          >
+                            <span>{renderAsDiff ? '完整正文' : '查看 Diff'}</span>
+                          </button>
+                        ) : null}
+                        {canToggleSkeleton ? (
+                          <button
+                            type="button"
+                            className={styles.headerInlineAction}
+                            aria-expanded={isSkeletonExpanded}
+                            onClick={() => setExpandedSkeletons(prev => ({ ...prev, [msg.index]: !prev[msg.index] }))}
+                          >
+                            <ChevronsUpDown size={11} aria-hidden="true" />
+                            <span>{isSkeletonExpanded ? '收起' : '展开'}</span>
+                          </button>
+                        ) : null}
+                      </span>
+                    </span>
+                  </legend>
+                  {showAnnotations && sourceCount > 1 && isSourcesExpanded ? (
                     <div className={styles.sourceExpandedStrip}>
                       {msg.sourceLabels.map((label, i) => (
                         <button
@@ -427,48 +500,67 @@ export function DebugStreamView({
                   ) : null}
                   {renderAsDiff && diffInfo?.lines ? (
                     renderDiffLines(diffInfo.lines)
-                  ) : isEmptyText ? (
+                  ) : isEmptyText && !hasToolCalls ? (
                     <p className={styles.messageEmptyBody}>（空内容）</p>
-                  ) : viewMode === 'skeleton' && !isSkeletonExpanded ? (
-                    <pre className={styles.messageBodySkeleton}>
-                      {renderMessageContent(
-                        msg,
-                        highlightMacros,
-                        msgMatches,
-                        activeMatch?.id,
-                        activeMacroMatchId,
-                        onInspectSpan,
-                      )}
-                    </pre>
                   ) : (
-                    <pre className={styles.messageBody}>
-                      {renderMessageContent(
-                        msg,
-                        highlightMacros,
-                        msgMatches,
-                        activeMatch?.id,
-                        activeMacroMatchId,
-                        onInspectSpan,
-                      )}
-                    </pre>
+                    <>
+                      {!isEmptyText ? (
+                        viewMode === 'skeleton' && !isSkeletonExpanded ? (
+                          <pre className={styles.messageBodySkeleton}>
+                            {renderMessageContent(
+                              msg,
+                              highlightMacros,
+                              msgMatches,
+                              activeMatch?.id,
+                              activeMacroMatchId,
+                              onInspectSpan,
+                            )}
+                          </pre>
+                        ) : (
+                          <pre className={styles.messageBody}>
+                            {renderMessageContent(
+                              msg,
+                              highlightMacros,
+                              msgMatches,
+                              activeMatch?.id,
+                              activeMacroMatchId,
+                              onInspectSpan,
+                            )}
+                          </pre>
+                        )
+                      ) : null}
+                      {hasToolCalls && msg.toolCalls ? renderStreamToolCalls(msg.toolCalls) : null}
+                    </>
                   )}
-                </article>
+                </fieldset>
               )
             })}
-            {removedMessages.map(removed => (
-              <article key={`removed:${removed.baselineIndex}`} className={styles.messageCard}>
-                <header className={styles.messageHeader}>
-                  <div className={styles.messageHeaderLeft}>
-                    <span className={roleClassName(removed.role)}>
-                      #{removed.baselineIndex + 1} {removed.role}
+            {removedMessages.map(removed => {
+              const { color, Icon: RoleIcon } = getRoleAppearance(removed.role)
+              return (
+                <fieldset
+                  key={`removed:${removed.baselineIndex}`}
+                  className={styles.messageCard}
+                  style={{ '--loom-debug-role-color': color } as CSSProperties}
+                >
+                  <legend className={styles.messageLegend}>
+                    <span className={styles.messageHeader}>
+                      <span className={styles.messageHeaderLeft}>
+                        <span className={styles.roleBadge}>
+                          <RoleIcon size={14} aria-hidden="true" />
+                          <span>{removed.role}</span>
+                        </span>
+                        <span className={styles.messageIndex}>#{removed.baselineIndex + 1}</span>
+                        <span className={styles.diffBadgeRemoved}>- 已移除</span>
+                        <span className={styles.diffTokenDelta}>-{removed.estimatedTokens} tok</span>
+                      </span>
+                      <span className={styles.messageFrameLine} aria-hidden="true" />
                     </span>
-                    <span className={styles.diffBadgeRemoved}>- 已移除</span>
-                    <span className={styles.diffTokenDelta}>-{removed.estimatedTokens} tok</span>
-                  </div>
-                </header>
-                <pre className={styles.messageBodySkeleton}>{removed.text || '（空内容）'}</pre>
-              </article>
-            ))}
+                  </legend>
+                  <pre className={styles.messageBodySkeleton}>{removed.text || '（空内容）'}</pre>
+                </fieldset>
+              )
+            })}
           </>
         )}
       </div>
