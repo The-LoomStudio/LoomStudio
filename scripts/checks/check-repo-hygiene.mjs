@@ -6,6 +6,7 @@ const repositoryRoot = resolve(import.meta.dirname, '../..')
 const stagedOnly = process.argv.includes('--staged')
 
 const maxNonImageFileBytes = 2 * 1024 * 1024
+const maxMediaFileBytes = 2 * 1024 * 1024
 const allowedEnvFiles = /(?:^|\/)\.env\.(?:example|sample|template)$/
 const mediaExtensions = /\.(?:png|jpe?g|webp|gif|ico|woff2?|ttf|eot|svg)$/i
 
@@ -48,11 +49,17 @@ for (const file of files) {
   }
   const content = readTargetBytes(file, stagedOnly)
   if (!content) continue
-  if (!mediaExtensions.test(file) && content.byteLength > maxNonImageFileBytes) {
+  if (mediaExtensions.test(file)) {
+    if (content.byteLength > maxMediaFileBytes) {
+      failures.push(`${file}: media file exceeds ${Math.round(maxMediaFileBytes / (1024 * 1024))}MB (${(content.byteLength / (1024 * 1024)).toFixed(2)}MB)`)
+    }
+    continue
+  }
+  if (content.byteLength > maxNonImageFileBytes) {
     failures.push(`${file}: non-media file exceeds ${Math.round(maxNonImageFileBytes / (1024 * 1024))}MB (${(content.byteLength / (1024 * 1024)).toFixed(2)}MB)`)
     continue
   }
-  if (mediaExtensions.test(file) || content.includes(0)) continue
+  if (content.includes(0)) continue
   const text = content.toString('utf8')
   for (const pattern of secretPatterns) {
     if (pattern.regex.test(text)) failures.push(`${file}: potential ${pattern.label} detected`)

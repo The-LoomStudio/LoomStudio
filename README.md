@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/nom-banner-015.png" alt="Loom Studio 与看板娘诺姆" width="960" />
+<img src="https://raw.githubusercontent.com/The-LoomStudio/LoomStudio-website/02791640977e1800de66a697cf6bc28a5eaf521d/public/images/nom/banners/nom-banner-015.png" alt="Loom Studio 与看板娘诺姆" width="960" />
 
 # Loom Studio
 

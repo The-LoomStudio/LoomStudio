@@ -23,7 +23,7 @@ describe('tab-attention & mobile-haptics', () => {
     faviconLink = document.createElement('link')
     faviconLink.rel = 'icon'
     faviconLink.type = 'image/x-icon'
-    faviconLink.href = '/src/shared/assets/favicon.ico'
+    faviconLink.href = '/favicon.ico'
     document.head.appendChild(faviconLink)
 
     // Set up navigator.vibrate mock
@@ -95,7 +95,7 @@ describe('tab-attention & mobile-haptics', () => {
 
       expect(vibrateMock).toHaveBeenCalledWith([40, 60, 40])
       expect(document.title).toBe('Loom Studio')
-      expect(faviconLink.href).toContain('/src/shared/assets/favicon.ico')
+      expect(faviconLink.href).toContain('/favicon.ico')
     })
 
     it('triggers failure haptic pattern on failed run', () => {
@@ -178,7 +178,7 @@ describe('tab-attention & mobile-haptics', () => {
 
       // Cleared!
       expect(document.title).toBe('Loom Studio')
-      expect(faviconLink.href).toContain('/src/shared/assets/favicon.ico')
+      expect(faviconLink.href).toContain('/favicon.ico')
       expect(faviconLink.type).toBe('image/x-icon')
       // Touch device receives tactile confirmation upon returning
       expect(vibrateMock).toHaveBeenCalledWith(10)

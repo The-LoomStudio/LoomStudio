@@ -8,7 +8,6 @@
   "workspaces": {
     ".": {
       "entry": [
-        "examples/loom-scripts/*.js",
         "tests/extensions/**/*.test.ts",
         "tests/stress/**/*.test.ts"
       ]
