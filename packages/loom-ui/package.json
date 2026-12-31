@@ -9,7 +9,8 @@
   },
   "types": "./dist/index.d.ts",
   "scripts": {
-    "build": "tsc -b && node -e \"require('node:fs').copyFileSync('src/styles.css', 'dist/styles.css')\""
+    "build": "tsc -b && node -e \"require('node:fs').copyFileSync('src/styles.css', 'dist/styles.css')\"",
+    "lint": "oxlint ."
   },
   "dependencies": {
     "@radix-ui/react-context-menu": "2.3.7",
