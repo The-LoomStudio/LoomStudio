@@ -2,7 +2,7 @@ import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type Ke
 import { DatabaseBackup, Globe, Info, Keyboard, Network, Palette, Terminal } from 'lucide-react'
 import { SearchField } from '@loom-studio/ui'
 import { AboutLinks } from './about-links.js'
-import studioLogoUrl from '../../shared/assets/logo.png'
+import studioLogoUrl from '../../shared/assets/logo.svg'
 import { useWorkbenchView } from '../../shared/studio-shell/use-workbench-view.js'
 import type { UserBackgroundLibrary } from '../../features/backgrounds/model/use-user-backgrounds.js'
 import { useStudioLayoutStore } from '../../shared/studio-shell/studio-layout-store.js'
