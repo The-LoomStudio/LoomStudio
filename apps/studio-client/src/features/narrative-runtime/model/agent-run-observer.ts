@@ -10,7 +10,23 @@ function clearProviderConnectionErrorIfSet() {
 }
 
 export type AgentRunStatus = 'running' | 'suspended' | 'completed' | 'cancelled' | 'failed'
-export type ActiveAgentRun = { runId: string; status: AgentRunStatus; error?: string; approval?: AgentMutationApproval }
+export type ActiveAuthorMode = {
+  scope: 'mounted' | 'global'
+  summary?: {
+    mountedCount: number
+    libraryPresetCount: number
+    libraryLoreCount: number
+    cardCount: number
+    cardResourceCount: number
+  }
+}
+export type ActiveAgentRun = {
+  runId: string
+  status: AgentRunStatus
+  error?: string
+  approval?: AgentMutationApproval
+  authorMode?: ActiveAuthorMode
+}
 export type RunRecovery = {
   target: 'narrative' | 'agent'
   status: 'disconnected' | 'failed' | 'cancelled' | 'refresh-failed' | 'suspended'

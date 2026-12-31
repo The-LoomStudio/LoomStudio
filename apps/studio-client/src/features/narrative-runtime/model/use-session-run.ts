@@ -70,7 +70,13 @@ export function useSessionRun(input: Input) {
     try {
       let result: InvokeAgentTurnResult | undefined
       try {
-        result = await runAgentTurn(run, () => owns(run), update => input.updateEntries(run, update), setActiveRun,
+        result = await runAgentTurn(run, () => owns(run), update => input.updateEntries(run, update),
+          next => setActiveRun(prev => next ? {
+            ...next,
+            authorMode: next.status === 'running'
+              ? (next.authorMode ?? (prev?.runId === next.runId ? prev.authorMode : undefined))
+              : undefined,
+          } : undefined),
           () => setRecovery(current => input.kind === 'timeline' || current?.status === 'disconnected' ? undefined : current),
           async () => { if (owns(run)) await input.narrativeCommitted?.(run) },
           snapshot => { if (owns(run)) input.onUsageSnapshot?.(run, snapshot) })
@@ -195,8 +201,13 @@ export function useSessionRun(input: Input) {
     const approval = activeRun?.approval
     if (!activeRun || !approval) return false
     const result = await (approval.action ? input.api.agentSessions.approveHistoryRead : input.api.agentSessions.approveMutation)(activeRun.runId, approval.requestId, allow, reason)
-    if (result.accepted) setActiveRun(current => current?.runId === activeRun.runId && current.approval?.requestId === approval.requestId
-      ? { ...current, approval: undefined } : current)
+    if (result.accepted) setActiveRun(current => {
+      if (current?.runId !== activeRun.runId || current.approval?.requestId !== approval.requestId) return current
+      const nextAuthorMode = allow && !approval.action && approval.preview.action === 'author-mode'
+        ? { scope: approval.preview.authorScope ?? 'mounted', summary: approval.preview.authorSummary }
+        : current.authorMode
+      return { ...current, approval: undefined, ...(nextAuthorMode ? { authorMode: nextAuthorMode } : {}) }
+    })
     return result.accepted
   }
 

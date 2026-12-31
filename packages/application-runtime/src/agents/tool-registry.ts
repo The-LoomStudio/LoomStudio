@@ -195,6 +195,12 @@ export type ToolExecutionScope = {
     expectedVersion: number
     name?: string
   }) => Promise<{ resourceId: string; label: string; version: number; changesetId: string }>
+  readPromptResourceConfig?: NonNullable<import('../vfs/resource-filesystem.js').ResourceVfsOptions['resources']>['readResourceConfig']
+  configurePromptResourceTopLevel?: NonNullable<import('../vfs/resource-filesystem.js').ResourceVfsOptions['resources']>['configureResource']
+  createPromptResource?: NonNullable<import('../vfs/resource-filesystem.js').ResourceVfsOptions['resources']>['createResource']
+  copyPromptResourceNodeCrossResource?: NonNullable<import('../vfs/resource-filesystem.js').ResourceVfsOptions['resources']>['copyNodeCrossResource']
+  movePromptResourceNodeCrossResource?: NonNullable<import('../vfs/resource-filesystem.js').ResourceVfsOptions['resources']>['moveCrossResource']
+  sessionMacros?: import('../vfs/resource-filesystem.js').ResourceVfsOptions['sessionMacros']
   promptResources?: PromptResourceStore
   workspaceResourceAccess?: boolean
   availableExtensionInstallations?: ReadonlyMap<string, string>

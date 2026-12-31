@@ -372,6 +372,107 @@
   background: var(--loom-color-surface-raised);
 }
 
+.authorSummaryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.authorSummaryItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--loom-color-divider);
+  border-radius: var(--loom-radius-control);
+  background: color-mix(in srgb, var(--loom-color-surface-raised) 72%, transparent);
+
+  > span {
+    margin: 0;
+    font-size: var(--loom-font-size-1);
+    color: var(--loom-color-text-subtle);
+  }
+
+  > strong {
+    font-size: var(--loom-font-size-2);
+    font-weight: 600;
+    color: var(--loom-color-text);
+  }
+}
+
+.resourceMetaBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.resourceMetaBadge,
+.resourceMetaWarn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  border: 1px solid var(--loom-color-divider);
+  background: color-mix(in srgb, var(--loom-color-surface-raised) 82%, transparent);
+  color: var(--loom-color-text-muted);
+}
+
+.resourceMetaWarn {
+  border-color: color-mix(in srgb, var(--loom-color-accent) 45%, var(--loom-color-divider));
+  color: var(--loom-color-accent-strong);
+}
+
+.authorModeBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 12px;
+  border-top: 1px solid var(--loom-color-divider);
+  border-bottom: 1px solid var(--loom-color-divider);
+  background: color-mix(in srgb, var(--loom-color-surface-raised) 78%, transparent);
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+
+.authorModeBarInfo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.authorModePill {
+  font-weight: 600;
+  color: var(--loom-color-accent-strong);
+}
+
+.authorModeMeta {
+  color: var(--loom-color-text-subtle);
+}
+
+.authorModeRevoke {
+  flex: 0 0 auto;
+  border: 1px solid var(--loom-color-divider);
+  border-radius: var(--loom-radius-control);
+  padding: 2px 8px;
+  background: transparent;
+  color: var(--loom-color-text-muted);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--loom-color-text);
+    border-color: var(--loom-color-border);
+  }
+}
+
 @include respond-below('compact') {
   .footer {
     padding: 0 12px calc(8px + env(safe-area-inset-bottom, 0px));

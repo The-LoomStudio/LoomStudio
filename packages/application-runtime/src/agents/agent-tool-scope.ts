@@ -1,9 +1,11 @@
-import { listDocuments } from '../foundation/document-store.js'
+import { stringify } from 'yaml'
+import { normalizeMacroDefaultLabels, normalizeMacroSelections, type JsonObject, type MacroSelectionMap } from '@loom-studio/shared'
+import { listDocuments, writeDocument } from '../foundation/document-store.js'
 import { applicationDocumentTypes } from '../foundation/document-types.js'
 import type { CardSourceContent } from '../types.js'
 import { decideAgentApproval, mutationApprovalScope, parseAgentApprovalPolicy, type AgentApprovalPolicy } from './approval-policy.js'
 import { createWorkspaceRuntimeMethods } from '../runtime/workspace-runtime.js'
-import type { VfsEntry } from '../vfs/types.js'
+import type { VfsEntry, VfsGlobalCatalogEntry } from '../vfs/types.js'
 import type { NarrativePage, PromptResourceNodeDraft, PromptResourceNodePatch, PromptResourceTreeNode } from '../data/index.js'
 import type { ApplicationRuntimeContext } from '../foundation/application-context.js'
 import type { RuntimeRequestContext, StateMutationOperation } from '../types.js'
@@ -15,9 +17,17 @@ import { projectNarrativeSample } from '../narrative/projection.js'
 import { isExtensionResourceAvailable, readAvailableExtensionInstallations } from '../runtime/extension-resource-access.js'
 import { fromStoredResource } from '../prompt/prompt-resource-mapper.js'
 import { createPromptRuntimeMethods } from '../runtime/prompt-runtime.js'
-import { narrativeWriteContext, promptResourceWriteContext } from '../runtime/context.js'
+import { narrativeWriteContext, promptResourceWriteContext, requireDocumentParticipant } from '../runtime/context.js'
 import { getApplicationStateSnapshot, applyApplicationStateMutation } from '../state/state.js'
 import { assertNarrativeExecutionSource, guardNarrativeWrite, type NarrativeExecutionSource } from '../runtime/swipe-runtime.js'
+import { normalizeMacros } from '../cards/card.js'
+import {
+  readTimelineCardMacroConfig,
+  readTimelinePresetConfig,
+  timelineCardMacroPresetKey,
+  timelinePresetConfigId,
+  type TimelinePresetConfigContent,
+} from '../prompt/timeline-preset-config.js'
 
 type AgentToolScopeContext = Pick<ApplicationRuntimeContext,
   'agentCheckpoints' | 'agentTools' | 'blobs' | 'createId' | 'dataEngine' | 'documents' | 'narratives'
@@ -54,20 +64,56 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
     ? guardNarrativeWrite(ctx, input.narrativeSource, work) : work()
   scope.assertNarrativeSource = assertSource
   scope.withNarrativeWrite = writeSource
-  scope.globalResourceCatalog = async () => {
+  scope.globalResourceCatalog = async (): Promise<VfsGlobalCatalogEntry[]> => {
     const cards = await listDocuments<CardSourceContent>(ctx.documents, applicationDocumentTypes.cardSource)
-    const resources = new Map<string, string[]>()
+    const entries = new Map<string, {
+      id: string
+      resourceKind: 'preset' | 'lore'
+      label: string
+      owners: string[]
+      cards: Array<{ cardId: string; cardName: string }>
+    }>()
     for (const card of cards) {
       const installations = await readAvailableExtensionInstallations(ctx.documents, card.id)
       for (const id of card.content.promptResourceIds ?? []) {
         const resource = await ctx.promptResources.getResource(id)
         if (!resource || resource.tombstoned || !['preset', 'lore'].includes(resource.resourceKind) || !isExtensionResourceAvailable(resource.metadata.origin, installations)) continue
-        const owners = resources.get(id) ?? []
-        owners.push(`${card.content.name} (${card.id})`)
-        resources.set(id, owners)
+        const existing = entries.get(id) ?? {
+          id,
+          resourceKind: resource.resourceKind as 'preset' | 'lore',
+          label: resource.label,
+          owners: [],
+          cards: [],
+        }
+        const ownerLabel = `${card.content.name} (${card.id})`
+        if (!existing.owners.includes(ownerLabel)) existing.owners.push(ownerLabel)
+        if (!existing.cards.some(item => item.cardId === card.id)) {
+          existing.cards.push({ cardId: card.id, cardName: card.content.name })
+        }
+        entries.set(id, existing)
       }
     }
-    return [...resources].map(([id, owners]) => ({ id, owners }))
+    // Include standalone library presets & lorebooks not bound to any card.
+    const globalInstallations = await readAvailableExtensionInstallations(ctx.documents)
+    let cursor: string | undefined
+    do {
+      const page = await ctx.promptResources.listResources({ cursor, limit: 100 })
+      for (const resource of page.resources) {
+        if (resource.tombstoned || !['preset', 'lore'].includes(resource.resourceKind)) continue
+        if (!isExtensionResourceAvailable(resource.metadata.origin, globalInstallations)) continue
+        if (!entries.has(resource.id)) {
+          entries.set(resource.id, {
+            id: resource.id,
+            resourceKind: resource.resourceKind as 'preset' | 'lore',
+            label: resource.label,
+            owners: [],
+            cards: [],
+          })
+        }
+      }
+      cursor = page.nextCursor
+    } while (cursor)
+    return [...entries.values()]
   }
   scope.vfsAttachments = () => listPresetScriptAttachments(ctx, presetId, scope.availableExtensionInstallations)
   const policy = parseAgentApprovalPolicy(input.approvalPolicy)
@@ -110,6 +156,60 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
         const result = await writeSource(() => workspace.mutateTimelineWorkspace({ ...allowedTimelineTarget, expectedRevisionId, operations }, requestContext))
         scope.observeToolEvent?.({ kind: 'workspace-commit', changesetId: result.mutation.changesetId })
         return { changesetId: result.mutation.changesetId }
+      },
+    }
+    scope.sessionMacros = {
+      read: async () => {
+        await assertSource()
+        const [presetCfg, cardCfg] = await Promise.all([
+          readTimelinePresetConfig(ctx.documents, allowedTimelineTarget.timelineId, presetId),
+          readTimelineCardMacroConfig(ctx.documents, allowedTimelineTarget.timelineId),
+        ])
+        await assertSource()
+        return {
+          timelineId: allowedTimelineTarget.timelineId,
+          presetId,
+          version: presetCfg.version,
+          cardVersion: cardCfg.version,
+          preset: presetCfg.macroSelections as Record<string, unknown>,
+          card: cardCfg.macroSelections as Record<string, unknown>,
+        }
+      },
+      write: async macroInput => {
+        const [currentPreset, currentCard] = await Promise.all([
+          readTimelinePresetConfig(ctx.documents, allowedTimelineTarget.timelineId, presetId),
+          readTimelineCardMacroConfig(ctx.documents, allowedTimelineTarget.timelineId),
+        ])
+        if (currentPreset.version !== macroInput.expectedVersion || currentCard.version !== macroInput.expectedCardVersion) {
+          throw Object.assign(new Error('Session macros changed after reading. Read /session/macros.yaml again.'), { code: 'vfs.baseline_changed' })
+        }
+        const nextPreset = macroInput.preset !== undefined
+          ? normalizeMacroSelections(macroInput.preset as MacroSelectionMap)
+          : currentPreset.macroSelections
+        const nextCard = macroInput.card !== undefined
+          ? normalizeMacroSelections(macroInput.card as MacroSelectionMap)
+          : currentCard.macroSelections
+        const result = await writeSource(() => ctx.dataEngine.transact(
+          narrativeWriteContext(requestContext, 'application.codeact.sessionMacros'),
+          dataTx => requireDocumentParticipant(ctx).participateTransaction(dataTx, async documents => {
+            const writtenCard = await writeDocument<TimelinePresetConfigContent>(documents, {
+              id: timelinePresetConfigId(allowedTimelineTarget.timelineId, timelineCardMacroPresetKey),
+              type: applicationDocumentTypes.timelinePresetConfig,
+              content: { timelineId: allowedTimelineTarget.timelineId, presetId: timelineCardMacroPresetKey, macroSelections: nextCard },
+            })
+            const writtenPreset = await writeDocument<TimelinePresetConfigContent>(documents, {
+              id: timelinePresetConfigId(allowedTimelineTarget.timelineId, presetId),
+              type: applicationDocumentTypes.timelinePresetConfig,
+              content: { timelineId: allowedTimelineTarget.timelineId, presetId, macroSelections: nextPreset },
+            })
+            return { version: writtenPreset.version, cardVersion: writtenCard.version }
+          }),
+        ))
+        return {
+          version: result.value.value.version,
+          cardVersion: result.value.value.cardVersion,
+          changesetId: result.commit.changesetId,
+        }
       },
     }
   }
@@ -203,6 +303,136 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       afterUpdatedAt: resource.updatedAt,
     })
   }
+  scope.readPromptResourceConfig = async resourceId => {
+    const resource = await ctx.promptResources.getResource(resourceId)
+    if (!resource) throw Object.assign(new Error(`Prompt Resource not found: ${resourceId}`), { code: 'vfs.not_found' })
+    const catalog = await scope.globalResourceCatalog!()
+    const referencedByCards = catalog.find(entry => entry.id === resourceId)?.owners ?? []
+    const meta = resource.metadata as Record<string, unknown>
+    const originRaw = meta.origin as { kind?: string; packageId?: string } | undefined
+    const origin = originRaw?.kind === 'extension-package'
+      ? `extension-package:${originRaw.packageId ?? 'unknown'}`
+      : originRaw?.kind ?? 'personal'
+    const doc: Record<string, unknown> = {
+      kind: resource.resourceKind,
+      origin,
+      ...(referencedByCards.length ? { referencedByCards } : {}),
+    }
+    if (resource.resourceKind === 'preset') {
+      const [loreMounts, toolMounts] = await Promise.all([
+        ctx.promptResources.listLoreMounts({ source: { kind: 'preset', id: resourceId } }),
+        ctx.promptResources.listPresetToolMounts({ presetResourceId: resourceId }),
+      ])
+      doc.switches = {
+        useCardLore: meta.useCardLore !== false,
+        useGlobalLore: meta.useGlobalLore !== false,
+        useCardText: meta.useCardText !== false,
+        useGlobalText: meta.useGlobalText !== false,
+      }
+      if (meta.macros !== undefined) doc.macros = meta.macros
+      if (meta.macroOptions !== undefined) doc.macroOptions = meta.macroOptions
+      if (meta.macroDefaultLabels !== undefined) doc.macroDefaultLabels = meta.macroDefaultLabels
+      doc.loreMounts = loreMounts.map(mount => mount.resolvedLoreResourceId ?? mount.loreResourceId)
+      doc.toolMounts = toolMounts.map(mount => ({ toolId: mount.toolId, defaultEnabled: mount.defaultEnabled }))
+      return { yaml: stringify(doc), version: resource.version, toolMounts: doc.toolMounts as unknown[] }
+    }
+    return { yaml: stringify(doc), version: resource.version }
+  }
+  scope.configurePromptResourceTopLevel = async configInput => {
+    const resource = await ctx.promptResources.getResource(configInput.resourceId)
+    if (!resource) throw Object.assign(new Error(`Prompt Resource not found: ${configInput.resourceId}`), { code: 'vfs.not_found' })
+    if (resource.version !== configInput.expectedVersion)
+      throw Object.assign(new Error('Prompt Resource changed after it was read. Read @resource.yaml again before writing.'), { code: 'vfs.baseline_changed' })
+    await recordBeforePromptMutation(resource)
+    const nextMetadata: JsonObject = { ...resource.metadata }
+    const patch = configInput.patch
+    if (patch.switches) {
+      if (patch.switches.useCardLore !== undefined) nextMetadata.useCardLore = patch.switches.useCardLore
+      if (patch.switches.useGlobalLore !== undefined) nextMetadata.useGlobalLore = patch.switches.useGlobalLore
+      if (patch.switches.useCardText !== undefined) nextMetadata.useCardText = patch.switches.useCardText
+      if (patch.switches.useGlobalText !== undefined) nextMetadata.useGlobalText = patch.switches.useGlobalText
+    }
+    if (patch.macros !== undefined) nextMetadata.macros = normalizeMacros(patch.macros, 'Preset')
+    if (patch.macroOptions !== undefined) nextMetadata.macroOptions = patch.macroOptions as JsonObject
+    if (patch.macroDefaultLabels !== undefined) nextMetadata.macroDefaultLabels = normalizeMacroDefaultLabels(patch.macroDefaultLabels)
+    const metadataChanged = JSON.stringify(nextMetadata) !== JSON.stringify(resource.metadata)
+    const result = await ctx.dataEngine.transact(
+      { ...promptResourceWriteContext(requestContext), reason: 'application.codeact.configureResource' },
+      async dataTx => {
+        const store = ctx.promptResources.transaction(dataTx)
+        let updated = resource
+        if (metadataChanged) {
+          updated = store.mutateResource({
+            resourceId: resource.id,
+            mutations: [{ kind: 'resource.update', patch: { metadata: nextMetadata } }],
+          })
+        }
+        if (patch.loreMounts !== undefined && resource.resourceKind === 'preset') {
+          const existingMounts = store.listLoreMounts({ source: { kind: 'preset', id: resource.id } })
+          const nextMounts = patch.loreMounts.map((item, orderIndex) => {
+            const loreResourceId = typeof item === 'string' ? item : (item.resourceId ?? '')
+            if (!loreResourceId) throw Object.assign(new Error('loreMounts entry must specify a valid Lore resourceId.'), { code: 'vfs.resource_config_invalid' })
+            return { loreResourceId, orderIndex, origin: { kind: 'manual' } }
+          })
+          store.replaceLoreMounts({
+            expectedMountIds: existingMounts.map(mount => mount.id),
+            source: { kind: 'preset', id: resource.id },
+            mounts: nextMounts,
+          })
+        }
+        return updated
+      },
+    )
+    await markAfterPromptMutation(result.value)
+    scope.observeToolEvent?.({ kind: 'prompt-resource-commit', resourceId: result.value.id, version: result.value.version, changesetId: result.commit.changesetId })
+    return { version: result.value.version, changesetId: result.commit.changesetId }
+  }
+  scope.createPromptResource = async createInput => {
+    const rootId = ctx.createId('prompt-node')
+    const rootNode: PromptResourceTreeNode = {
+      id: rootId,
+      label: createInput.label,
+      kind: 'module',
+      enabled: true,
+      ...(createInput.resourceKind === 'preset' ? {
+        children: [{
+          id: ctx.createId('prompt-node'),
+          label: 'User Input',
+          kind: 'virtual',
+          enabled: true,
+          capabilities: { targetAnchorId: '@chat.input' },
+        }],
+      } : { children: [] }),
+    }
+    const created = await ctx.promptResources.createResource({
+      resourceKind: createInput.resourceKind,
+      label: createInput.label,
+      rootNode,
+      metadata: createInput.resourceKind === 'preset'
+        ? { historyPolicy: 'persistent', delivery: 'stream', useCardLore: true, useGlobalLore: true }
+        : {},
+      ...promptResourceWriteContext(requestContext),
+      reason: 'application.codeact.createResource',
+    })
+    await ctx.agentCheckpoints.recordBeforeMutation({
+      sessionId,
+      runId,
+      entityKind: createInput.resourceKind,
+      entityId: created.resource.id,
+      entityName: created.resource.rootNode.label,
+      operation: 'create',
+      beforeSnapshotJson: null,
+      beforeUpdatedAt: null,
+    })
+    await markAfterPromptMutation(created.resource)
+    scope.observeToolEvent?.({ kind: 'prompt-resource-commit', resourceId: created.resource.id, version: created.resource.version, changesetId: created.commit.changesetId })
+    return {
+      resourceId: created.resource.id,
+      label: created.resource.label,
+      version: created.resource.version,
+      changesetId: created.commit.changesetId,
+    }
+  }
   scope.mutatePromptResource = async resourceInput => {
     const resource = await ctx.promptResources.getResource(resourceInput.resourceId)
     if (!resource) throw new Error(`Prompt Resource not found: ${resourceInput.resourceId}`)
@@ -250,6 +480,9 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       throw Object.assign(new Error(`Prompt Resource not found: ${input.resourceId}`), { code: 'vfs.not_found' })
     if (resource.version !== input.expectedVersion)
       throw Object.assign(new Error('Prompt Resource changed after it was read. Read it again before writing Metadata.'), { code: 'vfs.baseline_changed' })
+    if (resource.resourceKind === 'preset' && input.patch.enabled === false) {
+      assertPresetSkeletonIntegrityAfterDisable(resource.rootNode, input.nodeId)
+    }
     await recordBeforePromptMutation(resource)
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
@@ -293,6 +526,9 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       throw Object.assign(new Error(`Prompt Resource not found: ${input.resourceId}`), { code: 'vfs.not_found' })
     if (resource.version !== input.expectedVersion)
       throw Object.assign(new Error('Prompt Resource changed after it was read. Read it again before deleting the node.'), { code: 'vfs.baseline_changed' })
+    if (resource.resourceKind === 'preset') {
+      assertPresetSkeletonIntegrityAfterDisable(resource.rootNode, input.nodeId)
+    }
     await recordBeforePromptMutation(resource)
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
@@ -329,18 +565,11 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
     scope.observeToolEvent?.({ kind: 'prompt-resource-commit', nodeId, version: result.resource.version, changesetId: result.commit.changesetId })
     return { nodeId, version: result.resource.version, changesetId: result.commit.changesetId }
   }
-  scope.copyPromptResourceNode = async input => {
-    const resource = await ctx.promptResources.getResource(input.resourceId)
-    if (!resource)
-      throw Object.assign(new Error(`Prompt Resource not found: ${input.resourceId}`), { code: 'vfs.not_found' })
-    if (resource.version !== input.expectedVersion)
-      throw Object.assign(new Error('Prompt Resource changed after it was read. Read it again before copying the node.'), { code: 'vfs.baseline_changed' })
-    if (resource.rootNodeId === input.sourceNodeId)
-      throw Object.assign(new Error('Prompt Resource root must be copied as a resource, not as a node.'), { code: 'vfs.root_copy' })
-    const source = findPromptResourceTreeNode(resource.rootNode, input.sourceNodeId)
-    if (!source)
-      throw Object.assign(new Error(`Prompt Resource node not found: ${input.sourceNodeId}`), { code: 'vfs.not_found' })
-    await recordBeforePromptMutation(resource)
+  const buildSubtreeCreateMutations = (
+    source: PromptResourceTreeNode,
+    parentNodeId: string,
+    options?: { name?: string; rootOrderIndex?: number },
+  ) => {
     const mutations: Array<{
       kind: 'node.create'
       parentId: string
@@ -355,7 +584,7 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
         parentId,
         node: {
           id,
-          label: isRoot && input.name !== undefined ? input.name : node.label,
+          label: isRoot && options?.name !== undefined ? options.name : node.label,
           kind: node.kind,
           ...(orderIndex === undefined ? {} : { orderIndex }),
           ...(node.category === undefined ? {} : { category: node.category }),
@@ -369,7 +598,22 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       node.children?.forEach((child, index) => append(child, id, index))
       return id
     }
-    const nodeId = append(source, input.parentNodeId, undefined, true)
+    const nodeId = append(source, parentNodeId, options?.rootOrderIndex, true)
+    return { nodeId, nodeCount, mutations }
+  }
+  scope.copyPromptResourceNode = async input => {
+    const resource = await ctx.promptResources.getResource(input.resourceId)
+    if (!resource)
+      throw Object.assign(new Error(`Prompt Resource not found: ${input.resourceId}`), { code: 'vfs.not_found' })
+    if (resource.version !== input.expectedVersion)
+      throw Object.assign(new Error('Prompt Resource changed after it was read. Read it again before copying the node.'), { code: 'vfs.baseline_changed' })
+    if (resource.rootNodeId === input.sourceNodeId)
+      throw Object.assign(new Error('Prompt Resource root must be copied as a resource, not as a node.'), { code: 'vfs.root_copy' })
+    const source = findPromptResourceTreeNode(resource.rootNode, input.sourceNodeId)
+    if (!source)
+      throw Object.assign(new Error(`Prompt Resource node not found: ${input.sourceNodeId}`), { code: 'vfs.not_found' })
+    await recordBeforePromptMutation(resource)
+    const { nodeId, nodeCount, mutations } = buildSubtreeCreateMutations(source, input.parentNodeId, { name: input.name })
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
       mutations,
@@ -379,6 +623,80 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
     await markAfterPromptMutation(result.resource)
     scope.observeToolEvent?.({ kind: 'prompt-resource-commit', nodeId, version: result.resource.version, changesetId: result.commit.changesetId })
     return { nodeId, nodeCount, version: result.resource.version, changesetId: result.commit.changesetId }
+  }
+  scope.copyPromptResourceNodeCrossResource = async copyInput => {
+    const [sourceResource, targetResource] = await Promise.all([
+      ctx.promptResources.getResource(copyInput.sourceResourceId),
+      ctx.promptResources.getResource(copyInput.targetResourceId),
+    ])
+    if (!sourceResource || !targetResource)
+      throw Object.assign(new Error('Source or target Prompt Resource not found.'), { code: 'vfs.not_found' })
+    if (sourceResource.version !== copyInput.sourceExpectedVersion || targetResource.version !== copyInput.targetExpectedVersion)
+      throw Object.assign(new Error('Prompt Resource changed after it was read. Read both resources again before copying.'), { code: 'vfs.baseline_changed' })
+    if (sourceResource.resourceKind !== targetResource.resourceKind)
+      throw Object.assign(new Error(`Cannot copy ${sourceResource.resourceKind} node into ${targetResource.resourceKind}.`), { code: 'vfs.cross_resource_kind_mismatch' })
+    const sourceNode = findPromptResourceTreeNode(sourceResource.rootNode, copyInput.sourceNodeId)
+    if (!sourceNode) throw Object.assign(new Error(`Source node not found: ${copyInput.sourceNodeId}`), { code: 'vfs.not_found' })
+    await recordBeforePromptMutation(targetResource)
+    const { nodeId, nodeCount, mutations } = buildSubtreeCreateMutations(sourceNode, copyInput.targetParentNodeId, { name: copyInput.name })
+    const result = await ctx.promptResources.mutateResource({
+      resourceId: targetResource.id,
+      mutations,
+      ...promptResourceWriteContext(requestContext),
+      reason: 'application.codeact.copyCrossResource',
+    })
+    await markAfterPromptMutation(result.resource)
+    scope.observeToolEvent?.({ kind: 'prompt-resource-commit', resourceId: result.resource.id, nodeId, version: result.resource.version, changesetId: result.commit.changesetId })
+    return { nodeId, nodeCount, targetVersion: result.resource.version, changesetId: result.commit.changesetId }
+  }
+  scope.movePromptResourceNodeCrossResource = async moveInput => {
+    const [sourceResource, targetResource] = await Promise.all([
+      ctx.promptResources.getResource(moveInput.sourceResourceId),
+      ctx.promptResources.getResource(moveInput.targetResourceId),
+    ])
+    if (!sourceResource || !targetResource)
+      throw Object.assign(new Error('Source or target Prompt Resource not found.'), { code: 'vfs.not_found' })
+    if (sourceResource.version !== moveInput.sourceExpectedVersion || targetResource.version !== moveInput.targetExpectedVersion)
+      throw Object.assign(new Error('Prompt Resource changed after it was read. Read both resources again before moving.'), { code: 'vfs.baseline_changed' })
+    if (sourceResource.resourceKind !== targetResource.resourceKind)
+      throw Object.assign(new Error(`Cannot move ${sourceResource.resourceKind} node into ${targetResource.resourceKind}.`), { code: 'vfs.cross_resource_kind_mismatch' })
+    if (sourceResource.rootNodeId === moveInput.sourceNodeId)
+      throw Object.assign(new Error('Prompt Resource root cannot be moved.'), { code: 'vfs.root_move' })
+    const sourceNode = findPromptResourceTreeNode(sourceResource.rootNode, moveInput.sourceNodeId)
+    if (!sourceNode) throw Object.assign(new Error(`Source node not found: ${moveInput.sourceNodeId}`), { code: 'vfs.not_found' })
+    if (sourceResource.resourceKind === 'preset') {
+      assertPresetSkeletonIntegrityAfterDisable(sourceResource.rootNode, moveInput.sourceNodeId)
+    }
+    await recordBeforePromptMutation(sourceResource)
+    await recordBeforePromptMutation(targetResource)
+    const { nodeId, mutations } = buildSubtreeCreateMutations(sourceNode, moveInput.targetParentNodeId, { rootOrderIndex: moveInput.orderIndex })
+    const txResult = await ctx.dataEngine.transact(
+      { ...promptResourceWriteContext(requestContext), reason: 'application.codeact.moveCrossResource' },
+      async dataTx => {
+        const store = ctx.promptResources.transaction(dataTx)
+        const updatedTarget = store.mutateResource({ resourceId: targetResource.id, mutations })
+        const updatedSource = store.mutateResource({
+          resourceId: sourceResource.id,
+          mutations: [{ kind: 'node.delete', nodeId: moveInput.sourceNodeId }],
+        })
+        return { updatedSource, updatedTarget }
+      },
+    )
+    await markAfterPromptMutation(txResult.value.updatedSource)
+    await markAfterPromptMutation(txResult.value.updatedTarget)
+    scope.observeToolEvent?.({
+      kind: 'prompt-resource-commit',
+      resourceId: txResult.value.updatedTarget.id,
+      nodeId,
+      version: txResult.value.updatedTarget.version,
+      changesetId: txResult.commit.changesetId,
+    })
+    return {
+      nodeId,
+      sourceVersion: txResult.value.updatedSource.version,
+      targetVersion: txResult.value.updatedTarget.version,
+      changesetId: txResult.commit.changesetId,
+    }
   }
   scope.duplicatePromptResource = async input => {
     const source = await ctx.promptResources.getResource(input.resourceId)
@@ -509,4 +827,23 @@ function findPromptResourceTreeNode(
     if (found) return found
   }
   return undefined
+}
+
+function hasActiveChatInputAnchor(node: PromptResourceTreeNode, excludedNodeId?: string): boolean {
+  if (node.id === excludedNodeId || node.enabled === false) return false
+  const caps = node.capabilities as { targetAnchorId?: string } | undefined
+  if ((node.kind === 'virtual' || node.kind === 'slot') && (caps?.targetAnchorId === '@chat.input' || node.id === '@chat.input')) {
+    return true
+  }
+  return (node.children ?? []).some(child => hasActiveChatInputAnchor(child, excludedNodeId))
+}
+
+function assertPresetSkeletonIntegrityAfterDisable(root: PromptResourceTreeNode, targetNodeId: string): void {
+  if (!hasActiveChatInputAnchor(root)) return
+  if (!hasActiveChatInputAnchor(root, targetNodeId)) {
+    throw Object.assign(
+      new Error('Cannot remove or disable the active @chat.input anchor in a Preset.'),
+      { code: 'vfs.preset_skeleton_invalid' },
+    )
+  }
 }

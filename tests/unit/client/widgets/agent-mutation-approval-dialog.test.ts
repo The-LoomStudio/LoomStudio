@@ -70,4 +70,52 @@ describe('AgentMutationApprovalDialog', () => {
     controls().find(element => element.props.children === 'Deny')!.props.onClick()
     await vi.waitFor(() => expect(controls().find(element => element.type === 'input')!.props.value).toBe(''))
   })
+
+  it('renders authorSummary grid for author-mode approval and resourceMeta badges for mutations', () => {
+    const t = createTranslator('zh-CN')
+    const authorElements = elements(render(() => AgentMutationApprovalDialog({
+      approval: {
+        requestId: 'req-author',
+        preview: {
+          action: 'author-mode',
+          path: '/resources',
+          kind: 'author-mode',
+          authorSummary: {
+            scope: 'global',
+            mountedCount: 2,
+            libraryPresetCount: 3,
+            libraryLoreCount: 4,
+            cardCount: 5,
+          },
+        },
+      },
+      onApprove: vi.fn(async () => true),
+      t,
+    })))
+    expect(authorElements.some(element => element.props['data-testid'] === 'author-summary-grid')).toBe(true)
+
+    hooks.cursor = 0
+    hooks.values = []
+    hooks.effects = []
+    const mutationElements = elements(render(() => AgentMutationApprovalDialog({
+      approval: {
+        requestId: 'req-mut',
+        preview: {
+          action: 'move',
+          path: '/resources/mounted/lore-a/entry.md',
+          kind: 'prompt-resource',
+          resourceMeta: {
+            scope: 'mounted',
+            resourceKind: 'lore',
+            origin: 'user',
+            referencedByCards: ['Alice', 'Bob'],
+            destinationPath: '/resources/library/lore/shared/entry.md',
+          },
+        },
+      },
+      onApprove: vi.fn(async () => true),
+      t,
+    })))
+    expect(mutationElements.some(element => element.props['data-testid'] === 'resource-meta-bar')).toBe(true)
+  })
 })
