@@ -46,7 +46,7 @@ export const officialEditNarrativeRegistration: ToolRuntimeRegistration = {
       throw new Error('Narrative content cannot be empty')
     }
     if (scope.approveMutation) {
-      let before = ''
+      let before: string
       try {
         const sampled = await scope.narrative.sample(
           { selection: { kind: 'floors', from: floor, through: floor }, maxNodes: 1, view: 'raw' },
