@@ -8,6 +8,9 @@
     "node": ">=24.22.0",
     "pnpm": ">=12.0.0"
   },
+  "browserslist": [
+    "defaults"
+  ],
   "scripts": {
     "build": "pnpm run build:packages && tsc -b",
     "build:app": "pnpm run build:packages && pnpm --filter @loom-studio/story-memory build && pnpm --filter @loom-studio/studio-server build && pnpm --filter @loom-studio/studio-client build",

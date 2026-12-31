@@ -266,7 +266,7 @@
   line-height: 21px;
 }
 
-@media (max-width: 640px) {
+@include respond-below('narrow') {
   .grid2 {
     grid-template-columns: minmax(0, 1fr);
   }

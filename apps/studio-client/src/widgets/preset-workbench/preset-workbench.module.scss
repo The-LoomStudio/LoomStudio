@@ -650,18 +650,24 @@
 .toolParadigmBadge {
   display: inline-block;
   margin-bottom: 4px;
-  color: var(--loom-color-accent) !important;
   font-weight: 500;
+
+  @include elevate-specificity {
+    color: var(--loom-color-accent);
+  }
 }
 
 .toolParadigmHint {
-  margin-top: 6px !important;
   padding: 6px 10px;
   border-radius: var(--loom-radius-control);
   background: var(--loom-color-surface-subtle);
   color: var(--loom-color-text-subtle);
-  font-size: var(--loom-font-size-1, 12px) !important;
   line-height: 1.5;
+
+  @include elevate-specificity {
+    margin-top: 6px;
+    font-size: var(--loom-font-size-1, 12px);
+  }
 }
 
 :global(html[data-loom-glass-panels='true']),

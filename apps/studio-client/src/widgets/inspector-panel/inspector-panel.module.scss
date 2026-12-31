@@ -1283,30 +1283,6 @@
   white-space: nowrap;
 }
 
-.roleSystem {
-  @extend %role-tag;
-  color: var(--loom-color-info);
-}
-
-.roleDeveloper {
-  @extend %role-tag;
-  color: var(--loom-color-accent-strong);
-}
-
-.roleUser {
-  @extend %role-tag;
-  color: var(--loom-color-warning);
-}
-
-.roleAssistant {
-  @extend %role-tag;
-  color: var(--loom-color-success);
-}
-
-.roleTools {
-  @extend %role-tag;
-  color: var(--loom-color-text-muted);
-}
 
 .sourceInlineLink,
 .sourceInlineToggle {
@@ -1753,14 +1729,6 @@
 }
 
 /* ─── Environment Snapshot (Master-Detail) ────────────────────────────── */
-.envRowPath {
-  font-family: var(--loom-font-family-mono);
-  font-size: var(--loom-font-size-2);
-  color: inherit;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .envBadge {
   font-size: var(--loom-font-size-1);
@@ -1789,40 +1757,6 @@
   color: var(--loom-color-danger);
 }
 
-.envMetaList {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 8px;
-}
-
-.envMetaCard {
-  padding: 10px 12px;
-  border: 1px solid var(--loom-color-divider);
-  border-radius: var(--loom-radius-card);
-  background: var(--loom-color-surface-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-
-  code {
-    font-family: var(--loom-font-family-mono);
-    font-size: var(--loom-font-size-2);
-    color: var(--loom-color-text);
-    word-break: break-all;
-  }
-}
-
-.envMetaLabel {
-  font-size: var(--loom-font-size-2);
-  color: var(--loom-color-text-muted);
-}
-
-.envMetaValue {
-  font-size: var(--loom-font-size-4);
-  font-weight: var(--loom-font-weight-5);
-  color: var(--loom-color-text);
-  overflow-wrap: anywhere;
-}
 
 .envHeroMetrics {
   display: grid;
@@ -2019,10 +1953,6 @@
     background: transparent;
   }
 
-  .envMetaCard {
-    background: color-mix(in srgb, var(--loom-color-surface) var(--loom-preview-opacity, 54%), transparent);
-  }
-
   .codeBlock,
   .searchBox,
   .presetPickerTrigger {
@@ -2047,6 +1977,12 @@
   .searchBox input {
     width: 96px;
   }
+}
+
+.rendererList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .rendererCard {

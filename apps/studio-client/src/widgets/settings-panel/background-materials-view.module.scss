@@ -17,20 +17,6 @@
   min-width: 0;
 }
 
-.switchRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 4px 0 14px;
-
-  input {
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
-    accent-color: var(--loom-color-accent);
-  }
-}
 
 .search {
   margin-top: 14px;
@@ -167,7 +153,7 @@
   small { @include text-ellipsis; color: var(--loom-color-text-muted); }
 }
 
-.empty, .note {
+.empty {
   color: var(--loom-color-text-muted);
   line-height: 1.6;
   font-size: var(--loom-font-size-3);
@@ -212,24 +198,6 @@
   p { margin: 6px 0 0; }
 }
 
-.modeChoices {
-  margin: 0 0 16px;
-  padding: 0;
-  border: 0;
-
-  legend {
-    margin-bottom: 12px;
-    font-weight: 600;
-    color: var(--loom-color-text);
-  }
-}
-
-.sliderGroup {
-  display: grid;
-  gap: 14px;
-  padding: 12px 0;
-  margin-bottom: 16px;
-}
 
 .scene {
   position: relative;
