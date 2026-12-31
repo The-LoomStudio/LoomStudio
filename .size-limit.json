@@ -1,20 +1,30 @@
 [
   {
-    "name": "Studio client main JavaScript",
+    "name": "Studio client entry JavaScript",
     "path": "apps/studio-client/dist/app-assets/index-*.js",
     "gzip": true,
-    "limit": "190 kB"
+    "limit": "40 kB"
   },
   {
-    "name": "Studio client total JavaScript",
-    "path": "apps/studio-client/dist/app-assets/*.js",
+    "name": "Studio client initial preloaded JavaScript",
+    "path": [
+      "apps/studio-client/dist/app-assets/index-*.js",
+      "apps/studio-client/dist/app-assets/rolldown-runtime-*.js",
+      "apps/studio-client/dist/app-assets/i18n-*.js",
+      "apps/studio-client/dist/app-assets/safe-local-storage-*.js",
+      "apps/studio-client/dist/app-assets/shared-icons-*.js",
+      "apps/studio-client/dist/app-assets/jsx-runtime-*.js",
+      "apps/studio-client/dist/app-assets/react-dom-*.js",
+      "apps/studio-client/dist/app-assets/client-*.js",
+      "apps/studio-client/dist/app-assets/query-*.js"
+    ],
     "gzip": true,
-    "limit": "652 kB"
+    "limit": "220 kB"
   },
   {
-    "name": "Studio client total CSS",
-    "path": "apps/studio-client/dist/app-assets/*.css",
+    "name": "Studio client entry CSS",
+    "path": "apps/studio-client/dist/app-assets/index-*.css",
     "gzip": true,
-    "limit": "52 kB"
+    "limit": "16 kB"
   }
 ]
