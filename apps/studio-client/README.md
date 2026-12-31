@@ -193,7 +193,7 @@ URL / History 路由导航       -> React Router
 - [External Dependency Ownership](../../docs/architecture/platform/external-dependency-ownership.md)
 - [Logging Architecture](../../docs/architecture/platform/logging.md)
 
-正式预设面板默认显示来源目录（[`preset-library-catalog.tsx`](src/features/prompt-resources/ui/preset-library/preset-library-catalog.tsx)）。点击名称、图标或行主体进入当前预设的消息编排；点击“配置”按钮打开 [`PresetConfigurationDialog`](src/features/prompt-resources/ui/preset-library/preset-configuration-dialog.tsx) 浮层。配置浮层复用现有双栏模型选择、审批、Lore、正则/提取器及工具挂载，按顶部标签切换；修改立即保存，保存中阻止重复写入与关闭，失败保留提示与重试。编排的深链接、节点编辑和导入导出继续使用原接口，返回库目录保留筛选和列表位置。工作台快捷绑定与聊天侧预设切换分别使用 [`PresetModelQuickPicker`](src/widgets/preset-workbench/preset-model-quick-picker.tsx) 与 [`AgentPresetPicker`](src/widgets/agent-chat-panel/agent-preset-picker.tsx)。
+正式预设工作台位于 [`preset-workbench.tsx`](src/widgets/preset-workbench/preset-workbench.tsx)，配置浮层由 [`PresetConfigurationDialog`](src/features/prompt-resources/ui/preset-library/preset-configuration-dialog.tsx) 承载。配置浮层复用现有双栏模型选择、审批、Lore、正则/提取器及工具挂载，按顶部标签切换；修改立即保存，保存中阻止重复写入与关闭，失败保留提示与重试。编排的深链接、节点编辑和导入导出继续使用原接口，返回库目录保留筛选和列表位置。工作台快捷绑定与聊天侧预设切换分别使用 [`PresetModelQuickPicker`](src/widgets/preset-workbench/preset-model-quick-picker.tsx) 与 [`AgentPresetPicker`](src/widgets/agent-chat-panel/agent-preset-picker.tsx)。
 
 动态扩展 RPC adapter 与会话恢复位于 `src/shared/api/client-bridge.ts`、`session-fetch.ts`，与 typed client 共用 session fetch，不再独立为 workspace 包。
 
