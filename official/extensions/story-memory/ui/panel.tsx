@@ -5,7 +5,7 @@ import { ArrowLeft, BookOpen, Check, ChevronRight, FileText, Settings, X } from 
 export type Batch = { id: string; version: number; level: number; fromFloor: number; throughFloor: number; text: string; tokenCount: number; budget: number; status: string; valid: boolean; resident: boolean; published: boolean; running: boolean; error?: string; inputs?: { id: string; version: number }[] }
 export type Policy = { enabled: boolean; batchFloors: number; bufferFloors: number; lv2Count: number; lv2Tokens: number; lv1Budget: number; lv2Budget: number }
 export type Snapshot = { batches: Batch[]; policy: Policy; policyVersion: number | null; headFloor: number }
-export type Call = (method: string, params?: Record<string, unknown>) => Promise<any>
+export type Call = (method: string, params?: Record<string, unknown>) => Promise<unknown>
 const labels: Record<string, string> = { pending: '准备中', running: '生成中', draft: '待确认', confirmed: '等待采用', failed: '生成失败', cancelled: '已取消', interrupted: '已中断', discarded: '已丢弃' }
 const stateLabel = (b: Batch) => !b.valid ? '来源已变化' : b.resident ? '常驻注入' : b.published ? '等待探索' : labels[b.status] ?? b.status
 const range = (b: Batch) => `${b.fromFloor}–${b.throughFloor} 楼`
@@ -74,7 +74,7 @@ export function StoryMemoryPanel({ call, timelineId }: { call: Call; timelineId?
   async function refresh() {
     if (loading.current) return
     loading.current = true
-    try { const result = await call('status'); if (alive.current) { setData(result); setLoadError('') } }
+    try { const result = await call('status') as Snapshot; if (alive.current) { setData(result); setLoadError('') } }
     catch (e) { if (alive.current) setLoadError(e instanceof Error ? e.message : String(e)) }
     finally { loading.current = false }
   }
@@ -98,7 +98,7 @@ export function StoryMemoryPanel({ call, timelineId }: { call: Call; timelineId?
     if (ownsPending) { pending.current = true; setBusy(true) }
     setError('')
     try {
-      const result = await call(method, params)
+      const result = await call(method, params) as { id?: string } | null | undefined
       if (!alive.current) return
       if (result?.id) { setSelected(result.id); setPage('detail') }
       if (method === 'prepare' && !result) setError('当前没有可生成的新批次，请查看已有摘要的处理状态。')
@@ -134,7 +134,7 @@ export function StoryMemoryPanel({ call, timelineId }: { call: Call; timelineId?
       <main className="detail">{!item ? <div className="empty"><BookOpen size={32} /><h2>为故事留下一份记忆</h2><p>原文分批整理为 LV1，积累后压缩为 LV2。<br />确认采用后，仍能回查原文与下层摘要。</p><Button onClick={() => setPage('settings')}><Settings size={16} />配置总结</Button><small>首次使用请在「剧情总结」预设中选择模型。</small></div> : <>
         <header className="detailHeading"><IconButton className="back" aria-label="返回摘要列表" onClick={() => setPage('list')}><ArrowLeft size={16} /></IconButton><FileText size={20} /><div><h2>LV{item.level} · 第 {range(item)}</h2><p>{item.tokenCount} / {item.budget} Token · 版本 {item.version}</p></div><span className="badge" data-invalid={!item.valid}>{stateLabel(item)}</span></header>
         <div className="body">{!item.valid && <p className="warning">来源已不属于当前剧情，这份摘要不会注入，也不能确认。</p>}{item.error && <p className="warning">{item.error}</p>}<article className="text">{item.text || (item.running ? '正在整理固定来源，你可以继续主剧情写作。' : '尚无摘要正文，可在下方重试生成。')}</article>
-          <details className="sources" key={item.id}><summary>来源与覆盖范围</summary><p className="muted">{item.level === 1 ? `原文第 ${range(item)}` : `${item.inputs?.length ?? 0} 份 LV1 摘要 · 第 ${range(item)}`}</p><Button disabled={!item.valid || reading} onClick={async () => { setReading(true); try { const result = await call('source', { id: item.id }); if (alive.current) setSource({ id: item.id, text: result.text }) } catch(e) { if(alive.current) setError(e instanceof Error ? e.message : String(e)) } finally { if(alive.current) setReading(false) } }}>{reading ? '正在读取…' : '读取固定来源'}</Button>{source?.id === item.id && <pre className="source">{source.text}</pre>}</details>
+          <details className="sources" key={item.id}><summary>来源与覆盖范围</summary><p className="muted">{item.level === 1 ? `原文第 ${range(item)}` : `${item.inputs?.length ?? 0} 份 LV1 摘要 · 第 ${range(item)}`}</p><Button disabled={!item.valid || reading} onClick={async () => { setReading(true); try { const result = await call('source', { id: item.id }) as { text: string }; if (alive.current) setSource({ id: item.id, text: result.text }) } catch(e) { if(alive.current) setError(e instanceof Error ? e.message : String(e)) } finally { if(alive.current) setReading(false) } }}>{reading ? '正在读取…' : '读取固定来源'}</Button>{source?.id === item.id && <pre className="source">{source.text}</pre>}</details>
         </div>
         <footer className="review">{item.status === 'confirmed' ? <p className="muted">{!item.valid ? '来源失效，已停止注入。' : item.resident ? '这份摘要已纳入当前剧情上下文。' : item.published ? '已由高层摘要覆盖，保留供探索。' : '已确认，达到原文缓冲边界后自动采用。'}</p> : item.running ? <div className="actions"><span className="muted" role="status">正在生成摘要…</span><Button onClick={() => void operate('cancel', { id: item.id })}>取消生成</Button></div> : item.status !== 'discarded' && item.valid ? <><Field id="memory-revision" label="修订要求">{control => <Textarea {...control} value={revisions[item.id] ?? ''} placeholder="补充遗漏的事件、人物承诺或因果关系…" onChange={e => setRevisions({ ...revisions, [item.id]: e.target.value })} rows={3} />}</Field><div className="reviewActions"><Button variant="danger" disabled={busy} onClick={() => void operate('discard', { id: item.id, version: item.version })}>丢弃草稿</Button><span /><Button disabled={busy} onClick={() => void operate('revise', { id: item.id, version: item.version, input: revisions[item.id]?.trim() || '请重新整理完整摘要，保留必要事实与因果，并遵守输出上限。' })}>{['failed', 'cancelled', 'interrupted'].includes(item.status) ? '重试生成' : '提交修订'}</Button><Button disabled={busy || item.status !== 'draft' || item.tokenCount > item.budget || !item.text.trim()} onClick={() => void operate('confirm', { id: item.id, version: item.version })}><Check size={16} />确认整批摘要</Button></div></> : null}</footer>
       </>}</main>

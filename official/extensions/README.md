@@ -4,7 +4,7 @@
 
 开发默认发现本目录中所有现有包，包括 `themes/`（`official.themes`）以及本地存在的 `backgrounds/`（`official.backgrounds`）。背景目录整体被 Git 忽略，不随 Git clone 提供。源码修改目前需要服务重新发现或重启，没有文件级 HMR。官方包不能通过扩展中心删除式卸载；模块可以停用，主题与增强可以取消采用。官方目录与用户安装目录出现相同包 ID 时会报告来源冲突，不能用安装副本覆盖官方源码。
 
-“官方”表示维护方，不表示全部随程序分发。当前发行包仍仅携带 `loom-assistant` 与 `story-memory`，不携带主题和背景包；实际随包内容以 `scripts/release/prepare-release.mjs` 为准。
+“官方”表示维护方，不表示全部随程序分发。当前发行包仅随包携带 `story-memory`，不携带主题、背景及其他独立仓库维护的可选扩展；实际随包内容以 `scripts/release/prepare-release.mjs` 为准。
 
 `story-memory` 提供剧情总结扩展与一个可编辑的总结 Preset，LV1/LV2 规则由任务条件选择。默认入口仅对 `loom-assistant` 与 `story-memory` 执行首次 setup，包括资源导入和剧情总结 server/client 模块的默认启用；其他官方包仅被发现，不自动授权代码或采用外观。模型由用户在总结 Preset 中配置。
 
@@ -12,8 +12,11 @@
 
 ## 独立发行的可选扩展
 
-以下扩展由各自的独立仓库维护，本目录不保留源码或构建副本：
+以下扩展由各自的独立仓库维护，本目录不保留其 Git 跟踪副本（本地开发如需检出，对应目录由 `.gitignore` 忽略）：
 
+- Loom Assistant：[LS_Nom_Assistant](https://github.com/The-LoomStudio/LS_Nom_Assistant)
+- 官方背景：[LS_Background](https://github.com/The-LoomStudio/LS_Background)
+- Catppuccin 文件树图标：[LS_Catppuccin_Icons](https://github.com/The-LoomStudio/LS_Catppuccin_Icons)
 - STBridge：[LS_STBridge](https://github.com/The-LoomStudio/LS_STBridge)，安装后位于应用根目录 `extensions/`。
 - The World：[LS_The_World](https://github.com/The-LoomStudio/LS_The_World)，安装后位于应用根目录 `extensions/`。
 
