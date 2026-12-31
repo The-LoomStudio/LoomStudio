@@ -13,6 +13,7 @@ import { useFileTreeIconPackStore } from '../../../shared/ui/file-tree/file-tree
 import { createThemeRuntime, themeSignature } from './theme-runtime.js'
 import { styleRegistry } from './style-registry.js'
 import { migrateOfficialThemes } from './official-theme-migration.js'
+import { clearStartupThemeSnapshot, clearStartupThemeStyle, syncStartupThemeSnapshot } from './startup-theme-snapshot.js'
 import { defaultThemeSelection, useThemeStore, type ThemeOverrides, type ThemeSelection } from './theme-store.js'
 
 export function useThemeRuntime(input: {
@@ -41,7 +42,9 @@ export function useThemeRuntime(input: {
     try {
       const success = await runtime.current.apply(latest.current.entries, selection, overrides, origin)
       if (sequence === request.current && success) {
-        useThemeStore.getState().commit(selection, overrides)
+        const store = useThemeStore.getState()
+        store.commit(selection, overrides)
+        syncStartupThemeSnapshot(Boolean(selection.theme || selection.enhancements.length > 0 || store.customCss.trim()))
         input.logger?.info(`Theme applied · ${selection.theme ?? 'default'}`, {
           event: 'theme.applied',
           data: { theme: selection.theme ?? 'default', enhancementCount: selection.enhancements.length },
@@ -49,6 +52,7 @@ export function useThemeRuntime(input: {
       }
     } catch (reason) {
       if (sequence === request.current) {
+        clearStartupThemeStyle()
         const errorMsg = reason instanceof Error ? reason.message : String(reason)
         setError(errorMsg)
         input.logger?.error('Theme application failed', {
@@ -62,6 +66,7 @@ export function useThemeRuntime(input: {
   const reset = useCallback(() => {
     request.current++
     runtime.current?.reset()
+    clearStartupThemeSnapshot()
     const store = useThemeStore.getState()
     store.commit(defaultThemeSelection, store.overrides)
     store.setCustomCss('')
@@ -185,8 +190,11 @@ export function useThemeRuntime(input: {
     style.textContent = `@layer loom-user { ${preferences.customCss} }`
     document.head.append(style)
     document.dispatchEvent(new Event('loom:theme-changed'))
+    if (startupReady) {
+      syncStartupThemeSnapshot(Boolean(preferences.selection.theme || preferences.selection.enhancements.length > 0 || preferences.customCss.trim()))
+    }
     return () => { style.remove() }
-  }, [preferences.customCss, preferences.selection, preferences.overrides])
+  }, [preferences.customCss, preferences.selection, preferences.overrides, startupReady])
 
   const selectIconPack = useCallback((key: string | null) => {
     useThemeStore.getState().setIconPack(key)

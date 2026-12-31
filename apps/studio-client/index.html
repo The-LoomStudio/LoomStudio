@@ -7,6 +7,24 @@
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link href="/fonts/montserrat.css" rel="stylesheet" />
     <link rel="stylesheet" href="/startup.css" />
+    <script>
+      try {
+        if (new URLSearchParams(location.search).get('appearance') !== 'native') {
+          var raw = localStorage.getItem('loom-studio-startup-theme');
+          if (raw) {
+            var snap = JSON.parse(raw);
+            var bg = snap && typeof snap.background === 'string' ? snap.background.trim() : '';
+            if (bg && !/[;{}<>\\]/.test(bg)) {
+              var scheme = snap.colorScheme === 'light' || snap.colorScheme === 'dark' ? ';color-scheme:' + snap.colorScheme : '';
+              var s = document.createElement('style');
+              s.id = 'loom-startup-theme';
+              s.textContent = '@layer loom-theme{:root{--loom-color-background:' + bg + scheme + '}}';
+              document.head.appendChild(s);
+            }
+          }
+        }
+      } catch (e) {}
+    </script>
     <title>Loom Studio</title>
   </head>
   <body>
