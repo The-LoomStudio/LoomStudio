@@ -218,11 +218,23 @@ export type ToolExecutionScope = {
       revisionId: string
       value: JsonObject
     }>
+    readSchema?(target: { scope: 'global' } | { scope: 'timeline'; timelineId: string; branchId: string }, options?: { mountPrefix?: string }): Promise<JsonObject>
+    validate?(input: {
+      target: { scope: 'global' } | { scope: 'timeline'; timelineId: string; branchId: string }
+      expectedRevisionId?: string
+      operations: JsonObject[]
+    }): Promise<void>
     write?(input: {
       target: { scope: 'global' } | { scope: 'timeline'; timelineId: string; branchId: string }
       pointer: string
       expectedRevisionId: string
       value: JsonValue
+      idempotencyKey: string
+    }): Promise<{ revisionId: string; changesetId?: string }>
+    remove?(input: {
+      target: { scope: 'global' } | { scope: 'timeline'; timelineId: string; branchId: string }
+      pointer: string
+      expectedRevisionId: string
       idempotencyKey: string
     }): Promise<{ revisionId: string; changesetId?: string }>
     update(input: {

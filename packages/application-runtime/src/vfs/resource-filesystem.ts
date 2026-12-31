@@ -144,11 +144,23 @@ export type ResourceVfsOptions = {
     target: VfsStateTarget
     canAccess(target: VfsStateTarget): boolean
     read(target: VfsStateTarget): Promise<{ revisionId: string; value: JsonObject }>
+    readSchema?(target: VfsStateTarget, options?: { mountPrefix?: string }): Promise<JsonObject>
+    validate?(input: {
+      target: VfsStateTarget
+      expectedRevisionId: string
+      operations: Array<{ op: 'set'; path: string; value: JsonValue } | { op: 'remove'; path: string }>
+    }): Promise<void>
     write?(input: {
       target: VfsStateTarget
       pointer: string
       expectedRevisionId: string
       value: JsonValue
+      idempotencyKey: string
+    }): Promise<{ revisionId: string; changesetId?: string }>
+    remove?(input: {
+      target: VfsStateTarget
+      pointer: string
+      expectedRevisionId: string
       idempotencyKey: string
     }): Promise<{ revisionId: string; changesetId?: string }>
   }
@@ -542,15 +554,25 @@ export function createResourceVfs(options: ResourceVfsOptions) {
     }
     const state = options.state
     if (state?.canAccess(state.target)) {
-      files.push({ path: '/state', kind: 'directory', identity: 'state' })
-      if (path === '/' && includeRootContent || path === '/state' || path.startsWith('/state/')) {
-        const stateSnapshot = await state.read(state.target)
+      const appendStateTree = async (prefix: string, target: VfsStateTarget, idPrefix: string) => {
+        const stateSnapshot = await state.read(target)
         signal.throwIfAborted()
-        if (!state.canAccess(state.target)) throw vfsError('vfs.permission_changed', 'State access changed during reading.')
+        if (!state.canAccess(target)) throw vfsError('vfs.permission_changed', 'State access changed during reading.')
         const binding = (pointer: string): VfsBinding => ({
-          kind: 'state', target: state.target, revisionId: stateSnapshot.revisionId, pointer,
+          kind: 'state', target, revisionId: stateSnapshot.revisionId, pointer,
         })
-        files.push({ path: '/state/current.yaml', kind: 'file', identity: 'state:', stateValue: stateSnapshot.value, load: async () => stringify(stateSnapshot.value), state: 'current', binding: binding('') })
+        files.push({
+          path: `${prefix}/current.yaml`, kind: 'file', identity: `${idPrefix}:`,
+          stateValue: stateSnapshot.value, load: async () => stringify(stateSnapshot.value),
+          state: 'current', binding: binding(''),
+        })
+        if (state.readSchema) {
+          files.push({
+            path: `${prefix}/@schema.yaml`, kind: 'file', identity: `${idPrefix}-schema`,
+            load: async () => stringify(await state.readSchema!(target, { mountPrefix: prefix })),
+            state: 'current',
+          })
+        }
         const visit = (value: JsonValue, parent: string, pointer: string, depth = 0) => {
           if (depth > 128 || files.length > 20_000) throw vfsError('vfs.view_limit', 'State view exceeds the traversal budget. Narrow the State path.')
           if (value === null || typeof value !== 'object' || Array.isArray(value)) return
@@ -559,16 +581,31 @@ export function createResourceVfs(options: ResourceVfsOptions) {
             const segment = safeSegment(key)
             const childPath = `${parent}/${segment}`
             const childPointer = `${pointer}/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`
-            files.push({ path: childPath, kind: 'directory', identity: `state-dir:${childPointer}` })
+            files.push({ path: childPath, kind: 'directory', identity: `${idPrefix}-dir:${childPointer}` })
             files.push({
-              path: `${childPath}/@value.yaml`, kind: 'file', identity: `state:${childPointer}`,
+              path: `${childPath}/@value.yaml`, kind: 'file', identity: `${idPrefix}:${childPointer}`,
               stateValue: child, load: async () => stringify(child), state: 'current', binding: binding(childPointer),
             })
             if (includeRootContent || path === childPath || path.startsWith(`${childPath}/`)) visit(child, childPath, childPointer, depth + 1)
           }
         }
-        files.push({ path: '/state/data', kind: 'directory', identity: 'state-data' })
-        visit(stateSnapshot.value, '/state/data', '')
+        files.push({ path: `${prefix}/data`, kind: 'directory', identity: `${idPrefix}-data` })
+        visit(stateSnapshot.value, `${prefix}/data`, '')
+      }
+
+      files.push({ path: '/state', kind: 'directory', identity: 'state' })
+      const canAccessGlobal = state.target.scope === 'timeline' && state.canAccess({ scope: 'global' })
+      if (path === '/' && includeRootContent || path === '/state' || path.startsWith('/state/')) {
+        if (canAccessGlobal) {
+          files.push({ path: '/state/global', kind: 'directory', identity: 'state-global' })
+        }
+        const onlyGlobalSubtree = canAccessGlobal && (path === '/state/global' || path.startsWith('/state/global/'))
+        if (!onlyGlobalSubtree) {
+          await appendStateTree('/state', state.target, 'state')
+        }
+        if (canAccessGlobal && (includeRootContent || path === '/state/global' || path.startsWith('/state/global/'))) {
+          await appendStateTree('/state/global', { scope: 'global' }, 'state-global')
+        }
       }
     }
     if (options.attachments) {
@@ -882,6 +919,13 @@ export function createResourceVfs(options: ResourceVfsOptions) {
         if ((previousKind === 'object' || previousKind === 'array') && nextKind !== previousKind
           && !(rawOptions as { allowTypeChange?: boolean }).allowTypeChange)
           throw vfsError('vfs.type_change', `State value is ${previousKind}, but the replacement is ${nextKind}. Pass the actual JavaScript value, not serialized YAML/JSON. Use allowTypeChange: true only for an intentional type change; approval and Schema checks still apply.`)
+        if (options.state.validate) {
+          await options.state.validate({
+            target: binding.target,
+            expectedRevisionId: binding.revisionId,
+            operations: [{ op: 'set', path: binding.pointer, value: args[1] as JsonValue }],
+          })
+        }
         const before = await file.load!(signal)
         await approveMutation({
           action: 'replace', path, kind: binding.kind,
@@ -1064,13 +1108,55 @@ export function createResourceVfs(options: ResourceVfsOptions) {
         changesetId: result.changesetId, modified: true,
       }
     },
-    async delete(args: unknown[], signal: AbortSignal, approvalControl?: VfsApprovalControl) {
+    async delete(args: unknown[], signal: AbortSignal, approvalControl?: VfsApprovalControl, operationId: string = createId()) {
       if (typeof args[0] === 'string' && (args[0] === '/workspace' || args[0].startsWith('/workspace/'))) return workspaceStructure('delete', args, signal, approvalControl)
       if (args.length !== 1) throw vfsError('vfs.invalid_arguments', 'Use ctx.delete(path).')
       const path = vfsPath(args[0])
+      if (path.startsWith('/state/data/') || path.startsWith('/state/global/data/')) {
+        if (!options.state?.remove) throw vfsError('vfs.write_unavailable', 'State deletion is unavailable in this scope.')
+        const valuePath = path.endsWith('/@value.yaml') ? path : `${path}/@value.yaml`
+        const observedValue = observed.get(valuePath)
+        if (!observedValue?.observation.binding)
+          throw vfsError('vfs.read_required', `Read ${valuePath} first. The read result provides the delete baseline.`)
+        const files = await snapshot(valuePath, signal, false, approvalControl)
+        const file = files.find(item => item.path === valuePath)
+        if (!file || file.binding?.kind !== 'state' || !file.binding.pointer)
+          throw vfsError('vfs.not_found', `State property unavailable: ${path}.`)
+        claim(valuePath, file.identity)
+        if (!sameBindingVersion(observedValue.observation.binding, file.binding))
+          throw vfsError('vfs.baseline_changed', 'The State property changed after it was read. Read it again before deleting.')
+        if (observedValue.ranges.length !== 1 || observedValue.ranges[0]![0] !== 1
+          || observedValue.ranges[0]![1] !== observedValue.observation.totalLines)
+          throw vfsError('vfs.full_read_required', 'A full read of the State value is required before deleting.')
+        const binding = file.binding
+        if (options.state.validate) {
+          await options.state.validate({
+            target: binding.target,
+            expectedRevisionId: binding.revisionId,
+            operations: [{ op: 'remove', path: binding.pointer }],
+          })
+        }
+        const before = await file.load!(signal)
+        await approveMutation({
+          action: 'delete', path: valuePath, kind: 'state',
+          before, after: '',
+          target: binding.target, pointer: binding.pointer,
+        }, signal, approvalControl)
+        const result = await options.state.remove({
+          target: binding.target,
+          pointer: binding.pointer,
+          expectedRevisionId: binding.revisionId,
+          idempotencyKey: operationId,
+        })
+        return {
+          path: valuePath, kind: 'state', pointer: binding.pointer,
+          revisionId: result.revisionId, ...(result.changesetId ? { changesetId: result.changesetId } : {}),
+          modified: true,
+        }
+      }
       const target = await resolveStructuralTarget(path, signal)
       if (!target.binding || target.binding.kind !== 'prompt-resource')
-        throw vfsError('vfs.write_unsupported', 'Delete is currently available only for Prompt Resource nodes.')
+        throw vfsError('vfs.write_unsupported', 'Delete is currently available only for Prompt Resource nodes, Workspace entries, or State properties.')
       const resource = await options.resources?.store.getResource(target.binding.resourceId)
       if (target.identity.startsWith('resource:') || resource?.rootNodeId === target.binding.nodeId)
         throw vfsError('vfs.root_delete', 'The Prompt Resource root cannot be deleted through VFS.')
@@ -1090,11 +1176,73 @@ export function createResourceVfs(options: ResourceVfsOptions) {
         nodeId: target.binding.nodeId, version: result.version, changesetId: result.changesetId, modified: true,
       }
     },
-    async create(args: unknown[], signal: AbortSignal, approvalControl?: VfsApprovalControl) {
+    async create(args: unknown[], signal: AbortSignal, approvalControl?: VfsApprovalControl, operationId: string = createId()) {
       if (typeof args[0] === 'string' && (args[0] === '/workspace' || args[0].startsWith('/workspace/'))) return workspaceStructure('create', args, signal, approvalControl)
       if (args.length !== 2 || typeof args[1] !== 'object' || args[1] === null || Array.isArray(args[1]))
-        throw vfsError('vfs.invalid_arguments', 'Use ctx.create(parentPath, { label, kind?, body?, ...metadata }).')
+        throw vfsError('vfs.invalid_arguments', 'Use ctx.create(parentPath, { label, kind?, body?, ...metadata }) or ctx.create(stateDir, { key, value }).')
       const parentPath = vfsPath(args[0])
+      if (parentPath === '/state/data' || parentPath.startsWith('/state/data/')
+        || parentPath === '/state/global/data' || parentPath.startsWith('/state/global/data/')) {
+        if (!options.state?.write) throw vfsError('vfs.write_unavailable', 'State creation is unavailable in this scope.')
+        const spec = args[1] as Record<string, unknown>
+        if (Object.keys(spec).some(k => k !== 'key' && k !== 'value')
+          || typeof spec.key !== 'string' || !spec.key.length || !Object.hasOwn(spec, 'value')) {
+          throw vfsError('vfs.invalid_arguments', 'Use ctx.create(stateParentDir, { key: string, value: JsonValue }).')
+        }
+        const isGlobal = parentPath === '/state/global/data' || parentPath.startsWith('/state/global/data/')
+        const isDataRoot = parentPath === '/state/data' || parentPath === '/state/global/data'
+        const baselinePath = isDataRoot
+          ? (isGlobal ? '/state/global/current.yaml' : '/state/current.yaml')
+          : `${parentPath}/@value.yaml`
+        const observedParent = observed.get(baselinePath)
+        if (!observedParent?.observation.binding)
+          throw vfsError('vfs.read_required', `Read ${baselinePath} first. The read result provides the create baseline.`)
+        const files = await snapshot(baselinePath, signal, false, approvalControl)
+        const parentFile = files.find(item => item.path === baselinePath)
+        if (!parentFile || parentFile.binding?.kind !== 'state')
+          throw vfsError('vfs.not_found', `State parent unavailable: ${parentPath}.`)
+        claim(baselinePath, parentFile.identity)
+        if (!sameBindingVersion(observedParent.observation.binding, parentFile.binding))
+          throw vfsError('vfs.baseline_changed', 'The State parent changed after it was read. Read it again before creating.')
+        if (observedParent.ranges.length !== 1 || observedParent.ranges[0]![0] !== 1
+          || observedParent.ranges[0]![1] !== observedParent.observation.totalLines)
+          throw vfsError('vfs.full_read_required', 'A full read of the State parent is required before creating a child key.')
+        const parentValue = parentFile.stateValue
+        if (!isObjectRecord(parentValue))
+          throw vfsError('vfs.not_directory', 'State create parent must be a JSON object.')
+        const key = spec.key
+        if (Object.hasOwn(parentValue, key))
+          throw vfsError('vfs.already_exists', `State key already exists at ${parentPath}/${safeSegment(key)}. Use ctx.write to update it.`)
+        const childValue = spec.value as JsonValue
+        const encodedKey = key.replaceAll('~', '~0').replaceAll('/', '~1')
+        const childPointer = `${parentFile.binding.pointer}/${encodedKey}`
+        const childPath = `${parentPath}/${safeSegment(key)}/@value.yaml`
+        const binding = parentFile.binding
+        if (options.state.validate) {
+          await options.state.validate({
+            target: binding.target,
+            expectedRevisionId: binding.revisionId,
+            operations: [{ op: 'set', path: childPointer, value: childValue }],
+          })
+        }
+        await approveMutation({
+          action: 'create', path: childPath, kind: 'state',
+          before: '', after: stringify(childValue),
+          target: binding.target, pointer: childPointer,
+        }, signal, approvalControl)
+        const result = await options.state.write({
+          target: binding.target,
+          pointer: childPointer,
+          expectedRevisionId: binding.revisionId,
+          value: childValue,
+          idempotencyKey: operationId,
+        })
+        return {
+          parentPath, path: childPath, kind: 'state', pointer: childPointer,
+          revisionId: result.revisionId, ...(result.changesetId ? { changesetId: result.changesetId } : {}),
+          modified: true,
+        }
+      }
       // Support creating a brand-new empty Preset or Lorebook under /resources/library/{presets,lore}
       if (parentPath === '/resources/library/presets' || parentPath === '/resources/library/lore') {
         requireAuthorMode()

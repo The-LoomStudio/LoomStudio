@@ -92,6 +92,190 @@ export async function getApplicationStateSnapshot(
   }
 }
 
+export async function previewApplicationStateMutation(
+  ctx: ApplicationStateContext,
+  input: {
+    target: StateTarget
+    expectedRevisionId?: string
+    operations: StateMutationOperation[]
+  },
+): Promise<void> {
+  validateMutationInput({
+    target: input.target,
+    expectedRevisionId: input.expectedRevisionId,
+    operations: input.operations,
+  })
+  const current = await readTargetSnapshot(ctx, input.target)
+  if (input.expectedRevisionId !== undefined && current.revision.id !== input.expectedRevisionId) {
+    throw new ApplicationStateError('state.head_conflict', `State head conflict: ${current.scope.id}`)
+  }
+  const nextValue = applyStateOperations(current.revision.snapshot, input.operations)
+  await validateSnapshotAgainstDefinitions(ctx, input.target, current.revision.snapshot, nextValue)
+}
+
+export async function readApplicationStateSchema(
+  ctx: ApplicationStateContext,
+  target: StateTarget,
+  options?: { mountPrefix?: string },
+): Promise<JsonObject> {
+  const mountPrefix = options?.mountPrefix ?? '/state'
+  const toVfsValuePath = (dotPath: string) =>
+    `${mountPrefix}/data/${dotPath.split('.').map(safeStateVfsSegment).join('/')}/@value.yaml`
+  const toVfsDirPath = (dotPath: string) =>
+    `${mountPrefix}/data/${dotPath.split('.').map(safeStateVfsSegment).join('/')}`
+
+  if (target.scope === 'global') {
+    const definitions = await listDocuments<StateDefinitionContent>(ctx.documents, applicationDocumentTypes.stateDefinition)
+    const globals = definitions
+      .flatMap(definition => {
+        if (definition.content.kind !== 'global') return []
+        const relativePath = definition.content.path.replace(/^global\./, '')
+        return [{
+          path: definition.content.path,
+          vfsPath: toVfsValuePath(relativePath),
+          ...(definition.content.label ? { label: definition.content.label } : {}),
+          readOnly: Boolean(definition.content.readOnly),
+          schema: summarizeStateSchema(definition.content.schema),
+        }]
+      })
+    return {
+      scope: 'global',
+      mountPrefix,
+      usage: 'Read any vfsPath with ctx.readValue(vfsPath), then update via ctx.write(vfsPath, value). Use ctx.create(parentDir, { key, value }) to add a key or ctx.delete(vfsPath) to remove a key.',
+      definitions: globals,
+    }
+  }
+
+  const [runtimeContext, current] = await Promise.all([
+    readTimelineRuntimeContext(ctx, target.timelineId),
+    readTargetSnapshot(ctx, target),
+  ])
+  if (!runtimeContext) throw new ApplicationStateError('state.runtime_context_missing', 'Timeline Runtime Context is missing')
+
+  const componentSchemaMap = new Map<string, Map<string, JsonObject>>()
+  const registerComponentSchema = (typeId: string, componentKey: string, schema: JsonObject) => {
+    let map = componentSchemaMap.get(typeId)
+    if (!map) {
+      map = new Map<string, JsonObject>()
+      componentSchemaMap.set(typeId, map)
+    }
+    if (!map.has(componentKey)) map.set(componentKey, schema)
+  }
+  for (const source of runtimeContext.stateContributionSources ?? []) {
+    for (const template of source.declaration.templates ?? []) {
+      if (!template.componentKey) continue
+      const targets = template.targetEntityTypeIds?.length
+        ? template.targetEntityTypeIds
+        : runtimeContext.stateEntityTypes.map(type => type.id)
+      for (const typeId of targets) registerComponentSchema(typeId, template.componentKey, template.schema)
+    }
+  }
+  for (const component of runtimeContext.stateComponents ?? []) {
+    for (const entityType of runtimeContext.stateEntityTypes) {
+      const prefix = `${entityType.collectionPath}.`
+      if (component.path.startsWith(prefix)) {
+        const rest = component.path.slice(prefix.length)
+        if (/^[^.]+\.components\.[^.]+$/.test(rest)) {
+          registerComponentSchema(entityType.id, component.componentKey, component.schema)
+        }
+      }
+    }
+  }
+
+  const entityTypes = runtimeContext.stateEntityTypes.map(entityType => {
+    const collection = readDotPath(current.revision.snapshot, entityType.collectionPath)
+    const entities: JsonObject[] = []
+    if (collection.found && isJsonObject(collection.value)) {
+      for (const [entityId, entityValue] of Object.entries(collection.value)) {
+        const entityPath = `${entityType.collectionPath}.${entityId}`
+        const componentKeys = isJsonObject(entityValue) && isJsonObject(entityValue.components)
+          ? Object.keys(entityValue.components)
+          : []
+        entities.push({
+          id: entityId,
+          vfsPath: toVfsValuePath(entityPath),
+          components: componentKeys.map(key => ({
+            key,
+            vfsPath: toVfsValuePath(`${entityPath}.components.${key}`),
+          })),
+        })
+      }
+    }
+    const templates = componentSchemaMap.get(entityType.id)
+    return {
+      id: entityType.id,
+      collectionPath: entityType.collectionPath,
+      collectionVfsDir: toVfsDirPath(entityType.collectionPath),
+      entities,
+      ...(templates && templates.size > 0
+        ? {
+            componentSchemas: Object.fromEntries(
+              [...templates.entries()].map(([key, schema]) => [key, summarizeStateSchema(schema)]),
+            ),
+          }
+        : {}),
+    }
+  })
+
+  const bindings = runtimeContext.stateBindings.map(binding => ({
+    path: binding.path,
+    vfsPath: toVfsValuePath(binding.path),
+    schema: summarizeStateSchema(binding.schema),
+  }))
+
+  const components = (runtimeContext.stateComponents ?? []).map(component => ({
+    path: component.path,
+    componentKey: component.componentKey,
+    vfsPath: toVfsValuePath(component.path),
+    schema: summarizeStateSchema(component.schema),
+  }))
+
+  return {
+    scope: 'timeline',
+    mountPrefix,
+    usage: 'Read any vfsPath with ctx.readValue(vfsPath), then update via ctx.write(vfsPath, value). Use ctx.create(parentDir, { key, value }) to add a key or ctx.delete(vfsPath) to remove a key.',
+    entityTypes,
+    bindings,
+    components,
+  }
+}
+
+function summarizeStateSchema(schema: JsonObject): JsonObject {
+  const summary: JsonObject = {}
+  const scalarKeys = ['type', 'title', 'description', 'enum', 'minimum', 'maximum', 'minLength', 'maxLength', 'pattern', 'required', 'default', 'examples', 'x-loom-entity-ref'] as const
+  for (const key of scalarKeys) {
+    if (schema[key] !== undefined) summary[key] = structuredClone(schema[key]!)
+  }
+  if (schema.additionalProperties !== undefined) {
+    summary.additionalProperties = isJsonObject(schema.additionalProperties)
+      ? summarizeStateSchema(schema.additionalProperties)
+      : schema.additionalProperties
+  }
+  if (isJsonObject(schema.properties)) {
+    summary.properties = Object.fromEntries(
+      Object.entries(schema.properties).map(([key, child]) => [
+        key,
+        isJsonObject(child) ? summarizeStateSchema(child) : structuredClone(child),
+      ]),
+    )
+  }
+  if (isJsonObject(schema.items)) {
+    summary.items = summarizeStateSchema(schema.items)
+  }
+  return summary
+}
+
+function safeStateVfsSegment(value: string): string {
+  if (!value) return '%00'
+  if (value === '.' || value === '..') return value.replaceAll('.', '%2E')
+  return Array.from(value, char => {
+    const code = char.charCodeAt(0)
+    return '%/\\@'.includes(char) || code < 32 || code === 127
+      ? `%${code.toString(16).toUpperCase().padStart(2, '0')}`
+      : char
+  }).join('')
+}
+
 export async function applyApplicationStateMutation(
   ctx: ApplicationStateContext,
   input: ApplyStateMutationInput,

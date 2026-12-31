@@ -69,7 +69,10 @@ export function createCodeActContext(scope: ToolExecutionScope | undefined, oper
         target: state.defaultTarget,
         canAccess: target => state.canAccess(target),
         read: target => state.read(target),
+        ...(state.readSchema ? { readSchema: state.readSchema } : {}),
+        ...(state.validate ? { validate: state.validate } : {}),
         ...(state.write ? { write: state.write } : {}),
+        ...(state.remove ? { remove: state.remove } : {}),
       },
     } : {}),
   })
@@ -104,12 +107,12 @@ export function createCodeActContext(scope: ToolExecutionScope | undefined, oper
       return jsonReceipt(result)
     },
     delete: async (args, signal, control) => {
-      const result = await filesystem.delete(args, signal, control)
+      const result = await filesystem.delete(args, signal, control, `${operationPrefix}:${++operationSequence}`)
       writes.push(result)
       return jsonReceipt(result)
     },
     create: async (args, signal, control) => {
-      const result = await filesystem.create(args, signal, control)
+      const result = await filesystem.create(args, signal, control, `${operationPrefix}:${++operationSequence}`)
       writes.push({ ...result, path: result.parentPath })
       return jsonReceipt(result)
     },

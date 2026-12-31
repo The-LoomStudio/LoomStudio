@@ -18,7 +18,7 @@ import { isExtensionResourceAvailable, readAvailableExtensionInstallations } fro
 import { fromStoredResource } from '../prompt/prompt-resource-mapper.js'
 import { createPromptRuntimeMethods } from '../runtime/prompt-runtime.js'
 import { narrativeWriteContext, promptResourceWriteContext, requireDocumentParticipant } from '../runtime/context.js'
-import { getApplicationStateSnapshot, applyApplicationStateMutation } from '../state/state.js'
+import { getApplicationStateSnapshot, applyApplicationStateMutation, previewApplicationStateMutation, readApplicationStateSchema } from '../state/state.js'
 import { assertNarrativeExecutionSource, guardNarrativeWrite, type NarrativeExecutionSource } from '../runtime/swipe-runtime.js'
 import { normalizeMacros } from '../cards/card.js'
 import {
@@ -250,6 +250,20 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       if (target.scope === 'timeline') await assertSource()
       return { revisionId: snapshot.revisionId, value: snapshot.value }
     },
+    readSchema: async (target, options) => {
+      if (target.scope === 'timeline') await assertSource()
+      const schema = await readApplicationStateSchema(ctx, target, options)
+      if (target.scope === 'timeline') await assertSource()
+      return schema
+    },
+    validate: async stateInput => {
+      if (stateInput.target.scope === 'timeline') await assertSource()
+      await previewApplicationStateMutation(ctx, {
+        target: stateInput.target,
+        expectedRevisionId: stateInput.expectedRevisionId,
+        operations: stateInput.operations as unknown as StateMutationOperation[],
+      })
+    },
     update: async stateInput => {
       await recordBeforeStateMutation(stateInput.target)
       const result = await writeSource(() => applyApplicationStateMutation(ctx, {
@@ -270,6 +284,23 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
         target: stateInput.target,
         expectedRevisionId: stateInput.expectedRevisionId,
         operations: [{ op: 'set', path: stateInput.pointer, value: stateInput.value }],
+        idempotencyKey: stateInput.idempotencyKey,
+      }, requestContext))
+      await markAfterStateMutation(stateInput.target, result.snapshot.revisionId)
+      scope.observeToolEvent?.({ kind: 'state-commit', revisionId: result.snapshot.revisionId, changesetId: result.mutation.changesetId })
+      return {
+        revisionId: result.snapshot.revisionId,
+        changesetId: result.mutation.changesetId,
+      }
+    },
+    remove: async stateInput => {
+      if (!stateInput.pointer)
+        throw Object.assign(new Error('Delete a State property under /state/data, not the complete State snapshot.'), { code: 'vfs.write_unsupported' })
+      await recordBeforeStateMutation(stateInput.target)
+      const result = await writeSource(() => applyApplicationStateMutation(ctx, {
+        target: stateInput.target,
+        expectedRevisionId: stateInput.expectedRevisionId,
+        operations: [{ op: 'remove', path: stateInput.pointer }],
         idempotencyKey: stateInput.idempotencyKey,
       }, requestContext))
       await markAfterStateMutation(stateInput.target, result.snapshot.revisionId)

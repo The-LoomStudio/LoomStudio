@@ -176,10 +176,21 @@
 }
 
 .toolEmpty {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
   height: 100%;
-  place-items: center;
+  padding: 24px;
+  box-sizing: border-box;
   color: var(--loom-color-text-subtle);
+  overflow: auto;
+
+  > p {
+    margin: 0;
+    font-size: var(--loom-font-size-2);
+  }
 }
 
 .toolDetail {
@@ -570,9 +581,95 @@
   gap: 6px;
 }
 
+.toolModeGuide,
+.toolModeGuideCard {
+  border: 1px solid var(--loom-color-border);
+  border-radius: var(--loom-radius-control);
+  background: var(--loom-color-surface-subtle);
+  font-size: var(--loom-font-size-2);
+  color: var(--loom-color-text);
+}
+
+.toolModeGuide {
+  padding: 8px 12px;
+
+  > summary {
+    cursor: pointer;
+    font-weight: 500;
+    color: var(--loom-color-text-muted);
+    user-select: none;
+
+    &:hover {
+      color: var(--loom-color-text);
+    }
+  }
+
+  &[open] > summary {
+    margin-bottom: 8px;
+    color: var(--loom-color-text);
+  }
+}
+
+.toolModeGuideCard {
+  width: 100%;
+  max-width: 560px;
+  padding: 16px 18px;
+  box-sizing: border-box;
+
+  h2 {
+    margin: 0 0 10px;
+    font-size: var(--loom-font-size-3);
+    font-weight: 600;
+    color: var(--loom-color-text);
+  }
+}
+
+.toolModeList {
+  margin: 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 8px;
+  line-height: 1.5;
+
+  li {
+    display: grid;
+    gap: 2px;
+  }
+
+  strong {
+    font-weight: 600;
+    color: var(--loom-color-text);
+  }
+
+  span {
+    color: var(--loom-color-text-subtle);
+    font-size: var(--loom-font-size-1, 12px);
+  }
+}
+
+.toolParadigmBadge {
+  display: inline-block;
+  margin-bottom: 4px;
+  color: var(--loom-color-accent) !important;
+  font-weight: 500;
+}
+
+.toolParadigmHint {
+  margin-top: 6px !important;
+  padding: 6px 10px;
+  border-radius: var(--loom-radius-control);
+  background: var(--loom-color-surface-subtle);
+  color: var(--loom-color-text-subtle);
+  font-size: var(--loom-font-size-1, 12px) !important;
+  line-height: 1.5;
+}
+
 :global(html[data-loom-glass-panels='true']),
 :global(html[data-loom-preview-background]) {
   .providerSurfaceNote,
+  .toolModeGuide,
+  .toolModeGuideCard,
+  .toolParadigmHint,
   .toolForm textarea,
   .toolForm [data-loom-ui-textarea] {
     background: color-mix(in srgb, var(--loom-color-surface) var(--loom-preview-opacity, 62%), transparent);

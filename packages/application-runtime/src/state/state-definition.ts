@@ -186,6 +186,9 @@ export function validateStateValue(value: JsonValue, schema: JsonObject, path = 
     if (typeof schema.maxLength === 'number' && value.length > schema.maxLength) {
       throw new StateDefinitionError('state.schema_max_length', `String length ${value.length} is longer than maxLength ${schema.maxLength} at ${path}`)
     }
+    if (typeof schema.pattern === 'string' && !new RegExp(schema.pattern).test(value)) {
+      throw new StateDefinitionError('state.schema_pattern', `String value does not match pattern ${schema.pattern} at ${path}`)
+    }
   }
   if (Array.isArray(value)) {
     if (isJsonObject(schema.items)) {
@@ -223,7 +226,7 @@ export function toStateDefinitionEntry(document: DocumentRecord<StateDefinitionC
 }
 
 function validateSchema(schema: JsonObject, path: string): void {
-  const supported = new Set(['type', 'properties', 'required', 'items', 'additionalProperties', 'enum', 'minimum', 'maximum', 'minLength', 'maxLength', 'title', 'description', 'default', 'examples', '$schema', '$id', '$comment'])
+  const supported = new Set(['type', 'properties', 'required', 'items', 'additionalProperties', 'enum', 'minimum', 'maximum', 'minLength', 'maxLength', 'pattern', 'title', 'description', 'default', 'examples', '$schema', '$id', '$comment'])
   for (const key of Object.keys(schema)) {
     if (!supported.has(key) && !key.startsWith('x-')) throw new StateDefinitionError('state.schema_unsupported', `Unsupported State Schema keyword ${key} at ${path}`)
   }
@@ -275,6 +278,16 @@ function validateSchema(schema: JsonObject, path: string): void {
   }
   if (typeof schema.minLength === 'number' && typeof schema.maxLength === 'number' && schema.minLength > schema.maxLength) {
     throw new StateDefinitionError('state.schema_invalid', `Schema minLength cannot exceed maxLength: ${path}`)
+  }
+  if (schema.pattern !== undefined) {
+    if (typeof schema.pattern !== 'string') {
+      throw new StateDefinitionError('state.schema_invalid', `Schema pattern must be a string: ${path}`)
+    }
+    try {
+      new RegExp(schema.pattern)
+    } catch {
+      throw new StateDefinitionError('state.schema_invalid', `Schema pattern is not a valid regular expression: ${path}`)
+    }
   }
   if (schema.enum !== undefined && (!Array.isArray(schema.enum) || schema.enum.length === 0)) {
     throw new StateDefinitionError('state.schema_invalid', `Schema enum must be a non-empty array: ${path}`)

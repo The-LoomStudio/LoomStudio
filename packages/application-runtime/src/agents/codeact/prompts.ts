@@ -28,7 +28,7 @@ export function renderCodeActTutorial(options: CodeActTutorialOptions = {}): str
     '`/session/macros.yaml` 当前时间线的宏选中状态（作者模式可见可写，与预设模板解耦）',
     '`/attachments/` 当前预设挂载的只读脚本附件',
     ...(hasWorkspace ? ['`/workspace/` 当前时间线共享工作区（含 `MEMORY.md`，可读写文本）'] : []),
-    ...(hasState ? ['`/state/data/.../@value.yaml` 状态属性子树（优先用 `readValue` 读写）；`/state/current.yaml` 完整只读快照'] : []),
+    ...(hasState ? ['`/state/@schema.yaml` 状态契约与 ECS 实体/组件可写路径索引（只读，含类型/范围/正则等硬约束与语义说明）；`/state/data/.../@value.yaml` 状态属性子树；`/state/current.yaml` 完整只读快照（绑定剧情时间线且有权限时同步提供 `/state/global/` 全局状态树）'] : []),
     ...(hasNarrative ? ['`/narrative/<floor>.md` 当前分支固定楼层正文'] : []),
   ]
 
@@ -42,7 +42,9 @@ export function renderCodeActTutorial(options: CodeActTutorialOptions = {}): str
 - \`await ctx.search({ path = "/", terms, match = "all" | "any", limit = 5 })\`：字面关键词检索（1–8 个词），返回路径、行范围与命中片段。
 - \`await ctx.read(path, { startLine?, endLine? })\`：读取纯文本（单次上限 16384 字符）；修改前须完整读取同一路径以建立基线。`,
     ...(hasState ? [`### 状态读写
-- \`await ctx.readValue(path)\`：直接读取 \`/state/data/.../@value.yaml\` 或 \`/state/current.yaml\` 为 JS/JSON 值并建立写入基线（上限 16384 字符）。改完字段后直接 \`await ctx.write(path, value)\`，不要 stringify，也不要手工重建父对象。`] : []),
+- 修改状态前优先读取 \`/state/@schema.yaml\`（或 \`/state/global/@schema.yaml\`）直接定位精确写入路径与字段约束，无需逐层 \`ls\`。
+- \`await ctx.readValue(path)\`：直接读取 \`/state/data/.../@value.yaml\` 或 \`/state/current.yaml\` 为 JS/JSON 值并建立写入基线（上限 16384 字符）。改完字段后直接 \`await ctx.write(path, value)\`，不要 stringify，也不要手工重建父对象；违反 Schema 的写入会在弹出用户审批前直接拦截报错。
+- 新增或删除单个状态键：先读取父级 \`@value.yaml\`（顶层则读 \`current.yaml\`）后调用 \`await ctx.create(parentDir, { key, value })\`；先读取目标 \`@value.yaml\` 后调用 \`await ctx.delete(path)\`。`] : []),
     ...(hasNarrative ? [`### 剧情读写
 - \`await ctx.readNarrative({ selection, maxNodes?, maxCharacters?, view?: "raw" | "prompt" })\`：按楼层采样当前分支正文。\`selection\` 支持 \`{ kind: "tail", count, throughFloor? }\`、\`{ kind: "floors", from, through }\`、\`{ kind: "range", afterFloor?, throughFloor? }\`。若 \`complete === false\`，用 \`nextBeforeFloor\` 作为下次 \`throughFloor\` 续读。读已总结的历史正文会触发单次授权。
 - \`await ctx.appendNarrative({ content })\`：向当前绑定分支追加非空 Markdown 剧情，返回 \`{ path }\`。仅在用户明确要求创作并写入剧情时调用，绝不用 \`ctx.write\` 改世界书冒充剧情。`] : []),
