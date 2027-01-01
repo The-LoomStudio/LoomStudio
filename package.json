@@ -8,6 +8,9 @@
     "node": ">=24.22.0",
     "pnpm": ">=12.0.0"
   },
+  "browserslist": [
+    "defaults"
+  ],
   "scripts": {
     "build": "pnpm run build:packages && tsc -b",
     "build:app": "pnpm run build:packages && pnpm --filter @loom-studio/story-memory build && pnpm --filter @loom-studio/studio-server build && pnpm --filter @loom-studio/studio-client build",
@@ -22,7 +25,7 @@
     "check:hygiene": "node scripts/checks/check-repo-hygiene.mjs",
     "check:styles": "node scripts/checks/check-styles.mjs",
     "check:types": "tsc -b && tsc -p apps/studio-client/tsconfig.json --noEmit && tsc -p tests/tsconfig.json --incremental false",
-    "check:all": "pnpm check:hygiene && pnpm check:workspace && pnpm check:styles && pnpm check:types",
+    "check:all": "pnpm check:hygiene && pnpm check:docs && pnpm check:workspace && pnpm check:styles && pnpm check:types",
     "prepare": "node -e \"try{require('node:child_process').execFileSync('git',['config','core.hooksPath','.githooks'],{stdio:'ignore'})}catch{}\"",
     "audit:unused": "knip",
     "analyze:client": "LOOM_ANALYZE_BUNDLE=1 pnpm --filter @loom-studio/studio-client build",

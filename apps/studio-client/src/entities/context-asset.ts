@@ -1,3 +1,4 @@
+import type { JsonObject } from './common.js'
 import type { StudioRpcOutputs } from '../shared/api/trpc-client.js'
 export type ContextAssetNode = {
   avatarUrl?: string
@@ -6,6 +7,7 @@ export type ContextAssetNode = {
   children?: ContextAssetNode[]
   configRows?: Array<{ label: string; value: string }>
   enabled?: boolean
+  extra?: JsonObject
   id: string
   isSection?: boolean
   kind: 'module' | 'folder' | 'entry' | 'script' | 'virtual' | 'slot' | 'message' | (string & {})

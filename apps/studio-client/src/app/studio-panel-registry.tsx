@@ -201,6 +201,7 @@ export function createStudioPanels(input: {
         onReplaceProviderCredential={state.replaceProviderCredential}
         onClearProviderCredential={state.clearProviderCredential}
         onUpdateTokenMultiplier={(id, multiplier) => state.updateModelProfile(id, { tokenMultiplier: multiplier })}
+        onUpdateModelConfig={(id, modelConfig) => state.updateModelProfile(id, { modelConfig })}
       />
     ),
     agent: resourcePanels.preset,

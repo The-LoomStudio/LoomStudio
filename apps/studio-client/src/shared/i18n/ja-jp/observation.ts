@@ -227,6 +227,8 @@ export const messages = {
   "observation.comparisonMissing": "隣接リクエストのスナップショットがなく、変更は推測しません。",
   "observation.buildUnavailable": "関連 Build は削除済み、期限切れ、またはアクセス不可",
   "observation.stepCount": "{{count}} ステップ",
+  "observation.requestCount": "{{count}} 回呼び出し",
+  "observation.totalDuration": "合計 {{duration}}",
   "observation.estimatedTokens": "{{count}} tokens · 推定",
   "observation.sourceCount": "{{active}} アクティブ · {{inactive}} 非アクティブ",
   "observation.finish": "終了理由：{{reason}}。単一リクエストのデータです。",

@@ -6,7 +6,7 @@ import type {
   PresetToolMount,
   PromptResource,
 } from '../../../entities/index.js'
-import studioLogoUrl from '../../../shared/assets/logo.png'
+import studioLogoUrl from '../../../shared/assets/logo.svg'
 import { presetIconUrl } from '../../../shared/ui/extension-icon/extension-icon.js'
 import { normalizeSearchText } from '../../../shared/lib/text.js'
 import { scoreResourceFrecency, type ResourceFrecencyEntry } from './resource-frecency-store.js'

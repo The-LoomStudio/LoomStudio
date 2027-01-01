@@ -7,7 +7,7 @@ import type { ObservationReference } from '../../features/observability/model/ob
 import type { Translator } from '../../shared/i18n/index.js'
 import type { StudioApi } from '../../shared/api/studio-api.js'
 import { ObservabilityWorkbench } from './observability-workbench.js'
-import { mapObservationStep, mapObservationSummary } from '../../features/observability/model/observation-mapping.js'
+import { formatObservationDuration, mapObservationStep, mapObservationSummary } from '../../features/observability/model/observation-mapping.js'
 import { useObservations } from '../../features/observability/model/use-observations.js'
 import styles from '../../features/observability/ui/observability-workbench.module.scss'
 
@@ -45,6 +45,13 @@ export function ObservabilityPanel({ directoryHeader, active, api, endpoint, t, 
     ...entityRefs.filter(ref => ref.type === 'provider').map(entityLink),
     ...(step.buildId ? [{ label: t('observation.buildStage'), note: state.build.data === null ? t('observation.recordUnavailable') : undefined, open: state.build.data ? () => selectRecord(step.buildId!) : undefined }] : []),
   ] : [] }))
+  const selectedDurationMs = state.selected?.record.durationMs ?? (() => {
+    const childDurations = state.steps.map(item => item.durationMs).filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
+    return childDurations.length > 0 ? childDurations.reduce((sum, value) => sum + value, 0) : undefined
+  })()
+  const selectedRequestCount = state.selected?.record.kind === 'run'
+    ? state.steps.filter(item => item.kind === 'request').length
+    : state.selected?.record.requestCount
   const selectedRecord = state.selected ? {
     ...mapObservationSummary(state.selected.record, t),
     modelId: state.selected.record.modelId ?? mappedSteps.find(s => s.model)?.model,
@@ -57,6 +64,9 @@ export function ObservabilityPanel({ directoryHeader, active, api, endpoint, t, 
       } }] : []),
     ],
     stepCount: state.steps.length,
+    requestCount: selectedRequestCount,
+    durationMs: selectedDurationMs,
+    duration: formatObservationDuration(selectedDurationMs),
     steps: mappedSteps,
   } : undefined
   const detailNotice = !state.recordId ? undefined

@@ -1,4 +1,4 @@
-import studioLogoUrl from '../shared/assets/logo.png'
+import studioLogoUrl from '../shared/assets/logo.svg'
 import { StartupReady } from './startup-curtain.js'
 import type { ReactNode } from 'react'
 import styles from './app-status-page.module.scss'

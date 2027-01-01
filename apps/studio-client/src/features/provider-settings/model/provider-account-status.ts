@@ -6,8 +6,10 @@ export function hasCompleteProviderAccount(accounts: ProviderAccount[]): boolean
       return true
     }
 
-    return typeof account.config.baseUrl === 'string'
+    const hasBaseUrl = typeof account.config.baseUrl === 'string'
       && account.config.baseUrl.trim().length > 0
-      && account.credential.configured
+    if (!hasBaseUrl) return false
+    if (account.config.authMode === 'none') return true
+    return account.credential.configured
   })
 }

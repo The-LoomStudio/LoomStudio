@@ -36,11 +36,74 @@ import { AgentModelEditor } from '../../features/prompt-resources/ui/agent-model
 import { NarrativeRangePreview } from './narrative-range-preview.js'
 import { HelpPopover } from '../../shared/ui/help-popover/index.js'
 import { PresetModelQuickPicker } from './preset-model-quick-picker.js'
+import { MessageComponentsEditor } from './message-components-editor.js'
 import type { ModelProfile, ProviderAccount } from '../../entities/index.js'
 
 function toolDisplayGroup(tool: AgentToolDefinition): string {
   if (tool.id === 'official/codeact' || tool.id === 'official/codeact_json') return 'official.codeact'
   return tool.owner.namespace === 'official' ? 'official.fixed' : tool.owner.namespace || 'default'
+}
+
+function describeToolParadigm(tool: AgentToolDefinition): { badge: string; title: string; hint: string } {
+  if (tool.id === 'official/codeact') {
+    return {
+      badge: 'CodeAct · 纯文本沙盒',
+      title: '代码沙盒 + VFS（纯文本 Freeform）',
+      hint: '在隔离 JS 沙盒中通过 VFS 探索与批量修改资源，走纯文本标签协议，适合复杂作者模式与不支持原生函数调用的渠道。',
+    }
+  }
+  if (tool.id === 'official/codeact_json') {
+    return {
+      badge: 'CodeAct · JSON 沙盒',
+      title: '代码沙盒 + VFS（标准 JSON）',
+      hint: '通过原生 JSON 工具调用执行 JS 沙盒脚本与 VFS 操作，适合主流强模型的作者模式、跨资源搬运与多步整理。',
+    }
+  }
+  if (tool.input.kind === 'structured') {
+    return {
+      badge: '标准 JSON 工具',
+      title: '标准 JSON 结构化工具（经典通用）',
+      hint: '通过模型原生函数调用传参，上手零门槛，适合绝大多数主流模型与日常剧情、状态读写。',
+    }
+  }
+  return {
+    badge: 'Freeform 兼容',
+    title: '纯文本自由格式工具（Freeform / Content 兼容）',
+    hint: '直接在回复正文中输出工具标签，专门兜底不支持原生函数调用的反代或受限 API 渠道。',
+  }
+}
+
+function ToolModeGuide(props: { compact?: boolean }) {
+  const items = (
+    <ul className={styles.toolModeList}>
+      <li>
+        <strong>代码沙盒 + VFS（CodeAct，最高自由度）</strong>
+        <span>适合作者模式、跨资源搬运与复杂多步整理；区分纯文本输入（Freeform）与标准 JSON 包裹两种形态。</span>
+      </li>
+      <li>
+        <strong>标准 JSON 结构化工具（经典通用）</strong>
+        <span>走模型原生函数调用，上手零门槛，适合绝大多数主流模型与日常剧情、状态读写。</span>
+      </li>
+      <li>
+        <strong>纯文本自由格式工具（Freeform / Content 兼容模式）</strong>
+        <span>直接在回复正文中输出工具标签，专门兜底不支持原生函数调用的反代或受限 API 渠道。</span>
+      </li>
+    </ul>
+  )
+  if (props.compact) {
+    return (
+      <details className={styles.toolModeGuide}>
+        <summary>三种工具调用模式怎么选？</summary>
+        {items}
+      </details>
+    )
+  }
+  return (
+    <section className={styles.toolModeGuideCard} aria-label="三种工具调用模式说明">
+      <h2>三种工具调用模式说明</h2>
+      {items}
+    </section>
+  )
 }
 
 function usageSource(origin: PromptResource['origin'], t: Translator, imported = false): string {
@@ -722,7 +785,7 @@ export function PresetArrangementWorkbench(props: PresetWorkbenchProps & {
     >
       {(
         <div className={styles.detailStack}>
-          <div className={`${styles.authorDetail} ${detailNode?.kind === 'virtual' ? styles.anchorDetail : ''}`}>
+          <div className={`${styles.authorDetail} ${detailNode?.kind === 'virtual' || detailNode?.kind === 'message' ? styles.anchorDetail : ''}`}>
             <ContextAssetEditor
               activationEditable
               allowTargetAnchor={false}
@@ -741,6 +804,14 @@ export function PresetArrangementWorkbench(props: PresetWorkbenchProps & {
               onEditorModeChange={setTextEditorMode}
               onMetadataOpenChange={setMetadataOpen}
             />
+            {detailNode?.kind === 'message' ? (
+              <MessageComponentsEditor
+                node={detailNode}
+                tools={props.tools}
+                onChangeNode={props.onChangeNode}
+                onCommitNode={props.onCommitNode}
+              />
+            ) : null}
             {declarations ? <section className={styles.declarations}>
               <h3>{props.t('preset.workbench.declaredResources')}</h3>
               <FileTree ariaLabel={props.t('preset.workbench.declaredResources')} nodes={declarationNodes}
@@ -921,8 +992,7 @@ export function AgentPresetOverview(props: {
               : props.t('preset.workbench.namespaceTools', { namespace: group.namespace })
       return group.tools.map(tool => ({
         source,
-        node: { id: `tool:${tool.id}`, label: tool.name, kind: 'entry', meta: tool.id,
-        },
+        node: { id: `tool:${tool.id}`, label: tool.name, kind: 'entry', meta: `${describeToolParadigm(tool).badge} · ${tool.id}` },
       }))
     }),
     ...props.unavailableMounts.map(mount => ({
@@ -1086,6 +1156,7 @@ export function AgentPresetOverview(props: {
         {!nodes.length && <p className={styles.presetResourceEmpty}>{props.t('preset.workbench.emptyLore')}</p>}
       </section>}}
       toolsContent={<section inert={props.toolsReady === false} className={styles.presetResourceList} aria-label={props.t('preset.tools.mountTitle')}>
+        <ToolModeGuide compact />
         <SearchField aria-label={props.t('preset.workbench.searchToolsAria')} placeholder={props.t('preset.workbench.searchSourcePlaceholder')}
           clearLabel={props.t('preset.library.clearSearch')} value={toolQuery} onClear={() => setToolQuery('')}
           onChange={event => { setToolQuery(event.target.value); setCollapsedToolSources([]) }} />
@@ -1491,7 +1562,7 @@ function PresetToolExplorer(props: {
         id: tool.id,
         kind: 'tool',
         label: tool.name,
-        meta: props.t(tool.input.kind === 'structured' ? 'preset.tools.kind.provider' : 'preset.tools.kind.custom'),
+        meta: describeToolParadigm(tool).badge,
       })),
     })),
   ]
@@ -1580,16 +1651,23 @@ function PresetToolDetail(props: {
   onUpdateTool(tool: AgentToolDefinition): Promise<void> | void
 }) {
   if (!props.tool) {
-    return <div className={styles.toolEmpty}>{props.t('preset.tools.selectEmpty')}</div>
+    return (
+      <div className={styles.toolEmpty}>
+        <p>{props.t('preset.tools.selectEmpty')}</p>
+        <ToolModeGuide />
+      </div>
+    )
   }
   const extensionPackageId = resolveToolExtensionPackageId(props.tool)
+  const paradigm = describeToolParadigm(props.tool)
   return (
     <div className={styles.toolDetail} inert={props.toolsReady === false}>
       <header className={styles.toolDetailHeader}>
         <div>
-          <span>{props.t(props.tool.input.kind === 'structured' ? 'preset.tools.kind.provider' : 'preset.tools.kind.custom')}</span>
+          <span className={styles.toolParadigmBadge}>{paradigm.title}</span>
           <h1>{props.tool.name}</h1>
           <p>{props.tool.description}</p>
+          <p className={styles.toolParadigmHint}>{paradigm.hint}</p>
         </div>
         {extensionPackageId && props.onNavigateResource ? (
           <button

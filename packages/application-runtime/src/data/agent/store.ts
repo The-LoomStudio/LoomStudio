@@ -985,6 +985,11 @@ function validateTranscriptEntry(
         'agent.tool_arguments_invalid',
         'Tool invocation arguments must be a JSON object',
       )
+    if (value.intent !== undefined && typeof value.intent !== 'string')
+      throw new AgentStoreError(
+        'agent.tool_intent_invalid',
+        'Tool invocation intent must be a string',
+      )
     if (value.rawInput !== undefined && typeof value.rawInput !== 'string')
       throw new AgentStoreError(
         'agent.tool_raw_input_invalid',

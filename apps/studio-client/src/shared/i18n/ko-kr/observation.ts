@@ -227,6 +227,8 @@ export const messages = {
   "observation.comparisonMissing": "인접 요청 스냅샷이 없어 메시지 변경을 추정하지 않습니다.",
   "observation.buildUnavailable": "연결된 Build가 삭제, 만료되었거나 접근 불가",
   "observation.stepCount": "{{count}}개 단계",
+  "observation.requestCount": "{{count}}회 호출",
+  "observation.totalDuration": "총 {{duration}}",
   "observation.estimatedTokens": "{{count}} tokens · 추정",
   "observation.sourceCount": "{{active}} 활성 · {{inactive}} 비활성",
   "observation.finish": "종료 사유: {{reason}}. 단일 요청 데이터입니다.",

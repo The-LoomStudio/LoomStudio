@@ -30,6 +30,7 @@ export type PromptFragment = {
   source: PromptContribution['sourceRef']
   content: string
   messages?: ChatMessage[]
+  components?: import('./message-components.js').MessageComponentInstance[]
   role: PromptProviderRole
   targetAnchorId?: string
   localDepth?: number

@@ -89,6 +89,7 @@ export type {
 export type {
   ProviderAccount,
   AiCapabilityProfile,
+  ModelGenerationConfig,
   ModelProfile,
   ProviderModelSelection,
   AgentPreset,

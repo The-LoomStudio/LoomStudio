@@ -37,6 +37,13 @@ function find(entries: readonly VfsEntry[], path: string): VfsEntry {
   return entry
 }
 
+export type VfsStatusData = Record<string, string | number | boolean | null>
+
+export type VfsListingStatus = {
+  text?: string
+  data?: VfsStatusData
+}
+
 export type VfsListing = {
   path: string
   entries: Array<{ path: string; kind: VfsEntry['kind']; state?: VfsEntry['state'] }>
@@ -44,9 +51,17 @@ export type VfsListing = {
   offset: number
   hasMore: boolean
   nextOffset?: number
+  status?: VfsStatusData
 }
 
-export function listVfs(entries: readonly VfsEntry[], args: unknown[]): string | VfsListing {
+function contextStateRank(state?: VfsEntry['state']): number {
+  if (state === 'not-triggered') return 0
+  if (state === 'agent-only') return 1
+  if (state === 'injected') return 2
+  return 1
+}
+
+export function listVfs(entries: readonly VfsEntry[], args: unknown[], status?: VfsListingStatus): string | VfsListing {
   if (args.length > 2) throw vfsError('vfs.invalid_arguments', 'Use ctx.ls(path?, { offset?, limit?, format?: text | json }?).')
   const path = vfsPath(args[0] ?? '/')
   const options = record(args[1], ['offset', 'limit', 'format'])
@@ -57,19 +72,31 @@ export function listVfs(entries: readonly VfsEntry[], args: unknown[]): string |
   const entry = find(entries, path)
   if (entry.kind !== 'directory') throw vfsError('vfs.not_directory', 'Use ctx.read for a file.')
   const prefix = path === '/' ? '/' : `${path}/`
-  const children = entries.filter(item => item.path.startsWith(prefix)
+  const rawChildren = entries.filter(item => item.path.startsWith(prefix)
     && item.path !== path && !item.path.slice(prefix.length).includes('/'))
+  const children = path === '/context' || path.startsWith('/context/')
+    ? rawChildren
+        .map((item, index) => ({ item, index }))
+        .sort((left, right) => {
+          const rankDiff = contextStateRank(left.item.state) - contextStateRank(right.item.state)
+          return rankDiff !== 0 ? rankDiff : left.index - right.index
+        })
+        .map(entry => entry.item)
+    : rawChildren
   const page = children.slice(offset, offset + limit)
   const hasMore = offset + page.length < children.length
   if (options.format === 'json') return {
     path, entries: page.map(item => ({ path: item.path, kind: item.kind, ...(item.state ? { state: item.state } : {}) })),
-    total: children.length, offset, hasMore, ...(hasMore ? { nextOffset: offset + page.length } : {}),
+    total: children.length, offset, hasMore,
+    ...(hasMore ? { nextOffset: offset + page.length } : {}),
+    ...(status?.data ? { status: status.data } : {}),
   }
   const rows = page.map(item =>
     `  ${item.path.slice(prefix.length)}${item.kind === 'directory' ? '/' : ''}${item.state ? ` [${item.state}]` : ''}`,
   )
   return [
-    path, ...rows,
+    status?.text ? `${path}  [${status.text}]` : path,
+    ...rows,
     ...(!page.length ? [children.length ? `No more entries; offset: ${offset}, total: ${children.length}.` : 'Empty directory.'] : []),
     ...(offset + limit < children.length ? [`More entries: ctx.ls(${JSON.stringify(path)}, { offset: ${offset + limit} })`] : []),
   ].join('\n')

@@ -69,7 +69,7 @@ export const officialUpdateStateRegistration: ToolRuntimeRegistration = {
     }
 
     if (scope.approveMutation) {
-      let before = ''
+      let before: string
       try {
         const current = await scope.state.read(target)
         before = JSON.stringify(current.value, null, 2)

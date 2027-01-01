@@ -63,7 +63,7 @@ const MAX_OBSERVED_TOOL_BYTES = 1024 * 1024
 const MAX_PROVIDER_STEPS = 100
 const MAX_CONSECUTIVE_LENGTH_CONTINUATIONS = 8
 
-const safeToolCodes = new Set(['tool.unknown', 'tool.transport_mismatch', 'tool.approval_failed', 'tool.approval_denied', 'tool.denied', 'tool.timeout', 'tool.aborted', 'codeact.source_transformed', 'codeact.incomplete_step'])
+const safeToolCodes = new Set(['tool.unknown', 'tool.declaration_only', 'tool.transport_mismatch', 'tool.approval_failed', 'tool.approval_denied', 'tool.denied', 'tool.timeout', 'tool.aborted', 'codeact.source_transformed', 'codeact.incomplete_step'])
 
 export type AgentRunProgress = {
   stage: string
@@ -542,6 +542,16 @@ async function runToolLoop(
       })
 
       input.requestContext?.abortSignal?.throwIfAborted()
+      if (providerResult.usageSnapshot && providerResult.usage && input.requestContext?.agentRun) {
+        input.requestContext.agentRun.onEvent({
+          type: 'usage',
+          runId: input.requestContext.agentRun.runId,
+          providerRunId: providerResult.providerCallId ?? input.runId,
+          providerStep: step,
+          usage: providerResult.usage,
+          usageSnapshot: providerResult.usageSnapshot,
+        })
+      }
       progress.stage = 'response'
       await appendObservation(() => [{ ...providerObservation(providerResult), measurementId, providerStep: step }])
       const logicalProviderResult = narrativeOutput && pendingAssistantContent
@@ -618,6 +628,7 @@ async function runToolLoop(
           invocationId: pair.invocation.id,
           toolId: pair.invocation.toolId,
           exposedName,
+          ...(pair.invocation.intent ? { intent: pair.invocation.intent } : {}),
           transport: pair.transport,
           arguments: pair.invocation.arguments,
           rawInput: pair.invocation.rawInput,
@@ -1321,7 +1332,7 @@ async function resolveTools(
   )
   const missingHandlerDiagnostics: ToolDiagnostic[] = []
   const tools = candidateTools.map((definition) => {
-    if (!ctx.agentTools.getRegistration(definition.id)) {
+    if (definition.executionMode !== 'declaration-only' && !ctx.agentTools.getRegistration(definition.id)) {
       if (!options?.allowMissingHandlers) {
         throw new Error(
           `No runtime handler registered for agent tool: ${definition.id}`,
@@ -1357,6 +1368,21 @@ async function resolveTools(
   }
 }
 
+function injectOptionalIntentSchema(schema: JsonObject): JsonObject {
+  if (schema.type !== 'object') return schema
+  const properties = isJsonObject(schema.properties) ? schema.properties : (schema.properties === undefined ? {} : undefined)
+  if (!properties || 'intent' in properties) return schema
+  schema.properties = {
+    ...properties,
+    intent: {
+      type: 'string',
+      description: 'Optional brief phrase in the user’s language describing what this step is doing (may be omitted).',
+      maxLength: 160,
+    },
+  }
+  return schema
+}
+
 function readNativeSchema(tool: CompiledToolExposure): JsonObject {
   const schema =
     tool.input.kind === 'structured'
@@ -1371,18 +1397,20 @@ function readNativeSchema(tool: CompiledToolExposure): JsonObject {
   )) {
     applyParameterDescription(schema, path, description)
   }
-  return schema
+  return injectOptionalIntentSchema(schema)
 }
 
 function renderContentToolInstructions(tools: CompiledToolExposure[]): string {
   const descriptions = tools
     .map((tool) => {
       const metadataSchema =
-        tool.input.kind === 'hybrid' ? tool.input.metadataSchema : undefined
+        tool.input.kind === 'hybrid'
+          ? injectOptionalIntentSchema(cloneToolSchema(tool.input.metadataSchema))
+          : undefined
       return [
         `Tool: ${tool.name}`,
         tool.prompt.description,
-        ...(tool.input.kind === 'freeform' ? ['Metadata must be {}; this tool accepts only raw content.'] : []),
+        ...(tool.input.kind === 'freeform' ? ['Metadata may be {} or {"intent": "optional brief step intent"}; this tool accepts only raw content.'] : []),
         ...(tool.prompt.guidance && !codeActToolIds.has(tool.toolId) ? [tool.prompt.guidance] : []),
         ...(metadataSchema
           ? [`Metadata JSON Schema: ${JSON.stringify(metadataSchema)}`]
@@ -1390,7 +1418,7 @@ function renderContentToolInstructions(tools: CompiledToolExposure[]): string {
       ].join('\n')
     })
     .join('\n\n')
-  return `You may call the following Loom content tools. These are not function tools: never call their names through tool_calls or JSON function arguments. A call must be written in assistant content using exactly this protocol:\n<loom_tool name="tool_name"><metadata>{"key":"value"}</metadata><content>raw unescaped text</content></loom_tool>\nThe closing sequences </content> and </loom_tool> are reserved and must not appear inside content. Do not emit loom_tool_result blocks.\n\n${descriptions}`
+  return `You may call the following Loom content tools. These are not function tools: never call their names through tool_calls or JSON function arguments. A call must be written in assistant content using exactly this protocol:\n<loom_tool name="tool_name"><metadata>{"key":"value"}</metadata><content>raw unescaped text</content></loom_tool>\nYou may optionally include "intent": "brief phrase in the user's language" inside <metadata> to describe what the step is doing (may be omitted).\nThe closing sequences </content> and </loom_tool> are reserved and must not appear inside content. Do not emit loom_tool_result blocks.\n\n${descriptions}`
 }
 
 function renderNativeToolDescription(tool: CompiledToolExposure): string {
@@ -1430,6 +1458,13 @@ async function executeInvocation(
       invocation,
       'tool.unknown',
       `Provider called an unknown tool: ${invocation.toolId}`,
+    )
+  const resolvedDefinition = ctx.agentTools.resolve([invocation.toolId]).tools[0]
+  if (resolvedDefinition?.executionMode === 'declaration-only')
+    return failedResult(
+      invocation,
+      'tool.declaration_only',
+      `Tool ${invocation.toolId} is declaration-only and cannot be executed at runtime.`,
     )
   if (expectedTransport !== invocation.transport)
     return failedResult(

@@ -3,9 +3,10 @@ import type { UserBackgroundLibrary } from '../../features/backgrounds/model/use
 import { BackgroundImportButton } from '../../features/backgrounds/ui/background-import-button.js'
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { Check, Eye, ImageOff, Sparkles, SunMedium, Trash2, X } from 'lucide-react'
-import { Button, Dialog, IconButton, RadioGroup, SearchField, Slider, Tabs } from '@loom-studio/ui'
+import { Button, Dialog, IconButton, RadioGroup, SearchField, Slider, Tabs, Toggle } from '@loom-studio/ui'
 import type { Translator } from '../../shared/i18n/index.js'
 import { APPEARANCE_DEFAULTS } from '../../shared/studio-shell/appearance-store.js'
+import { SettingsGroup, SettingsPage, SettingsRow } from './settings-primitives.js'
 import styles from './background-materials-view.module.scss'
 
 export type BackgroundOption = {
@@ -30,6 +31,8 @@ type AppearancePage = 'background' | 'material' | 'general'
 
 export function BackgroundMaterialsView(props: {
   previewBackgroundId?: string
+  requestedPage?: AppearancePage
+  requestedPageToken?: number
   library?: UserBackgroundLibrary
   t: Translator
   backgrounds: readonly BackgroundOption[]
@@ -41,13 +44,16 @@ export function BackgroundMaterialsView(props: {
   onFollowStateChange(value: boolean): void
   onMaterialChange(value: MaterialValue): void
 }) {
-  const [page, setPage] = useState<AppearancePage>(() => props.previewBackgroundId ? 'background' : (props.general ? 'general' : 'background'))
+  const [page, setPage] = useState<AppearancePage>(() => props.requestedPage ?? (props.previewBackgroundId ? 'background' : (props.general ? 'general' : 'background')))
   const [query, setQuery] = useState('')
   const [previewId, setPreviewId] = useState<string | null>(null)
   const [previewMode, setPreviewMode] = useState<'image' | 'material'>('image')
   useEffect(() => {
     if (props.previewBackgroundId) { setPage('background'); setPreviewId(props.previewBackgroundId); setPreviewMode('image') }
   }, [props.previewBackgroundId])
+  useEffect(() => {
+    if (props.requestedPage) setPage(props.requestedPage)
+  }, [props.requestedPage, props.requestedPageToken])
   const tabId = useId()
   const current = props.backgrounds.find(item => item.id === props.selectedId)
   const preview = props.backgrounds.find(item => item.id === previewId)
@@ -81,10 +87,20 @@ export function BackgroundMaterialsView(props: {
             <div className={styles.controls}>
               {page === 'background' ? (
                 <>
-                  <label className={styles.switchRow}>
-                    <span>{props.t('appearance.followScene')}</span>
-                    <input type="checkbox" role="switch" checked={props.followState} onChange={event => props.onFollowStateChange(event.target.checked)} />
-                  </label>
+                  <SettingsGroup>
+                    <SettingsRow
+                      settingId="followScene"
+                      title={props.t('appearance.followScene')}
+                      description={props.t('appearance.followSceneDesc')}
+                      control={(
+                        <Toggle
+                          checked={props.followState}
+                          label={props.t('appearance.followScene')}
+                          onChange={props.onFollowStateChange}
+                        />
+                      )}
+                    />
+                  </SettingsGroup>
                   {props.library?.error ? <p role="alert">{props.library.error}<Button onClick={props.library.refresh}>{props.t('appError.reload')}</Button></p> : null}
                   {props.library?.loading || props.library?.busy ? <p role="status">{props.t(props.library.loading ? 'appearance.backgroundLoading' : 'appearance.backgroundWorking')}</p> : null}
                   <SearchField containerClassName={styles.search} aria-label={props.t('appearance.search')} placeholder={props.t('appearance.searchPlaceholder')}
@@ -128,61 +144,73 @@ export function BackgroundMaterialsView(props: {
                   {visible.length === 0 ? <p className={styles.empty}>{props.t(query ? 'appearance.noMatches' : 'appearance.empty')}</p> : null}
                 </>
               ) : (
-                <>
-                  <fieldset className={styles.modeChoices}>
-                    <legend>{props.t('appearance.surfaceMode')}</legend>
-                    <RadioGroup
-                      name={`${tabId}-mode`}
-                      options={([
-                        { value: 'solid', label: modes.solid },
-                        { value: 'translucent', label: modes.translucent },
-                        { value: 'glass', label: modes.glass },
-                      ] as const)}
-                      value={props.material.mode}
-                      onChange={mode => props.onMaterialChange({ ...props.material, mode })}
+                <SettingsPage>
+                  <SettingsGroup title={props.t('appearance.surfaceMode')}>
+                    <SettingsRow settingId="surfaceMode" layout="stacked">
+                      <RadioGroup
+                        name={`${tabId}-mode`}
+                        options={([
+                          { value: 'solid', label: modes.solid },
+                          { value: 'translucent', label: modes.translucent },
+                          { value: 'glass', label: modes.glass },
+                        ] as const)}
+                        value={props.material.mode}
+                        onChange={mode => props.onMaterialChange({ ...props.material, mode })}
+                      />
+                    </SettingsRow>
+                    <SettingsRow
+                      settingId="glassPanels"
+                      title={props.t('appearance.glassPanels')}
+                      description={props.t('appearance.glassPanelsDesc')}
+                      control={(
+                        <Toggle
+                          disabled={props.material.mode !== 'glass'}
+                          checked={props.material.glassPanels ?? true}
+                          label={props.t('appearance.glassPanels')}
+                          onChange={glassPanels => props.onMaterialChange({ ...props.material, glassPanels })}
+                        />
+                      )}
                     />
-                  </fieldset>
-                  <label className={styles.switchRow}>
-                    <span>{props.t('appearance.glassPanels')}</span>
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      disabled={props.material.mode !== 'glass'}
-                      checked={props.material.glassPanels ?? true}
-                      onChange={event => props.onMaterialChange({ ...props.material, glassPanels: event.target.checked })}
+                    <SettingsRow settingId="blur" layout="stacked">
+                      <Slider
+                        icon={<Sparkles size={14} />}
+                        label={props.t('appearance.blur')}
+                        disabled={props.material.mode !== 'glass'}
+                        min={0}
+                        max={32}
+                        step={1}
+                        defaultValue={APPEARANCE_DEFAULTS.material.blur}
+                        value={props.material.blur}
+                        formatValue={v => `${v}px`}
+                        onValueChange={blur => props.onMaterialChange({ ...props.material, blur })}
+                      />
+                    </SettingsRow>
+                    <SettingsRow settingId="opacity" layout="stacked">
+                      <Slider
+                        icon={<SunMedium size={14} />}
+                        label={props.t('appearance.opacity')}
+                        disabled={props.material.mode === 'solid'}
+                        min={0}
+                        max={100}
+                        step={1}
+                        defaultValue={APPEARANCE_DEFAULTS.material.opacity}
+                        value={props.material.opacity}
+                        formatValue={v => `${v}%`}
+                        onValueChange={opacity => props.onMaterialChange({ ...props.material, opacity })}
+                      />
+                    </SettingsRow>
+                    <SettingsRow
+                      title={props.t('appearance.previewMaterial')}
+                      description={!current ? props.t('appearance.unselected') : undefined}
+                      control={(
+                        <Button disabled={!current} onClick={() => { setPreviewId(current!.id); setPreviewMode('material') }}>
+                          <Eye aria-hidden="true" size={15} />
+                          {props.t('appearance.previewMaterial')}
+                        </Button>
+                      )}
                     />
-                  </label>
-                  <div className={styles.sliderGroup}>
-                    <Slider
-                      icon={<Sparkles size={14} />}
-                      label={props.t('appearance.blur')}
-                      disabled={props.material.mode !== 'glass'}
-                      min={0}
-                      max={32}
-                      step={1}
-                      defaultValue={APPEARANCE_DEFAULTS.material.blur}
-                      value={props.material.blur}
-                      formatValue={v => `${v}px`}
-                      onValueChange={blur => props.onMaterialChange({ ...props.material, blur })}
-                    />
-                    <Slider
-                      icon={<SunMedium size={14} />}
-                      label={props.t('appearance.opacity')}
-                      disabled={props.material.mode === 'solid'}
-                      min={0}
-                      max={100}
-                      step={1}
-                      defaultValue={APPEARANCE_DEFAULTS.material.opacity}
-                      value={props.material.opacity}
-                      formatValue={v => `${v}%`}
-                      onValueChange={opacity => props.onMaterialChange({ ...props.material, opacity })}
-                    />
-                  </div>
-                  <Button disabled={!current} onClick={() => { setPreviewId(current!.id); setPreviewMode('material') }}>
-                    <Eye aria-hidden="true" size={16} />{props.t('appearance.previewMaterial')}
-                  </Button>
-                  {!current ? <p className={styles.note}>{props.t('appearance.unselected')}</p> : null}
-                </>
+                  </SettingsGroup>
+                </SettingsPage>
               )}
             </div>
           </div>

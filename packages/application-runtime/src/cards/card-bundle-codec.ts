@@ -127,6 +127,11 @@ export function collectPromptInputs(input: {
     const body = effectiveEnabled && node.kind === 'entry' && typeof node.body === 'string'
       ? node.capabilities?.processorId ? node.body : renderVariableMacros(node.body, input.variables, { hostId: node.id, stage: 'source' })
       : undefined
+    const metadata = node.extra
+      ? (effectiveEnabled && !node.capabilities?.processorId
+          ? renderMessageComponentMacros(node.extra, input.variables, node.id)
+          : structuredClone(node.extra))
+      : undefined
     input.sourceNodes.push({
       id: node.id,
       evidence: { resourceId: input.resource?.id, version: input.resource?.version,
@@ -136,7 +141,7 @@ export function collectPromptInputs(input: {
       sourceId,
       parentId: input.parentId,
       displayName: node.label,
-      ...(node.extra ? { metadata: structuredClone(node.extra) } : {}),
+      ...(metadata ? { metadata } : {}),
       orderIndex: index + 1,
       kind: node.kind,
       enabled: effectiveEnabled,
@@ -185,6 +190,35 @@ export function collectPromptInputs(input: {
       })
     }
   }
+}
+
+function renderMessageComponentMacros(
+  extra: JsonObject,
+  variables: VariableRenderContext,
+  hostId: string,
+): JsonObject {
+  const cloned = structuredClone(extra)
+  const rawComponents = cloned.components
+  if (!Array.isArray(rawComponents)) return cloned
+  const renderLeaf = (value: JsonValue): JsonValue => {
+    if (typeof value === 'string') {
+      return renderVariableMacros(value, variables, { hostId, stage: 'source' })
+    }
+    if (Array.isArray(value)) return value.map(renderLeaf)
+    if (value && typeof value === 'object') {
+      const next: JsonObject = {}
+      for (const [k, v] of Object.entries(value)) next[k] = renderLeaf(v)
+      return next
+    }
+    return value
+  }
+  cloned.components = rawComponents.map(entry => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry
+    const rec = entry as JsonObject
+    if (!rec.data || typeof rec.data !== 'object' || Array.isArray(rec.data)) return rec
+    return { ...rec, data: renderLeaf(rec.data) }
+  })
+  return cloned
 }
 
 function readSourceKind(category: PromptResourceNode['category']): PromptContribution['sourceRef']['kind'] | undefined {

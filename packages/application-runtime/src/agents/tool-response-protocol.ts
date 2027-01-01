@@ -30,10 +30,14 @@ export async function decodeToolResponse<T extends ResponseTool>({
     const validationError = providerResult.toolCallErrors?.[call.id] ?? parsed.error
     const recordedCall = parsed.replayArguments === call.function.arguments ? call
       : { ...call, function: { ...call.function, arguments: parsed.replayArguments } }
+    const extracted = !validationError && parsed.arguments && !toolDeclaresOwnIntent(resolved?.definition)
+      ? extractToolIntent(parsed.arguments)
+      : { arguments: parsed.arguments }
     const invocation: ToolInvocation = {
       id: createInvocationId(),
       toolId: resolved?.definition.id ?? `unresolved/${call.function.name}`,
-      arguments: parsed.arguments,
+      ...(extracted.intent ? { intent: extracted.intent } : {}),
+      arguments: extracted.arguments,
       ...(validationError ? { rawInput: call.function.arguments } : {}),
       transport: 'native-function',
       ...(providerResult.providerCallId
@@ -62,13 +66,18 @@ export async function decodeToolResponse<T extends ResponseTool>({
     )
   const contentInvocationPairs = contentScan.invocations.map((parsed) => {
     const resolved = byExposedName.get(parsed.name)
+    const extracted = !toolDeclaresOwnIntent(resolved?.definition)
+      ? extractToolIntent(parsed.metadata)
+      : { arguments: parsed.metadata }
+    const restMetadata = extracted.arguments ?? {}
     const invocation: ToolInvocation = {
       id: createInvocationId(),
       toolId: resolved?.definition.id ?? `unresolved/${parsed.name}`,
+      ...(extracted.intent ? { intent: extracted.intent } : {}),
       // The content envelope requires metadata even when a freeform tool has no arguments.
-      arguments: resolved?.definition.input.kind === 'freeform' && Object.keys(parsed.metadata).length === 0
+      arguments: resolved?.definition.input.kind === 'freeform' && Object.keys(restMetadata).length === 0
         ? undefined
-        : parsed.metadata,
+        : restMetadata,
       rawInput: parsed.content,
       transport: 'content',
       ...(providerResult.providerCallId
@@ -163,4 +172,30 @@ function parseToolArguments(value: string, toolName: string): {
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
     return { error, replayArguments: value }
   return { arguments: parsed as Record<string, import('@loom-studio/shared').JsonValue>, replayArguments: value }
+}
+
+const MAX_TOOL_INTENT_LENGTH = 160
+
+function toolDeclaresOwnIntent(definition?: Pick<ToolDefinition, 'input'>): boolean {
+  if (!definition || definition.input.kind === 'freeform') return false
+  const schema = definition.input.kind === 'structured'
+    ? definition.input.schema
+    : definition.input.metadataSchema
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return false
+  const properties = (schema as Record<string, unknown>).properties
+  return Boolean(properties && typeof properties === 'object' && !Array.isArray(properties) && 'intent' in properties)
+}
+
+function extractToolIntent(
+  rawArguments?: ToolInvocation['arguments'],
+): { intent?: string; arguments?: ToolInvocation['arguments'] } {
+  if (!rawArguments || !('intent' in rawArguments)) return { arguments: rawArguments }
+  const { intent: rawIntent, ...rest } = rawArguments
+  const normalized = typeof rawIntent === 'string'
+    ? rawIntent.replace(/\s+/g, ' ').trim().slice(0, MAX_TOOL_INTENT_LENGTH)
+    : ''
+  return {
+    ...(normalized ? { intent: normalized } : {}),
+    arguments: rest,
+  }
 }

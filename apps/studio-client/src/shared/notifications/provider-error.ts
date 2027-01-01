@@ -19,7 +19,82 @@ function parseJsonSafe(input: string): Record<string, unknown> | undefined {
   return undefined
 }
 
+function readStructuredGatewayError(error: unknown): {
+  code?: string
+  statusCode?: number
+  providerCode?: string
+  detail?: string
+} | undefined {
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth += 1) {
+    if ('gatewayError' in current) {
+      const candidate = (current as { gatewayError?: unknown }).gatewayError
+      if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+        const record = candidate as Record<string, unknown>
+        if (typeof record.code === 'string') {
+          return {
+            code: record.code,
+            ...(typeof record.statusCode === 'number' ? { statusCode: record.statusCode } : {}),
+            ...(typeof record.providerCode === 'string' ? { providerCode: record.providerCode } : {}),
+            ...(typeof record.detail === 'string' ? { detail: record.detail } : {}),
+          }
+        }
+      }
+    }
+    current = 'cause' in current ? (current as { cause?: unknown }).cause : undefined
+  }
+  return undefined
+}
+
+const GATEWAY_CODE_TO_MESSAGE_KEY: Record<string, string> = {
+  auth_invalid: 'notify.provider.authInvalid',
+  quota_exceeded: 'notify.provider.quotaExceeded',
+  rate_limited: 'notify.provider.rateLimited',
+  context_overflow: 'notify.provider.contextOverflow',
+  content_blocked: 'notify.provider.badRequest',
+  protocol_mismatch: 'notify.provider.badRequest',
+  timeout: 'notify.provider.networkTimeout',
+  network_error: 'notify.provider.networkError',
+}
+
 export function parseProviderError(error: unknown): ParsedProviderError {
+  const structured = readStructuredGatewayError(error)
+  if (structured?.code && structured.code !== 'unknown') {
+    const base = {
+      ...(structured.detail ? { detail: structured.detail } : {}),
+      ...(structured.statusCode !== undefined ? { statusCode: structured.statusCode } : {}),
+    }
+    if (structured.code === 'auth_invalid' && structured.statusCode === 403) {
+      return { messageKey: 'notify.provider.forbidden', ...base }
+    }
+    if (structured.code === 'protocol_mismatch' && structured.statusCode === 404) {
+      return { messageKey: 'notify.provider.modelNotFound', ...base }
+    }
+    if (structured.code === 'upstream_unavailable') {
+      if (structured.statusCode === 503) {
+        return { messageKey: 'notify.provider.upstreamOverloaded', ...base }
+      }
+      return {
+        messageKey: 'notify.provider.upstreamFailed',
+        params: { status: structured.statusCode ?? 500 },
+        ...base,
+      }
+    }
+    if (structured.code === 'network_error') {
+      const pCode = structured.providerCode ?? ''
+      if (pCode === 'ENOTFOUND' || pCode === 'EAI_AGAIN') {
+        return { messageKey: 'notify.provider.networkDns', ...base }
+      }
+      if (pCode.startsWith('CERT_') || pCode === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE') {
+        return { messageKey: 'notify.provider.networkTls', ...base }
+      }
+    }
+    const mappedKey = GATEWAY_CODE_TO_MESSAGE_KEY[structured.code]
+    if (mappedKey) {
+      return { messageKey: mappedKey, ...base }
+    }
+  }
+
   let statusCode: number | undefined
   const errorName = error instanceof Error ? error.name : ''
   const rawMessage = error instanceof Error ? error.message : String(error)

@@ -13,11 +13,39 @@ import { describe, expect, it } from 'vitest'
 describe('state definitions', () => {
   it('rejects unsupported schema constraints instead of silently ignoring them', () => {
     expect(() => validateStateDefinitionDraft({ kind: 'timeline-template', templateVersion: 1,
-      schema: { type: 'object', properties: { name: { type: 'string', pattern: '^safe$' } } }, initial: { name: 'unsafe' },
-    })).toThrow()
+      schema: { type: 'object', properties: { name: { type: 'string', format: 'email' } } }, initial: { name: 'unsafe' },
+    })).toThrowError(expect.objectContaining({ code: 'state.schema_unsupported' }))
     expect(() => validateStateDefinitionDraft({ kind: 'timeline-template', templateVersion: 1,
       schema: { type: 'object', properties: { name: { type: 'string', 'x-editor': 'text' } } }, initial: { name: 'value' },
     })).not.toThrow()
+  })
+
+  it('validates string pattern constraints and rejects invalid regex definitions', () => {
+    const draft = {
+      kind: 'timeline-template' as const,
+      templateVersion: 1,
+      schema: {
+        type: 'object',
+        properties: {
+          code: { type: 'string', pattern: '^[0-9]{1,3}$', description: 'Numeric code stored as string' },
+        },
+        required: ['code'],
+      },
+      initial: { code: '42' },
+    }
+    expect(() => validateStateDefinitionDraft(draft)).not.toThrow()
+    expect(() => validateStateValue({ code: '100' }, draft.schema)).not.toThrow()
+    expect(() => validateStateValue({ code: 'abc' }, draft.schema)).toThrowError(
+      expect.objectContaining({ code: 'state.schema_pattern' }),
+    )
+    expect(() => validateStateDefinitionDraft({
+      ...draft,
+      schema: { type: 'object', properties: { code: { type: 'string', pattern: '[unclosed' } } },
+    })).toThrowError(expect.objectContaining({ code: 'state.schema_invalid' }))
+    expect(() => validateStateDefinitionDraft({
+      ...draft,
+      schema: { type: 'object', properties: { code: { type: 'string', pattern: 123 as unknown as string } } },
+    })).toThrowError(expect.objectContaining({ code: 'state.schema_invalid' }))
   })
   it('materializes timeline bindings from template defaults and card overrides', () => {
     const result = materializeTimelineState({

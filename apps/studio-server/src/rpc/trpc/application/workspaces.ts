@@ -13,6 +13,7 @@ import {
   listLoreMountsInputSchema,
   loreMountSourceSchema,
   replaceLoreMountsInputSchema,
+  type JsonObject,
   type JsonValue,
 } from '@loom-studio/shared'
 import {
@@ -115,10 +116,10 @@ export const workspacesProcedures = {
       assetId: readString(params, 'assetId'),
       body: readOptionalString(params, 'body'),
       capabilities: readOptionalPromptCapabilities(params, 'capabilities'),
+      extra: readOptionalExtra(params, 'extra'),
       label: readOptionalString(params, 'label'),
       meta: readOptionalString(params, 'meta'),
       enabled: readOptionalBoolean(params, 'enabled'),
-
     }
   })).mutation(({ ctx, input }) => ctx.runtime.updatePromptResourceAsset(input, ctx.request)),
   'updatePromptResourceAssets': procedure.input(jsonInput((params: JsonValue | undefined): Parameters<ApplicationRuntime['updatePromptResourceAssets']>[0] => {
@@ -175,6 +176,11 @@ function readPromptResourceNode(params: JsonValue | undefined, key: string): Pro
   return readPromptResourceNodeValue(params[key], key)
 }
 
+function readOptionalExtra(params: JsonValue | undefined, key: string): JsonObject | null | undefined {
+  if (isRecord(params) && params[key] === null) return null
+  return readOptionalObject(params, key)
+}
+
 function readPromptAssetPatches(params: JsonValue | undefined, key: string): PromptAssetPatch[] {
   if (!isRecord(params) || !Array.isArray(params[key])) throw new Error(`Expected prompt asset patches param: ${key}`)
   return params[key].map((value, index) => {
@@ -185,6 +191,7 @@ function readPromptAssetPatches(params: JsonValue | undefined, key: string): Pro
       body: readOptionalString(value, 'body'),
       capabilities: readOptionalPromptCapabilities(value, 'capabilities'),
       enabled: readOptionalBoolean(value, 'enabled'),
+      extra: readOptionalExtra(value, 'extra'),
       label: readOptionalString(value, 'label'),
       meta: readOptionalString(value, 'meta'),
     }
@@ -205,6 +212,7 @@ function readPromptResourceNodeValue(value: JsonValue | undefined, key: string):
     meta: typeof value.meta === 'string' ? value.meta : undefined,
     enabled: typeof value.enabled === 'boolean' ? value.enabled : undefined,
     capabilities: readPromptCapabilitiesValue(value.capabilities, `${key}.capabilities`),
+    extra: readOptionalObject(value, 'extra'),
     children: Array.isArray(value.children)
       ? value.children.map((child, index) => readPromptResourceNodeValue(child, `${key}.children[${index}]`))
       : undefined,

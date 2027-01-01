@@ -73,6 +73,8 @@ export type AiGatewayInvokeInput = {
 export type AiGatewayRegisteredInvokeInput = {
   /** Host-only standard usage observation; receives no credentials or response body. */
   onUsage?: (usage: TokenUsage) => void
+  /** Host-only progress observation for long-running capabilities (e.g., image/audio/video). */
+  onProgress?: (progress: JsonValue) => void
   /** Host-only observation after validation/defaults; never receives credentials. */
   onPrepared?: (evidence: { readonly providerCallId: string; readonly input: Readonly<JsonValue>; readonly profileConfig: Readonly<JsonObject> }) => void
   providerId: string
@@ -102,6 +104,8 @@ export type AiGatewayCapabilityHandler = (input: {
    * nonnegative safe integers; absent usage stays unknown. Output is unchanged.
    */
   reportUsage?: (usage: TokenUsage) => void
+  /** Optional progress reporter for long-running capabilities (emits `progress` event on runs). */
+  reportProgress?: (progress: JsonValue) => void
   providerCallId: string
   accountConfig: JsonObject
   credential: Record<string, string>
@@ -222,8 +226,12 @@ export function createAiGatewayCapabilityRegistry(): AiGatewayCapabilityRegistry
           try { input.onUsage?.(next) } catch { /* Host statistics cannot affect provider execution. */ }
         }
       }
+      const reportProgress = (progress: JsonValue) => {
+        try { input.onProgress?.(structuredClone(progress)) } catch { /* Progress observation cannot affect provider execution. */ }
+      }
       const output = await handler({
         reportUsage,
+        reportProgress,
         providerCallId,
         accountConfig: structuredClone(accountConfig),
         credential: structuredClone(credential),

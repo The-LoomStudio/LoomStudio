@@ -95,11 +95,22 @@ function WorkbenchContent({ records, directoryHeader, toolbar, selectedRecordId,
     <div className={styles.records}>
       {visible.map(record => {
         const effectiveModel = record.modelId || (record.kind === 'api' ? record.title : record.steps.find(s => s.model)?.model)
-        const stepCountText = record.stepCount === undefined ? (onSelectRecord ? '' : t('observation.stepCount', { count: record.steps.length })) : t('observation.stepCount', { count: record.stepCount })
+        const requestCount = record.requestCount ?? (record.kind === 'run' && record.steps.length > 0 ? record.steps.filter(s => s.kind === 'request').length : undefined)
+        const countBadgeText = record.kind === 'run' && requestCount && requestCount > 0
+          ? t('observation.requestCount', { count: requestCount })
+          : record.stepCount && record.stepCount > 0
+            ? t('observation.stepCount', { count: record.stepCount })
+            : (!onSelectRecord && record.steps.length > 0 ? t('observation.stepCount', { count: record.steps.length }) : '')
         const modelBrand = effectiveModel ? resolveModelBrand(effectiveModel) : null
         return (
           <button type="button" key={record.id} className={styles.record} aria-current={selected?.id === record.id ? 'true' : undefined} onClick={() => { setSelectedId(record.id); onSelectRecord?.(record.id); setDetailOpen(true) }}>
-            <span className={styles.recordMeta}><span>{kindNames[record.kind]}</span><time>{record.time}</time></span>
+            <span className={styles.recordMeta}>
+              <span className={styles.recordKindGroup}>
+                <span>{kindNames[record.kind]}</span>
+                {countBadgeText && <span className={styles.recordStepCount}>· {countBadgeText}</span>}
+              </span>
+              <time>{record.time}</time>
+            </span>
             <LogOrigin source={record.source} title={record.title} modelId={effectiveModel} />
             <span className={styles.recordMeta}>
               <span className={styles.recordModelInfo}>
@@ -109,9 +120,11 @@ function WorkbenchContent({ records, directoryHeader, toolbar, selectedRecordId,
                     <span className={styles.recordModelName}>{effectiveModel}</span>
                   </span>
                 )}
-                {stepCountText && <span className={styles.recordStepCount}>{stepCountText}</span>}
               </span>
-              <Status status={record.status} />
+              <span className={styles.recordStatusGroup}>
+                {record.duration && <span className={styles.recordDuration}>{record.duration}</span>}
+                <Status status={record.status} />
+              </span>
             </span>
           </button>
         )
@@ -156,13 +169,27 @@ function RecordView({ record, onSelectStep, stepNotice }: { record: ObservationR
   }
   const step = record.steps.find(item => item.id === stepId) ?? record.steps.find(item => item.kind === 'request') ?? record.steps[0]
   const stepIndex = record.steps.findIndex(item => item.id === step?.id)
+  const requestCount = record.requestCount ?? (record.kind === 'run' ? record.steps.filter(item => item.kind === 'request').length : undefined)
+  const headingMetaParts = [
+    kindNames[record.kind],
+    ...(record.kind === 'run' && requestCount && requestCount > 0 ? [t('observation.requestCount', { count: requestCount })] : []),
+    ...(record.duration ? [t('observation.totalDuration', { duration: record.duration })] : []),
+  ]
   function selectStep(id: string) { setStepId(id); setSourceId(undefined) }
   useEffect(() => { if (step) onSelectStep?.(step.id) }, [step?.id, onSelectStep])
   useEffect(() => { if (step && !stepId) setStepId(step.id) }, [step?.id, stepId])
   useEffect(() => { if (scroller.current) scroller.current.scrollTop = 0 }, [step?.id, view])
   return <section data-loom-mobile-tab-scope="" ref={scroller} className={styles.detail} aria-label={record.title}>
     <div className={styles.recordHeading}>
-      <h2><LogOrigin source={record.source} title={record.title} modelId={record.modelId ?? step?.model} metadata={<span className={styles.eyebrow}>{kindNames[record.kind]} · <time>{record.time}</time></span>} /><Status status={record.status} /><IconButton data-testid="copy-debug-run-id" title={copiedKey === 'run' ? t('observation.copied') : `${t('observation.copy')} runId (${record.id})`} aria-label={`${t('observation.copy')} runId`} onClick={() => { void copyDebugId('run', record.id) }}>{copiedKey === 'run' ? <Check size={15} /> : <Copy size={15} />}</IconButton>{timelineId && <Button size="small" data-testid="copy-debug-timeline-id" title={copiedKey === 'timeline' ? t('observation.copied') : `${t('observation.copy')} timelineId (${timelineId})`} aria-label={`${t('observation.copy')} timelineId`} onClick={() => { void copyDebugId('timeline', timelineId) }}>{copiedKey === 'timeline' ? <Check size={13} /> : <Copy size={13} />}timelineId</Button>}<IconButton aria-label={t('observation.identifiers')} onClick={() => setInfoOpen(true)}><Info size={16} /></IconButton></h2>
+      <h2>
+        <LogOrigin source={record.source} title={record.title} modelId={record.modelId ?? step?.model} metadata={<span className={styles.eyebrow}>{headingMetaParts.join(' · ')} · <time>{record.time}</time></span>} />
+        <span className={styles.recordHeadingActions}>
+          <Status status={record.status} />
+          <IconButton data-testid="copy-debug-run-id" title={copiedKey === 'run' ? t('observation.copied') : `${t('observation.copy')} runId (${record.id})`} aria-label={`${t('observation.copy')} runId`} onClick={() => { void copyDebugId('run', record.id) }}>{copiedKey === 'run' ? <Check size={15} /> : <Copy size={15} />}</IconButton>
+          {timelineId && <Button size="small" variant="ghost" data-testid="copy-debug-timeline-id" title={copiedKey === 'timeline' ? t('observation.copied') : `${t('observation.copy')} timelineId (${timelineId})`} aria-label={`${t('observation.copy')} timelineId`} onClick={() => { void copyDebugId('timeline', timelineId) }}>{copiedKey === 'timeline' ? <Check size={13} /> : <Copy size={13} />}timelineId</Button>}
+          <IconButton aria-label={t('observation.identifiers')} onClick={() => setInfoOpen(true)}><Info size={16} /></IconButton>
+        </span>
+      </h2>
       <Dialog closeLabel={defaultDialogT('common.close')} className={styles.identityDialog} open={infoOpen} title={t('observation.identifiers')} onClose={() => setInfoOpen(false)} closeOnBackdrop>
         <div className={styles.identitySections}>
           <section className={styles.identitySection}><h3>{t('observation.runInfo')}</h3><p>{kindNames[record.kind]} · {record.time} · {record.origin}</p></section>

@@ -5,7 +5,7 @@ import { MessageAttachments } from '../../attachments/message-attachments.js'
 import { ConversationMessageAction, ConversationMessageChrome } from '../../../shared/ui/conversation-message-chrome/conversation-message-chrome.js'
 import { useCopyFeedback } from '../../../shared/hooks/use-copy-feedback.js'
 import type { NarrativeSessionExecution } from '../model/narrative-execution-view.js'
-import { useLayoutEffect, useRef, useState, type SetStateAction } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from 'react'
 import { safeLocalStorage } from '../../../shared/browser/safe-local-storage.js'
 import { Button, IconButton } from '@loom-studio/ui'
 import { ArrowUp, CornerDownRight, Check, Copy, Pencil, RotateCcw } from 'lucide-react'
@@ -51,7 +51,7 @@ export function useCommunicationExpansion(_mode: 'roleplay' | 'discussion', keys
 }
 
 /** Candidate-bound communication stays in the reading flow beneath its prose. */
-export function NarrativeCommunication({ rendererHost, agentSessionId, displayProjection, candidate, connecting, round, selected, onReply, onInspect, followWork, onRetryInput, onReviseInput, editRunning, onContinue, activeRunId, actionsDisabled, onSend }: {
+export function NarrativeCommunication({ rendererHost, agentSessionId, displayProjection, candidate, connecting, round, selected, onReply, onInspect, followWork, onRetryInput, onReviseInput, editRunning, onContinue, activeRunId, actionsDisabled, onSend, draftKey }: {
   rendererHost?: ClientRendererHost
   agentSessionId?: string
   displayProjection?: DisplayProjection
@@ -70,6 +70,7 @@ export function NarrativeCommunication({ rendererHost, agentSessionId, displayPr
   editRunning?: boolean
   activeRunId?: string
   actionsDisabled?: boolean
+  draftKey?: string
 }) {
   return <section className={styles.thread} data-communication-current={!!onReply} aria-label={round ? translate('narrative.communication.roundAria', { round, candidate: selected === undefined ? '' : translate('narrative.communication.candidate', { index: selected + 1 }) }) : translate('narrative.communication.preparationAria')}>
     <div className={styles.messages}>
@@ -81,29 +82,108 @@ export function NarrativeCommunication({ rendererHost, agentSessionId, displayPr
           disabled={actionsDisabled} onReviseInput={onReviseInput} editRunning={editRunning} onRetryInput={onRetryInput} onContinue={execution.runId === activeRunId ? onContinue : undefined} />)}
       {communicationMessageCount(candidate) === 0 && candidate.execution.steps.length === 0 && <p className={styles.empty}>{translate('narrative.communication.empty')}</p>}
     </div>
-    {onSend && <CommunicationInput onSend={onSend} disabled={actionsDisabled} />}
+    {onSend && <CommunicationInput onSend={onSend} disabled={actionsDisabled} draftKey={draftKey} />}
   </section>
 }
 
-function CommunicationInput({ onSend, disabled }: { onSend(content: string): Promise<boolean>; disabled?: boolean }) {
-  const [value, setValue] = useState('')
+function CommunicationInput({ onSend, disabled, draftKey }: { onSend(content: string): Promise<boolean>; disabled?: boolean; draftKey?: string }) {
+  const [value, setValue] = useState(() => (draftKey ? safeLocalStorage.getItem(draftKey) ?? '' : ''))
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string>()
   const pending = useRef(false)
+  const draftKeyRef = useRef(draftKey)
+  draftKeyRef.current = draftKey
+  const valueRef = useRef(value)
+  valueRef.current = value
+  const pendingPersistRef = useRef<{ key: string; value: string; timer: ReturnType<typeof setTimeout> } | undefined>(undefined)
+
+  function flushPendingPersist() {
+    const queued = pendingPersistRef.current
+    if (!queued) return
+    clearTimeout(queued.timer)
+    pendingPersistRef.current = undefined
+    if (queued.value) safeLocalStorage.setItem(queued.key, queued.value)
+    else safeLocalStorage.removeItem(queued.key)
+  }
+
+  function persistDraft(key: string | undefined, next: string, immediate = false) {
+    if (!key) return
+    const queued = pendingPersistRef.current
+    if (queued && queued.key !== key) flushPendingPersist()
+    else if (queued) {
+      clearTimeout(queued.timer)
+      pendingPersistRef.current = undefined
+    }
+    if (immediate || !next) {
+      if (next) safeLocalStorage.setItem(key, next)
+      else safeLocalStorage.removeItem(key)
+      return
+    }
+    pendingPersistRef.current = {
+      key,
+      value: next,
+      timer: setTimeout(() => {
+        if (pendingPersistRef.current?.key !== key) return
+        pendingPersistRef.current = undefined
+        safeLocalStorage.setItem(key, next)
+      }, 300),
+    }
+  }
+
+  useEffect(() => {
+    const onBeforeUnload = () => { flushPendingPersist() }
+    if (typeof window !== 'undefined') window.addEventListener('beforeunload', onBeforeUnload)
+    return () => {
+      if (typeof window !== 'undefined') window.removeEventListener('beforeunload', onBeforeUnload)
+      flushPendingPersist()
+    }
+  }, [])
+
+  const previousDraftKeyRef = useRef(draftKey)
+  useEffect(() => {
+    if (previousDraftKeyRef.current === draftKey) return
+    flushPendingPersist()
+    previousDraftKeyRef.current = draftKey
+    const restored = draftKey ? safeLocalStorage.getItem(draftKey) ?? '' : ''
+    valueRef.current = restored
+    setValue(restored)
+  }, [draftKey])
+
   async function send() {
-    if (pending.current || disabled || !value.trim()) return
+    const submittedValue = valueRef.current
+    const submittedKey = draftKeyRef.current
+    if (pending.current || disabled || !submittedValue.trim()) return
     pending.current = true
     setSending(true)
     setError(undefined)
     try {
-      if (await onSend(value.trim())) setValue('')
+      if (await onSend(submittedValue.trim())) {
+        if (submittedKey) {
+          if (pendingPersistRef.current?.key === submittedKey) {
+            clearTimeout(pendingPersistRef.current.timer)
+            pendingPersistRef.current = undefined
+          }
+          if (draftKeyRef.current !== submittedKey || valueRef.current === submittedValue) {
+            safeLocalStorage.removeItem(submittedKey)
+          }
+        }
+        if (draftKeyRef.current === submittedKey && valueRef.current === submittedValue) {
+          valueRef.current = ''
+          setValue('')
+        }
+      }
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) }
     finally { pending.current = false; setSending(false) }
   }
   return <form className={styles.inlineReply} onSubmit={event => { event.preventDefault(); void send() }}>
     <CornerDownRight aria-hidden="true" />
     <textarea aria-label={translate('narrative.communication.continueAria')} placeholder={translate('narrative.communication.continuePlaceholder')} rows={1} value={value} disabled={sending}
-      onChange={event => setValue(event.target.value)} onKeyDown={event => {
+      onChange={event => {
+        const next = event.target.value
+        valueRef.current = next
+        setValue(next)
+        persistDraft(draftKeyRef.current, next)
+      }} onKeyDown={event => {
         if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send() }
       }} />
     <IconButton type="submit" aria-label={translate('narrative.communication.send')} title={translate('narrative.communication.send')} disabled={disabled || sending || !value.trim()}><ArrowUp aria-hidden="true" /></IconButton>
@@ -176,7 +256,7 @@ function CommunicationExchange({ rendererHost, agentSessionId, displayProjection
     </div>}
     <div className={styles.assistant} data-communication-role="assistant"><NarrativeExecutionFlow rendererHost={rendererHost} agentSessionId={agentSessionId} displayProjection={displayProjection} execution={execution} connecting={connecting} reading={false} followWork={followWork} onInspect={onInspect} actions={<>
       {execution.resumable && onContinue && <Button size="small" disabled={busy || disabled} onClick={() => { void retry('', true) }}>{translate('narrative.communication.continue')}</Button>}
-      {canEdit && execution.interjectionStatus !== 'pending' && onRetryInput && <ConversationMessageAction label={translate('narrative.communication.retry')} disabled={busy || disabled} onClick={() => { void retry(execution.input!) }}><RotateCcw /></ConversationMessageAction>}
+      {canEdit && execution.state !== 'running' && !connecting && execution.interjectionStatus !== 'pending' && onRetryInput && <ConversationMessageAction label={translate('narrative.communication.retry')} disabled={busy || disabled} onClick={() => { void retry(execution.input!) }}><RotateCcw /></ConversationMessageAction>}
     </>} /></div>
     {error && <p role="alert">{error}</p>}
   </div>

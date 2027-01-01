@@ -100,10 +100,17 @@ export type DebugAnomaly = {
   targetId?: string
 }
 
+export type DebugStreamToolCall = {
+  id: string
+  name: string
+  arguments: string
+}
+
 export type DebugStreamMessage = {
   index: number
   role: string
   text: string
+  toolCalls?: DebugStreamToolCall[]
   sourceLabels: string[]
   sourceIds: string[]
   spans: VariableRenderSpan[]
@@ -153,6 +160,7 @@ export type ProjectDebugPreviewInput = {
     definition?: { name?: string; description?: string; parameters?: unknown }
   }> | null
   macroInspection?: MacroInspection | null
+  promptBuildDiagnostics?: readonly unknown[] | null
   activePresetId?: string | null
 }
 
@@ -1022,14 +1030,27 @@ export function projectDebugPreview(input: ProjectDebugPreviewInput): DebugPrevi
       lastEnd = span.end
     }
 
+    const rawToolCalls = msg.role === 'assistant' && Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0
+      ? msg.tool_calls.map(tc => ({
+        id: tc.id,
+        name: tc.function.name,
+        arguments: tc.function.arguments,
+      }))
+      : undefined
+
     const estimatedTokens = typeof messageTokens[index] === 'number'
       ? messageTokens[index]
-      : estimateTextTokens(text)
+      : estimateTextTokens(
+        rawToolCalls
+          ? `${text}\n${rawToolCalls.map(tc => `${tc.name} ${tc.arguments}`).join('\n')}`
+          : text,
+      )
 
     return {
       index,
       role: msg.role,
       text,
+      ...(rawToolCalls ? { toolCalls: rawToolCalls } : {}),
       sourceLabels: matchedSources.map(s => s.label),
       sourceIds: matchedSources.map(s => s.id),
       spans: msgSpans,
@@ -1072,14 +1093,25 @@ export function projectDebugPreview(input: ProjectDebugPreviewInput): DebugPrevi
   )
   const totalTokens = tokenSegments.reduce((sum, seg) => sum + seg.tokens, 0)
 
-  // 5. Macro references & anomalies aggregation
+  // 5. Macro references & anomalies aggregation (merge build + promptBuildTrace diagnostics, deduplicated)
+  const mergedDiagnostics: unknown[] = []
+  const seenDiagnosticKeys = new Set<string>()
+  for (const diag of [...(build?.diagnostics ?? []), ...(input.promptBuildDiagnostics ?? [])]) {
+    if (diag && typeof diag === 'object') {
+      const rec = diag as Record<string, unknown>
+      const key = `${typeof rec.code === 'string' ? rec.code : ''}:${typeof rec.message === 'string' ? rec.message : JSON.stringify(diag)}`
+      if (seenDiagnosticKeys.has(key)) continue
+      seenDiagnosticKeys.add(key)
+    }
+    mergedDiagnostics.push(diag)
+  }
   const { macroRefs, anomalies } = aggregateMacrosAndAnomalies({
     variables,
     variableSpans,
     sources,
     activeNodesById,
     macroInspection,
-    rawDiagnostics: build?.diagnostics ?? [],
+    rawDiagnostics: mergedDiagnostics,
     budgetTrimmedItems: missedMap.budget_trimmed,
   })
 

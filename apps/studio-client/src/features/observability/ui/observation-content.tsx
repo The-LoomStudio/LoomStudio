@@ -14,31 +14,113 @@ function parseArguments(value: unknown): unknown {
   try { return JSON.parse(value) } catch { return value }
 }
 
+function unwrapToolEnvelope(value: unknown): unknown {
+  let current = value
+  for (let depth = 0; depth < 3; depth += 1) {
+    const obj = evidenceObject(current)
+    if (!obj || obj.error !== undefined) break
+    const keys = Object.keys(obj)
+    if (obj.type === 'json' && 'value' in obj && keys.length <= 2) {
+      current = parseArguments(obj.value)
+      continue
+    }
+    if (obj.type === 'text' && typeof obj.value === 'string' && keys.length <= 2) {
+      current = parseArguments(obj.value)
+      continue
+    }
+    break
+  }
+  return current
+}
+
+function isCompactScalar(value: unknown): boolean {
+  if (value === null || typeof value === 'boolean' || typeof value === 'number') return true
+  if (typeof value === 'string') return !value.includes('\n') && value.length <= 120
+  return false
+}
+
+function isFlatScalarObject(value: unknown): value is Record<string, unknown> {
+  const obj = evidenceObject(value)
+  if (!obj) return false
+  const entries = Object.entries(obj)
+  return entries.length > 0 && entries.length <= 8 && entries.every(([, item]) => isCompactScalar(item))
+}
+
+function formatCompactScalar(value: unknown): string {
+  if (value === null) return 'null'
+  if (typeof value === 'string') return value
+  return String(value)
+}
+
+function StructuredJsonBlock({ value, t }: { value: unknown; t: Translator }) {
+  const [expanded, setExpanded] = useState(false)
+  const formatted = JSON.stringify(value, null, 2) ?? String(value)
+  const lineCount = formatted.split('\n').length
+  const isLong = lineCount > 14 || formatted.length > 900
+  return (
+    <div className={styles.structuredJsonWrap}>
+      <div className={`${markdownStyles.content} ${styles.codeReader} ${isLong && !expanded ? styles.structuredJsonClamped : ''}`}>
+        <MarkdownCodeBlock
+          code={formatted}
+          language="json"
+          labels={{
+            copy: t('observation.copy'),
+            copied: t('observation.copied'),
+            copyFailed: t('observation.copyFailed'),
+            enableWrap: t('markdown.code.enableWrap'),
+            disableWrap: t('markdown.code.disableWrap'),
+          }}
+        />
+      </div>
+      {isLong ? (
+        <button
+          type="button"
+          className={styles.textButton}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(prev => !prev)}
+        >
+          {expanded ? t('observation.collapseText') : `${t('observation.expandText')}（${lineCount} 行）`}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 export function ToolArguments({ value, t }: { value: unknown; t: Translator }) {
-  const parsed = parseArguments(value)
+  const parsed = unwrapToolEnvelope(parseArguments(value))
   const fields = evidenceObject(parsed)
   if (typeof fields?.rawInput === 'string') return <EvidenceValue value={fields.rawInput} field={fields.toolId === 'official/codeact' ? 'code' : undefined} t={t} />
-  const args = fields && 'arguments' in fields ? parseArguments(fields.arguments) : parsed
+  const args = fields && 'arguments' in fields ? unwrapToolEnvelope(parseArguments(fields.arguments)) : parsed
   return <EvidenceValue value={args} t={t} />
 }
 
 export function EvidenceValue({ value, t, field }: { value: unknown; t: Translator; field?: string }) {
-  if (typeof value === 'string') {
-    if (field === 'code') return <div className={`${markdownStyles.content} ${styles.codeReader}`}><MarkdownCodeBlock code={value} language="javascript" labels={{ copy: t('observation.copy'), copied: t('observation.copied'), copyFailed: t('observation.copyFailed'), enableWrap: t('markdown.code.enableWrap'), disableWrap: t('markdown.code.disableWrap') }} /></div>
-    return <ReadableText text={value} t={t} />
+  const unwrapped = unwrapToolEnvelope(value)
+  if (typeof unwrapped === 'string') {
+    if (field === 'code') return <div className={`${markdownStyles.content} ${styles.codeReader}`}><MarkdownCodeBlock code={unwrapped} language="javascript" labels={{ copy: t('observation.copy'), copied: t('observation.copied'), copyFailed: t('observation.copyFailed'), enableWrap: t('markdown.code.enableWrap'), disableWrap: t('markdown.code.disableWrap') }} /></div>
+    return <ReadableText text={unwrapped} t={t} />
   }
-  if (value === undefined) return <p className={styles.hint}>{t('observation.missing')}</p>
-  if (value === null || typeof value !== 'object') return <span>{String(value)}</span>
-  const fields = Object.entries(value)
-  if (!fields.length) return <span className={styles.hint}>{Array.isArray(value) ? '[]' : '{}'}</span>
-  return <dl className={styles.evidenceFields}>{fields.map(([key, item]) => <div key={key}>
-    <dt>{Array.isArray(value) ? Number(key) + 1 : key}</dt><dd>{item !== null && typeof item === 'object' ? <NestedValue value={item} t={t} /> : <EvidenceValue value={item} field={key} t={t} />}</dd>
-  </div>)}</dl>
-}
-
-function NestedValue({ value, t }: { value: object; t: Translator }) {
-  const [open, setOpen] = useState(false)
-  return <details className={styles.nestedValue} onToggle={event => setOpen(event.currentTarget.open)}><summary>{t('observation.dataItems', { count: Object.keys(value).length })}</summary>{open && <EvidenceValue value={value} t={t} />}</details>
+  if (unwrapped === undefined) return <p className={styles.hint}>{t('observation.missing')}</p>
+  if (unwrapped === null || typeof unwrapped !== 'object') return <span>{String(unwrapped)}</span>
+  if (Array.isArray(unwrapped)) {
+    if (!unwrapped.length) return <span className={styles.hint}>[]</span>
+    return <StructuredJsonBlock value={unwrapped} t={t} />
+  }
+  const entries = Object.entries(unwrapped)
+  if (!entries.length) return <span className={styles.hint}>{'{}'}</span>
+  if (isFlatScalarObject(unwrapped)) {
+    return (
+      <dl className={styles.inlineKvList}>
+        {entries.map(([key, item]) => (
+          <div key={key} className={styles.inlineKvItem}>
+            <dt>{key}</dt>
+            <dd>{formatCompactScalar(item)}</dd>
+          </div>
+        ))}
+      </dl>
+    )
+  }
+  return <StructuredJsonBlock value={unwrapped} t={t} />
 }
 
 export function ReadableText({ text, t, defaultExpanded = false }: { text: string; t: Translator; defaultExpanded?: boolean }) {
@@ -48,22 +130,24 @@ export function ReadableText({ text, t, defaultExpanded = false }: { text: strin
 }
 
 export function ToolResult({ value, t }: { value: unknown; t: Translator }) {
-  const result = evidenceObject(value)
-  if (!result) return <EvidenceValue value={value} t={t} />
+  const unwrapped = unwrapToolEnvelope(parseArguments(value))
+  const result = evidenceObject(unwrapped)
+  if (!result) return <EvidenceValue value={unwrapped} t={t} />
   const blocks = Array.isArray(result.content) ? result.content : undefined
   return <div className={styles.toolResult}>
     {result.error !== undefined && <div className={styles.toolError}><EvidenceValue value={result.error} t={t} /></div>}
     {blocks ? blocks.map((block, index) => {
       const item = evidenceObject(block)
-      if (item?.type === 'text' && typeof item.text === 'string') return <ResultContent key={index} value={parseArguments(item.text)} t={t} />
+      if (item?.type === 'text' && typeof item.text === 'string') return <ResultContent key={index} value={unwrapToolEnvelope(parseArguments(item.text))} t={t} />
       return <EvidenceValue key={index} value={block} t={t} />
-    }) : result.error === undefined ? <ResultContent value={value} t={t} /> : null}
+    }) : result.error === undefined ? <ResultContent value={unwrapped} t={t} /> : null}
   </div>
 }
 
 function ResultContent({ value, t }: { value: unknown; t: Translator }) {
-  const result = evidenceObject(value)
-  if (!result || typeof result.text !== 'string') return <EvidenceValue value={value} t={t} />
+  const unwrapped = unwrapToolEnvelope(value)
+  const result = evidenceObject(unwrapped)
+  if (!result || typeof result.text !== 'string') return <EvidenceValue value={unwrapped} t={t} />
   const { text, ...remaining } = result
   const nodes = Array.isArray(result.nodes) ? result.nodes : undefined
   // Only the recorded NarrativeSampleResult shape gives these fields a known identity role.

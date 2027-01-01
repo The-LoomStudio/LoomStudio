@@ -46,3 +46,8 @@ drafts/
 # 诺姆助手本地独立维护，待建立独立仓库。
 /official/extensions/loom-assistant/
 /official/extensions/catppuccin-icons/
+
+# 本机工作区与临时规划/工具目录
+*.code-workspace
+.plans/
+.kilo/

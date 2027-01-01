@@ -536,17 +536,19 @@ export function ExtensionWorkspace(props: {
     setBusyKey('batch')
     let succeeded = 0
     const failed: string[] = []
+    const batchIds: string[] = []
     try {
       for (const extensionPackage of targets) {
         const target = extensionPackage.target ?? { kind: 'global' as const }
         try {
-          await toggleExtensionPackage({
+          const { batchId } = await toggleExtensionPackage({
             packageId: extensionPackage.packageId,
             target,
             modules: extensionPackage.modules,
             enabled,
             start: props.extensionApi.startModuleBatch,
           })
+          batchIds.push(batchId)
           succeeded += 1
         } catch {
           failed.push(extensionPackage.displayName)
@@ -560,10 +562,28 @@ export function ExtensionWorkspace(props: {
       } else {
         notify.failure(enabled ? '批量启用失败' : '批量停用失败', failed.join('、'))
       }
-      void (async () => {
-        await new Promise(resolve => setTimeout(resolve, 600))
-        void props.onRefreshExtensions()
-      })()
+      if (batchIds.length > 0) {
+        void (async () => {
+          const pending = new Set(batchIds)
+          for (let attempt = 0; attempt < 30 && pending.size > 0; attempt++) {
+            await new Promise(resolve => setTimeout(resolve, attempt === 0 ? 150 : 400))
+            const results = await Promise.allSettled(
+              Array.from(pending, async id => {
+                const batch = await props.extensionApi.getModuleBatch(id)
+                return { id, state: batch.state }
+              }),
+            )
+            let anyReadable = false
+            for (const result of results) {
+              if (result.status !== 'fulfilled') continue
+              anyReadable = true
+              if (result.value.state === 'completed') pending.delete(result.value.id)
+            }
+            if (!anyReadable) break
+          }
+          void props.onRefreshExtensions()
+        })()
+      }
     } finally {
       setBusyKey(undefined)
     }

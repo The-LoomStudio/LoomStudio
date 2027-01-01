@@ -84,7 +84,7 @@ export function projectTimelineRounds(entries: AgentTranscriptEntry[], nodes: Na
       const owner = nodeRounds.get(node.id)!
       // Historical edits update prose in place without moving the execution cursor backwards.
       if (current && rounds.indexOf(owner) < rounds.indexOf(current)) {
-        if (node.kind === 'narrative') owner.execution.steps.push({ id: node.id, kind: 'narrative', title: translate('narrative.timeline.body'), content: node.body.raw, state: 'completed' })
+        if (node.kind === 'narrative') owner.execution.steps.push({ id: node.id, presentationKey: item.presentationId ?? item.id, kind: 'narrative', title: translate('narrative.timeline.body'), content: node.body.raw, state: 'completed' })
         rendered.add(node.id)
         continue
       }
@@ -92,7 +92,7 @@ export function projectTimelineRounds(entries: AgentTranscriptEntry[], nodes: Na
       latestNodes.set(current, node.id)
       if (item.candidateId) current.candidateId = item.candidateId
       if (node.kind === 'narrative') {
-        current.execution.steps.push({ id: node.id, kind: 'narrative', title: translate('narrative.timeline.body'), content: node.body.raw, state: 'completed' })
+        current.execution.steps.push({ id: node.id, presentationKey: item.presentationId ?? item.id, kind: 'narrative', title: translate('narrative.timeline.body'), content: node.body.raw, state: 'completed' })
       }
       rendered.add(node.id)
       continue
@@ -183,14 +183,15 @@ export function projectTimelineRounds(entries: AgentTranscriptEntry[], nodes: Na
       const narrative = data.purpose === 'narrative'
       const output = narrative ? current.execution : execution
       if (narrative && activeRun && activeRun.runId === item.runId) output.state = activeRun.status === 'running' ? 'running' : activeRun.status === 'suspended' ? 'paused' : 'completed'
-      output.steps.push({ id: item.id, kind: narrative ? 'narrative' : 'reply', role: 'assistant', title: narrative ? translate('narrative.timeline.body') : translate('narrative.timeline.agentReply'),
+      output.steps.push({ id: item.id, presentationKey: item.presentationId ?? item.id, kind: narrative ? 'narrative' : 'reply', role: 'assistant', title: narrative ? translate('narrative.timeline.body') : translate('narrative.timeline.agentReply'),
         content: data.content, state: streaming && activeRun?.runId === item.runId && (activeRun?.status === 'running' || activeRun?.status === 'suspended') ? 'running' : 'completed' })
       if (!narrative) replyAnchors.set(item.id, latestNodes.get(current))
     }
   }
   for (const round of rounds) {
     for (const node of round.nodes) if (node.kind === 'narrative' && !rendered.has(node.id)) {
-      round.execution.steps.push({ id: node.id, kind: 'narrative', title: translate('narrative.timeline.body'), content: node.body.raw, state: 'completed' })
+      const origin = originalEntry(node)
+      round.execution.steps.push({ id: node.id, presentationKey: origin?.presentationId ?? origin?.id ?? node.id, kind: 'narrative', title: translate('narrative.timeline.body'), content: node.body.raw, state: 'completed' })
     }
   }
   // Sum separate attempts so time spent paused between resumes is not counted as work.
@@ -224,11 +225,21 @@ export function projectTimelineRounds(entries: AgentTranscriptEntry[], nodes: Na
       return group
     }
     for (const node of round.nodes) groupAt(node.id)
-    if (!round.execution.steps.some(step => step.kind === 'narrative')) {
-      // A reply-only run owns its work trace; it does not create a prose placeholder.
-      const reply = round.execution.steps.find(step => step.kind === 'reply')
+    const hasNarrative = round.execution.steps.some(step => step.kind === 'narrative')
+    const reply = round.execution.steps.find(step => step.kind === 'reply')
+    const roundWorking = round.execution.state === 'running' || round.execution.state === 'paused'
+    if (!hasNarrative && (reply || !roundWorking)) {
+      // A reply-only or settled non-narrative run owns its work trace; clear round.execution so it never duplicates status.
       groupAt(reply ? replyAnchors.get(reply.id) : round.inputNode?.id).execution.steps.push(...round.execution.steps)
-      round.execution = { ...round.execution, steps: [] }
+      round.execution = { ...round.execution, steps: [], state: 'completed', runningSince: undefined }
+    } else if (!hasNarrative && roundWorking) {
+      // Keep live work in round.execution (dynamic elapsed timer) until a reply-only outcome occurs,
+      // and clear running state on empty communication placeholders to prevent duplicate activity rows.
+      for (const group of groups.values()) {
+        if (!group.execution.steps.length) {
+          group.execution = { ...group.execution, state: 'completed', runningSince: undefined }
+        }
+      }
     } else {
       for (const step of round.execution.steps) {
         if (step.kind === 'reply') groupAt(replyAnchors.get(step.id)).execution.steps.push(step)

@@ -189,7 +189,9 @@ describe('domain-backed resource VFS', () => {
       expect(await fs.ls(['/resources'], signal)).not.toContain('爱丽丝')
       await fs.setAuthorMode([true, 'global'], signal)
       expect(previews.at(-1)?.authorScope).toBe('global')
-      const listing = await fs.ls(['/resources', { format: 'json' }], signal) as VfsListing
+      const cardsListing = await fs.ls(['/resources/cards', { format: 'json' }], signal) as VfsListing
+      const cardDir = cardsListing.entries[0]!.path.replace(/\/$/, '')
+      const listing = await fs.ls([cardDir, { format: 'json' }], signal) as VfsListing
       const root = listing.entries[0]!.path.replace(/\/$/, '')
       const path = `${root}/人设.md`
       await expect(fs.read([`${root}/未来.md`], signal)).rejects.toMatchObject({ code: 'vfs.locked' })
@@ -215,14 +217,14 @@ describe('domain-backed resource VFS', () => {
     const f = await fixture()
     try {
       const fs = createResourceVfs({ projections: [], resources: { store: f.store, ids: [f.resource.id], access: f.access } })
-      const listing = await fs.ls(['/resources/爱丽丝'], signal)
+      const listing = await fs.ls(['/resources/mounted/爱丽丝'], signal)
       expect(listing).not.toContain('未启用')
       expect(listing).not.toContain('meta.yaml')
       expect(await fs.search([{ path: '/resources', terms: ['disabled-content'] }], signal)).not.toContain('disabled-content')
-      for (const path of ['/resources/爱丽丝/未启用.md', '/resources/爱丽丝/人设.md.meta.yaml'])
+      for (const path of ['/resources/mounted/爱丽丝/未启用.md', '/resources/mounted/爱丽丝/人设.md.meta.yaml'])
         await expect(fs.read([path], signal)).rejects.toThrow()
-      await fs.read(['/resources/爱丽丝/人设.md'], signal)
-      await expect(fs.write(['/resources/爱丽丝/人设.md', 'changed'], signal)).rejects.toMatchObject({ code: 'vfs.author_required' })
+      await fs.read(['/resources/mounted/爱丽丝/人设.md'], signal)
+      await expect(fs.write(['/resources/mounted/爱丽丝/人设.md', 'changed'], signal)).rejects.toMatchObject({ code: 'vfs.author_required' })
       await expect(fs.setAuthorMode([true], signal)).rejects.toMatchObject({ code: 'vfs.author_denied' })
     } finally { f.engine.close() }
   })
@@ -238,19 +240,19 @@ describe('domain-backed resource VFS', () => {
       await expect(fs.setAuthorMode([true], signal)).rejects.toThrow()
       allow = true
       await fs.setAuthorMode([true], signal)
-      expect(await fs.ls(['/resources/爱丽丝'], signal)).toContain('meta.yaml')
-      expect((await fs.read(['/resources/爱丽丝/未启用.md'], signal)).text).toBe('disabled-content')
-      await expect(fs.read(['/resources/爱丽丝/未来.md'], signal)).rejects.toMatchObject({ code: 'vfs.locked' })
+      expect(await fs.ls(['/resources/mounted/爱丽丝'], signal)).toContain('meta.yaml')
+      expect((await fs.read(['/resources/mounted/爱丽丝/未启用.md'], signal)).text).toBe('disabled-content')
+      await expect(fs.read(['/resources/mounted/爱丽丝/未来.md'], signal)).rejects.toMatchObject({ code: 'vfs.locked' })
       await fs.setAuthorMode([false], signal)
-      await expect(fs.read(['/resources/爱丽丝/未启用.md'], signal)).rejects.toThrow()
+      await expect(fs.read(['/resources/mounted/爱丽丝/未启用.md'], signal)).rejects.toThrow()
     } finally { f.engine.close() }
   })
 
   it('reads raw source with stable identity and the actual database version, then refreshes after edits', async () => {
     const f = await fixture()
     try {
-      expect(await f.fs.ls(['/resources'], signal)).toContain('爱丽丝/')
-      const path = '/resources/爱丽丝/人设.md'
+      expect(await f.fs.ls(['/resources/mounted'], signal)).toContain('爱丽丝/')
+      const path = '/resources/mounted/爱丽丝/人设.md'
       const first = await f.fs.read([path, { startLine: 1, endLine: 1 }], signal)
       expect(first.text).toBe('作者源码 {{name}}')
       expect(first.observation.binding).toEqual({
@@ -271,13 +273,13 @@ describe('domain-backed resource VFS', () => {
   it('keeps disabled source readable but hides restricted entries and rejects locked content', async () => {
     const f = await fixture()
     try {
-      const tree = await f.fs.ls(['/resources/爱丽丝'], signal)
+      const tree = await f.fs.ls(['/resources/mounted/爱丽丝'], signal)
       expect(tree).toContain('未启用.md [disabled]')
       expect(tree).toContain('未来.md [locked]')
       expect(tree).not.toContain('不可见')
-      expect((await f.fs.read(['/resources/爱丽丝/未启用.md'], signal)).text).toBe('disabled-content')
-      await expect(f.fs.read(['/resources/爱丽丝/未来.md'], signal)).rejects.toMatchObject({ code: 'vfs.locked' })
-      await expect(f.fs.read(['/resources/爱丽丝/不可见.md'], signal)).rejects.toMatchObject({ code: 'vfs.not_found' })
+      expect((await f.fs.read(['/resources/mounted/爱丽丝/未启用.md'], signal)).text).toBe('disabled-content')
+      await expect(f.fs.read(['/resources/mounted/爱丽丝/未来.md'], signal)).rejects.toMatchObject({ code: 'vfs.locked' })
+      await expect(f.fs.read(['/resources/mounted/爱丽丝/不可见.md'], signal)).rejects.toMatchObject({ code: 'vfs.not_found' })
       expect(await f.fs.search([{ terms: ['secret'] }], signal)).toContain('No matches')
     } finally { f.engine.close() }
   })
@@ -285,7 +287,7 @@ describe('domain-backed resource VFS', () => {
   it('refuses path rebinding after a user renames and replaces an observed node', async () => {
     const f = await fixture()
     try {
-      await f.fs.ls(['/resources/爱丽丝'], signal)
+      await f.fs.ls(['/resources/mounted/爱丽丝'], signal)
       await f.store.mutateResource({
         actor: { kind: 'kernel', id: 'user' }, resourceId: f.resource.id, expectedVersion: f.resource.version,
         mutations: [
@@ -293,8 +295,8 @@ describe('domain-backed resource VFS', () => {
           { kind: 'node.create', parentId: 'root', node: { id: 'replacement', kind: 'entry', label: '人设', body: 'wrong-target' } },
         ],
       })
-      await expect(f.fs.read(['/resources/爱丽丝/人设.md'], signal)).rejects.toMatchObject({ code: 'vfs.path_rebound' })
-      expect((await f.fs.read(['/resources/爱丽丝/旧人设.md'], signal)).observation.binding).toMatchObject({ nodeId: 'personality' })
+      await expect(f.fs.read(['/resources/mounted/爱丽丝/人设.md'], signal)).rejects.toMatchObject({ code: 'vfs.path_rebound' })
+      expect((await f.fs.read(['/resources/mounted/爱丽丝/旧人设.md'], signal)).observation.binding).toMatchObject({ nodeId: 'personality' })
     } finally { f.engine.close() }
   })
 
@@ -307,7 +309,7 @@ describe('domain-backed resource VFS', () => {
       })
       expect(await f.fs.search([{ terms: ['second-card'] }], signal)).toContain('No matches')
       const fs = createResourceVfs({ projections: [], resources: { store: f.store, ids: [f.resource.id, second.id], access: f.access } })
-      const roots = ((await fs.ls(['/resources', { format: 'json' }], signal)) as VfsListing).entries.map(entry => entry.path)
+      const roots = ((await fs.ls(['/resources/mounted', { format: 'json' }], signal)) as VfsListing).entries.map(entry => entry.path)
       expect(roots).toHaveLength(2)
       expect(new Set(roots).size).toBe(2)
       expect((await fs.read([`${roots[1]}/人设.md`], signal)).text).toBe('second-card')
@@ -317,7 +319,7 @@ describe('domain-backed resource VFS', () => {
   it('writes a Prompt Resource only after a full read and returns its changeset', async () => {
     const f = await fixture()
     try {
-      const path = '/resources/爱丽丝/人设.md'
+      const path = '/resources/mounted/爱丽丝/人设.md'
       await f.fs.read([path], signal)
       const result = await f.fs.write([path, '改写后的人设'], signal)
       expect(result).toMatchObject({ kind: 'prompt-resource', version: 2, modified: true })
@@ -329,9 +331,9 @@ describe('domain-backed resource VFS', () => {
 
   it('projects node Metadata as a virtual YAML file and writes it through the domain mutation', async () => {
     const f = await fixture()
-    const path = '/resources/爱丽丝/人设.md.meta.yaml'
+    const path = '/resources/mounted/爱丽丝/人设.md.meta.yaml'
     try {
-      expect(await f.fs.ls(['/resources/爱丽丝'], signal)).toContain('人设.md.meta.yaml')
+      expect(await f.fs.ls(['/resources/mounted/爱丽丝'], signal)).toContain('人设.md.meta.yaml')
       const current = await f.fs.read([path], signal)
       expect(current.text).toContain('label: 人设')
       const result = await f.fs.write([path, 'label: 新人设\nenabled: false\nmeta: 动态说明\n'], signal)
@@ -343,7 +345,7 @@ describe('domain-backed resource VFS', () => {
 
   it('rejects Metadata patches without overwriting the node body', async () => {
     const f = await fixture()
-    const path = '/resources/爱丽丝/人设.md.meta.yaml'
+    const path = '/resources/mounted/爱丽丝/人设.md.meta.yaml'
     try {
       const before = await f.store.getResource(f.resource.id)
       await f.fs.read([path], signal)
@@ -355,7 +357,7 @@ describe('domain-backed resource VFS', () => {
 
   it('rejects unsupported Metadata fields before the domain mutation', async () => {
     const f = await fixture()
-    const path = '/resources/爱丽丝/人设.md.meta.yaml'
+    const path = '/resources/mounted/爱丽丝/人设.md.meta.yaml'
     try {
       await f.fs.read([path], signal)
       await expect(f.fs.write([path, 'parentId: hacked\n'], signal))
@@ -371,9 +373,9 @@ describe('domain-backed resource VFS', () => {
         actor: { kind: 'kernel', id: 'user' }, resourceId: f.resource.id, expectedVersion: 1,
         mutations: [{ kind: 'node.create', parentId: 'root', node: { id: 'folder', kind: 'folder', label: '文件夹' } }],
       })
-      const path = '/resources/爱丽丝/人设.md'
-      const parent = '/resources/爱丽丝/文件夹'
-      await f.fs.read(['/resources/爱丽丝/人设.md.meta.yaml'], signal)
+      const path = '/resources/mounted/爱丽丝/人设.md'
+      const parent = '/resources/mounted/爱丽丝/文件夹'
+      await f.fs.read(['/resources/mounted/爱丽丝/人设.md.meta.yaml'], signal)
       await f.fs.read([`${parent}/@meta.yaml`], signal)
       const result = await f.fs.move([path, parent, 0], signal)
       expect(result).toMatchObject({ modified: true, version: 3 })
@@ -386,24 +388,24 @@ describe('domain-backed resource VFS', () => {
   it('deletes a node subtree after reading Metadata and refuses the resource root', async () => {
     const f = await fixture()
     try {
-      const path = '/resources/爱丽丝/人设.md'
-      await f.fs.read(['/resources/爱丽丝/人设.md.meta.yaml'], signal)
+      const path = '/resources/mounted/爱丽丝/人设.md'
+      await f.fs.read(['/resources/mounted/爱丽丝/人设.md.meta.yaml'], signal)
       const result = await f.fs.delete([path], signal)
       expect(result).toMatchObject({ modified: true, version: 2 })
       expect((await f.store.getResource(f.resource.id))!.rootNode.children!.some(node => node.id === 'personality')).toBe(false)
-      await f.fs.read(['/resources/爱丽丝/@meta.yaml'], signal)
-      await expect(f.fs.delete(['/resources/爱丽丝'], signal)).rejects.toMatchObject({ code: 'vfs.root_delete' })
+      await f.fs.read(['/resources/mounted/爱丽丝/@meta.yaml'], signal)
+      await expect(f.fs.delete(['/resources/mounted/爱丽丝'], signal)).rejects.toMatchObject({ code: 'vfs.root_delete' })
     } finally { f.engine.close() }
   })
 
   it('creates a new node with a host-generated identity after reading the parent Metadata', async () => {
     const f = await fixture()
     try {
-      await f.fs.read(['/resources/爱丽丝/@meta.yaml'], signal)
-      const result = await f.fs.create(['/resources/爱丽丝', {
+      await f.fs.read(['/resources/mounted/爱丽丝/@meta.yaml'], signal)
+      const result = await f.fs.create(['/resources/mounted/爱丽丝', {
         label: '新条目', kind: 'entry', body: '由 Agent 创建', enabled: true,
       }], signal)
-      expect(result).toMatchObject({ parentPath: '/resources/爱丽丝', version: 2, modified: true })
+      expect(result).toMatchObject({ parentPath: '/resources/mounted/爱丽丝', version: 2, modified: true })
       expect(result).not.toHaveProperty('id')
       expect((await f.store.getResource(f.resource.id))!.rootNode.children)
         .toEqual(expect.arrayContaining([expect.objectContaining({ label: '新条目', body: '由 Agent 创建' })]))
@@ -413,16 +415,16 @@ describe('domain-backed resource VFS', () => {
   it('copies a node subtree with new identities after reading source and destination Metadata', async () => {
     const f = await fixture()
     try {
-      await f.fs.read(['/resources/爱丽丝/人设.md.meta.yaml'], signal)
-      await f.fs.read(['/resources/爱丽丝/@meta.yaml'], signal)
+      await f.fs.read(['/resources/mounted/爱丽丝/人设.md.meta.yaml'], signal)
+      await f.fs.read(['/resources/mounted/爱丽丝/@meta.yaml'], signal)
       const result = await f.fs.copy([
-        '/resources/爱丽丝/人设.md',
-        '/resources/爱丽丝',
+        '/resources/mounted/爱丽丝/人设.md',
+        '/resources/mounted/爱丽丝',
         { name: '复制人设' },
       ], signal)
       expect(result).toMatchObject({
-        sourcePath: '/resources/爱丽丝/人设.md',
-        destinationPath: '/resources/爱丽丝',
+        sourcePath: '/resources/mounted/爱丽丝/人设.md',
+        destinationPath: '/resources/mounted/爱丽丝',
         nodeCount: 1,
         modified: true,
         version: 2,
@@ -440,14 +442,14 @@ describe('domain-backed resource VFS', () => {
   it('duplicates a whole Prompt Resource when the source is a resource root', async () => {
     const f = await fixture()
     try {
-      await f.fs.read(['/resources/爱丽丝/@meta.yaml'], signal)
+      await f.fs.read(['/resources/mounted/爱丽丝/@meta.yaml'], signal)
       const result = await f.fs.copy([
-        '/resources/爱丽丝',
+        '/resources/mounted/爱丽丝',
         '/resources',
         { name: '爱丽丝副本' },
       ], signal)
       expect(result).toMatchObject({
-        sourcePath: '/resources/爱丽丝',
+        sourcePath: '/resources/mounted/爱丽丝',
         destinationPath: '/resources',
         resourceId: `${f.resource.id}-copy`,
         label: '爱丽丝副本',
@@ -460,7 +462,7 @@ describe('domain-backed resource VFS', () => {
   it('rejects cross-resource node copy and copy without a structural read baseline', async () => {
     const f = await fixture()
     try {
-      await expect(f.fs.copy(['/resources/爱丽丝/人设.md', '/resources/爱丽丝'], signal))
+      await expect(f.fs.copy(['/resources/mounted/爱丽丝/人设.md', '/resources/mounted/爱丽丝'], signal))
         .rejects.toMatchObject({ code: 'vfs.read_required' })
       const other = await f.store.createResource({
         actor: { kind: 'kernel', id: 'test' },
@@ -479,11 +481,11 @@ describe('domain-backed resource VFS', () => {
           },
         },
       })
-      await fs.read(['/resources/爱丽丝/人设.md.meta.yaml'], signal)
-      await fs.read(['/resources/其他/@meta.yaml'], signal)
+      await fs.read(['/resources/mounted/爱丽丝/人设.md.meta.yaml'], signal)
+      await fs.read(['/resources/mounted/其他/@meta.yaml'], signal)
       await expect(fs.copy([
-        '/resources/爱丽丝/人设.md',
-        '/resources/其他',
+        '/resources/mounted/爱丽丝/人设.md',
+        '/resources/mounted/其他',
       ], signal)).rejects.toMatchObject({ code: 'vfs.cross_resource' })
     } finally { f.engine.close() }
   })
@@ -491,7 +493,7 @@ describe('domain-backed resource VFS', () => {
   it('sends a structured preview to approval and does not persist a denied mutation', async () => {
     const f = await fixture()
     const previews: unknown[] = []
-    const path = '/resources/爱丽丝/人设.md'
+    const path = '/resources/mounted/爱丽丝/人设.md'
     const approved = createResourceVfs({
       resourceMode: 'author',
       projections: [],
@@ -533,6 +535,7 @@ describe('domain-backed resource VFS', () => {
       expect(previews).toEqual([{
         action: 'replace', path, kind: 'prompt-resource',
         before: '作者源码 {{name}}\n第二行', after: '预览后允许',
+        resourceMeta: { scope: 'mounted', resourceKind: 'lore', origin: 'personal' },
       }])
       await denied.read([path], signal)
       await expect(denied.write([path, '不应写入'], signal))
@@ -546,7 +549,7 @@ describe('domain-backed resource VFS', () => {
   it('rejects write without a full current baseline and rejects stale resource versions', async () => {
     const f = await fixture()
     try {
-      const path = '/resources/爱丽丝/人设.md'
+      const path = '/resources/mounted/爱丽丝/人设.md'
       await expect(f.fs.write([path, '没有先读'], signal)).rejects.toMatchObject({ code: 'vfs.read_required' })
       await f.fs.read([path, { startLine: 1, endLine: 1 }], signal)
       await expect(f.fs.write([path, '不能用部分读取覆盖'], signal)).rejects.toMatchObject({ code: 'vfs.full_read_required' })
@@ -566,7 +569,7 @@ describe('domain-backed resource VFS', () => {
       controller.abort()
       return { decision: 'allow' }
     })
-    const path = '/resources/爱丽丝/人设.md'
+    const path = '/resources/mounted/爱丽丝/人设.md'
     try {
       await f.fs.read([path], controller.signal)
       const operation = action === 'replace'
@@ -585,7 +588,7 @@ describe('domain-backed resource VFS', () => {
       })
       return { decision: 'allow' }
     })
-    const path = '/resources/爱丽丝/人设.md'
+    const path = '/resources/mounted/爱丽丝/人设.md'
     try {
       await f.fs.read([path], signal)
       await expect(f.fs.write([path, 'Agent的新句'], signal)).resolves.toMatchObject({ version: 3 })
@@ -596,7 +599,7 @@ describe('domain-backed resource VFS', () => {
 
   it('patches only read ranges by unique context even with offset line hints', async () => {
     const f = await fixture('开头\n旧句\n中间\n尾句\n结尾')
-    const path = '/resources/爱丽丝/人设.md'
+    const path = '/resources/mounted/爱丽丝/人设.md'
     try {
       await f.fs.read([path, { startLine: 2, endLine: 2 }], signal)
       await f.fs.read([path, { startLine: 4, endLine: 4 }], signal)
@@ -614,7 +617,7 @@ describe('domain-backed resource VFS', () => {
     ['vfs.patch_invalid', '@@ -2,3 +2 @@\n-中间\n+改写\n'],
   ])('rejects %s without persisting any patch blocks', async (code, blocks) => {
     const f = await fixture('重复\n中间\n重复\n结尾')
-    const path = '/resources/爱丽丝/人设.md'
+    const path = '/resources/mounted/爱丽丝/人设.md'
     try {
       await f.fs.read([path], signal)
       await expect(f.fs.patch([path, `--- ${path}\n+++ ${path}\n${blocks}`], signal))
@@ -626,7 +629,7 @@ describe('domain-backed resource VFS', () => {
 
   it('requires reads, refuses unread text and stale versions, and permits a new patch after rereading', async () => {
     const f = await fixture()
-    const path = '/resources/爱丽丝/人设.md'
+    const path = '/resources/mounted/爱丽丝/人设.md'
     const patch = `--- ${path}\n+++ ${path}\n@@ -2 +2 @@\n-第二行\n+已改第二行\n`
     try {
       await expect(f.fs.patch([path, patch], signal)).rejects.toMatchObject({ code: 'vfs.read_required' })
@@ -646,7 +649,7 @@ describe('domain-backed resource VFS', () => {
 
   it.each(['保留末尾换行\n', '没有末尾换行'])('preserves EOF when patching %j', async before => {
     const f = await fixture(before)
-    const path = '/resources/爱丽丝/人设.md'
+    const path = '/resources/mounted/爱丽丝/人设.md'
     try {
       await f.fs.read([path], signal)
       await f.fs.patch([path, `--- ${path}\n+++ ${path}\n@@ -1 +1 @@\n-${before.trimEnd()}\n+新句\n`], signal)
@@ -660,9 +663,9 @@ describe('domain-backed resource VFS', () => {
       const scope: ToolExecutionScope = { context: [], resourceVfs: f.fs }
       const read = createCodeActContext(scope).methods.read
       expect(read).toBeTypeOf('function')
-      await read!(['/resources/爱丽丝/人设.md'], signal)
+      await read!(['/resources/mounted/爱丽丝/人设.md'], signal)
       createCodeActContext(scope)
-      expect(scope.resourceVfs?.observation('/resources/爱丽丝/人设.md')?.binding)
+      expect(scope.resourceVfs?.observation('/resources/mounted/爱丽丝/人设.md')?.binding)
         .toMatchObject({ kind: 'prompt-resource', nodeId: 'personality' })
     } finally { f.engine.close() }
   })

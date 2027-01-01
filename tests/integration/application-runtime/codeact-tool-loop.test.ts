@@ -90,8 +90,10 @@ describe('CodeAct production tool loop', () => {
   it('requires explicit global approval despite allow policy and edits another card resource through CodeAct', async () => {
     const f = await fixture('json', 'tool_call', `
 await ctx.setAuthorMode(true, 'global');
-const roots = await ctx.ls('/resources', { format: 'json' });
-const root = roots.entries.find(item => item.path.includes('Other Character'));
+const cards = await ctx.ls('/resources/cards', { format: 'json' });
+const cardDir = cards.entries.find(item => item.path.includes('Other Character'));
+const roots = await ctx.ls(cardDir.path, { format: 'json' });
+const root = roots.entries.find(item => item.path.includes('Other Lore'));
 const files = await ctx.ls(root.path, { format: 'json' });
 const file = files.entries.find(item => item.path.endsWith('/Detail.md'));
 await ctx.read(file.path);
@@ -154,10 +156,10 @@ print(await ctx.write(file.path, 'UPDATED_OTHER_CARD'));
 
   it.each(['content', 'json'] as const)('requires approval before exposing author metadata through %s', async mode => {
     const f = await fixture(mode, 'stop', `
-print(await ctx.ls("/resources/World"));
-try { await ctx.read("/resources/World/@meta.yaml"); } catch (e) { print(e.code); }
+print(await ctx.ls("/resources/mounted/World"));
+try { await ctx.read("/resources/mounted/World/@meta.yaml"); } catch (e) { print(e.code); }
 await ctx.setAuthorMode(true);
-print(await ctx.read("/resources/World/@meta.yaml"));
+print(await ctx.read("/resources/mounted/World/@meta.yaml"));
 `)
     try {
       const previews: string[] = []
@@ -400,7 +402,7 @@ print(prompt.nodes[0].body.raw);
   })
 
   it.each(['content', 'json'] as const)('connects the real resource mount to %s without exposing node IDs', async mode => {
-    const f = await fixture(mode, 'stop', 'print(await ctx.read("/resources/World/Key.md"));')
+    const f = await fixture(mode, 'stop', 'print(await ctx.read("/resources/mounted/World/Key.md"));')
     try {
       await f.runtime.invokeAgentTurn({ agentSessionId: f.session.id, input: 'Read source.' })
       const { entries } = await f.agents.getEntryPage({ agentSessionId: f.session.id, limit: 100 })
@@ -408,14 +410,14 @@ print(prompt.nodes[0].body.raw);
       expect(result).toMatchObject({ status: 'completed' })
       expect(JSON.stringify(result)).toContain('KEY_SENTINEL belongs to C.')
       expect(JSON.stringify(result)).not.toContain('loom-resource://')
-      expect(JSON.stringify(result)).toContain('/resources/World/Key.md')
+      expect(JSON.stringify(result)).toContain('/resources/mounted/World/Key.md')
     } finally {
       f.engine.close()
     }
   })
 
   it.each(['content', 'json'] as const)('writes a fully read Prompt Resource through %s', async mode => {
-    const f = await fixture(mode, 'stop', 'await ctx.setAuthorMode(true); await ctx.read("/resources/World/Key.md"); print(await ctx.write("/resources/World/Key.md", "KEY_UPDATED"));')
+    const f = await fixture(mode, 'stop', 'await ctx.setAuthorMode(true); await ctx.read("/resources/mounted/World/Key.md"); print(await ctx.write("/resources/mounted/World/Key.md", "KEY_UPDATED"));')
     try {
       await f.runtime.invokeAgentTurn({ agentSessionId: f.session.id, input: 'Update the key note.' }, authorContext())
       const { entries } = await f.agents.getEntryPage({ agentSessionId: f.session.id, limit: 100 })
@@ -430,7 +432,7 @@ print(prompt.nodes[0].body.raw);
   })
 
   it.each(['content', 'json'] as const)('writes node Metadata through %s', async mode => {
-    const path = '/resources/World/Key.md.meta.yaml'
+    const path = '/resources/mounted/World/Key.md.meta.yaml'
     const f = await fixture(mode, 'stop', `await ctx.setAuthorMode(true); await ctx.read(${JSON.stringify(path)}); print(await ctx.write(${JSON.stringify(path)}, "label: Key Note\\nmeta: owned by A\\n"));`)
     try {
       await f.runtime.invokeAgentTurn({ agentSessionId: f.session.id, input: 'Update the key note metadata.' }, authorContext())
@@ -444,7 +446,7 @@ print(prompt.nodes[0].body.raw);
   })
 
   it.each(['content', 'json'] as const)('patches source through %s and preserves it after a later failure', async mode => {
-    const path = '/resources/World/Key.md'
+    const path = '/resources/mounted/World/Key.md'
     const diff = `--- ${path}\n+++ ${path}\n@@ -20 +20 @@\n-KEY_SENTINEL belongs to C.\n+KEY_SENTINEL belongs to A.\n`
     const f = await fixture(mode, 'stop', `await ctx.setAuthorMode(true); await ctx.read(${JSON.stringify(path)}); await ctx.patch(${JSON.stringify(path)}, ${JSON.stringify(diff)}); await ctx.read("/not-mounted");`)
     try {

@@ -8,13 +8,17 @@
   "workspaces": {
     ".": {
       "entry": [
-        "examples/loom-scripts/*.js",
         "tests/extensions/**/*.test.ts",
         "tests/stress/**/*.test.ts"
       ]
     },
     "packages/application-runtime": {
-      "entry": ["src/index.ts", "src/agents/codeact/sandbox-worker.ts"]
+      "entry": [
+        "src/index.ts",
+        "src/agents/codeact/sandbox-worker.ts",
+        "src/prompt/prompt-regex-worker.ts",
+        "src/transforms/history-text-worker.ts"
+      ]
     },
     "extensions/st-data-compat": {
       "entry": ["src/index.ts", "src/client/index.ts"],

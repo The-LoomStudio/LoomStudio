@@ -135,11 +135,13 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
   const agentOlderWindowRef = useRef(false)
   const [lastRun, setLastRun] = useState<InvokeAgentTurnResult>()
   const [promptPreview, setPromptPreview] = useState<PreviewAgentTurnResult>()
-  const composerInputsRef = useRef({ narrative: input.initialInput, agent: '' })
+  const initialAgentDraftKey = readAgentDraftKey(undefined, input.selectedAgentPresetId)
+  const initialAgentDraft = safeLocalStorage.getItem(`loom:agent-draft:v1:${JSON.stringify([input.storageScope, initialAgentDraftKey])}`) ?? ''
+  const composerInputsRef = useRef({ narrative: input.initialInput, agent: initialAgentDraft })
   const initializedDraftStoreRef = useRef(false)
   if (!initializedDraftStoreRef.current) {
     initializedDraftStoreRef.current = true
-    useComposerDraftStore.setState({ narrativeInput: input.initialInput, agentInput: '' })
+    useComposerDraftStore.setState({ narrativeInput: input.initialInput, agentInput: initialAgentDraft })
   }
   function setComposerInput(next: string | ((current: string) => string)) {
     const value = typeof next === 'function' ? next(composerInputsRef.current.narrative) : next
@@ -153,6 +155,9 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
   }
   const composerDraftsRef = useRef(new Map([
     [readComposerDraftKey(undefined, undefined, input.selectedCardId), input.initialInput],
+  ]))
+  const agentDraftsRef = useRef(new Map<string, string>([
+    [initialAgentDraftKey, initialAgentDraft],
   ]))
   const agentSessionPromiseRef = useRef<Promise<AgentSession> | undefined>(undefined)
   const agentSessionRef = useRef<AgentSession | undefined>(undefined)
@@ -485,14 +490,23 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
   }, [input.api, timeline?.id])
 
   const pendingDraftPersistRef = useRef<{ storageKey: string; value: string; timer: ReturnType<typeof setTimeout> } | undefined>(undefined)
+  const pendingAgentDraftPersistRef = useRef<{ storageKey: string; value: string; timer: ReturnType<typeof setTimeout> } | undefined>(undefined)
 
   function flushPendingDraftPersist() {
     const pending = pendingDraftPersistRef.current
-    if (!pending) return
-    clearTimeout(pending.timer)
-    pendingDraftPersistRef.current = undefined
-    if (pending.value) safeLocalStorage.setItem(pending.storageKey, pending.value)
-    else safeLocalStorage.removeItem(pending.storageKey)
+    if (pending) {
+      clearTimeout(pending.timer)
+      pendingDraftPersistRef.current = undefined
+      if (pending.value) safeLocalStorage.setItem(pending.storageKey, pending.value)
+      else safeLocalStorage.removeItem(pending.storageKey)
+    }
+    const pendingAgent = pendingAgentDraftPersistRef.current
+    if (pendingAgent) {
+      clearTimeout(pendingAgent.timer)
+      pendingAgentDraftPersistRef.current = undefined
+      if (pendingAgent.value) safeLocalStorage.setItem(pendingAgent.storageKey, pendingAgent.value)
+      else safeLocalStorage.removeItem(pendingAgent.storageKey)
+    }
   }
 
   useEffect(() => {
@@ -519,8 +533,16 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     return `loom:timeline-draft:v1:${JSON.stringify([input.storageScope, key])}`
   }
 
+  function storedAgentDraftKey(key: string) {
+    return `loom:agent-draft:v1:${JSON.stringify([input.storageScope, key])}`
+  }
+
   function readDraft(key: string): string | undefined {
     return composerDraftsRef.current.get(key) ?? safeLocalStorage.getItem(storedDraftKey(key)) ?? undefined
+  }
+
+  function readAgentDraft(key: string): string | undefined {
+    return agentDraftsRef.current.get(key) ?? safeLocalStorage.getItem(storedAgentDraftKey(key)) ?? undefined
   }
 
   function saveDraft(key: string, value: string, immediate = false) {
@@ -528,7 +550,10 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     const storageKey = storedDraftKey(key)
     const pending = pendingDraftPersistRef.current
     if (pending && pending.storageKey !== storageKey) {
-      flushPendingDraftPersist()
+      clearTimeout(pending.timer)
+      pendingDraftPersistRef.current = undefined
+      if (pending.value) safeLocalStorage.setItem(pending.storageKey, pending.value)
+      else safeLocalStorage.removeItem(pending.storageKey)
     } else if (pending) {
       clearTimeout(pending.timer)
       pendingDraftPersistRef.current = undefined
@@ -549,6 +574,35 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     }
   }
 
+  function saveAgentDraft(key: string, value: string, immediate = false) {
+    agentDraftsRef.current.set(key, value)
+    const storageKey = storedAgentDraftKey(key)
+    const pending = pendingAgentDraftPersistRef.current
+    if (pending && pending.storageKey !== storageKey) {
+      clearTimeout(pending.timer)
+      pendingAgentDraftPersistRef.current = undefined
+      if (pending.value) safeLocalStorage.setItem(pending.storageKey, pending.value)
+      else safeLocalStorage.removeItem(pending.storageKey)
+    } else if (pending) {
+      clearTimeout(pending.timer)
+      pendingAgentDraftPersistRef.current = undefined
+    }
+    if (immediate || !value) {
+      if (value) safeLocalStorage.setItem(storageKey, value)
+      else safeLocalStorage.removeItem(storageKey)
+      return
+    }
+    pendingAgentDraftPersistRef.current = {
+      storageKey,
+      value,
+      timer: setTimeout(() => {
+        if (pendingAgentDraftPersistRef.current?.storageKey !== storageKey) return
+        pendingAgentDraftPersistRef.current = undefined
+        safeLocalStorage.setItem(storageKey, value)
+      }, 300),
+    }
+  }
+
   function clearDraft(key: string) {
     composerDraftsRef.current.delete(key)
     const storageKey = storedDraftKey(key)
@@ -557,6 +611,23 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
       pendingDraftPersistRef.current = undefined
     }
     safeLocalStorage.removeItem(storageKey)
+  }
+
+  function clearAgentDraft(key: string) {
+    agentDraftsRef.current.delete(key)
+    const storageKey = storedAgentDraftKey(key)
+    if (pendingAgentDraftPersistRef.current?.storageKey === storageKey) {
+      clearTimeout(pendingAgentDraftPersistRef.current.timer)
+      pendingAgentDraftPersistRef.current = undefined
+    }
+    safeLocalStorage.removeItem(storageKey)
+  }
+
+  function activateAgentDraft(sessionId?: string, presetId = input.selectedAgentPresetId) {
+    const key = readAgentDraftKey(sessionId, presetId)
+    const value = readAgentDraft(key) ?? ''
+    composerInputsRef.current.agent = value
+    setAgentComposerInput(value)
   }
 
   function modeDraftKey(key: string, mode = inputModeRef.current) {
@@ -582,6 +653,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
 
   function setAgentDraft(value: string) {
     composerInputsRef.current.agent = value
+    saveAgentDraft(readAgentDraftKey(agentSessionRef.current?.id, input.selectedAgentPresetId), value)
     setAgentComposerInput(value)
   }
 
@@ -936,7 +1008,11 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     await input.runAgentAction(async () => {
       const session = await ensureAgentSession()
       if (selection !== agentSelectionRef.current) return
-      await submitInterjection(session.id, content, 'discussion', agentAttachments, () => setAgentComposerInput(current => current === content ? '' : current))
+      const draftKey = readAgentDraftKey(session.id, input.selectedAgentPresetId)
+      await submitInterjection(session.id, content, 'discussion', agentAttachments, () => {
+        if (agentDraftsRef.current.get(draftKey) === content) clearAgentDraft(draftKey)
+        if (agentSessionRef.current?.id === session.id && composerInputsRef.current.agent === content) setAgentDraft('')
+      })
     })
   }
 
@@ -1234,6 +1310,12 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
         timelineId: targetTimeline?.id,
       })
       if (selection !== agentSelectionRef.current) throw new Error('Agent Session selection changed during creation')
+      const previousDraftKey = readAgentDraftKey(undefined, input.selectedAgentPresetId)
+      const currentDraft = composerInputsRef.current.agent
+      if (currentDraft) {
+        saveAgentDraft(readAgentDraftKey(created.session.id, input.selectedAgentPresetId), currentDraft, true)
+        clearAgentDraft(previousDraftKey)
+      }
       agentAttachments.moveTo(JSON.stringify([input.storageScope, created.session.id, 'agent']))
       publishAgentSession(created.session)
       return created.session
@@ -1282,6 +1364,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
   }
 
   function resetAgentSession(preserveCurrent = false) {
+    flushPendingDraftPersist()
     agentSelectionRef.current++
     observedRunRef.current = undefined
     setRunRecovery(undefined)
@@ -1294,8 +1377,8 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
       agentOlderWindowRef.current = false
       agentOlderCursorRef.current = undefined
       setAgentOlderCursor(undefined)
+      activateAgentDraft(undefined, input.selectedAgentPresetId)
     }
-    setAgentComposerInput('')
     setAgentSessionLoading(false)
     markAgentSessionReady(true)
     setLastRun(undefined)
@@ -1308,6 +1391,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     if (startingRunRef.current || activeAgentRun?.status === 'running' || activeAgentRun?.status === 'suspended')
       throw new Error('Stop the active run before changing its preset')
     resetAgentSession()
+    activateAgentDraft(undefined, id)
     input.onSelectAgentPreset(id)
   }
 
@@ -1352,6 +1436,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
       const restoredRun = await resolveSessionRun(input.api, selected.id, transcript.entries, transcript.latestRunState)
       if (!isCurrent()) return
       publishAgentSession(transcript.session)
+      activateAgentDraft(transcript.session.id)
       agentOlderWindowRef.current = false
       agentOlderCursorRef.current = transcript.olderCursor
       setAgentOlderCursor(transcript.olderCursor)
@@ -1404,6 +1489,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
         }
         setAgentSessions(sessions)
         publishAgentSession(transcript.session)
+        activateAgentDraft(transcript.session.id)
         agentOlderWindowRef.current = false
         agentOlderCursorRef.current = transcript.olderCursor
         setAgentOlderCursor(transcript.olderCursor)
@@ -1422,6 +1508,25 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     return activated
   }
 
+  function cleanupTimelineDrafts(timelineId: string, removedSessionIds: string[]) {
+    for (const key of [...composerDraftsRef.current.keys()]) {
+      if (key.startsWith(`${timelineId}:`)) composerDraftsRef.current.delete(key)
+    }
+    for (const sessionId of removedSessionIds) clearAgentDraft(sessionId)
+    const sessionIdSet = new Set(removedSessionIds)
+    safeLocalStorage.removeMatching(key => {
+      if ((key.startsWith('loom:timeline-draft:v1:') || key.startsWith('loom:inline-reply-draft:v1:') || key.startsWith('loom:attachment-draft:v1:')) && key.includes(timelineId)) {
+        return true
+      }
+      if (key.startsWith('loom:agent-draft:v1:') || key.startsWith('loom:attachment-draft:v1:')) {
+        for (const sessionId of sessionIdSet) {
+          if (key.includes(sessionId)) return true
+        }
+      }
+      return false
+    })
+  }
+
   async function deleteTimeline(timelineId: string, options?: { permanent?: boolean }) {
     let deleted = false
     let previewCardId = input.selectedCardId
@@ -1430,6 +1535,11 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
       input.logger?.info(`Narrative timeline deleted · ${timelineId}`, { event: 'narrative.timeline.deleted', data: { timelineId } })
       if (!ownsCollectionSource()) return
       deleted = true
+      const removedSessionIds = [...new Set([
+        ...agentSessions.filter(item => item.timelineId === timelineId).map(item => item.id),
+        ...allAgentSessions.filter(item => item.timelineId === timelineId).map(item => item.id),
+      ])]
+      cleanupTimelineDrafts(timelineId, removedSessionIds)
       setAllTimelines(current => current.filter(item => item.id !== timelineId))
       setAgentSessions(current => current.filter(item => item.timelineId !== timelineId))
       setAllAgentSessions(current => current.filter(item => item.timelineId !== timelineId))
@@ -1475,6 +1585,8 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
       await input.api.agentSessions.delete(agentSessionId)
       input.logger?.info(`Agent session deleted · ${agentSessionId}`, { event: 'agent.session.deleted', data: { sessionId: agentSessionId } })
       if (!ownsCollectionSource()) return
+      clearAgentDraft(agentSessionId)
+      safeLocalStorage.removeMatching(key => (key.startsWith('loom:agent-draft:v1:') || key.startsWith('loom:attachment-draft:v1:')) && key.includes(agentSessionId))
       setAgentSessions(current => current.filter(item => item.id !== agentSessionId))
       setAllAgentSessions(current => current.filter(item => item.id !== agentSessionId))
       if (agentSessionRef.current?.id === agentSessionId) {
@@ -1550,6 +1662,7 @@ export function useNarrativeRuntime(input: UseNarrativeRuntimeInput) {
     selectAgentPreset,
     primarySession,
     rootMessages: root.entries,
+    rootUsageSnapshot: root.usageSnapshot,
     approveRootMutation: root.approve,
     rootActiveRun: root.activeRun,
     rootConnecting: root.connecting || Boolean(connectingInput && connectingInput.sessionId === timeline?.id && connectingInput.branchId === branch?.id),
@@ -1667,4 +1780,12 @@ export function readComposerDraftKey(
 ): string {
   if (timeline) return `${timeline.id}:${branch?.id ?? 'unbound'}`
   return `card:${selectedCardId ?? 'unbound'}`
+}
+
+export function readAgentDraftKey(
+  sessionId?: string,
+  selectedAgentPresetId?: string,
+): string {
+  if (sessionId) return sessionId
+  return `preset:${selectedAgentPresetId ?? 'unbound'}`
 }

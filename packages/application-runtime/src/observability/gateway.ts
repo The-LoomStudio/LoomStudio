@@ -18,11 +18,11 @@ export function readObservationRequestId(request: CanonicalChatRequest): string 
 /** Only explicitly supported non-secret generation settings enter historical evidence. */
 export function safeGenerationConfiguration(config: Record<string, unknown> | undefined): Record<string, unknown> {
   const result: Record<string, unknown> = {}
-  for (const key of ['temperature', 'topP', 'topK', 'maxTokens', 'maxOutputTokens', 'frequencyPenalty', 'presencePenalty', 'seed', 'reasoningEffort', 'serviceTier', 'store', 'model', 'modelId']) {
+  for (const key of ['temperature', 'topP', 'topK', 'maxTokens', 'maxOutputTokens', 'frequencyPenalty', 'presencePenalty', 'seed', 'reasoningEffort', 'thinkingEffort', 'thinkingBudget', 'cacheStrategy', 'contextWindow', 'serviceTier', 'store', 'model', 'modelId']) {
     const value = config?.[key]
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') result[key] = value
   }
-  for (const [key, fields] of [['thinking', ['type', 'budgetTokens']], ['thinkingConfig', ['thinkingBudget', 'includeThoughts']]] as const) {
+  for (const [key, fields] of [['thinking', ['type', 'budgetTokens']], ['thinkingConfig', ['thinkingBudget', 'thinkingLevel', 'includeThoughts']]] as const) {
     const value = config?.[key]
     if (!value || typeof value !== 'object') continue
     const settings: Record<string, unknown> = {}

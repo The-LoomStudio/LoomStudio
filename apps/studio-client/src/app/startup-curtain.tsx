@@ -1,14 +1,18 @@
 import { useEffect } from 'react'
 
-async function waitForStartupEffects(curtain: HTMLElement): Promise<void> {
+async function waitForStartupExit(curtain: HTMLElement): Promise<void> {
   const animations = curtain.getAnimations({ subtree: true })
-    .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+    .filter(animation => {
+      if (animation.effect?.getComputedTiming().iterations === Infinity) return false
+      if ('animationName' in animation && animation.animationName === 'loom-logo-enter') return false
+      return true
+    })
   if (!animations.length) return
   let timer: ReturnType<typeof setTimeout> | undefined
   // Theme effects must never hold the application behind the curtain indefinitely.
   await Promise.race([
     Promise.allSettled(animations.map(animation => animation.finished)),
-    new Promise<void>(resolve => { timer = setTimeout(resolve, 1200) }),
+    new Promise<void>(resolve => { timer = setTimeout(resolve, 600) }),
   ])
   clearTimeout(timer)
 }
@@ -20,13 +24,10 @@ export function dismissStartupCurtain(): Promise<void> {
   const curtain = document.getElementById('loom-startup')
   if (!curtain) return Promise.resolve()
   curtain.setAttribute('data-dismissing', '')
+  curtain.setAttribute('data-leaving', '')
   dismissal = (async () => {
-    // Flush freshly adopted theme styles before collecting their crossfade effects.
-    void getComputedStyle(curtain).backgroundColor
-    await waitForStartupEffects(curtain)
-    curtain.setAttribute('data-leaving', '')
     void getComputedStyle(curtain).opacity
-    await waitForStartupEffects(curtain)
+    await waitForStartupExit(curtain)
     curtain.remove()
   })()
   return dismissal

@@ -2,19 +2,23 @@ import type { MediaAssetLookup } from '../types.js'
 import { validateMessageAttachments } from '../agents/message-attachments.js'
 import type { StatisticsStore } from '../data/index.js'
 import {
+  attachNormalizedGatewayError,
   createAiGateway,
   createOfficialFakeChatCompletion,
   createOfficialProviderAdapterRegistry,
   createProfiledRun,
   officialFakeModelId,
   parseProviderOptions,
+  readNormalizedGatewayError,
   type AiGatewayCapabilityRegistry,
   type AiGatewayInvocationContext,
   type AiGatewayInvokeResult,
   type FakeDebugController,
   type FakeDebugMetadata,
+  type ModelRootConfig,
   type ProfiledAiGateway,
   type ProviderAdapterRegistry,
+  type ResolvedProviderAdapter,
   type AiGatewayEvent,
 } from '@loom-studio/ai-gateway'
 import type { DocumentStore } from '@loom-studio/kernel/document-store'
@@ -281,6 +285,7 @@ export function createUnifiedAiGateway(options: UnifiedAiGatewayOptions): Unifie
             profileConfig: profile.content.config,
             input: input.input,
             ...(input.signal ? { signal: input.signal } : {}),
+            ...(input.onProgress ? { onProgress: input.onProgress } : {}),
             ...(input.caller ? { caller: input.caller } : {}),
             ...(report ? { onUsage: report } : {}),
             onPrepared: evidence => {
@@ -389,9 +394,19 @@ export function createUnifiedAiGateway(options: UnifiedAiGatewayOptions): Unifie
       const providerProfile = await readDocument<ProviderProfileContent>(options.documents, input.providerProfileId, applicationDocumentTypes.providerProfile)
       const providerExtensionId = providerProfile.content.providerExtensionId
       if (!providerProfile.content.secretRef) {
-        const resolved = providerAdapters.resolve(providerExtensionId, { config: providerProfile.content.config })
-        if (resolved.provider.kind !== 'fake') throw new Error('Provider credential is not configured')
-        return { modelIds: [...providerProfile.content.enabledModelIds] }
+        const resolved = providerAdapters.resolve(providerExtensionId, { config: providerProfile.content.config, fetch: proxiedFetch })
+        if (resolved.provider.kind === 'fake') {
+          return { modelIds: [...providerProfile.content.enabledModelIds] }
+        }
+        if (!resolved.authModes.includes('none')) {
+          throw new Error('Provider credential is not configured')
+        }
+        return {
+          modelIds: await providerAdapters.listModels(providerExtensionId, {
+            config: providerProfile.content.config,
+            fetch: proxiedFetch,
+          }),
+        }
       }
       if (!options.secrets) throw new Error('Provider credential is not configured')
 
@@ -495,6 +510,79 @@ export function createUnifiedAiGateway(options: UnifiedAiGatewayOptions): Unifie
           const providerExtensionId = providerProfile.content.providerExtensionId
           providerAdapters.validateAccountConfig(providerExtensionId, providerProfile.content.config)
 
+          const executeResolvedChat = async (resolved: ResolvedProviderAdapter): Promise<GatewayChatResult> => {
+            if (resolved.provider.kind === 'fake') return await dispatchFake()
+            const sanitizedMessages = sanitizeChatMessages(input.request.messages)
+            const actualProvider = resolved.provider
+            const providerKind = actualProvider.kind
+            const purpose = typeof input.request.metadata?.purpose === 'string' ? input.request.metadata.purpose : 'chat'
+            const isolateAuxiliaryPurpose = purpose === 'session-summary' || purpose === 'ping'
+            const rawModelConfig: ModelRootConfig | undefined = providerProfile.content.modelConfigs?.[input.model!.modelId]
+            const translated = rawModelConfig && !isolateAuxiliaryPurpose
+              ? resolved.descriptor?.translateModelConfig?.(input.model!.modelId, rawModelConfig)
+              : undefined
+            const effectiveProviderOptions = translated?.providerOptions || input.request.providerOptions
+              ? { ...(translated?.providerOptions ?? {}), ...(input.request.providerOptions ?? {}) }
+              : undefined
+            const effectiveModelConfig: ModelRootConfig | undefined = rawModelConfig && !isolateAuxiliaryPurpose
+              ? {
+                  ...(translated?.temperature !== undefined ? { temperature: translated.temperature } : rawModelConfig.temperature !== undefined ? { temperature: rawModelConfig.temperature } : {}),
+                  ...(translated?.topP !== undefined ? { topP: translated.topP } : rawModelConfig.topP !== undefined ? { topP: rawModelConfig.topP } : {}),
+                  ...(translated?.maxOutputTokens !== undefined ? { maxOutputTokens: translated.maxOutputTokens } : rawModelConfig.maxOutputTokens !== undefined ? { maxOutputTokens: rawModelConfig.maxOutputTokens } : {}),
+                  ...(translated?.customBody ? { customBody: translated.customBody } : rawModelConfig.customBody ? { customBody: rawModelConfig.customBody } : {}),
+                  ...(translated?.customHeaders ? { customHeaders: translated.customHeaders } : rawModelConfig.customHeaders ? { customHeaders: rawModelConfig.customHeaders } : {}),
+                }
+              : undefined
+            const parsedObs = parseProviderOptions(providerKind, effectiveProviderOptions)
+            const obsNamespace = providerKind === 'openai-responses'
+              ? 'openai'
+              : (providerKind === 'deepseek' || providerKind === 'openrouter')
+                ? 'openaiCompatible'
+                : providerKind
+            options.observations?.capture(() => {
+              options.observations!.patch(observationId, {
+                request: {
+                  messages: sanitizedMessages,
+                  configuration: {
+                    provider: providerKind,
+                    ...safeGenerationConfiguration(parsedObs?.[obsNamespace]),
+                    ...(rawModelConfig && !isolateAuxiliaryPurpose ? safeGenerationConfiguration(rawModelConfig as Record<string, unknown>) : {}),
+                  },
+                },
+              })
+            })
+            const dispatch = async (report?: Parameters<Parameters<StatisticsStore['track']>[1]>[0]) => {
+              const chatResult = await invokePlatformGateway(platformGateway, {
+                ...(report ? { onUsage: report } : {}),
+                provider: actualProvider,
+                modelId: input.model!.modelId,
+                messages: await prepareAttachmentTransport(sanitizedMessages, options.mediaAssets),
+                ...(input.request.tools ? { tools: input.request.tools } : {}),
+                ...(input.request.toolChoice ? { toolChoice: input.request.toolChoice } : {}),
+                ...(effectiveProviderOptions ? { providerOptions: effectiveProviderOptions } : {}),
+                ...(effectiveModelConfig ? { modelConfig: effectiveModelConfig } : {}),
+                ...(rawModelConfig?.contextWindow ? { contextWindowOverride: rawModelConfig.contextWindow } : {}),
+                ...(input.abortSignal ? { abortSignal: input.abortSignal } : {}),
+                ...(input.delivery ? { delivery: input.delivery } : {}),
+                ...(trackedOnEvent ? { onEvent: trackedOnEvent } : {}),
+              })
+              if (chatResult.usage) report?.(chatResult.usage, chatResult.providerCallId)
+              return chatResult
+            }
+            if (!options.statistics) return await dispatch()
+            return await options.statistics.track({
+              id: createId('usage'),
+              providerProfileId: providerProfile.id,
+              providerId: providerExtensionId,
+              providerName: providerProfile.content.displayName,
+              modelId: input.model!.modelId,
+              ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+              ...(timelineId ? { timelineId } : {}),
+              purpose,
+              simulated: false,
+            }, report => dispatch(report), input.abortSignal)
+          }
+
           if (providerProfile.content.secretRef) {
             if (!options.secrets) throw new Error('Provider credential is not configured')
             result = await options.secrets.withSecret(providerProfile.content.secretRef, {
@@ -507,54 +595,17 @@ export function createUnifiedAiGateway(options: UnifiedAiGatewayOptions): Unifie
                 credential: secret.values,
                 fetch: proxiedFetch,
               })
-              if (resolved.provider.kind === 'fake') return await dispatchFake()
-              const sanitizedMessages = sanitizeChatMessages(input.request.messages)
-              const actualProvider = resolved.provider
-              const providerKind = actualProvider.kind
-              options.observations?.capture(() => {
-                options.observations!.patch(observationId, {
-                  request: {
-                    messages: sanitizedMessages,
-                    configuration: {
-                      provider: providerKind,
-                      ...safeGenerationConfiguration(parseProviderOptions(providerKind, input.request.providerOptions)?.[providerKind]),
-                    },
-                  },
-                })
-              })
-              const dispatch = async (report?: Parameters<Parameters<StatisticsStore['track']>[1]>[0]) => {
-                const chatResult = await invokePlatformGateway(platformGateway, {
-                  ...(report ? { onUsage: report } : {}),
-                  provider: actualProvider,
-                  modelId: input.model!.modelId,
-                  messages: await prepareAttachmentTransport(sanitizedMessages, options.mediaAssets),
-                  ...(input.request.tools ? { tools: input.request.tools } : {}),
-                  ...(input.request.toolChoice ? { toolChoice: input.request.toolChoice } : {}),
-                  ...(input.request.providerOptions ? { providerOptions: input.request.providerOptions } : {}),
-                  ...(input.abortSignal ? { abortSignal: input.abortSignal } : {}),
-                  ...(input.delivery ? { delivery: input.delivery } : {}),
-                  ...(trackedOnEvent ? { onEvent: trackedOnEvent } : {}),
-                })
-                if (chatResult.usage) report?.(chatResult.usage, chatResult.providerCallId)
-                return chatResult
-              }
-              if (!options.statistics) return await dispatch()
-              return await options.statistics.track({
-                id: createId('usage'),
-                providerProfileId: providerProfile.id,
-                providerId: providerExtensionId,
-                providerName: providerProfile.content.displayName,
-                modelId: input.model!.modelId,
-                ...(input.sessionId ? { sessionId: input.sessionId } : {}),
-                ...(timelineId ? { timelineId } : {}),
-                purpose: typeof input.request.metadata?.purpose === 'string' ? input.request.metadata.purpose : 'chat',
-                simulated: false,
-              }, report => dispatch(report), input.abortSignal)
+              return await executeResolvedChat(resolved)
             })
           } else {
-            const resolved = providerAdapters.resolve(providerExtensionId, { config: providerProfile.content.config })
-            if (resolved.provider.kind !== 'fake') throw new Error('Provider credential is not configured')
-            result = await dispatchFake()
+            const resolved = providerAdapters.resolve(providerExtensionId, {
+              config: providerProfile.content.config,
+              fetch: proxiedFetch,
+            })
+            if (resolved.provider.kind !== 'fake' && !resolved.authModes.includes('none')) {
+              throw new Error('Provider credential is not configured')
+            }
+            result = await executeResolvedChat(resolved)
           }
         }
 
@@ -623,7 +674,10 @@ export function createUnifiedAiGateway(options: UnifiedAiGatewayOptions): Unifie
     },
 
     invoke: executeCapabilityInvoke,
-    createRun: input => createProfiledRun(signal => executeCapabilityInvoke({ ...input, signal }), input.signal),
+    createRun: input => createProfiledRun(
+      (signal, reportProgress) => executeCapabilityInvoke({ ...input, signal, onProgress: reportProgress }),
+      input.signal,
+    ),
   }
 }
 
@@ -746,9 +800,14 @@ function buildChatLogReferences(input: GatewayInvokeChatInput, invocationId: str
 
 function sanitizeChatMessages(messages: GatewayInvokeChatInput['request']['messages']) {
   return messages.filter(message => {
+    if (message.role === 'tool') {
+      return typeof message.tool_call_id === 'string' && message.tool_call_id.trim().length > 0
+    }
     if (message.role === 'assistant') {
       return (typeof message.content === 'string' && message.content.trim().length > 0)
         || Boolean(message.tool_calls && message.tool_calls.length > 0)
+        || (typeof message.reasoning_content === 'string' && message.reasoning_content.trim().length > 0)
+        || Boolean(message.providerReplay)
     }
     return typeof message.content === 'string'
       && (message.content.trim().length > 0 || (message.role === 'user' && Boolean(message.attachments?.length)))
@@ -843,10 +902,27 @@ async function invokePlatformGateway(gateway: PlatformGateway, input: PlatformGa
     for await (const event of run.events) input.onEvent(event)
     return toApplicationGatewayResult(await run.result)
   } catch (error) {
+    const normalized = readNormalizedGatewayError(error)
     const providerError = readProviderHttpError(error)
-    if (providerError) throw providerError
-    if (!isProviderNetworkFailure(error)) throw error
-    throw normalizeProviderNetworkError(error)
+    if (providerError) {
+      if (normalized) {
+        attachNormalizedGatewayError(providerError, normalized)
+        Object.assign(providerError, { gatewayError: normalized })
+      }
+      throw providerError
+    }
+    if (!isProviderNetworkFailure(error)) {
+      if (normalized && error instanceof Error) {
+        Object.assign(error, { gatewayError: normalized })
+      }
+      throw error
+    }
+    const networkError = normalizeProviderNetworkError(error)
+    if (normalized) {
+      attachNormalizedGatewayError(networkError, normalized)
+      Object.assign(networkError, { gatewayError: normalized })
+    }
+    throw networkError
   }
 }
 
@@ -862,6 +938,7 @@ function toApplicationGatewayResult(result: Awaited<ReturnType<ReturnType<typeof
     ...(result.finishReason ? { finishReason: result.finishReason } : {}),
     ...(result.rawFinishReason ? { rawStopReason: result.rawFinishReason } : {}),
     ...(result.usage ? { usage: result.usage } : {}),
+    ...(result.usageSnapshot ? { usageSnapshot: result.usageSnapshot } : {}),
     ...(result.providerCallId ? { providerCallId: result.providerCallId } : {}),
     ...(result.raw ? { raw: result.raw } : {}),
   }

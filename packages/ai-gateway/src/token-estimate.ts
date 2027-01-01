@@ -17,6 +17,9 @@ export function estimateRequestTokens(input: {
   const messages = input.messages.map(message => {
     let total = count(message.content ?? '')
     if (message.role === 'assistant') {
+      if (typeof message.reasoning_content === 'string' && message.reasoning_content.length > 0) {
+        total += count(message.reasoning_content)
+      }
       for (const call of message.tool_calls ?? []) total += count(call.function.name) + count(call.function.arguments)
     }
     return total

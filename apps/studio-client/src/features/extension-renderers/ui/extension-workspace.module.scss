@@ -736,26 +736,6 @@
 
 .empty { margin: auto; color: var(--loom-color-text-subtle); }
 .renderer { min-height: 0; overflow: auto; }
-.embeddedPackages {
-  border-top: 1px solid var(--loom-color-border);
-  margin-top: 12px;
-  padding-top: 12px;
-  overflow-wrap: anywhere;
-
-  summary { cursor: pointer; }
-}
-
-.embeddedPackage {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding-block: 8px;
-
-  > span { flex-basis: 100%; min-width: 0; }
-  small { display: block; color: var(--loom-color-text-muted); }
-  button { flex-shrink: 0; }
-}
 
 .cardExtensionList {
   display: flex;

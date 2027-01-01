@@ -1,4 +1,4 @@
-import studioLogoUrl from '../../../shared/assets/logo.png'
+import studioLogoUrl from '../../../shared/assets/logo.svg'
 import { onboardingCopy } from '../model/onboarding-copy.js'
 import type { Locale } from '../../../shared/i18n/index.js'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'

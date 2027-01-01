@@ -72,17 +72,24 @@
   }
 }
 
+.toolDetail,
+.workCollapse {
+  margin-left: 6px;
+  padding-left: 14px;
+  border-left: 1px solid var(--loom-color-divider, var(--loom-color-border));
+}
+
 // Prose owns its own padding; only the surrounding execution controls need an inset.
 .flow[data-inset-work='true'] {
-  > .overview,
+  > .overview { margin-inline: 20px; }
   > .sequence > .workCollapse,
-  > .sequence > .toolDetail { margin-inline: 20px; }
+  > .sequence > .toolDetail { margin-inline: 26px 20px; }
 }
 @include respond-below('compact') {
   .flow[data-inset-work='true'] {
-    > .overview,
+    > .overview { margin-inline: 16px; }
     > .sequence > .workCollapse,
-    > .sequence > .toolDetail { margin-inline: 16px; }
+    > .sequence > .toolDetail { margin-inline: 22px 16px; }
   }
 }
 

@@ -6,7 +6,7 @@ import { ConversationMessageAction, ConversationMessageChrome } from '../../../s
 import { useCopyFeedback } from '../../../shared/hooks/use-copy-feedback.js'
 import { AgentToolActionItem, ToolCollapse } from '../../sessions/ui/agent-tool-blocks.js'
 import { executionActivity, type NarrativeSessionStep, type NarrativeSessionExecution } from '../model/narrative-execution-view.js'
-import { Fragment, useEffect, useId, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Check, Copy, ChevronRight, LoaderCircle, MessageCircle, Pause, Terminal } from 'lucide-react'
 import { StreamingViewport } from '../../../shared/ui/streaming-viewport/streaming-viewport.js'
 import { ConversationMarkdown } from '../../../shared/ui/conversation-markdown/conversation-markdown.js'
@@ -67,32 +67,49 @@ export function NarrativeExecutionFlow({ rendererHost, agentSessionId, displayPr
         if (step.kind === 'tool' && step.tool) return !reading
           ? <ToolCollapse key={step.id} open={expanded} className={styles.toolDetail}><div><AgentToolActionItem {...step.tool} followWork={followWork} defaultOpen={false} onInspect={onInspect} /></div></ToolCollapse> : null
         if (step.kind === 'tool' || step.kind === 'thinking') return !reading ? <ToolCollapse key={step.id} open={expanded} className={styles.workCollapse}><WorkDetail step={step} live={live} paused={paused} onInspect={onInspect} onReveal={() => setExpanded(true)} /></ToolCollapse> : null
+        const stepKey = step.presentationKey ?? step.id
         if (step.kind === 'narrative' && renderNarrative) {
           const content = renderNarrative(step)
-          if (content !== undefined) return <Fragment key={step.id}>{content}</Fragment>
+          if (content !== undefined) return <Fragment key={stepKey}>{content}</Fragment>
         }
-        if (step.kind === 'narrative') return <article key={step.id} className={base.narrative} aria-label={translate('narrative.work.narrativeBody')} aria-busy={step.state === 'running'}>
+        if (step.kind === 'narrative') return <article key={stepKey} className={base.narrative} aria-label={translate('narrative.work.narrativeBody')} aria-busy={step.state === 'running'}>
           <ConversationMarkdown role="assistant" value={step.content} codeBlockLabels={codeLabels} />
         </article>
         if (hideReplies) return null
         const question = step.presentation === 'question'
         if (reading && !question) return null
-        const text = displayText(displayProjection, step.id, step.content, step.state === 'running') ?? ''
-        const body = <MessageContent className={styles.replyContent} role={step.role ?? 'assistant'}
-          value={text} streaming={step.state === 'running'} codeBlockLabels={codeLabels} />
-        return <section key={step.id} className={styles.reply} aria-label={translate(step.role === 'user' ? 'narrative.work.guidance' : question ? 'narrative.work.agentAsk' : 'narrative.work.agentReply')} data-message-role={step.role ?? 'assistant'}>
-          {(question || step.role === 'user') && <div className={styles.replyHeading}><MessageCircle /><span>{translate(step.role === 'user' ? 'narrative.work.guidance' : 'narrative.work.discussion')}</span></div>}
-          {rendererHost && agentSessionId ? <RendererNodeMountHost host={rendererHost}
-            surface="agent-message" agentSessionId={agentSessionId} messageId={step.id}
-            rawText={step.content} displayText={text}>{body}</RendererNodeMountHost> : body}
-          <ConversationMessageChrome actions={<><ConversationMessageAction
-            label={copy.feedback?.id === step.id ? translate(copy.feedback.status === 'copied' ? 'narrative.execution.code.copied' : 'narrative.work.copyFailedRetry') : translate('narrative.work.copyReply')}
-            onClick={() => { void copy.copy(step.content, step.id) }}>
-            {copy.feedback?.id === step.id && copy.feedback.status === 'copied' ? <Check /> : <Copy />}
-          </ConversationMessageAction>{index === actionReplyIndex ? actions : null}</>} />
-        </section>
+        return <ExecutionReplyStep key={stepKey} step={step} question={question} displayProjection={displayProjection} rendererHost={rendererHost} agentSessionId={agentSessionId} codeLabels={codeLabels} copy={copy} actions={index === actionReplyIndex ? actions : null} />
       })}
     </div>
     {actionReplyIndex === -1 && actions && <ConversationMessageChrome actions={actions} />}
   </div>
+}
+
+function ExecutionReplyStep({ step, question, displayProjection, rendererHost, agentSessionId, codeLabels, copy, actions }: {
+  step: NarrativeSessionStep
+  question: boolean
+  displayProjection?: DisplayProjection
+  rendererHost?: ClientRendererHost
+  agentSessionId?: string
+  codeLabels: { copy: string; copied: string; copyFailed: string; enableWrap: string; disableWrap: string }
+  copy: ReturnType<typeof useCopyFeedback>
+  actions: ReactNode
+}) {
+  const lastDisplay = useRef<{ raw: string; text: string } | undefined>(undefined)
+  const projected = displayText(displayProjection, step.id, step.content, step.state === 'running')
+  if (projected !== undefined) lastDisplay.current = { raw: step.content, text: projected }
+  const text = projected ?? (lastDisplay.current?.raw === step.content ? lastDisplay.current.text : step.content)
+  const body = <MessageContent className={styles.replyContent} role={step.role ?? 'assistant'}
+    value={text} streaming={step.state === 'running'} codeBlockLabels={codeLabels} />
+  return <section className={styles.reply} aria-label={translate(step.role === 'user' ? 'narrative.work.guidance' : question ? 'narrative.work.agentAsk' : 'narrative.work.agentReply')} data-message-role={step.role ?? 'assistant'}>
+    {(question || step.role === 'user') && <div className={styles.replyHeading}><MessageCircle /><span>{translate(step.role === 'user' ? 'narrative.work.guidance' : 'narrative.work.discussion')}</span></div>}
+    {rendererHost && agentSessionId ? <RendererNodeMountHost host={rendererHost}
+      surface="agent-message" agentSessionId={agentSessionId} messageId={step.id}
+      rawText={step.content} displayText={text}>{body}</RendererNodeMountHost> : body}
+    <ConversationMessageChrome actions={<><ConversationMessageAction
+      label={copy.feedback?.id === step.id ? translate(copy.feedback.status === 'copied' ? 'narrative.execution.code.copied' : 'narrative.work.copyFailedRetry') : translate('narrative.work.copyReply')}
+      onClick={() => { void copy.copy(step.content, step.id) }}>
+      {copy.feedback?.id === step.id && copy.feedback.status === 'copied' ? <Check /> : <Copy />}
+    </ConversationMessageAction>{actions}</>} />
+  </section>
 }

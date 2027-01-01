@@ -1,3 +1,4 @@
+import type { ContextUsageSnapshot } from '@loom-studio/ai-gateway'
 import { t as translate } from '../../../shared/i18n/index.js'
 import { useRef, useState } from 'react'
 import type { AgentTranscriptEntry, InvokeAgentTurnResult } from '../../../entities/index.js'
@@ -13,6 +14,7 @@ type Input = {
   updateEntries(run: ObservedRun, update: (entries: AgentTranscriptEntry[]) => AgentTranscriptEntry[]): void
   refresh(run: ObservedRun, recovery?: RunRecovery): Promise<ActiveAgentRun | void>
   narrativeCommitted?(run: ObservedRun): Promise<void>
+  onUsageSnapshot?(run: ObservedRun, snapshot: ContextUsageSnapshot): void
   completed(run: ObservedRun, result: InvokeAgentTurnResult): void
   reportFailure(error: unknown): void
   abandonRejected?: string
@@ -68,9 +70,16 @@ export function useSessionRun(input: Input) {
     try {
       let result: InvokeAgentTurnResult | undefined
       try {
-        result = await runAgentTurn(run, () => owns(run), update => input.updateEntries(run, update), setActiveRun,
+        result = await runAgentTurn(run, () => owns(run), update => input.updateEntries(run, update),
+          next => setActiveRun(prev => next ? {
+            ...next,
+            authorMode: next.status === 'running'
+              ? (next.authorMode ?? (prev?.runId === next.runId ? prev.authorMode : undefined))
+              : undefined,
+          } : undefined),
           () => setRecovery(current => input.kind === 'timeline' || current?.status === 'disconnected' ? undefined : current),
-          async () => { if (owns(run)) await input.narrativeCommitted?.(run) })
+          async () => { if (owns(run)) await input.narrativeCommitted?.(run) },
+          snapshot => { if (owns(run)) input.onUsageSnapshot?.(run, snapshot) })
       } catch (error) {
         if (!owns(run)) return
         if (run.status === 'failed' || run.status === 'cancelled' || run.status === 'suspended') {
@@ -192,8 +201,13 @@ export function useSessionRun(input: Input) {
     const approval = activeRun?.approval
     if (!activeRun || !approval) return false
     const result = await (approval.action ? input.api.agentSessions.approveHistoryRead : input.api.agentSessions.approveMutation)(activeRun.runId, approval.requestId, allow, reason)
-    if (result.accepted) setActiveRun(current => current?.runId === activeRun.runId && current.approval?.requestId === approval.requestId
-      ? { ...current, approval: undefined } : current)
+    if (result.accepted) setActiveRun(current => {
+      if (current?.runId !== activeRun.runId || current.approval?.requestId !== approval.requestId) return current
+      const nextAuthorMode = allow && !approval.action && approval.preview.action === 'author-mode'
+        ? { scope: approval.preview.authorScope ?? 'mounted', summary: approval.preview.authorSummary }
+        : current.authorMode
+      return { ...current, approval: undefined, ...(nextAuthorMode ? { authorMode: nextAuthorMode } : {}) }
+    })
     return result.accepted
   }
 

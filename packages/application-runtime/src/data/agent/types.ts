@@ -127,6 +127,7 @@ export type AgentTranscriptEntryData = { streamId?: string } & (
       invocationId: string
       toolId: string
       exposedName: string
+      intent?: string
       transport: 'native-function' | 'provider-custom' | 'content'
       arguments?: JsonObject
       rawInput?: string

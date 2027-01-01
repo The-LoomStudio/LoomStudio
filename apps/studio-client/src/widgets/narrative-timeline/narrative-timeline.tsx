@@ -364,10 +364,18 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
 
   function renderCommunication(round: TimelineSessionRound, communication: TimelineSessionCommunication, latest: boolean) {
     const key = communicationKey(round, communication)
-    const activeExecution = [...communication.discussions].reverse().find(execution => execution.runId === props.activeRun?.runId)
-      ?? (round.execution.runId === props.activeRun?.runId ? round.execution : communication.execution)
+    const roundWorking = round.execution.state === 'running' || round.execution.state === 'paused'
+    const activeDiscussion = [...communication.discussions].reverse().find(execution => execution.runId === props.activeRun?.runId)
+    const activeCommunicationExecution = communication.execution.steps.length > 0 && communication.execution.runId === props.activeRun?.runId
+      ? communication.execution
+      : undefined
+    const activeExecution = activeDiscussion ?? activeCommunicationExecution
     const activity = latest && communication === round.communications.at(-1)
-      ? props.connecting ? props.t('narrative.timeline.connecting') : props.activeRun ? executionActivity(activeExecution) : undefined
+      ? props.connecting && !roundWorking
+        ? props.t('narrative.timeline.connecting')
+        : props.activeRun && activeExecution
+          ? executionActivity(activeExecution)
+          : undefined
       : undefined
     if (!communication.execution.steps.length && !communication.discussions.length && !activity) return null
     const expanded = expandedCommunication[key] ?? false
@@ -387,6 +395,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
       <NarrativeCommunication rendererHost={props.rendererHost} agentSessionId={props.timelineId} displayProjection={props.communicationDisplay} followWork key={key} candidate={communication} round={round.number} selected={selected !== undefined && selected >= 0 ? selected : undefined}
         connecting={!!props.connecting && latest && communication === round.communications.at(-1)} activeRunId={props.activeRun?.runId} actionsDisabled={props.busy || props.activeRun?.status === 'running'}
         onSend={key === communicationKeys.at(-1) ? props.onSendDiscussion : undefined}
+        draftKey={props.timelineId ? `loom:inline-reply-draft:v1:${JSON.stringify([props.scrollRestorationScope ?? props.timelineId, key])}` : undefined}
         editRunning={props.activeRun?.status === 'running'} onReviseInput={props.onReviseDiscussionInput}
         onRetryInput={props.onRetryDiscussionInput} onContinue={props.onContinueRun}
         onInspect={pauseFollowing} onReply={latest ? props.onDiscuss : undefined} onReturnCurrent={latest ? undefined : returnToLatest} />
@@ -394,16 +403,17 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
     </ToolCollapse></section>
   }
 
-  function renderRoundNode(entry: NarrativeNodeView, round: TimelineSessionRound, latest: boolean) {
+  function renderRoundNode(entry: NarrativeNodeView, round: TimelineSessionRound, latest: boolean, presentationKey?: string) {
     const communication = round.communications.find(group => group.anchorNodeId === entry.id)!
-    return renderNode(entry, undefined, renderCommunication(round, communication, latest))
+    return renderNode(entry, undefined, renderCommunication(round, communication, latest), presentationKey)
   }
 
-  function renderNode(entry: NarrativeNodeView, communication?: ReactNode, communicationContent?: ReactNode): ReactNode {
+  function renderNode(entry: NarrativeNodeView, communication?: ReactNode, communicationContent?: ReactNode, presentationKey?: string): ReactNode {
     const index = props.timeline.findIndex(node => node.id === entry.id)
     const role = readNarrativeNodeRole(props.timeline, index)
+    const nodeKey = presentationKey ?? entry.id
     return (
-      <ContentErrorBoundary key={entry.id} resetKey={entry.body.raw} fallback={<pre role="alert">{entry.body.raw}</pre>}>
+      <ContentErrorBoundary key={nodeKey} resetKey={entry.body.raw} fallback={<pre role="alert">{entry.body.raw}</pre>}>
       <Suspense fallback={<div aria-busy="true" className={styles.messagePending} />}>
       <article
       inert={entry.id === props.displayOnlyNodeId || undefined}
@@ -415,7 +425,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
       data-loom-state={editingId === entry.id ? 'editing' : 'settled'}
       data-loom-latest={index === props.timeline.length - 1 ? 'true' : undefined}
       id={`node-${encodeURIComponent(entry.id)}`}
-      key={entry.id}
+      key={nodeKey}
     >
       <NarrativeMessageHeader role={role} userName={userName} avatarUrl={props.userIdentity?.avatarUrl} t={props.t} />
       <div
@@ -623,17 +633,23 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
                   <NarrativeExecutionFlow key={round.execution.id} execution={round.execution} reading={false} hideReplies followWork onInspect={pauseFollowing}
                     renderNarrative={step => {
                       const node = round.nodes.find(node => node.id === step.id)
-                      return node ? renderRoundNode(node, round, latest) : <article
-                        className={`${styles.message} ${styles.assistant}`}
-                        data-loom-component="chat-message" data-loom-role="narrative"
-                        data-loom-state="streaming" aria-busy={step.state === 'running'}>
-                        <NarrativeMessageHeader role="assistant" userName={userName} t={props.t} />
-                        <div className={styles.messageSurface} data-loom-slot="message-content">
-                          <ConversationMarkdown className={styles.messageBody}
-                            role="assistant" value={displayText(props.displayProjection, step.id, step.content, true) ?? step.content} streaming={step.state === 'running'}
-                            macroContext={props.macroContext} codeBlockLabels={messageCodeBlockLabels(props.t)} />
-                        </div>
-                      </article>
+                      const stepKey = step.presentationKey ?? step.id
+                      return node ? renderRoundNode(node, round, latest, stepKey) : <ContentErrorBoundary key={stepKey} resetKey={step.content} fallback={<pre role="alert">{step.content}</pre>}>
+                        <Suspense fallback={<div aria-busy="true" className={styles.messagePending} />}>
+                        <article
+                          key={stepKey}
+                          className={`${styles.message} ${styles.assistant}`}
+                          data-loom-component="chat-message" data-loom-role="narrative"
+                          data-loom-state="streaming" aria-busy={step.state === 'running'}>
+                          <NarrativeMessageHeader role="assistant" userName={userName} t={props.t} />
+                          <div className={styles.messageSurface} data-loom-slot="message-content">
+                            <ConversationMarkdown className={styles.messageBody}
+                              role="assistant" value={displayText(props.displayProjection, step.id, step.content, true) ?? step.content} streaming={step.state === 'running'}
+                              macroContext={props.macroContext} codeBlockLabels={messageCodeBlockLabels(props.t)} />
+                          </div>
+                        </article>
+                        </Suspense>
+                      </ContentErrorBoundary>
                     }} />
                 </section>
               </div>

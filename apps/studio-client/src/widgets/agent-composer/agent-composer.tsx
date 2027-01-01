@@ -1,3 +1,4 @@
+import type { ContextUsageSnapshot } from '@loom-studio/ai-gateway'
 import type { AttachmentComposerProps } from '../../features/attachments/use-attachment-drafts.js'
 import { ContextWindowInfo } from './context-window-info.js'
 import { useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
@@ -8,6 +9,7 @@ import styles from './agent-composer.module.scss'
 import type { RunRecoveryControlsProps } from '../../features/narrative-runtime/ui/run-recovery-controls.js'
 
 export type AgentComposerProps = RunRecoveryControlsProps & AttachmentComposerProps & {
+  usageSnapshot?: ContextUsageSnapshot
   inputMode?: 'roleplay' | 'discussion'
   onInputModeChange?(mode: 'roleplay' | 'discussion'): void
   sendLeadingAction?: ReactNode
@@ -90,7 +92,7 @@ export function AgentComposer(props: AgentComposerProps) {
         inputRef={props.inputRef}
         inputMode={props.inputMode}
         onInputModeChange={props.onInputModeChange}
-        sendLeadingAction={<><ContextWindowInfo t={props.t} />{props.sendLeadingAction}</>}
+        sendLeadingAction={<><ContextWindowInfo t={props.t} usageSnapshot={props.usageSnapshot} />{props.sendLeadingAction}</>}
         runStatus={props.runStatus}
         resumeWithInput={false}
         onPause={props.onPause}

@@ -235,12 +235,6 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
   const expansionKey = (id: string) => JSON.stringify([props.session?.id, id])
   for (const item of renderItems) {
     if (item.kind === 'reasoning' && item.isStreaming) liveExpandedRows.current.add(expansionKey(item.id))
-    if (item.kind === 'tool-group') for (const tool of item.tools) {
-      if (tool.status === 'preparing' || tool.status === 'running') {
-        liveExpandedRows.current.add(expansionKey(item.id))
-        liveExpandedRows.current.add(expansionKey(tool.id))
-      }
-    }
   }
   const initiallyOpen = (id: string) => liveExpandedRows.current.has(expansionKey(id))
   const expansion: RowExpansion = {
@@ -316,6 +310,29 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
           ) : null}
         </div>
       </header>
+      {props.activeRun?.status === 'running' && props.activeRun.authorMode ? (
+        <div className={styles.authorModeBar} role="status" data-testid="author-mode-bar">
+          <div className={styles.authorModeBarInfo}>
+            <span className={styles.authorModePill}>
+              {props.activeRun.authorMode.scope === 'global' ? '作者模式 · 全局范围' : '作者模式 · 仅当前挂载'}
+            </span>
+            {props.activeRun.authorMode.summary ? (
+              <span className={styles.authorModeMeta}>
+                {props.activeRun.authorMode.scope === 'global'
+                  ? `已挂载 ${props.activeRun.authorMode.summary.mountedCount} · 公共库 ${props.activeRun.authorMode.summary.libraryPresetCount} 预设 / ${props.activeRun.authorMode.summary.libraryLoreCount} 世界书 · ${props.activeRun.authorMode.summary.cardCount} 张角色卡`
+                  : `已挂载 ${props.activeRun.authorMode.summary.mountedCount} 份资源 · 本轮结束后自动收回`}
+              </span>
+            ) : (
+              <span className={styles.authorModeMeta}>本轮结束后自动收回</span>
+            )}
+          </div>
+          {props.onPauseRun ? (
+            <button type="button" className={styles.authorModeRevoke} onClick={props.onPauseRun}>
+              暂停并收回
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {props.onboardingHint}
       {createOpen && props.onCreateSession ? <AgentSessionCreateDialog
         t={props.t}

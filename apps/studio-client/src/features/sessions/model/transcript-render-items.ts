@@ -5,6 +5,7 @@ export type StepToolItem = {
   id: string
   iconType: 'file' | 'search' | 'web' | 'terminal' | 'edit'
   label: string
+  intent?: string
   inputs: Array<{ label: string; content: string }>
   resultContent?: string
   errorContent?: string
@@ -69,9 +70,13 @@ export function buildRenderItems(entries: AgentTranscriptEntryEntity[], activeRu
   const flushTools = () => {
     if (pendingTools.length === 0) return
     const toolCount = pendingTools.length
-    const label = toolCount === 1 ? pendingTools[0].label
-      : pendingTools.some(tool => tool.status === 'preparing') ? translate('narrative.transcript.preparingOperations', { count: toolCount })
-        : pendingTools.some(tool => tool.status === 'running') ? translate('narrative.transcript.runningOperations', { count: toolCount }) : pendingTools.some(tool => tool.status === 'interrupted') ? translate('narrative.transcript.operationsWithInterrupted', { count: toolCount }) : translate('narrative.transcript.executedOperations', { count: toolCount })
+    const label = pendingTools.some(tool => tool.status === 'preparing')
+      ? translate('narrative.transcript.preparingOperations', { count: toolCount })
+      : pendingTools.some(tool => tool.status === 'running')
+        ? translate('narrative.transcript.runningOperations', { count: toolCount })
+        : pendingTools.some(tool => tool.status === 'interrupted')
+          ? translate('narrative.transcript.operationsWithInterrupted', { count: toolCount })
+          : translate('narrative.transcript.executedOperations', { count: toolCount })
     items.push({
       kind: 'tool-group',
       id: `tool-group-${pendingTools[0].id}`,
@@ -115,6 +120,11 @@ export function buildRenderItems(entries: AgentTranscriptEntryEntity[], activeRu
       const exposedName = entry.exposedName || entry.toolId || translate('narrative.transcript.executeTool')
       const invocationId = entry.invocationId
       const pairedResult = toolResultsByInvocationId.get(invocationId)
+      const intent = typeof entry.intent === 'string' && entry.intent.trim()
+        ? entry.intent.trim()
+        : typeof entry.arguments?.intent === 'string' && entry.arguments.intent.trim()
+          ? entry.arguments.intent.trim()
+          : undefined
 
       let iconType: StepToolItem['iconType'] = 'terminal'
       if (toolId.includes('search') || exposedName.includes('\u641c\u7d22') || exposedName.includes('\u68c0\u7d22')) {
@@ -127,13 +137,19 @@ export function buildRenderItems(entries: AgentTranscriptEntryEntity[], activeRu
         iconType = 'edit'
       }
 
+      const displayArguments = entry.arguments !== undefined && 'intent' in entry.arguments
+        ? Object.fromEntries(Object.entries(entry.arguments).filter(([key]) => key !== 'intent'))
+        : entry.arguments
+
       const inputs: StepToolItem['inputs'] = []
-      if (entry.arguments !== undefined) {
-        if (toolId.includes('codeact') && typeof entry.arguments.code === 'string') {
-          const { code, ...parameters } = entry.arguments
+      if (displayArguments !== undefined) {
+        if (toolId.includes('codeact') && typeof displayArguments.code === 'string') {
+          const { code, ...parameters } = displayArguments
           inputs.push({ label: translate('narrative.transcript.code'), content: code })
           if (Object.keys(parameters).length) inputs.push({ label: translate('narrative.transcript.arguments'), content: JSON.stringify(parameters, null, 2) })
-        } else inputs.push({ label: translate('narrative.transcript.arguments'), content: JSON.stringify(entry.arguments, null, 2) })
+        } else if (Object.keys(displayArguments).length > 0 || entry.rawInput === undefined) {
+          inputs.push({ label: translate('narrative.transcript.arguments'), content: JSON.stringify(displayArguments, null, 2) })
+        }
       }
       if (entry.rawInput !== undefined) {
         inputs.push({
@@ -155,6 +171,7 @@ export function buildRenderItems(entries: AgentTranscriptEntryEntity[], activeRu
         iconType,
         label: incompleteInput ? `${exposedName} · ${translate('narrative.transcript.argumentsInterrupted')}`
           : pairedResult && !exposedName.startsWith('\u5df2') ? translate('narrative.transcript.completedPrefix', { name: exposedName }) : exposedName,
+        ...(intent ? { intent } : {}),
         inputs,
         resultContent,
         errorContent: errorContent || undefined,

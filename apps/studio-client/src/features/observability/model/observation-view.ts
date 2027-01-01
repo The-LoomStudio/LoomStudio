@@ -92,6 +92,9 @@ export type ObservationRecord = {
   context: string
   steps: ObservationStep[]
   stepCount?: number
+  requestCount?: number
+  duration?: string
+  durationMs?: number
   diagnostic?: string
   modelId?: string
 }

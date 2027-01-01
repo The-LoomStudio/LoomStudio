@@ -43,18 +43,24 @@ export function createCodeActContext(scope: ToolExecutionScope | undefined, oper
     ...(scope?.approveMutation ? { approveMutation: scope.approveMutation } : {}),
     ...(scope?.sessionFiles ? { sessionFiles: scope.sessionFiles } : {}),
     ...(scope?.vfsAttachments ? { attachments: scope.vfsAttachments } : {}),
+    ...(scope?.sessionMacros ? { sessionMacros: scope.sessionMacros } : {}),
     ...(scope?.promptResources && scope.vfsResourceIds ? {
       resources: {
         store: scope.promptResources,
         ids: scope.vfsResourceIds,
         globalCatalog: scope.globalResourceCatalog,
         access: () => 'read' as const,
+        ...(scope.readPromptResourceConfig ? { readResourceConfig: scope.readPromptResourceConfig } : {}),
+        ...(scope.configurePromptResourceTopLevel ? { configureResource: scope.configurePromptResourceTopLevel } : {}),
+        ...(scope.createPromptResource ? { createResource: scope.createPromptResource } : {}),
         ...(scope.writePromptResource ? { write: scope.writePromptResource } : {}),
         ...(scope.configurePromptResource ? { configure: scope.configurePromptResource } : {}),
         ...(scope.movePromptResource ? { move: scope.movePromptResource } : {}),
+        ...(scope.movePromptResourceNodeCrossResource ? { moveCrossResource: scope.movePromptResourceNodeCrossResource } : {}),
         ...(scope.deletePromptResourceNode ? { delete: scope.deletePromptResourceNode } : {}),
         ...(scope.createPromptResourceNode ? { create: scope.createPromptResourceNode } : {}),
         ...(scope.copyPromptResourceNode ? { copyNode: scope.copyPromptResourceNode } : {}),
+        ...(scope.copyPromptResourceNodeCrossResource ? { copyNodeCrossResource: scope.copyPromptResourceNodeCrossResource } : {}),
         ...(scope.duplicatePromptResource ? { duplicateResource: scope.duplicatePromptResource } : {}),
       },
     } : {}),
@@ -63,7 +69,10 @@ export function createCodeActContext(scope: ToolExecutionScope | undefined, oper
         target: state.defaultTarget,
         canAccess: target => state.canAccess(target),
         read: target => state.read(target),
+        ...(state.readSchema ? { readSchema: state.readSchema } : {}),
+        ...(state.validate ? { validate: state.validate } : {}),
         ...(state.write ? { write: state.write } : {}),
+        ...(state.remove ? { remove: state.remove } : {}),
       },
     } : {}),
   })
@@ -98,12 +107,12 @@ export function createCodeActContext(scope: ToolExecutionScope | undefined, oper
       return jsonReceipt(result)
     },
     delete: async (args, signal, control) => {
-      const result = await filesystem.delete(args, signal, control)
+      const result = await filesystem.delete(args, signal, control, `${operationPrefix}:${++operationSequence}`)
       writes.push(result)
       return jsonReceipt(result)
     },
     create: async (args, signal, control) => {
-      const result = await filesystem.create(args, signal, control)
+      const result = await filesystem.create(args, signal, control, `${operationPrefix}:${++operationSequence}`)
       writes.push({ ...result, path: result.parentPath })
       return jsonReceipt(result)
     },

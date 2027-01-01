@@ -189,6 +189,10 @@ export type ExtensionHostOptions = {
     }): Promise<{ cardVersion: number }>
   }
   aiCapabilities?: AiGatewayCapabilityRegistry
+  registerChatProvider?(
+    descriptor: import('@loom-studio/extension-sdk').ChatProviderDescriptor,
+    owner: { kind: 'extension'; packageId: string; moduleId: string; instanceId: string },
+  ): Disposable
   aiGateway?: ProfiledAiGateway
   now?(): string
   invokeModel?: (input: Parameters<import('@loom-studio/extension-sdk').ExtensionActivationContext['ai']['invokeModel']>[0], owner?: { packageId: string; installationId: string; moduleId: string; timelineId?: string } & ExtensionObservationContext) =>

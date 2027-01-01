@@ -1,9 +1,32 @@
+import type { ContextUsageSnapshot } from '@loom-studio/ai-gateway'
 import { t as translate } from '../../../shared/i18n/index.js'
+import { useProviderConnectionStatus } from '../../../shared/notifications/provider-connection-store.js'
 import type { AgentSession, AgentTranscriptEntry, InvokeAgentTurnResult } from '../../../entities/index.js'
 import type { AgentMutationApproval, StudioApi } from '../../../shared/api/studio-api.js'
 
+function clearProviderConnectionErrorIfSet() {
+  const status = useProviderConnectionStatus.getState()
+  if (status.hasError) status.clearError()
+}
+
 export type AgentRunStatus = 'running' | 'suspended' | 'completed' | 'cancelled' | 'failed'
-export type ActiveAgentRun = { runId: string; status: AgentRunStatus; error?: string; approval?: AgentMutationApproval }
+export type ActiveAuthorMode = {
+  scope: 'mounted' | 'global'
+  summary?: {
+    mountedCount: number
+    libraryPresetCount: number
+    libraryLoreCount: number
+    cardCount: number
+    cardResourceCount: number
+  }
+}
+export type ActiveAgentRun = {
+  runId: string
+  status: AgentRunStatus
+  error?: string
+  approval?: AgentMutationApproval
+  authorMode?: ActiveAuthorMode
+}
 export type RunRecovery = {
   target: 'narrative' | 'agent'
   status: 'disconnected' | 'failed' | 'cancelled' | 'refresh-failed' | 'suspended'
@@ -134,6 +157,7 @@ export async function runAgentTurn(
   updateRun: (run: ActiveAgentRun | undefined) => void,
   onConnected: () => void,
   onNarrativeCommitted?: () => Promise<void>,
+  onUsageSnapshot?: (snapshot: ContextUsageSnapshot) => void,
 ): Promise<InvokeAgentTurnResult | undefined> {
   const { api, runId, streamingId } = run
   let lastApprovalId: string | undefined
@@ -165,6 +189,7 @@ export async function runAgentTurn(
     const pendingApprovals = batch.pendingApprovals
     for (const event of coalesceRunEvents([...batch.events, ...(pendingApprovals ?? [])])) {
       if (event.type === 'tool-input-delta') {
+        clearProviderConnectionErrorIfSet()
         updateMessages(entries => appendToolInput(settleReasoning(entries, runId), event, run))
       }
       if (event.type === 'completed' || event.type === 'failed' || event.type === 'cancelled' || event.type === 'suspended') {
@@ -179,6 +204,7 @@ export async function runAgentTurn(
         }
       }
       if (event.type === 'reasoning-delta' && streamingId) {
+        clearProviderConnectionErrorIfSet()
         const id = event.streamId ? `streaming-reasoning-${event.streamId}` : `streaming-reasoning-${runId}:${event.providerRunId}:${event.reasoningId}`
         updateMessages(entries => {
           const existing = entries.find(entry => entry.id === id)
@@ -193,6 +219,7 @@ export async function runAgentTurn(
         })
       }
       if (event.type === 'text-delta' && streamingId) {
+        clearProviderConnectionErrorIfSet()
         updateMessages(current => {
           const entries = settleReasoning(current, runId)
           const placeholder = entries.find(entry => entry.id === streamingId)
@@ -231,7 +258,14 @@ export async function runAgentTurn(
           },
         })
       }
+      if (event.type === 'usage' && event.usageSnapshot) {
+        onUsageSnapshot?.(event.usageSnapshot)
+      }
       if (event.type === 'completed') {
+        clearProviderConnectionErrorIfSet()
+        if (event.result.provider?.usageSnapshot) {
+          onUsageSnapshot?.(event.result.provider.usageSnapshot)
+        }
         run.status = 'completed'
         updateRun({ runId, status: 'completed' })
         return event.result

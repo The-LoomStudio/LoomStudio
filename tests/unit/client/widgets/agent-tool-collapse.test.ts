@@ -221,11 +221,60 @@ describe('Agent tool group identity and collapse', () => {
     const singleTool = elements(singleCollapse.props.children).find(element => element.key === 'tool-0')!
     const groupTool = elements(groupCollapse.props.children).find(element => element.key === 'tool-0')!
     expect(singleTool.type).toBe(groupTool.type)
-    expect(singleCollapse.props.open).toBe(true)
+    expect(singleCollapse.props.open).toBe(false)
     expect(groupCollapse.props.open).toBe(false)
     const closed = render(groupCollapse)
     expect(closed.props).toMatchObject({ inert: true, 'aria-hidden': true, 'data-open': false })
     expect(elements(closed).some(element => element.key === 'tool-0')).toBe(true)
+  })
+
+  it('keeps running tool groups collapsed by default in Agent conversations', () => {
+    const running = panel(1, false)
+    const collapse = elements(render(running)).find(element => typeof element.props.open === 'boolean')!
+    expect(collapse.props.open).toBe(false)
+  })
+
+  it('uses a neutral outer group label for single tools, propagates intent, and strips intent from displayed inputs', () => {
+    const invocation = {
+      id: 'call', agentSessionId: 'session', sequence: 1, createdAt: '',
+      entry: {
+        kind: 'tool-invocation' as const,
+        toolId: 'official/codeact_json',
+        invocationId: 'call-1',
+        exposedName: 'codeact_json',
+        intent: '查询当前章节的世界书条目',
+        arguments: { code: 'ctx.worldbook.list()', intent: '查询当前章节的世界书条目' },
+        transport: 'native-function' as const,
+        status: 'proposed' as const,
+      },
+    }
+    const result = {
+      id: 'result', agentSessionId: 'session', sequence: 2, createdAt: '',
+      entry: {
+        kind: 'tool-result' as const,
+        invocationId: 'call-1',
+        toolId: 'official/codeact_json',
+        status: 'completed' as const,
+        content: [{ type: 'text' as const, text: 'ok' }],
+      },
+    }
+    const items = buildRenderItems([invocation, result])
+    expect(items).toHaveLength(1)
+    const group = items[0]
+    expect(group?.kind).toBe('tool-group')
+    if (group?.kind === 'tool-group') {
+      expect(group.label).toBe(t('narrative.transcript.executedOperations', { count: 1 }))
+      expect(group.label).not.toContain('查询当前章节的世界书条目')
+      expect(group.tools[0]?.intent).toBe('查询当前章节的世界书条目')
+      expect(group.tools[0]?.inputs).toEqual([{ label: t('narrative.transcript.code'), content: 'ctx.worldbook.list()' }])
+    }
+
+    const withIntent = elements(AgentToolActionItem({
+      id: 'with-intent', iconType: 'terminal', label: 'codeact_json', intent: '查询当前章节的世界书条目',
+      inputs: [], status: 'success', t,
+    }))
+    expect(withIntent.some(el => el.type === 'span' && el.props.children === '查询当前章节的世界书条目')).toBe(true)
+    expect(withIntent.some(el => el.type === 'span' && el.props.children === 'codeact_json')).toBe(true)
   })
 })
 

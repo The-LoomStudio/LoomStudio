@@ -16,6 +16,13 @@ import type {
   PromptProviderRole,
   SourceNode
 } from './prompt-builder.js'
+import {
+  compileFragmentMessageComponents,
+  hasStructuredMessageFields,
+  readNodeMessageComponents,
+  type MessageComponentRegistry,
+  type MessageComponentTargetCapabilities,
+} from './message-components.js'
 
 export type PromptBuildTrace = {
   observation?: ObservationBuild
@@ -52,6 +59,10 @@ export type PromptDataModel = {
   regexCache?: ReadonlyMap<string, boolean>
   /** Opt-in detailed activation reasonCode & evaluatedFacts collection for Debug Inspector. */
   collectActivationDetail?: boolean
+  /** Target provider capabilities for ECS message component degradation. */
+  targetCapabilities?: MessageComponentTargetCapabilities
+  /** Optional custom message component registry (defaults to built-in loom.* components). */
+  messageComponents?: MessageComponentRegistry
 }
 
 function hasKeywordActivation(activation?: PromptActivation): boolean {
@@ -217,6 +228,21 @@ export function planPromptBlocks(input: PromptDataModel, observation?: Observati
         for (const item of messageChildren) {
           frags.push(...collectFragments(item, role))
         }
+        const messageComponents = readNodeMessageComponents(child.metadata)
+        if (messageComponents.length > 0) {
+          const targetFrag = frags.findLast(frag => frag.source.kind !== 'sessionHistory' && !frag.messages)
+          if (targetFrag) {
+            targetFrag.components = [...(targetFrag.components ?? []), ...messageComponents]
+          } else {
+            frags.push({
+              id: child.id,
+              source: { kind: 'preset', sourceId: child.sourceId, sourceNodeId: child.id },
+              content: '',
+              role,
+              components: messageComponents,
+            })
+          }
+        }
         if (frags.length > 0) {
           blocks.push(frags)
         }
@@ -241,17 +267,26 @@ export function planPromptBlocks(input: PromptDataModel, observation?: Observati
 /** Both traversals read inline text from the skeleton; callers retain role inheritance. */
 function createEntryFragment(node: SourceNode, role: PromptProviderRole, contribution?: PromptContribution): PromptFragment | undefined {
   const content = node.body ?? ''
-  if (content.trim().length === 0) return undefined
+  const components = readNodeMessageComponents(node.metadata)
+  if (content.trim().length === 0 && components.length === 0) return undefined
   return {
     id: contribution?.id ?? node.id,
     source: { kind: 'preset', sourceId: node.sourceId, sourceNodeId: node.id },
     content,
+    ...(components.length ? { components } : {}),
     role,
     targetAnchorId: node.capabilities?.targetAnchorId,
   }
 }
 
-function emitPromptBlocks(blocks: PromptFragment[][]): CompiledPrompt {
+function emitPromptBlocks(
+  blocks: PromptFragment[][],
+  options?: {
+    targetCapabilities?: MessageComponentTargetCapabilities
+    messageComponents?: MessageComponentRegistry
+    observation?: ObservationBuild
+  },
+): CompiledPrompt {
   const messages: CompiledMessage[] = []
   for (const fragments of blocks) {
     const block: CompiledMessage[] = []
@@ -266,9 +301,46 @@ function emitPromptBlocks(blocks: PromptFragment[][]): CompiledPrompt {
         previousWasSession = true
         continue
       }
+      if (fragment.components?.length) {
+        const previous = block[block.length - 1]
+        const canMergeIntoPrevious = Boolean(
+          previous
+          && previous.role === fragment.role
+          && !session
+          && !previousWasSession
+          && !hasStructuredMessageFields(previous),
+        )
+        const combinedContent = canMergeIntoPrevious && previous
+          ? [previous.content, fragment.content].filter(part => part.trim().length > 0).join('\n\n')
+          : fragment.content
+        const compiled = compileFragmentMessageComponents({
+          nodeId: fragment.source.sourceNodeId,
+          fragmentId: fragment.id,
+          role: fragment.role,
+          content: combinedContent,
+          components: fragment.components,
+          registry: options?.messageComponents,
+          capabilities: options?.targetCapabilities,
+        })
+        for (const diagnostic of compiled.diagnostics) {
+          appendBuildEvidence(options?.observation, 'diagnostics', diagnostic)
+        }
+        if (canMergeIntoPrevious && previous) {
+          if (compiled.messages.length > 0) {
+            const [first, ...rest] = compiled.messages
+            first!.fragmentIds = [...previous.fragmentIds, ...first!.fragmentIds]
+            block[block.length - 1] = first!
+            block.push(...rest)
+          }
+        } else {
+          block.push(...compiled.messages)
+        }
+        previousWasSession = false
+        continue
+      }
       if (!fragment.content.trim()) continue
       const previous = block[block.length - 1]
-      if (previous && previous.role === fragment.role && !session && !previousWasSession) {
+      if (previous && previous.role === fragment.role && !session && !previousWasSession && !hasStructuredMessageFields(previous)) {
         previous.content += '\n\n' + fragment.content
         previous.fragmentIds.push(fragment.id)
       } else {
@@ -363,7 +435,11 @@ export function recordPromptSources(model: PromptDataModel, observation?: Observ
   })
 }
 export function emitObservedPromptBlocks(blocks: PromptFragment[][], model: PromptDataModel, observation?: ObservationBuild): CompiledPrompt {
-  const projection = emitPromptBlocks(blocks)
+  const projection = emitPromptBlocks(blocks, {
+    targetCapabilities: model.targetCapabilities,
+    messageComponents: model.messageComponents,
+    observation,
+  })
   captureBuildEvidence(() => {
     if (!observation) return
     const nodes = new Map(model.sourceNodes.map(node => [node.id, node]))

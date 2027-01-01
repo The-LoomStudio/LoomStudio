@@ -329,7 +329,7 @@
     },
     {
       "files": [
-        "apps/studio-client/src/features/context-assets/ui/context-asset-search/context-asset-search.tsx"
+        "apps/studio-client/src/features/prompt-resources/ui/context-asset-search/context-asset-search.tsx"
       ],
       "rules": {
         // ponytail: Oxlint lacks config/gating rules. The build uses annotation mode without gating.

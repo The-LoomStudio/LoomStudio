@@ -7,8 +7,21 @@ export type {
   RegisteredAiGatewayProvider,
 } from '@loom-studio/ai-gateway/contracts'
 
+export type ModelGenerationConfig = {
+  temperature?: number
+  topP?: number
+  maxOutputTokens?: number
+  thinkingEffort?: 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'max'
+  thinkingBudget?: number
+  cacheStrategy?: 'off' | 'auto' | 'manual'
+  contextWindow?: number
+  customBody?: JsonObject
+  customHeaders?: Record<string, string>
+}
+
 type ProviderProfile = {
   tokenMultipliers?: Record<string, number>
+  modelConfigs?: Record<string, ModelGenerationConfig>
   id: string
   version: number
   providerExtensionId: string
@@ -53,6 +66,7 @@ export type UpdateAiCapabilityProfileResult = CreateAiCapabilityProfileResult
 
 export type ModelProfile = {
   tokenMultiplier?: number
+  modelConfig?: ModelGenerationConfig
   id: string
   version: number
   providerAccountId: string

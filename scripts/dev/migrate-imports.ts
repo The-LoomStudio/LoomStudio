@@ -318,15 +318,16 @@ function normalizePosix(p: string): string {
 function printHelp(): void {
   console.log(`
 Usage:
-  tsx scripts/migrate-imports.ts [options]
+  pnpm refactor:migrate-imports -- [options]
+  tsx scripts/dev/migrate-imports.ts [options]
 
 Modes:
   1. File Move / Rename Mode:
-     tsx scripts/migrate-imports.ts --from <old-path> --to <new-path> [--write]
+     tsx scripts/dev/migrate-imports.ts --from <old-path> --to <new-path> [--write]
      Moves a file and automatically updates all relative imports across the codebase.
 
   2. Package / Specifier Rewrite Mode:
-     tsx scripts/migrate-imports.ts --package-from <old-pkg> --package-to <new-pkg> [--write]
+     tsx scripts/dev/migrate-imports.ts --package-from <old-pkg> --package-to <new-pkg> [--write]
      Rewrites package imports across the codebase (e.g. --package-from @loom-studio/old --package-to @loom-studio/new).
 
 Options:

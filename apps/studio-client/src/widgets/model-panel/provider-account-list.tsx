@@ -1,8 +1,9 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Bot, Cable, Copy, Eye, EyeOff, Loader2, Plus, Server, Star, Trash2, Wrench } from 'lucide-react'
+import { Bot, Cable, Copy, Eye, EyeOff, Loader2, Plus, Server, SlidersHorizontal, Star, Trash2, Wrench } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button, Dialog, IconButton, SearchField } from '@loom-studio/ui'
-import type { AgentPreset, AiCapabilityProfile, ModelProfile, ProviderAccount } from '../../entities/index.js'
+import type { AgentPreset, AiCapabilityProfile, ModelGenerationConfig, ModelProfile, ProviderAccount } from '../../entities/index.js'
+import { ModelConfigDialog } from './model-config-dialog.js'
 import { clearCatalogSnapshot, diffAndSaveCatalogSnapshot } from '../../features/provider-settings/model/catalog-snapshot.js'
 import { mergeModelCatalog } from '../../features/provider-settings/model/model-catalog.js'
 import { resolveModelBrand, resolveProviderBrand } from '../../features/provider-settings/model/model-brand.js'
@@ -40,6 +41,7 @@ type ProviderAccountDetailProps = {
   onReplaceCredential?(providerAccountId: string, apiKey: string): Promise<boolean>
   onClearCredential?(providerAccountId: string): Promise<boolean>
   onUpdateTokenMultiplier?(modelProfileId: string, multiplier: number): Promise<void>
+  onUpdateModelConfig?(modelProfileId: string, config: ModelGenerationConfig): Promise<void>
   t: Translator
 }
 
@@ -71,6 +73,7 @@ export function ProviderAccountDetail(props: ProviderAccountDetailProps) {
   const [actionError, setActionError] = useState<string>()
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const [configuringModelId, setConfiguringModelId] = useState<string>()
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const copyRequestRef = useRef(0)
   const mountedRef = useRef(true)
@@ -439,6 +442,17 @@ export function ProviderAccountDetail(props: ProviderAccountDetailProps) {
                           />
                         </label>
                       ) : null}
+                      {!fake && props.onUpdateModelConfig ? (
+                        <IconButton
+                          size="small"
+                          disabled={props.busy}
+                          title="配置模型根参数（Temperature / 思考强度 / 缓存 / 透传）"
+                          aria-label={`配置模型根参数 ${profile.providerModelId}`}
+                          onClick={() => setConfiguringModelId(profile.id)}
+                        >
+                          <SlidersHorizontal aria-hidden="true" />
+                        </IconButton>
+                      ) : null}
                       {!fake ? (
                         <IconButton
                           size="small"
@@ -749,6 +763,18 @@ export function ProviderAccountDetail(props: ProviderAccountDetailProps) {
       >
         {actionError ? <p role="alert">{props.t('notify.provider.accountDeleteFailed')} · {actionError}</p> : null}
       </Dialog>
+      {props.onUpdateModelConfig ? (
+        <ModelConfigDialog
+          open={Boolean(configuringModelId)}
+          profile={props.models.find(m => m.id === configuringModelId)}
+          busy={props.busy}
+          onClose={() => setConfiguringModelId(undefined)}
+          onSave={async (id, config) => {
+            await props.onUpdateModelConfig!(id, config)
+            notify.success(props.t('notify.success.saved'))
+          }}
+        />
+      ) : null}
     </div>
   )
 }

@@ -34,6 +34,8 @@ import type {
   AiGatewayInvokeResult,
   AiGatewayProviderRegistration,
   AiGatewayProviderRegistrationHandle,
+  ChatProviderDescriptor,
+  ChatProviderRegistrationHandle,
   RegisteredAiGatewayProvider,
 } from '@loom-studio/ai-gateway'
 import type { ExtensionLogAccess, ExtensionLogWriter } from '@loom-studio/logging'
@@ -167,8 +169,17 @@ export type {
   AiGatewayProviderDefinition,
   AiGatewayProviderRegistration,
   AiGatewayProviderRegistrationHandle,
+  AuthMode,
+  CacheStrategy,
+  ChatProviderDescriptor,
+  ChatProviderRegistrationHandle,
+  GatewayErrorCode,
+  ModelRootConfig,
+  NormalizedGatewayError,
   ProfiledAiGateway,
   RegisteredAiGatewayProvider,
+  ThinkingEffort,
+  TranslatedModelParams,
 } from '@loom-studio/ai-gateway'
 
 /** Result of explicitly committing a converter's staged batch through Studio. */
@@ -1412,6 +1423,8 @@ export type ExtensionActivationContext = {
   }
   ai: {
     registerProvider(registration: AiGatewayProviderRegistration): AiGatewayProviderRegistrationHandle
+    /** Register an extension-provided LLM Chat Provider descriptor (`official.*` IDs are protected). */
+    registerChatProvider?(descriptor: ChatProviderDescriptor): ChatProviderRegistrationHandle
     listProviders(): RegisteredAiGatewayProvider[]
     /** Safe Provider Profile metadata; requires ai.profiles.read. */
     listProviderProfiles(): Promise<ExtensionProviderProfileSummary[]>

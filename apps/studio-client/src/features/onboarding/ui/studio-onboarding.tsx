@@ -1,4 +1,4 @@
-import studioLogoUrl from '../../../shared/assets/logo.png'
+import studioLogoUrl from '../../../shared/assets/logo.svg'
 import { useRef, useState } from 'react'
 import { Button, TextInput, Radio } from '@loom-studio/ui'
 import type { AgentPreset, ProviderAccount, ProviderModelSelection } from '../../../entities/index.js'
