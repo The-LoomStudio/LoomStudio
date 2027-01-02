@@ -23,7 +23,7 @@
 .listHeader, .recordMeta, .sectionHeading { display: flex; align-items: center; justify-content: space-between; gap: var(--loom-observation-gap); }
 .listHeader { font-size: var(--loom-font-size-3); color: var(--loom-color-text-muted); }
 .records { overflow: auto; flex: 1; min-height: 0; }
-.record { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; width: 100%; border: 0; border-radius: var(--loom-radius-control); text-align: left; background: transparent; color: inherit; cursor: pointer; }
+.record { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; width: 100%; border: 0; border-radius: var(--loom-radius-control); text-align: left; background: transparent; color: inherit; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 68px; }
 .record + .record { margin-top: 4px; }
 .record strong { font-size: var(--loom-font-size-4); font-weight: 500; overflow-wrap: anywhere; }
 .record:hover { background: color-mix(in srgb, var(--loom-color-text) 4%, transparent); }

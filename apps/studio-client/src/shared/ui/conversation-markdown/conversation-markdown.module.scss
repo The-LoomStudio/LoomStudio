@@ -71,7 +71,6 @@
   max-width: 100%;
   height: auto;
   border-radius: var(--loom-radius-message, 8px);
-  will-change: transform, opacity, filter;
   animation: loom-img-blur-up 0.55s var(--loom-motion-ease-out, cubic-bezier(0.215, 0.61, 0.355, 1)) both;
 }
 

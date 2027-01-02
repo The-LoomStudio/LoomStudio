@@ -11,7 +11,7 @@ import { subscribeDataCommits } from '../../../shared/api/data-commit-events.js'
 import { subscribeExtensionEvents } from '../../../shared/api/extension-events.js'
 import type { StudioApi } from '../../../shared/api/studio-api.js'
 import type { Translator } from '../../../shared/i18n/index.js'
-import { Button, type MenuAction } from '@loom-studio/ui'
+import { Button, Toggle, type MenuAction } from '@loom-studio/ui'
 import { FileTree, type FileTreeNode } from '../../../shared/ui/file-tree/file-tree.js'
 import { findNodeById } from '../../../shared/ui/file-tree/file-tree-model.js'
 import { tryWriteClipboardText } from '../../../shared/browser/clipboard.js'
@@ -303,17 +303,12 @@ export function StateVariablesPanel(props: Props) {
       const currentBoolean = currentValue === true
       return (
         <div className={styles.treeTrailingControl}>
-          <button
-            aria-checked={currentBoolean}
-            aria-label={capabilities.path}
-            className={styles.toggleBtn}
-            role="switch"
-            type="button"
-            onClick={() => setProperty(capabilities.path, !currentBoolean)}
-          >
-            <span className={styles.toggleTrack}><span className={styles.toggleThumb} /></span>
-            <span>{currentBoolean ? 'true' : 'false'}</span>
-          </button>
+          <Toggle
+            checked={currentBoolean}
+            label={capabilities.path}
+            onChange={next => setProperty(capabilities.path, next)}
+          />
+          <span>{currentBoolean ? 'true' : 'false'}</span>
         </div>
       )
     }

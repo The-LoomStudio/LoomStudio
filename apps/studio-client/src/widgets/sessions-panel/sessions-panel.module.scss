@@ -228,6 +228,8 @@
 
 .itemRow {
   display: flex;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
   align-items: center;
   gap: 6px;
   width: 100%;

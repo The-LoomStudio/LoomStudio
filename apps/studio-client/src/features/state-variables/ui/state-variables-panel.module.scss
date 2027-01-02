@@ -873,60 +873,6 @@
   }
 }
 
-/* 布尔开关 Toggle */
-.toggleBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 3px 8px;
-  border: 1px solid var(--loom-color-divider);
-  border-radius: var(--loom-radius-control);
-  background: var(--loom-color-surface);
-  color: var(--loom-color-text-subtle);
-  font-size: var(--loom-font-size-3);
-  font-family: ui-monospace, monospace;
-  cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-
-  &[aria-checked='true'] {
-    border-color: color-mix(in srgb, var(--loom-color-accent) 40%, transparent);
-    background: color-mix(in srgb, var(--loom-color-accent) 10%, transparent);
-    color: var(--loom-color-accent);
-  }
-
-  &:hover {
-    border-color: var(--loom-color-accent);
-  }
-}
-
-.toggleTrack {
-  position: relative;
-  width: 24px;
-  height: 13px;
-  background: var(--loom-color-divider);
-  border-radius: 7px;
-  transition: background 0.15s ease;
-
-  .toggleBtn[aria-checked='true'] & {
-    background: var(--loom-color-accent);
-  }
-}
-
-.toggleThumb {
-  position: absolute;
-  top: 1.5px;
-  left: 2px;
-  width: 10px;
-  height: 10px;
-  background: #ffffff;
-  border-radius: 50%;
-  transition: transform 0.15s ease;
-
-  .toggleBtn[aria-checked='true'] & {
-    transform: translateX(10px);
-  }
-}
-
 /* 行内文本输入 */
 .propertyTextInput {
   padding: 4px 0;
@@ -1031,12 +977,6 @@
   }
   .stepperInput { text-align: left; border: 0; width: 76px; }
   .stepperBtn { color: var(--loom-color-text-muted); }
-  .toggleBtn {
-    border-color: transparent; background: transparent; padding: 4px 8px;
-    &:hover { background: color-mix(in srgb, var(--loom-color-surface-raised) 45%, transparent); }
-    &[aria-checked='true'] { background: transparent; color: var(--loom-color-accent); }
-    &:focus-visible { outline: 2px solid var(--loom-color-accent); outline-offset: 1px; }
-  }
 }
 .treePreviewText { min-width: 0; flex: 1; }
 @container (max-width: 520px) {
