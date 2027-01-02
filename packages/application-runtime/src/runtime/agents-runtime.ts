@@ -1001,11 +1001,42 @@ async function readPresetResource(
   return preset
 }
 
+async function collectBranchNodes(
+  narratives: NonNullable<AgentsRuntimeContext['narratives']>,
+  timelineId: string,
+  branchId: string,
+  options?: { startCursor?: string; stopBeforeNodeId?: string | null },
+): Promise<{ nodes: NarrativeNode[]; stoppedAtBoundary: boolean }> {
+  const reverseNodes: NarrativeNode[] = []
+  let cursor = options?.startCursor
+  const stopId = options?.stopBeforeNodeId
+  do {
+    const page = await narratives.getPage({ timelineId, branchId, cursor, limit: 100 })
+    // getPage returns nodes in ascending order (oldest -> newest) for this page.
+    for (let i = page.nodes.length - 1; i >= 0; i -= 1) {
+      const node = page.nodes[i]!
+      if (stopId && node.id === stopId) {
+        return { nodes: reverseNodes.reverse(), stoppedAtBoundary: true }
+      }
+      reverseNodes.push(node)
+    }
+    cursor = page.nextCursor
+  } while (cursor)
+  return { nodes: reverseNodes.reverse(), stoppedAtBoundary: false }
+}
+
 async function readActiveSessionHistory(ctx: AgentsRuntimeContext, session: AgentSession, narrativePage?: NarrativePage) {
   const narratives = ctx.narratives
   // Resolve source validity before retiring any Transcript entries. A rejected
   // summary must not hide history needed to select an older version.
   let sourcePath: Set<string> | undefined
+  let branchNodesCache: NarrativeNode[] | undefined
+  const loadBranchNodes = async () => {
+    if (!branchNodesCache) {
+      branchNodesCache = (await collectBranchNodes(narratives!, narrativePage!.timeline.id, narrativePage!.branch.id)).nodes
+    }
+    return branchNodesCache
+  }
   const agentPage = await readSessionHistory(requireAgents(ctx), session.id, async entry => {
     if (entry.entry.kind !== 'work-summary') return false
     const source = entry.entry.boundary.narrative
@@ -1020,18 +1051,12 @@ async function readActiveSessionHistory(ctx: AgentsRuntimeContext, session: Agen
     if (!narrativePage || !narratives || source.timelineId !== narrativePage.timeline.id
       || (session.kind !== 'timeline' && source.branchId !== narrativePage.branch.id)) return false
     if (source.nodeId === null) {
-      let origin = narrativePage.branch.headNodeId ? await narratives.getNode(narrativePage.branch.headNodeId) : null
-      while (origin?.parentNodeId) origin = await narratives.getNode(origin.parentNodeId)
+      const origin = narrativePage.branch.headNodeId ? (await loadBranchNodes())[0] ?? null : null
       return (!source.stateRevisionId || source.stateRevisionId === (origin?.stateRevisionId ?? narrativePage.branch.stateHeadRevisionId))
         && (!source.workspaceRevisionId || source.workspaceRevisionId === (origin?.workspaceRevisionId ?? narrativePage.branch.workspaceHeadRevisionId))
     }
     if (!sourcePath) {
-      sourcePath = new Set<string>()
-      let nodeId = narrativePage.branch.headNodeId
-      while (nodeId) {
-        sourcePath.add(nodeId)
-        nodeId = (await narratives.getNode(nodeId))?.parentNodeId
-      }
+      sourcePath = new Set((await loadBranchNodes()).map(node => node.id))
     }
     if (!sourcePath.has(source.nodeId)) return false
     if (source.stateRevisionId || source.workspaceRevisionId) {
@@ -1053,14 +1078,7 @@ async function readActiveSessionHistory(ctx: AgentsRuntimeContext, session: Agen
   }
   if (narrativePage && narratives && session.kind !== 'timeline') {
     if (!sourcePath) {
-      sourcePath = new Set<string>()
-      let cursor: string | undefined
-      do {
-        const page = await narratives.getPage({ timelineId: narrativePage.timeline.id,
-          branchId: narrativePage.branch.id, cursor, limit: 100 })
-        page.nodes.forEach(node => sourcePath!.add(node.id))
-        cursor = page.nextCursor
-      } while (cursor)
+      sourcePath = new Set((await loadBranchNodes()).map(node => node.id))
     }
     const excluded = new Set<string>()
     for (const group of await ctx.swipes.listForSession(session.id)) {
@@ -1273,13 +1291,10 @@ async function prepareAgentTurnContent(
     ? await readNarrativeContext(narratives, { timelineId: narrativePage.timeline.id, branchId: narrativePage.branch.id }, narrativeContext)
     : narrativeSample?.nodes ?? []
   const summaryThroughNodeId = summarySource?.nodeId
-  if (summaryThroughNodeId !== undefined && narratives) {
-    const allowed = new Set<string>()
-    let id = summaryThroughNodeId
-    while (id) {
-      allowed.add(id)
-      id = (await narratives.getNode(id))?.parentNodeId ?? null
-    }
+  if (summaryThroughNodeId !== undefined && narratives && narrativePage) {
+    const allowed = summaryThroughNodeId === null
+      ? new Set<string>()
+      : new Set((await collectBranchNodes(narratives, narrativePage.timeline.id, narrativePage.branch.id, { startCursor: summaryThroughNodeId })).nodes.map(node => node.id))
     narrativeNodes = narrativeNodes.filter(node => allowed.has(node.id))
   }
   const agentPage = isolated ? await readSessionHistory(requireAgents(ctx), session.id)
@@ -1293,23 +1308,19 @@ async function prepareAgentTurnContent(
     // Plot and work summaries retire different sources. Recover every story message
     // after the plot coverage even when its work segment has already been retired.
     const covered = narrativeContext?.memory?.coveredThroughNodeId
-    const raw: NarrativeNode[] = []
-    let cursor = narrativePage.branch.headNodeId
-    while (cursor && cursor !== covered) {
-      const node = await narratives.getNode(cursor)
-      if (!node) throw new Error(`Narrative projection reference is missing: ${cursor}`)
-      raw.push(node)
-      cursor = node.parentNodeId
-    }
-    if (covered && cursor !== covered) throw new Error('Plot summary source is not on the adopted Timeline path')
-    narrativeNodes = raw.reverse().filter(node => node.id !== inputNodeId)
+    const collected = narrativePage.branch.headNodeId
+      ? await collectBranchNodes(narratives, narrativePage.timeline.id, narrativePage.branch.id, { stopBeforeNodeId: covered })
+      : { nodes: [] as NarrativeNode[], stoppedAtBoundary: false }
+    if (covered && !collected.stoppedAtBoundary) throw new Error('Plot summary source is not on the adopted Timeline path')
+    narrativeNodes = collected.nodes.filter(node => node.id !== inputNodeId)
     if (summaryThroughNodeId !== undefined) {
       const boundary = narrativeNodes.findIndex(node => node.id === summaryThroughNodeId)
       narrativeNodes = summaryThroughNodeId === null ? [] : narrativeNodes.slice(0, boundary + 1)
     }
+    const promptEntryById = new Map(promptEntries.map(entry => [entry.id, entry]))
     const storyEntries = await Promise.all(narrativeNodes.map(async (node, index) => {
       if (node.entryId) {
-        const entry = await requireAgents(ctx).getEntry(node.entryId)
+        const entry = promptEntryById.get(node.entryId) ?? await requireAgents(ctx).getEntry(node.entryId)
         if (entry && entry.entry.kind === 'message') return entry
       }
       return {

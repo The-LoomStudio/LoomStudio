@@ -419,6 +419,14 @@ export async function packCardPackageV3(
     archiveBase64: ext.zipBase64,
   }))
 
+  // 5b. Preserve optional extensionPayloads and global state definitions round-tripped from unpack
+  const readOptionalJson = async (filePath: string): Promise<unknown> => {
+    if (!(await pathExists(filePath))) return undefined
+    return JSON.parse(await readFile(filePath, 'utf8')) as unknown
+  }
+  const extensionPayloads = await readOptionalJson(join(rootDir, 'authoring', 'card', 'extension-payloads.json'))
+  const globalStateDefinitions = await readOptionalJson(join(rootDir, 'authoring', 'state', 'definitions.json'))
+
   // 6. Assemble CardBundleArtifact (schemaVersion: 4)
   const artifactId = packageId
   const cardBundle: Record<string, unknown> = {
@@ -438,10 +446,12 @@ export async function packCardPackageV3(
     },
     contextAssets,
     ...(Object.keys(contextAssetSettings).length > 0 ? { contextAssetSettings } : {}),
+    ...(globalStateDefinitions !== undefined ? { state: globalStateDefinitions } : {}),
     ...(compiledState?.stateTemplates.length ? { stateTemplates: compiledState.stateTemplates } : {}),
     ...(compiledState?.timelineStateBindings.length ? { timelineStateBindings: compiledState.timelineStateBindings } : {}),
     ...(scriptAttachments.length > 0 ? { scriptAttachments } : {}),
     ...(extensionPackages.length > 0 ? { extensionPackages } : {}),
+    ...(extensionPayloads !== undefined ? { extensionPayloads } : {}),
     ...(textTransformRules.length > 0 ? { textTransformRules } : {}),
     ...(textExtractors.length > 0 ? { textExtractors } : {}),
     metadata: {
@@ -755,6 +765,8 @@ export async function unpackUnifiedPackageV3File(
       const settingsMap = (bundle.contextAssetSettings && typeof bundle.contextAssetSettings === 'object')
         ? bundle.contextAssetSettings as Record<string, Record<string, unknown>>
         : {}
+      const assetItems: Array<{ idx: number; resourceKind: 'preset' | 'lore'; unpacked: AuthoringResource }> = []
+      const countByKind = new Map<'preset' | 'lore', number>()
       for (const [idx, rawNode] of bundle.contextAssets.entries()) {
         if (!rawNode || typeof rawNode !== 'object') continue
         const node = rawNode as Record<string, unknown>
@@ -768,9 +780,26 @@ export async function unpackUnifiedPackageV3File(
           ...(settings ?? {}),
         }
         const unpacked = unpackPromptResourceArtifact(pseudoArtifact)
-        const targetSubdir = idx === 0
-          ? join(outRoot, 'authoring', resourceKind)
-          : join(outRoot, 'authoring', resourceKind, sanitizeContributionId(unpacked.id, `asset-${idx + 1}`))
+        assetItems.push({ idx, resourceKind, unpacked })
+        countByKind.set(resourceKind, (countByKind.get(resourceKind) ?? 0) + 1)
+      }
+      const usedDirsByKind = new Map<'preset' | 'lore', Set<string>>()
+      for (const { idx, resourceKind, unpacked } of assetItems) {
+        const multiple = (countByKind.get(resourceKind) ?? 0) > 1
+        let targetSubdir = join(outRoot, 'authoring', resourceKind)
+        if (multiple) {
+          const used = usedDirsByKind.get(resourceKind) ?? new Set<string>()
+          usedDirsByKind.set(resourceKind, used)
+          const baseName = sanitizeContributionId(unpacked.id, `asset-${idx + 1}`)
+          let candidate = baseName
+          let suffix = 2
+          while (used.has(candidate)) {
+            candidate = `${baseName}-${suffix}`
+            suffix += 1
+          }
+          used.add(candidate)
+          targetSubdir = join(outRoot, 'authoring', resourceKind, candidate)
+        }
         await writeResourceAuthoring(targetSubdir, unpacked)
       }
     }
@@ -783,6 +812,10 @@ export async function unpackUnifiedPackageV3File(
       })
       await mkdir(join(outRoot, 'authoring', 'state'), { recursive: true })
       await writeFile(join(outRoot, 'authoring', 'state', 'state.yaml'), stateYaml, 'utf8')
+    }
+    if (bundle.state !== undefined) {
+      await mkdir(join(outRoot, 'authoring', 'state'), { recursive: true })
+      await writeFile(join(outRoot, 'authoring', 'state', 'definitions.json'), JSON.stringify(bundle.state, null, 2) + '\n', 'utf8')
     }
 
     // Unpack embedded scriptAttachments into authoring/scripts/
@@ -797,6 +830,48 @@ export async function unpackUnifiedPackageV3File(
         if (!isLoomScriptFileName(safeName)) continue
         await writeFile(join(scriptsOutDir, safeName), script.source, 'utf8')
       }
+    }
+
+    // Unpack embedded sub-extensions into extensions/<packageId>/ so repack preserves them
+    if (Array.isArray(bundle.extensionPackages) && bundle.extensionPackages.length > 0) {
+      const usedExtDirs = new Set<string>()
+      for (const [idx, rawPkg] of bundle.extensionPackages.entries()) {
+        if (!rawPkg || typeof rawPkg !== 'object') continue
+        const pkg = rawPkg as Record<string, unknown>
+        if (typeof pkg.archiveBase64 !== 'string' || !pkg.archiveBase64.trim()) continue
+        const baseName = sanitizeContributionId(typeof pkg.packageId === 'string' ? pkg.packageId : '', `ext-${idx + 1}`)
+        let dirName = baseName
+        let suffix = 2
+        while (usedExtDirs.has(dirName)) {
+          dirName = `${baseName}-${suffix}`
+          suffix += 1
+        }
+        usedExtDirs.add(dirName)
+        const extOutDir = resolve(outRoot, 'extensions', dirName)
+        const extUnwrapped = await unwrapPackageBytes(new Uint8Array(Buffer.from(pkg.archiveBase64, 'base64')), {
+          maxEntryCount: maxUnifiedPackageEntries,
+          maxEntryBytes: maxUnifiedPackageBytes,
+          maxBundleBytes: maxUnifiedPackageBytes,
+          label: `Card Sub-Extension (${dirName})`,
+        })
+        await mkdir(extOutDir, { recursive: true })
+        for (const [entryRelPath, entryBytes] of extUnwrapped.files.entries()) {
+          const safeTarget = resolve(extOutDir, entryRelPath)
+          if (safeTarget !== extOutDir && !safeTarget.startsWith(`${extOutDir}/`) && !safeTarget.startsWith(`${extOutDir}\\`)) {
+            continue
+          }
+          await mkdir(dirname(safeTarget), { recursive: true })
+          await writeFile(safeTarget, entryBytes)
+        }
+      }
+    }
+    if (bundle.extensionPayloads !== undefined) {
+      await mkdir(join(outRoot, 'authoring', 'card'), { recursive: true })
+      await writeFile(
+        join(outRoot, 'authoring', 'card', 'extension-payloads.json'),
+        JSON.stringify(bundle.extensionPayloads, null, 2) + '\n',
+        'utf8',
+      )
     }
 
     // Preserve avatar & background media assets if present

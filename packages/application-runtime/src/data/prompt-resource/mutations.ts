@@ -245,8 +245,53 @@ export function readResource(database: DatabaseSync, id: string, includeTombston
   const row = readResourceRow(database, id)
   if (!row || (row.tombstoned && !includeTombstone)) return null
   const nodes = readNodeMap(database, id)
+  return buildPromptResourceFromRow(row, nodes)
+}
+
+export function readResourcesByIds(
+  database: DatabaseSync,
+  ids: readonly string[],
+  includeTombstone: boolean,
+): PromptResource[] {
+  if (ids.length === 0) return []
+  for (const id of ids) validateId(id, 'resourceId')
+  const placeholders = ids.map(() => '?').join(', ')
+  const resourceRows = database.prepare(`SELECT * FROM prompt_resources WHERE id IN (${placeholders})`)
+    .all(...ids) as unknown as ResourceRow[]
+  const rowById = new Map<string, ResourceRow>()
+  const activeIds: string[] = []
+  for (const row of resourceRows) {
+    if (row.tombstoned && !includeTombstone) continue
+    rowById.set(row.id, row)
+    activeIds.push(row.id)
+  }
+  if (activeIds.length === 0) return []
+  const nodePlaceholders = activeIds.map(() => '?').join(', ')
+  const nodeRows = database.prepare(
+    `SELECT * FROM prompt_resource_nodes WHERE resource_id IN (${nodePlaceholders}) ORDER BY resource_id ASC, parent_id ASC, order_index ASC, id ASC`,
+  ).all(...activeIds) as unknown as NodeRow[]
+  const nodesByResource = new Map<string, Map<string, StoredNode>>()
+  for (const nodeRow of nodeRows) {
+    let map = nodesByResource.get(nodeRow.resource_id)
+    if (!map) {
+      map = new Map<string, StoredNode>()
+      nodesByResource.set(nodeRow.resource_id, map)
+    }
+    const stored = nodeFromRow(nodeRow)
+    map.set(stored.id, stored)
+  }
+  const results: PromptResource[] = []
+  for (const id of ids) {
+    const row = rowById.get(id)
+    if (!row) continue
+    results.push(buildPromptResourceFromRow(row, nodesByResource.get(id) ?? new Map()))
+  }
+  return results
+}
+
+function buildPromptResourceFromRow(row: ResourceRow, nodes: Map<string, StoredNode>): PromptResource {
   const root = nodes.get(row.root_node_id)
-  if (!root) throw new PromptResourceStoreError('prompt_resource.root_missing', `Prompt resource root is missing: ${id}`)
+  if (!root) throw new PromptResourceStoreError('prompt_resource.root_missing', `Prompt resource root is missing: ${row.id}`)
   return {
     id: row.id,
     resourceKind: readResourceKind(row.resource_kind),

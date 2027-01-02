@@ -14,9 +14,14 @@ export type ProviderReplayState = {
   content: import('./index.js').JsonValue
 }
 
+export type MessageCacheControl = {
+  scope: 'ephemeral'
+  ttl?: '5m' | '1h'
+}
+
 export type ChatMessage =
-  | { role: 'system' | 'developer'; content: string }
-  | { role: 'user'; content: string; attachments?: ChatAttachment[] }
+  | { role: 'system' | 'developer'; content: string; cacheControl?: MessageCacheControl }
+  | { role: 'user'; content: string; attachments?: ChatAttachment[]; cacheControl?: MessageCacheControl }
   | {
       role: 'assistant'
       content?: string
@@ -33,6 +38,7 @@ export type ChatMessage =
        * or Anthropic thinking signatures) preserved for same-provider replay.
        */
       providerReplay?: ProviderReplayState
+      cacheControl?: MessageCacheControl
     }
   | { role: 'tool'; tool_call_id: string; content: string }
 

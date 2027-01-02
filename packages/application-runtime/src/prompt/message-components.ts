@@ -178,16 +178,10 @@ function createBuiltinDescriptors(): MessageComponentDescriptor[] {
         }
         const scope = component.data.scope === 'ephemeral' ? 'ephemeral' : 'ephemeral'
         const ttl = component.data.ttl === '5m' || component.data.ttl === '1h' ? component.data.ttl : undefined
-        const target = ctx.message as CompiledMessage & { providerReplay?: JsonObject }
-        const existingReplay = target.providerReplay && typeof target.providerReplay === 'object'
-          ? target.providerReplay
-          : {}
-        target.providerReplay = {
-          ...existingReplay,
-          cacheControl: {
-            scope,
-            ...(ttl ? { ttl } : {}),
-          },
+        if (ctx.message.role === 'tool') return
+        ctx.message.cacheControl = {
+          scope,
+          ...(ttl ? { ttl } : {}),
         }
       },
     },
@@ -339,8 +333,7 @@ export function hasStructuredMessageFields(message: ChatMessage): boolean {
       || message.providerReplay,
     )
   }
-  const withReplay = message as ChatMessage & { providerReplay?: JsonObject }
-  return Boolean(withReplay.providerReplay)
+  return false
 }
 
 function sanitizeCallIdSegment(value: string): string {

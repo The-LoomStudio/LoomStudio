@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   JsonObject,
   JsonValue,
+  MessageCacheControl,
 } from '@loom-studio/shared'
 import type { AiGatewayRegistrationOwner } from './capability-registry.js'
 import type {
@@ -58,12 +59,13 @@ export type AiGatewayRequest = {
   modelId: string
   messages: Array<
     | Exclude<ChatMessage, { role: 'system' | 'developer' | 'user' }>
-    | { role: 'system' | 'developer'; content: string }
+    | { role: 'system' | 'developer'; content: string; cacheControl?: MessageCacheControl }
     | {
         role: 'user'
         content: string
         /** Dispatch-only image bytes, encoded as base64; never persisted. */
         images?: Array<{ data: string; mediaType: string }>
+        cacheControl?: MessageCacheControl
       }
   >
   tools?: AiFunctionTool[]

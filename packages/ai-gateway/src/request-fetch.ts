@@ -94,7 +94,16 @@ export function createGatewayFetch(options: GatewayFetchOptions): typeof fetch {
     }
 
     const response = await options.transport(input, requestInit)
-    if (options.onCapture) {
+    if (options.onCapture && response.ok) {
+      const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
+      if (contentType.includes('text/event-stream') && response.body) {
+        const tappedBody = response.body.pipeThrough(createSseUsageTap(options.onCapture))
+        return new Response(tappedBody, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        })
+      }
       try {
         options.onCapture(await response.clone().json() as JsonValue)
       } catch {
@@ -160,4 +169,74 @@ export function deepMergeJsonObjects(base: JsonObject, patch: JsonObject): JsonO
 
 function isPlainJsonObject(value: unknown): value is JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function createSseUsageTap(onCapture: (body: JsonValue) => void): TransformStream<Uint8Array, Uint8Array> {
+  const decoder = new TextDecoder()
+  let lineBuffer = ''
+  let mergedUsage: JsonObject | undefined
+  let topCost: number | undefined
+  let topCacheDiscount: number | undefined
+
+  const inspectLine = (rawLine: string) => {
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+    if (!line.startsWith('data:')) return
+    const payload = line.slice(5).trim()
+    if (!payload || payload === '[DONE]') return
+    if (
+      !payload.includes('"usage"')
+      && !payload.includes('"usageMetadata"')
+      && !payload.includes('"cost"')
+      && !payload.includes('"cache_discount"')
+    ) {
+      return
+    }
+    try {
+      const parsed = JSON.parse(payload) as unknown
+      if (!isPlainJsonObject(parsed)) return
+      const usageCandidate = isPlainJsonObject(parsed.usage)
+        ? parsed.usage
+        : isPlainJsonObject(parsed.usageMetadata)
+          ? parsed.usageMetadata
+          : (isPlainJsonObject(parsed.message) && isPlainJsonObject(parsed.message.usage)
+              ? parsed.message.usage
+              : undefined)
+      let updated = false
+      if (usageCandidate) {
+        mergedUsage = mergedUsage ? { ...mergedUsage, ...usageCandidate } : { ...usageCandidate }
+        updated = true
+      }
+      if (typeof parsed.cost === 'number' && Number.isFinite(parsed.cost)) {
+        topCost = parsed.cost
+        updated = true
+      }
+      if (typeof parsed.cache_discount === 'number' && Number.isFinite(parsed.cache_discount)) {
+        topCacheDiscount = parsed.cache_discount
+        updated = true
+      }
+      if (updated) {
+        onCapture({
+          ...(mergedUsage ? { usage: mergedUsage } : {}),
+          ...(topCost !== undefined ? { cost: topCost } : {}),
+          ...(topCacheDiscount !== undefined ? { cache_discount: topCacheDiscount } : {}),
+        })
+      }
+    } catch {
+      // Ignore partial or non-JSON SSE lines.
+    }
+  }
+
+  return new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      controller.enqueue(chunk)
+      lineBuffer += decoder.decode(chunk, { stream: true })
+      const lines = lineBuffer.split('\n')
+      lineBuffer = lines.pop() ?? ''
+      for (const line of lines) inspectLine(line)
+    },
+    flush() {
+      lineBuffer += decoder.decode()
+      if (lineBuffer) inspectLine(lineBuffer)
+    },
+  })
 }

@@ -2,7 +2,7 @@ import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
-import type { ChatMessage, JsonObject, JsonValue } from '@loom-studio/shared'
+import type { ChatMessage, JsonObject, JsonValue, MessageCacheControl } from '@loom-studio/shared'
 import { createId } from '@loom-studio/shared'
 import {
   generateText,
@@ -101,7 +101,8 @@ async function executeComplete(input: AiGatewayRequest, abortSignal: AbortSignal
 }
 
 async function executeStream(input: AiGatewayRequest, runId: string, abortSignal: AbortSignal, events: GatewayEventStream): Promise<AiGatewayResult> {
-  const prepared = prepareRequest(input, abortSignal, 'stream')
+  let rawResponse: JsonValue | undefined
+  const prepared = prepareRequest(input, abortSignal, 'stream', body => { rawResponse = body })
   const result = streamText(prepared)
   const toolNames = new Map<string, string>()
   let finished = false
@@ -127,7 +128,7 @@ async function executeStream(input: AiGatewayRequest, runId: string, abortSignal
     usage: await result.usage,
     response,
     responseMessages: response.messages,
-    raw: toJsonValue({ rawFinishReason: await result.rawFinishReason, providerMetadata: await result.providerMetadata, warnings: await result.warnings }),
+    raw: rawResponse ?? toJsonValue({ rawFinishReason: await result.rawFinishReason, providerMetadata: await result.providerMetadata, warnings: await result.warnings }),
   })
 }
 
@@ -456,6 +457,24 @@ function normalizeToolCallId(
   return candidate
 }
 
+function cacheControlProviderOptions(
+  cacheControl: MessageCacheControl | undefined,
+  providerKind: AiProviderKind,
+): Record<string, JsonObject> | undefined {
+  if (!cacheControl) return undefined
+  const breakpoint: JsonObject = {
+    type: cacheControl.scope,
+    ...(cacheControl.ttl ? { ttl: cacheControl.ttl } : {}),
+  }
+  if (providerKind === 'anthropic') {
+    return { anthropic: { cacheControl: breakpoint } }
+  }
+  if (providerKind === 'openrouter') {
+    return { openaiCompatible: { cache_control: breakpoint } }
+  }
+  return undefined
+}
+
 function toModelMessages(
   messages: AiGatewayRequest['messages'],
   providerKind: AiProviderKind,
@@ -467,25 +486,43 @@ function toModelMessages(
   return messages.flatMap((message, index): ModelMessage[] => {
     if (message.role === 'system' || message.role === 'developer') {
       assertMessageContent(message.content, index)
-      return [{ role: 'system', content: message.content }]
+      const cacheOptions = cacheControlProviderOptions(message.cacheControl, providerKind)
+      return [{ role: 'system', content: message.content, ...(cacheOptions ? { providerOptions: cacheOptions } : {}) }]
     }
     if (message.role === 'user') {
+      const cacheOptions = cacheControlProviderOptions(message.cacheControl, providerKind)
       if (message.images?.length) {
+        const parts: Array<
+          | { type: 'text'; text: string; providerOptions?: Record<string, JsonObject> }
+          | { type: 'file'; data: string; mediaType: string; providerOptions?: Record<string, JsonObject> }
+        > = [
+          ...(message.content ? [{ type: 'text' as const, text: message.content }] : []),
+          ...message.images.map(image => ({ type: 'file' as const, data: image.data, mediaType: image.mediaType })),
+        ]
+        if (providerKind === 'openrouter' && cacheOptions && parts.length > 0) {
+          const last = parts[parts.length - 1]!
+          parts[parts.length - 1] = { ...last, providerOptions: cacheOptions }
+        }
         return [{
           role: 'user',
-          content: [
-            ...(message.content ? [{ type: 'text' as const, text: message.content }] : []),
-            ...message.images.map(image => ({ type: 'file' as const, data: image.data, mediaType: image.mediaType })),
-          ],
+          content: parts,
+          ...(cacheOptions && providerKind !== 'openrouter' ? { providerOptions: cacheOptions } : {}),
         }]
       }
       assertMessageContent(message.content, index)
-      return [{ role: 'user', content: message.content }]
+      if (providerKind === 'openrouter' && cacheOptions) {
+        return [{
+          role: 'user',
+          content: [{ type: 'text' as const, text: message.content, providerOptions: cacheOptions }],
+        }]
+      }
+      return [{ role: 'user', content: message.content, ...(cacheOptions ? { providerOptions: cacheOptions } : {}) }]
     }
     if (message.role === 'assistant') {
       if (!message.content && !message.tool_calls?.length && !message.reasoning_content && !message.providerReplay) {
         throw new Error(`Provider assistant message cannot be empty: messages[${index}]`)
       }
+      const cacheOptions = cacheControlProviderOptions(message.cacheControl, providerKind)
       const replay = message.providerReplay
       if (replay?.kind === providerKind && Array.isArray(replay.content) && replay.content.length > 0) {
         for (const call of message.tool_calls ?? []) {
@@ -505,6 +542,7 @@ function toModelMessages(
         return [{
           role: 'assistant',
           content: replay.content as Extract<ModelMessage, { role: 'assistant' }>['content'],
+          ...(cacheOptions ? { providerOptions: cacheOptions } : {}),
         }]
       }
       const content: Array<
@@ -538,14 +576,23 @@ function toModelMessages(
         })
       }
       if (content.length === 0) return []
-      return [{
-        role: 'assistant',
-        content,
+      const providerOptions: Record<string, JsonObject> = {
+        ...(cacheOptions ?? {}),
         // The OpenAI-compatible adapter omits an empty reasoning part. Passing
         // the provider metadata keeps the required field present as "".
         ...(replayReasoningContent && !reasoningContent
-          ? { providerOptions: { openaiCompatible: { reasoning_content: '' } } }
+          ? {
+              openaiCompatible: {
+                ...(cacheOptions?.openaiCompatible ?? {}),
+                reasoning_content: '',
+              },
+            }
           : {}),
+      }
+      return [{
+        role: 'assistant',
+        content,
+        ...(Object.keys(providerOptions).length > 0 ? { providerOptions } : {}),
       }]
     }
     if (message.role !== 'tool')

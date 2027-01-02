@@ -38,6 +38,7 @@ import {
   applyMutateResource,
   applyRestoreResource,
   readResource,
+  readResourcesByIds,
 } from './mutations.js'
 import { initializeSearchFunctions, listSearchResources, listSearchNodes, searchNodes } from './search.js'
 
@@ -130,7 +131,7 @@ export function createPromptResourceStore(options: PromptResourceStoreOptions): 
 
 function listResources(database: DatabaseSync, input: ListPromptResourcesInput = {}): PromptResourcePage {
   const page = listResourceHeaders(database, input)
-  return { ...page, resources: page.resources.map(row => readResource(database, row.id, true)).filter((resource): resource is PromptResource => resource !== null) }
+  return { ...page, resources: readResourcesByIds(database, page.resources.map(row => row.id), true) }
 }
 
 function listResourceHeaders(database: DatabaseSync, input: ListPromptResourcesInput = {}): { resources: PromptResourceHeader[]; nextCursor?: string } {

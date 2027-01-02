@@ -1031,6 +1031,11 @@ async function prepareAttachmentTransport(messages: import('@loom-studio/shared'
       mediaType: file.mediaType,
       data: Buffer.from(await assets!.read!(file.assetId, { maxBytes: 32 * 1024 * 1024 })).toString('base64'),
     })))
-    return { role: 'user' as const, content: message.content, ...(images.length ? { images } : {}) }
+    return {
+      role: 'user' as const,
+      content: message.content,
+      ...(images.length ? { images } : {}),
+      ...(message.cacheControl ? { cacheControl: message.cacheControl } : {}),
+    }
   }))
 }

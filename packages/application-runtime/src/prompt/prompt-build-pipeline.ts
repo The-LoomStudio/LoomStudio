@@ -303,11 +303,13 @@ function emitPromptBlocks(
       }
       if (fragment.components?.length) {
         const previous = block[block.length - 1]
+        const previousHasCacheControl = Boolean(previous && previous.role !== 'tool' && previous.cacheControl)
         const canMergeIntoPrevious = Boolean(
           previous
           && previous.role === fragment.role
           && !session
           && !previousWasSession
+          && !previousHasCacheControl
           && !hasStructuredMessageFields(previous),
         )
         const combinedContent = canMergeIntoPrevious && previous
@@ -342,7 +344,8 @@ function emitPromptBlocks(
       }
       if (!fragment.content.trim()) continue
       const previous = block[block.length - 1]
-      if (previous && previous.role === fragment.role && !session && !previousWasSession && !hasStructuredMessageFields(previous)) {
+      const previousHasCacheControl = Boolean(previous && previous.role !== 'tool' && previous.cacheControl)
+      if (previous && previous.role === fragment.role && !session && !previousWasSession && !previousHasCacheControl && !hasStructuredMessageFields(previous)) {
         previous.content += '\n\n' + fragment.content
         previous.fragmentIds.push(fragment.id)
       } else {
