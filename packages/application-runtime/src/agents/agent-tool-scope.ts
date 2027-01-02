@@ -470,6 +470,9 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
     if (!isExtensionResourceAvailable(resource.metadata.origin, scope.availableExtensionInstallations)) {
       throw new Error(`Prompt Resource is not available in this context: ${resourceInput.resourceId}`)
     }
+    if (resource.resourceKind === 'preset' && hasActiveChatInputAnchor(resource.rootNode)) {
+      assertPresetSkeletonIntegrityAfterMutations(resource.rootNode, resourceInput.mutations)
+    }
     await recordBeforePromptMutation(resource)
     const result = await ctx.promptResources.mutateResource({
       ...resourceInput,
@@ -511,8 +514,8 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       throw Object.assign(new Error(`Prompt Resource not found: ${input.resourceId}`), { code: 'vfs.not_found' })
     if (resource.version !== input.expectedVersion)
       throw Object.assign(new Error('Prompt Resource changed after it was read. Read it again before writing Metadata.'), { code: 'vfs.baseline_changed' })
-    if (resource.resourceKind === 'preset' && input.patch.enabled === false) {
-      assertPresetSkeletonIntegrityAfterDisable(resource.rootNode, input.nodeId)
+    if (resource.resourceKind === 'preset' && (input.patch.enabled === false || 'capabilities' in input.patch)) {
+      assertPresetSkeletonIntegrityAfterPatch(resource.rootNode, input.nodeId, input.patch as PromptResourceNodePatch)
     }
     await recordBeforePromptMutation(resource)
     const result = await ctx.promptResources.mutateResource({
@@ -535,6 +538,14 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       throw Object.assign(new Error(`Prompt Resource not found: ${input.resourceId}`), { code: 'vfs.not_found' })
     if (resource.version !== input.expectedVersion)
       throw Object.assign(new Error('Prompt Resource changed after it was read. Read it again before moving the node.'), { code: 'vfs.baseline_changed' })
+    if (resource.resourceKind === 'preset' && hasActiveChatInputAnchor(resource.rootNode)) {
+      assertPresetSkeletonIntegrityAfterMutations(resource.rootNode, [{
+        kind: 'node.move',
+        nodeId: input.nodeId,
+        parentId: input.parentNodeId,
+        orderIndex: input.orderIndex,
+      }])
+    }
     await recordBeforePromptMutation(resource)
     const result = await ctx.promptResources.mutateResource({
       resourceId: input.resourceId,
@@ -872,6 +883,63 @@ function hasActiveChatInputAnchor(node: PromptResourceTreeNode, excludedNodeId?:
 function assertPresetSkeletonIntegrityAfterDisable(root: PromptResourceTreeNode, targetNodeId: string): void {
   if (!hasActiveChatInputAnchor(root)) return
   if (!hasActiveChatInputAnchor(root, targetNodeId)) {
+    throw Object.assign(
+      new Error('Cannot remove or disable the active @chat.input anchor in a Preset.'),
+      { code: 'vfs.preset_skeleton_invalid' },
+    )
+  }
+}
+
+function assertPresetSkeletonIntegrityAfterPatch(
+  root: PromptResourceTreeNode,
+  targetNodeId: string,
+  patch: PromptResourceNodePatch,
+): void {
+  assertPresetSkeletonIntegrityAfterMutations(root, [{ kind: 'node.update', nodeId: targetNodeId, patch }])
+}
+
+function assertPresetSkeletonIntegrityAfterMutations(
+  root: PromptResourceTreeNode,
+  mutations: ReadonlyArray<{ kind: string; nodeId?: string; parentId?: string | null; orderIndex?: number; patch?: PromptResourceNodePatch; rootNode?: PromptResourceTreeNode }>,
+): void {
+  if (!hasActiveChatInputAnchor(root)) return
+  let working = structuredClone(root)
+  const removeNode = (node: PromptResourceTreeNode, id: string): PromptResourceTreeNode | undefined => {
+    if (!node.children) return undefined
+    const index = node.children.findIndex(child => child.id === id)
+    if (index >= 0) return node.children.splice(index, 1)[0]
+    for (const child of node.children) {
+      const removed = removeNode(child, id)
+      if (removed) return removed
+    }
+    return undefined
+  }
+  const patchNode = (node: PromptResourceTreeNode, id: string, patch: PromptResourceNodePatch): void => {
+    if (node.id === id) {
+      if (patch.enabled !== undefined) node.enabled = patch.enabled === null ? undefined : patch.enabled
+      if (patch.capabilities !== undefined) node.capabilities = patch.capabilities
+      return
+    }
+    for (const child of node.children ?? []) patchNode(child, id, patch)
+  }
+  for (const mutation of mutations) {
+    if (mutation.kind === 'tree.replace' && mutation.rootNode) {
+      working = structuredClone(mutation.rootNode)
+    } else if (mutation.kind === 'node.delete' && mutation.nodeId) {
+      removeNode(working, mutation.nodeId)
+    } else if (mutation.kind === 'node.update' && mutation.nodeId && mutation.patch) {
+      patchNode(working, mutation.nodeId, mutation.patch)
+    } else if (mutation.kind === 'node.move' && mutation.nodeId && mutation.parentId) {
+      const moving = removeNode(working, mutation.nodeId)
+      const parent = findPromptResourceTreeNode(working, mutation.parentId)
+      if (moving && parent) {
+        parent.children ??= []
+        const at = Math.max(0, Math.min(mutation.orderIndex ?? parent.children.length, parent.children.length))
+        parent.children.splice(at, 0, moving)
+      }
+    }
+  }
+  if (!hasActiveChatInputAnchor(working)) {
     throw Object.assign(
       new Error('Cannot remove or disable the active @chat.input anchor in a Preset.'),
       { code: 'vfs.preset_skeleton_invalid' },

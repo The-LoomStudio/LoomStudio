@@ -135,20 +135,21 @@ export function useSessionRun(input: Input) {
   }
 
   async function resume() {
-    if (starting.current || (!activeRun || (activeRun.status !== 'suspended' && activeRun.status !== 'failed'))
-      || input.kind === 'sidebar' && (observed.current?.observing || recovery?.status === 'disconnected')) return
+    if (starting.current || observed.current?.observing || (!activeRun || (activeRun.status !== 'suspended' && activeRun.status !== 'failed'))
+      || input.kind === 'sidebar' && recovery?.status === 'disconnected') return
     const previous = observed.current && owns(observed.current) && observed.current.runId === activeRun.runId ? observed.current : undefined
     const run = input.makeRun(activeRun.runId, previous, 'resume')
     if (!run) return
     starting.current = true
+    let resumed: ObservedRun | undefined
     try {
       const result = await run.api.agentSessions.resumeRun({ runId: run.runId, agentSessionId: run.sessionId })
       if (!result.accepted || !input.isCurrent(run)) return
-      const resumed = input.makeRun(result.runId, previous, 'resume')!
+      resumed = input.makeRun(result.runId, previous, 'resume')!
       setRecovery(undefined)
-      if (input.kind === 'sidebar') input.updateEntries(resumed, entries => [...entries, streamingEntry(resumed, entries)])
-      await observe(resumed)
+      if (input.kind === 'sidebar') input.updateEntries(resumed, entries => [...entries, streamingEntry(resumed!, entries)])
     } finally { starting.current = false }
+    if (resumed) await observe(resumed)
   }
 
   async function abandon() {

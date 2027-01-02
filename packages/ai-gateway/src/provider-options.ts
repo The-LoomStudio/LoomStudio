@@ -30,6 +30,7 @@ const googleOptions = z.strictObject({
   thinkingConfig: z
     .strictObject({
       thinkingBudget: z.number().int().nonnegative().optional(),
+      thinkingLevel: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
       includeThoughts: z.boolean().optional(),
     })
     .optional(),

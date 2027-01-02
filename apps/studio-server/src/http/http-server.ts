@@ -451,6 +451,7 @@ async function handleExtensionIcon(
       'content-length': icon.bytes.byteLength,
       'cache-control': 'private, max-age=31536000, immutable',
       'x-content-type-options': 'nosniff',
+      'content-security-policy': "sandbox; script-src 'none'",
     })
     response.end(icon.bytes)
   } catch (error) {
@@ -494,11 +495,13 @@ async function handleExtensionFile(
       }
       return
     }
+    const scriptableMedia = /^image\/svg\+xml\b|^text\/html\b|^application\/xhtml\+xml\b|^text\/xml\b|^application\/xml\b/i.test(file.mediaType)
     response.writeHead(200, {
       'content-type': file.mediaType,
       'content-length': file.bytes.byteLength,
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
+      ...(scriptableMedia ? { 'content-security-policy': "sandbox; script-src 'none'" } : {}),
     })
     response.end(file.bytes)
   } catch (error) {

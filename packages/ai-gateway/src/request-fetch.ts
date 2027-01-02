@@ -18,6 +18,16 @@ const BLOCKED_CUSTOM_HEADER_KEYS = new Set<string>([
   'content-length',
   'authorization',
   'x-api-key',
+  'x-goog-api-key',
+  'cookie',
+  'transfer-encoding',
+  'proxy-authorization',
+])
+
+const UNSAFE_JSON_OBJECT_KEYS = new Set<string>([
+  '__proto__',
+  'constructor',
+  'prototype',
 ])
 
 export type GatewayFetchDiagnostic = {
@@ -101,23 +111,48 @@ export function stripProtectedKeys(
 ): JsonObject {
   const result: JsonObject = {}
   for (const [key, value] of Object.entries(customBody)) {
-    if (PROTECTED_CUSTOM_BODY_KEYS.has(key)) {
+    if (UNSAFE_JSON_OBJECT_KEYS.has(key) || PROTECTED_CUSTOM_BODY_KEYS.has(key)) {
       onDiagnostic?.({ code: 'gateway.custom_body_protected_key_ignored', key })
       continue
     }
-    result[key] = value
+    Object.defineProperty(result, key, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
   }
   return result
 }
 
 export function deepMergeJsonObjects(base: JsonObject, patch: JsonObject): JsonObject {
-  const output: JsonObject = { ...base }
+  const output: JsonObject = {}
+  for (const [key, baseValue] of Object.entries(base)) {
+    if (UNSAFE_JSON_OBJECT_KEYS.has(key)) continue
+    Object.defineProperty(output, key, {
+      value: baseValue,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    })
+  }
   for (const [key, patchValue] of Object.entries(patch)) {
-    const baseValue = output[key]
+    if (UNSAFE_JSON_OBJECT_KEYS.has(key)) continue
+    const baseValue = Object.hasOwn(output, key) ? output[key] : undefined
     if (isPlainJsonObject(baseValue) && isPlainJsonObject(patchValue)) {
-      output[key] = deepMergeJsonObjects(baseValue, patchValue)
+      Object.defineProperty(output, key, {
+        value: deepMergeJsonObjects(baseValue, patchValue),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
     } else if (patchValue !== undefined) {
-      output[key] = structuredClone(patchValue)
+      Object.defineProperty(output, key, {
+        value: structuredClone(patchValue),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
     }
   }
   return output

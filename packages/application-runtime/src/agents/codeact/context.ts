@@ -160,7 +160,7 @@ export function createCodeActContext(scope: ToolExecutionScope | undefined, oper
       ...(result.processing ? { processing: result.processing } : {}),
     }
   }
-  methods.appendNarrative = async (args, signal) => {
+  methods.appendNarrative = async (args, signal, control) => {
     signal.throwIfAborted()
     if (!scope?.narrative)
       throw codeActError('codeact.narrative_unavailable', 'No Narrative Timeline is bound to this Agent scope.')
@@ -169,7 +169,20 @@ export function createCodeActContext(scope: ToolExecutionScope | undefined, oper
     const request = args[0] as Record<string, unknown>
     if (Object.keys(request).length !== 1 || typeof request.content !== 'string' || !request.content.trim())
       throw codeActError('codeact.invalid_arguments', 'Narrative append requires only nonempty content; the host selects the target.')
-    const result = await scope.narrative.appendNode({ content: request.content.trim() })
+    const content = request.content.trim()
+    if (!scope.approveMutation)
+      throw codeActError('vfs.denied', 'Narrative write approval handler is not available.')
+    const approve = () => scope.approveMutation!({
+      action: 'create',
+      path: '/narrative/new.md',
+      kind: 'narrative',
+      before: '',
+      after: content,
+    }, signal)
+    const decision = await (control ? control.waitForUser(approve) : approve())
+    if (decision.decision !== 'allow')
+      throw codeActError('tool.approval_denied', decision.reason?.trim() || 'Narrative append denied by approval policy.')
+    const result = await scope.narrative.appendNode({ content })
     const receipt = {
       nodeId: result.nodeId,
       floor: result.floor,

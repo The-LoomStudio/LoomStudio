@@ -1,5 +1,5 @@
-import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { lstat, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseDocument, stringify } from 'yaml'
 import type { JsonObject } from '@loom-studio/shared'
 import { ValidationCliError } from './errors.js'
@@ -201,7 +201,30 @@ export async function compileCardAuthoringDirectory(projectDirectory: string): P
       let replacement = typeof ruleObj.replacement === 'string' ? ruleObj.replacement : undefined
       const replacementFile = typeof ruleObj.replacementFile === 'string' ? ruleObj.replacementFile : undefined
       if (replacementFile) {
-        replacement = await readFile(join(rulesDir, replacementFile), 'utf8')
+        if (isAbsolute(replacementFile) || replacementFile.includes('\\')) {
+          throw new ValidationCliError(`${filePath}: replacementFile must be a relative path inside authoring/rules`, 'card.invalid_rule')
+        }
+        const rulesRoot = await realpath(rulesDir)
+        const targetPath = resolve(rulesRoot, replacementFile)
+        const lexicalRel = relative(rulesRoot, targetPath)
+        if (!lexicalRel || lexicalRel === '..' || lexicalRel.startsWith(`..${sep}`) || isAbsolute(lexicalRel)) {
+          throw new ValidationCliError(`${filePath}: replacementFile escapes authoring/rules: ${replacementFile}`, 'card.invalid_rule')
+        }
+        let resolvedTarget: string
+        try {
+          resolvedTarget = await realpath(targetPath)
+        } catch (error) {
+          throw new ValidationCliError(
+            `${filePath}: replacementFile not found or unreadable: ${replacementFile}`,
+            'card.invalid_rule',
+            error instanceof Error ? { cause: error.message } : undefined,
+          )
+        }
+        const rel = relative(rulesRoot, resolvedTarget)
+        if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+          throw new ValidationCliError(`${filePath}: replacementFile escapes authoring/rules: ${replacementFile}`, 'card.invalid_rule')
+        }
+        replacement = await readFile(resolvedTarget, 'utf8')
       }
       rules.push({
         id: typeof ruleObj.id === 'string' && ruleObj.id.trim() ? ruleObj.id.trim() : file.replace(/\.(ya?ml)$/, ''),

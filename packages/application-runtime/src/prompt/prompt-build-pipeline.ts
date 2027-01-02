@@ -331,6 +331,8 @@ function emitPromptBlocks(
             first!.fragmentIds = [...previous.fragmentIds, ...first!.fragmentIds]
             block[block.length - 1] = first!
             block.push(...rest)
+          } else {
+            block.pop()
           }
         } else {
           block.push(...compiled.messages)

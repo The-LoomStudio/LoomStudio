@@ -803,7 +803,7 @@ export function App(props: {
       canRedo={state.canRedoEdit}
       agentSession={state.agentChatSession}
       agentSessionsCount={state.agentChatSessions?.length}
-      agentPanel={<ContentErrorBoundary resetKey={state.agentChatSession?.id} fallback={error => <p role="alert">{error.message}</p>}><AgentChatPanel scrollRestorationScope={JSON.stringify([state.endpoint, state.agentChatSession?.id])}
+      agentPanel={<ContentErrorBoundary resetKey={state.agentChatSession?.id} fallback={error => <p role="alert">{error.message}</p>}><AgentChatPanel key={state.agentChatSession?.id ?? 'no-session'} scrollRestorationScope={JSON.stringify([state.endpoint, state.agentChatSession?.id])}
         checkpointsApi={state.api.agentCheckpoints}
         onCheckpointRestored={async () => {
           await Promise.all([state.refreshResourceConsumers(), state.refreshCards(), state.refreshStates()])

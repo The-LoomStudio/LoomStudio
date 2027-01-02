@@ -377,6 +377,16 @@ export async function importCardBundle(input: {
         : existingCard?.content.extensionAdoptions !== undefined
           ? structuredClone(existingCard.content.extensionAdoptions)
           : undefined
+      const mergedMedia = existingCard
+        ? {
+            ...(artifact.card.media?.avatarAssetId ?? existingCard.content.media?.avatarAssetId
+              ? { avatarAssetId: artifact.card.media?.avatarAssetId ?? existingCard.content.media?.avatarAssetId }
+              : {}),
+            ...(artifact.card.media?.coverAssetId ?? existingCard.content.media?.coverAssetId
+              ? { coverAssetId: artifact.card.media?.coverAssetId ?? existingCard.content.media?.coverAssetId }
+              : {}),
+          }
+        : artifact.card.media
       const card = await writeDocument<CardSourceContent>(tx, {
         id: cardId,
         type: applicationDocumentTypes.cardSource,
@@ -385,7 +395,7 @@ export async function importCardBundle(input: {
           ...(artifact.derivedFrom ? { derivedFrom: structuredClone(artifact.derivedFrom) } : {}),
           ...normalizeCardEditableFields(artifact.card),
           ...parseCardFrameworkFields(artifact.card),
-          media: artifact.card.media,
+          media: mergedMedia,
           importBundleId,
           portableExtensionPayloadIds,
           extensionPackages: preparedPackages.map(item => ({

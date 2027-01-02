@@ -219,14 +219,14 @@ export function createOfficialChatProviderDescriptors(): ChatProviderDescriptor[
             }
           } else {
             const levelByEffort: Record<string, string> = {
-              minimal: 'MINIMAL',
-              low: 'LOW',
-              medium: 'MEDIUM',
-              high: 'HIGH',
-              max: 'HIGH',
+              minimal: 'minimal',
+              low: 'low',
+              medium: 'medium',
+              high: 'high',
+              max: 'high',
             }
             google.thinkingConfig = {
-              thinkingLevel: levelByEffort[config.thinkingEffort] ?? 'MEDIUM',
+              thinkingLevel: levelByEffort[config.thinkingEffort] ?? 'medium',
               includeThoughts: true,
             }
           }

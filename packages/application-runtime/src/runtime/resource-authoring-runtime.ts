@@ -25,19 +25,27 @@ function canonical(value: unknown): string {
 function digest(value: unknown): string { return createHash('sha256').update(canonical(value)).digest('hex') }
 function conflict(message: string): never { throw Object.assign(new Error(message), { code: 'prompt_resource.conflict' }) }
 function origin(resource: PromptResource) { return resource.metadata.origin as { kind?: string; packageId?: string; installationId?: string; contributionId?: string } | undefined }
-function canonicalAuthorNode(input: AuthoringNode): AuthoringNode {
+function canonicalAuthorNode(input: AuthoringNode, resourceKind: PromptResource['resourceKind']): AuthoringNode {
   const node = structuredClone(input)
+  if (node.enabled === true) delete node.enabled
+  if (resourceKind === 'preset' && node.category === 'preset') delete node.category
+  if (node.kind === 'virtual' && node.meta === 'preset.virtual') delete node.meta
   if (node.kind === 'message') node.capabilities = { ...node.capabilities, roleHint: node.capabilities?.roleHint ?? 'system' }
+  if (resourceKind === 'lore' && node.capabilities?.activation && typeof node.capabilities.activation === 'object' && !Array.isArray(node.capabilities.activation) && Object.keys(node.capabilities.activation).length === 1 && node.capabilities.activation.kind === 'always') {
+    const nextCaps = { ...node.capabilities }
+    delete nextCaps.activation
+    node.capabilities = nextCaps
+  }
   if (node.capabilities && !Object.keys(node.capabilities).length) delete node.capabilities
   if (node.kind === 'entry') node.body ??= ''
-  if (['module', 'folder', 'message'].includes(node.kind)) node.children = (node.children ?? []).map(canonicalAuthorNode)
+  if (['module', 'folder', 'message'].includes(node.kind)) node.children = (node.children ?? []).map(child => canonicalAuthorNode(child, resourceKind))
   return node
 }
 function project(resource: PromptResource, loreMounts: AuthoringResource['loreMounts'], toolMounts: AuthoringResource['toolMounts']): AuthoringResource {
   const icon = resource.metadata.icon as JsonObject | undefined
   const portableIcon = icon ? Object.fromEntries(Object.entries(icon).filter(([key]) => key !== 'target')) : undefined
   return authoringResourceSchema.parse({ format: 'loom.resource.authoring', schemaVersion: 1, id: resource.id,
-    resourceKind: resource.resourceKind, rootNode: canonicalAuthorNode(resource.rootNode as AuthoringNode),
+    resourceKind: resource.resourceKind, rootNode: canonicalAuthorNode(resource.rootNode as AuthoringNode, resource.resourceKind),
     ...Object.fromEntries(fields.filter(key => resource.metadata[key] !== undefined).map(key => [key, resource.metadata[key]])),
     ...(portableIcon ? { metadata: { icon: portableIcon } } : {}),
     ...(resource.resourceKind === 'preset' ? { loreMounts: loreMounts ?? [], toolMounts: toolMounts ?? [] } : {}),
@@ -102,7 +110,7 @@ export function createResourceAuthoringRuntimeMethods(ctx: Context): {
       const { loreMounts: _loreMounts, toolMounts: _toolMounts, ...artifactBody } = resource
       const artifact = normalizePromptResourceArtifact({ ...artifactBody, format: 'loom.promptResource', schemaVersion: 2 })
       toStoredNode(artifact.rootNode) // Reuse domain validation without rewriting legacy extra metadata.
-      resource.rootNode = canonicalAuthorNode(resource.rootNode)
+      resource.rootNode = canonicalAuthorNode(resource.rootNode, resource.resourceKind)
       if (!resource.metadata?.icon) delete resource.metadata
       if (resource.resourceKind === 'lore') { delete resource.loreMounts; delete resource.toolMounts }
       const owner = existing ? origin(existing) : undefined
