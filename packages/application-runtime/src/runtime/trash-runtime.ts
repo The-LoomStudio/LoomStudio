@@ -313,81 +313,80 @@ async function purgeSingleEntity(
   const documentParticipant = requireDocumentParticipant(ctx)
 
   if (entityKind === 'card') {
-    const existing = await ctx.dataEngine.read(db =>
-      db.prepare('SELECT version FROM cards WHERE id = ? AND deleted_at IS NOT NULL').get(entityId) as { version: number } | undefined)
-    if (!existing) return false
-
-    const allRules = await listDocuments<TextTransformRuleContent>(ctx.documents, applicationDocumentTypes.textTransformRule)
-    const ownedRules = allRules.filter(rule => rule.content.owner.kind === 'card' && rule.content.owner.cardId === entityId)
-
+    let purged = false
     await ctx.dataEngine.transact(
       narrativeWriteContext(requestContext, 'application.trash.purgeCard'),
       async dataTx => documentParticipant.participateTransaction(dataTx, async documents => {
+        const existing = dataTx.database.prepare('SELECT version FROM cards WHERE id = ? AND deleted_at IS NOT NULL').get(entityId) as { version: number } | undefined
+        if (!existing) return
+        const ownedRules = (await listDocuments<TextTransformRuleContent>(documents, applicationDocumentTypes.textTransformRule))
+          .filter(rule => rule.content.owner.kind === 'card' && rule.content.owner.cardId === entityId)
         await tombstoneExtensionStorageScope(documents, { kind: 'card', cardId: entityId })
-        for (const rule of ownedRules) await documents.delete({ id: rule.id})
+        for (const rule of ownedRules) await documents.delete({ id: rule.id })
         const scripts = (await listDocuments<LoomScriptContent>(documents, applicationDocumentTypes.loomScript))
           .filter(script => script.content.owner.kind === 'card' && script.content.owner.cardId === entityId)
         const scriptIds = new Set(scripts.map(script => script.id))
         for (const mount of await listDocuments<LoomScriptMountContent>(documents, applicationDocumentTypes.loomScriptMount)) {
           if (scriptIds.has(mount.content.scriptDocumentId) || (mount.content.target.kind === 'card' && mount.content.target.cardId === entityId)) {
-            await documents.delete({ id: mount.id})
+            await documents.delete({ id: mount.id })
           }
         }
-        for (const script of scripts) await documents.delete({ id: script.id})
+        for (const script of scripts) await documents.delete({ id: script.id })
         for (const installation of await listDocuments<ExtensionInstallationContent>(documents, applicationDocumentTypes.extensionInstallation)) {
           if (installation.content.target.kind === 'card' && installation.content.target.cardId === entityId) {
-            await documents.delete({ id: installation.id})
+            await documents.delete({ id: installation.id })
           }
         }
-        dataTx.database.prepare('DELETE FROM cards WHERE id = ?').run(entityId)
+        const deleted = dataTx.database.prepare('DELETE FROM cards WHERE id = ? AND deleted_at IS NOT NULL').run(entityId)
+        if (deleted.changes === 0) return
         dataTx.recordOperations([{ store: 'documents', kind: 'delete', entityId, entityType: applicationDocumentTypes.cardSource, fromVersion: existing.version, toVersion: existing.version + 1 }])
+        purged = true
       }, { allowEmpty: true }),
     )
-    return true
+    return purged
   }
 
   if (entityKind === 'preset' || entityKind === 'lore') {
-    const row = await ctx.dataEngine.read(db =>
-      db.prepare('SELECT id, resource_kind FROM prompt_resources WHERE id = ? AND tombstoned = 1 AND deleted_at IS NOT NULL')
-        .get(entityId) as { id: string; resource_kind: string } | undefined)
-    if (!row || row.resource_kind !== entityKind) return false
-
-    const ownedScripts = entityKind === 'preset'
-      ? (await listDocuments<LoomScriptContent>(ctx.documents, applicationDocumentTypes.loomScript))
-        .filter(script => script.content.owner.kind === 'preset' && script.content.owner.presetId === entityId)
-      : []
-    const adoptedScripts = entityKind === 'preset'
-      ? (await listDocuments<LoomScriptMountContent>(ctx.documents, applicationDocumentTypes.loomScriptMount))
-        .filter(mount => mount.content.target.kind === 'preset' && mount.content.target.presetId === entityId)
-      : []
-
+    let purged = false
     await ctx.dataEngine.transact(
       { ...promptResourceWriteContext(requestContext), reason: 'application.trash.purgePromptResource' },
       async dataTx => documentParticipant.participateTransaction(dataTx, async documents => {
-        for (const mount of adoptedScripts) await documents.delete({ id: mount.id})
-        for (const script of ownedScripts) await documents.delete({ id: script.id})
+        const row = dataTx.database.prepare('SELECT id, resource_kind FROM prompt_resources WHERE id = ? AND tombstoned = 1 AND deleted_at IS NOT NULL')
+          .get(entityId) as { id: string; resource_kind: string } | undefined
+        if (!row || row.resource_kind !== entityKind) return
+        const ownedScripts = entityKind === 'preset'
+          ? (await listDocuments<LoomScriptContent>(documents, applicationDocumentTypes.loomScript))
+            .filter(script => script.content.owner.kind === 'preset' && script.content.owner.presetId === entityId)
+          : []
+        const adoptedScripts = entityKind === 'preset'
+          ? (await listDocuments<LoomScriptMountContent>(documents, applicationDocumentTypes.loomScriptMount))
+            .filter(mount => mount.content.target.kind === 'preset' && mount.content.target.presetId === entityId)
+          : []
+        for (const mount of adoptedScripts) await documents.delete({ id: mount.id })
+        for (const script of ownedScripts) await documents.delete({ id: script.id })
         hardDeletePromptResourceRows(dataTx.database, entityId)
         dataTx.recordOperations([{ store: 'prompt-resources', kind: 'delete', entityId, entityType: 'prompt-resource' }])
+        purged = true
       }, { allowEmpty: true }),
     )
-    return true
+    return purged
   }
 
   if (entityKind === 'timeline') {
-    const exists = await ctx.dataEngine.read(db =>
-      Boolean(db.prepare('SELECT 1 FROM narrative_timelines WHERE id = ? AND tombstoned = 1 AND deleted_at IS NOT NULL').get(entityId)))
-    if (!exists) return false
-
     const deletedSessionIds = new Set<string>([entityId])
     const scope = await ctx.states.getScope({ kind: 'timeline', ownerId: entityId })
+    let purged = false
     await ctx.dataEngine.transact(
       narrativeWriteContext(requestContext, 'application.trash.purgeTimeline'),
       async dataTx => documentParticipant.participateTransaction(dataTx, async documents => {
+        const exists = Boolean(dataTx.database.prepare('SELECT 1 FROM narrative_timelines WHERE id = ? AND tombstoned = 1 AND deleted_at IS NOT NULL').get(entityId))
+        if (!exists) return
         await purgeTimelineDataInTransaction(ctx, dataTx, documents, entityId, scope?.id, deletedSessionIds)
+        purged = true
       }, { allowEmpty: true }),
     )
-    forgetDeletedSessionSummaries(ctx.agents, deletedSessionIds)
-    return true
+    if (purged) forgetDeletedSessionSummaries(ctx.agents, deletedSessionIds)
+    return purged
   }
 
   return false

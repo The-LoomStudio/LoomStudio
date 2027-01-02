@@ -30,6 +30,7 @@ export type CardBundleMedia = {
 export type UnifiedCardPackageInput = {
   artifact: CardBundleArtifact
   avatar: CardBundleMedia
+  avatarSource?: 'package' | 'default'
   background?: CardBundleMedia
 }
 
@@ -153,9 +154,15 @@ export function decodeUnifiedCardPackageV3(
     return { bytes: mediaBytes, mediaType: readCardMediaType(normalized) }
   }
 
-  const avatar = readOptionalMedia(manifest.character.avatar) ?? { bytes: defaultCardPng, mediaType: 'image/png' }
+  const packageAvatar = readOptionalMedia(manifest.character.avatar)
+  const avatar = packageAvatar ?? { bytes: defaultCardPng, mediaType: 'image/png' }
   const background = readOptionalMedia(manifest.character.background)
-  return { artifact, avatar, ...(background ? { background } : {}) }
+  return {
+    artifact,
+    avatar,
+    avatarSource: packageAvatar ? 'package' : 'default',
+    ...(background ? { background } : {}),
+  }
 }
 
 export async function decodeUnifiedCardPackageBytes(bytes: Uint8Array): Promise<UnifiedCardPackageInput> {

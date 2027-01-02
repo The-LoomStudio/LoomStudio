@@ -200,16 +200,23 @@ export function createContext(
           installationId: extensionInstallationId(packageManifest.id, record.target),
         })) return
         if (!active || !instance.scope.active) return
-        return runTimeline(payload.target, async () => { await deliver() })
+        return runTimeline(payload.target, async () => {
+          if (!active || !instance.scope.active) return
+          await deliver()
+        })
       }
       if (record.target.kind === 'card' && event.name === 'state.changed') {
         const payload = event.payload as Partial<import('@loom-studio/extension-sdk').ExtensionStateChangeEvent>
         if (!payload?.target) return
-        return canAccessState(payload.target).then(allowed => {
-          if (allowed && active && instance.scope.active) return deliver()
+        return instance.scope.run(async () => {
+          const allowed = await canAccessState(payload.target!)
+          if (allowed && active && instance.scope.active) await deliver()
         })
       }
-      return deliver()
+      return instance.scope.run(async () => {
+        if (!active || !instance.scope.active) return
+        await deliver()
+      })
     }, subscriber)
     return { dispose: () => { active = false; return registration.dispose() } }
   }

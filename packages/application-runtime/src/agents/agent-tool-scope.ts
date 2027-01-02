@@ -1,5 +1,5 @@
 import { stringify } from 'yaml'
-import { normalizeMacroDefaultLabels, normalizeMacroSelections, type JsonObject, type MacroSelectionMap } from '@loom-studio/shared'
+import { macroSelectionMatches, normalizeMacroDefaultLabels, normalizeMacroOptions, normalizeMacroSelections, type JsonObject, type MacroOptions, type MacroSelectionMap } from '@loom-studio/shared'
 import { listDocuments, writeDocument } from '../foundation/document-store.js'
 import { applicationDocumentTypes } from '../foundation/document-types.js'
 import type { CardSourceContent } from '../types.js'
@@ -17,6 +17,7 @@ import { projectNarrativeSample } from '../narrative/projection.js'
 import { isExtensionResourceAvailable, readAvailableExtensionInstallations } from '../runtime/extension-resource-access.js'
 import { fromStoredResource } from '../prompt/prompt-resource-mapper.js'
 import { createPromptRuntimeMethods } from '../runtime/prompt-runtime.js'
+import { inspectApplicationMacros } from '../runtime/macros-runtime.js'
 import { narrativeWriteContext, promptResourceWriteContext, requireDocumentParticipant } from '../runtime/context.js'
 import { getApplicationStateSnapshot, applyApplicationStateMutation, previewApplicationStateMutation, readApplicationStateSchema } from '../state/state.js'
 import { assertNarrativeExecutionSource, guardNarrativeWrite, type NarrativeExecutionSource } from '../runtime/swipe-runtime.js'
@@ -30,7 +31,7 @@ import {
 } from '../prompt/timeline-preset-config.js'
 
 type AgentToolScopeContext = Pick<ApplicationRuntimeContext,
-  'agentCheckpoints' | 'agentTools' | 'blobs' | 'createId' | 'dataEngine' | 'documents' | 'narratives'
+  'agentCheckpoints' | 'agentTools' | 'blobs' | 'createId' | 'dataEngine' | 'documents' | 'macroProviders' | 'narratives'
   | 'extensionReadonlyFiles' | 'workspaces' | 'narrativeContext' | 'now' | 'promptResources' | 'states' | 'swipes'
 >
 
@@ -183,12 +184,57 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
         if (currentPreset.version !== macroInput.expectedVersion || currentCard.version !== macroInput.expectedCardVersion) {
           throw Object.assign(new Error('Session macros changed after reading. Read /session/macros.yaml again.'), { code: 'vfs.baseline_changed' })
         }
-        const nextPreset = macroInput.preset !== undefined
-          ? normalizeMacroSelections(macroInput.preset as MacroSelectionMap)
-          : currentPreset.macroSelections
-        const nextCard = macroInput.card !== undefined
-          ? normalizeMacroSelections(macroInput.card as MacroSelectionMap)
-          : currentCard.macroSelections
+        let nextPreset: MacroSelectionMap
+        let nextCard: MacroSelectionMap
+        try {
+          nextPreset = macroInput.preset !== undefined
+            ? normalizeMacroSelections(macroInput.preset as MacroSelectionMap)
+            : currentPreset.macroSelections
+          nextCard = macroInput.card !== undefined
+            ? normalizeMacroSelections(macroInput.card as MacroSelectionMap)
+            : currentCard.macroSelections
+        } catch (error) {
+          throw Object.assign(
+            new Error(error instanceof Error ? error.message : 'Invalid session macro selections.'),
+            { code: 'vfs.resource_config_invalid' },
+          )
+        }
+        const combinedSelections: MacroSelectionMap = { ...nextCard, ...nextPreset }
+        const { macroInspection } = await inspectApplicationMacros(ctx, {
+          presetId,
+          timelineTarget: {
+            timelineId: allowedTimelineTarget.timelineId,
+            branchId: allowedTimelineTarget.branchId,
+          },
+          macroSelections: combinedSelections,
+        })
+        const assertSelectionValid = (scopeKind: 'card' | 'preset', entries: MacroSelectionMap) => {
+          for (const [name, selection] of Object.entries(entries)) {
+            const sourceId = typeof selection === 'string' ? selection : selection.sourceId
+            const isCardSource = sourceId.startsWith('card:')
+            if (scopeKind === 'card' && !isCardSource) {
+              throw Object.assign(
+                new Error(`Card macro selection must reference a card source: ${name}`),
+                { code: 'vfs.resource_config_invalid' },
+              )
+            }
+            if (scopeKind === 'preset' && isCardSource) {
+              throw Object.assign(
+                new Error(`Preset macro selection cannot reference a card source: ${name}`),
+                { code: 'vfs.resource_config_invalid' },
+              )
+            }
+            const entry = macroInspection.entries.find(item => item.name.toLowerCase() === name)
+            if (!entry?.candidates.some(candidate => macroSelectionMatches(selection, candidate))) {
+              throw Object.assign(
+                new Error(`Macro candidate is unavailable: ${name}`),
+                { code: 'vfs.resource_config_invalid' },
+              )
+            }
+          }
+        }
+        assertSelectionValid('card', nextCard)
+        assertSelectionValid('preset', nextPreset)
         const result = await writeSource(() => ctx.dataEngine.transact(
           narrativeWriteContext(requestContext, 'application.codeact.sessionMacros'),
           dataTx => requireDocumentParticipant(ctx).participateTransaction(dataTx, async documents => {
@@ -384,7 +430,16 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
       if (patch.switches.useGlobalText !== undefined) nextMetadata.useGlobalText = patch.switches.useGlobalText
     }
     if (patch.macros !== undefined) nextMetadata.macros = normalizeMacros(patch.macros, 'Preset')
-    if (patch.macroOptions !== undefined) nextMetadata.macroOptions = patch.macroOptions as JsonObject
+    if (patch.macroOptions !== undefined) {
+      try {
+        nextMetadata.macroOptions = normalizeMacroOptions(patch.macroOptions as MacroOptions) as JsonObject
+      } catch (error) {
+        throw Object.assign(
+          new Error(error instanceof Error ? error.message : 'Invalid macroOptions configuration.'),
+          { code: 'vfs.resource_config_invalid' },
+        )
+      }
+    }
     if (patch.macroDefaultLabels !== undefined) nextMetadata.macroDefaultLabels = normalizeMacroDefaultLabels(patch.macroDefaultLabels)
     const metadataChanged = JSON.stringify(nextMetadata) !== JSON.stringify(resource.metadata)
     const result = await ctx.dataEngine.transact(
@@ -400,16 +455,34 @@ export async function createAgentToolScope(ctx: AgentToolScopeContext, input: {
         }
         if (patch.loreMounts !== undefined && resource.resourceKind === 'preset') {
           const existingMounts = store.listLoreMounts({ source: { kind: 'preset', id: resource.id } })
+          const existingById = new Map(
+            existingMounts.map(mount => [mount.resolvedLoreResourceId ?? mount.loreResourceId, mount]),
+          )
           const nextMounts = patch.loreMounts.map((item, orderIndex) => {
             const loreResourceId = typeof item === 'string' ? item : (item.resourceId ?? '')
             if (!loreResourceId) throw Object.assign(new Error('loreMounts entry must specify a valid Lore resourceId.'), { code: 'vfs.resource_config_invalid' })
-            return { loreResourceId, orderIndex, origin: { kind: 'manual' } }
+            const existing = existingById.get(loreResourceId)
+            return {
+              loreResourceId: existing?.loreResourceId ?? loreResourceId,
+              orderIndex,
+              ...(existing?.reference ? { reference: existing.reference } : {}),
+              origin: existing?.origin ?? { kind: 'manual' },
+            }
           })
-          store.replaceLoreMounts({
-            expectedMountIds: existingMounts.map(mount => mount.id),
-            source: { kind: 'preset', id: resource.id },
-            mounts: nextMounts,
+          const unchanged = existingMounts.length === nextMounts.length && existingMounts.every((mount, index) => {
+            const next = nextMounts[index]!
+            return mount.loreResourceId === next.loreResourceId
+              && mount.orderIndex === next.orderIndex
+              && JSON.stringify(mount.reference ?? null) === JSON.stringify(next.reference ?? null)
+              && JSON.stringify(mount.origin ?? null) === JSON.stringify(next.origin ?? null)
           })
+          if (!unchanged) {
+            store.replaceLoreMounts({
+              expectedMountIds: existingMounts.map(mount => mount.id),
+              source: { kind: 'preset', id: resource.id },
+              mounts: nextMounts,
+            })
+          }
         }
         return updated
       },

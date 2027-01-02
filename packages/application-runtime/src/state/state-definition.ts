@@ -1,3 +1,4 @@
+import { Script } from 'node:vm'
 import type { DocumentRecord } from '@loom-studio/kernel/document-store'
 import type { JsonObject, JsonValue } from '@loom-studio/shared'
 import type {
@@ -107,33 +108,53 @@ function applySingleBinding(
   setObjectPath(target, binding.path.split('.'), value)
 }
 
+const MAX_STATE_SCHEMA_PATTERN_LENGTH = 512
+const STATE_SCHEMA_PATTERN_TIMEOUT_MS = 50
+const statePatternScript = new Script('new RegExp(pattern).test(value)')
+
+function testStatePattern(pattern: string, value: string, path: string): boolean {
+  if (pattern.length > MAX_STATE_SCHEMA_PATTERN_LENGTH) {
+    throw new StateDefinitionError('state.schema_invalid', `Schema pattern exceeds maximum length (${MAX_STATE_SCHEMA_PATTERN_LENGTH}) at ${path}`)
+  }
+  try {
+    return Boolean(statePatternScript.runInNewContext({ pattern, value }, { timeout: STATE_SCHEMA_PATTERN_TIMEOUT_MS }))
+  } catch (error) {
+    if (error && typeof error === 'object' && (error as { code?: unknown }).code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') {
+      throw new StateDefinitionError('state.schema_pattern_timeout', `Schema pattern evaluation timed out at ${path}`)
+    }
+    throw new StateDefinitionError('state.schema_invalid', `Schema pattern is not a valid regular expression at ${path}`)
+  }
+}
+
 function expandWildcards(bindings: TimelineStateBinding[], tree: JsonObject): TimelineStateBinding[] {
-  let currentList = bindings
-  while (currentList.some(b => b.path.includes('*'))) {
-    const nextList: TimelineStateBinding[] = []
-    for (const binding of currentList) {
-      const segments = binding.path.split('.')
-      const starIdx = segments.indexOf('*')
-      if (starIdx === -1) {
-        nextList.push(binding)
-        continue
-      }
-      const prefixSegments = segments.slice(0, starIdx)
-      const suffixSegments = segments.slice(starIdx + 1)
-      const parentObj = getObjectPath(tree, prefixSegments)
-      if (isJsonObject(parentObj)) {
-        for (const childKey of Object.keys(parentObj)) {
-          const newSegments = [...prefixSegments, childKey, ...suffixSegments]
-          nextList.push({
-            ...binding,
-            path: newSegments.join('.'),
-          })
-        }
+  const expanded: TimelineStateBinding[] = []
+  const queue: Array<{ binding: TimelineStateBinding; segments: string[]; fromIndex: number }> = bindings.map(binding => ({
+    binding,
+    segments: binding.path.split('.'),
+    fromIndex: 0,
+  }))
+  while (queue.length > 0) {
+    const item = queue.shift()!
+    const starIdx = item.segments.indexOf('*', item.fromIndex)
+    if (starIdx === -1) {
+      expanded.push({ ...item.binding, path: item.segments.join('.') })
+      continue
+    }
+    const prefixSegments = item.segments.slice(0, starIdx)
+    const suffixSegments = item.segments.slice(starIdx + 1)
+    const parentObj = getObjectPath(tree, prefixSegments)
+    if (isJsonObject(parentObj)) {
+      for (const childKey of Object.keys(parentObj)) {
+        if (!childKey || childKey.includes('*') || childKey.includes('.')) continue
+        queue.push({
+          binding: item.binding,
+          segments: [...prefixSegments, childKey, ...suffixSegments],
+          fromIndex: starIdx + 1,
+        })
       }
     }
-    currentList = nextList
   }
-  return currentList
+  return expanded
 }
 
 export function expandTimelineStateBindings(
@@ -186,7 +207,7 @@ export function validateStateValue(value: JsonValue, schema: JsonObject, path = 
     if (typeof schema.maxLength === 'number' && value.length > schema.maxLength) {
       throw new StateDefinitionError('state.schema_max_length', `String length ${value.length} is longer than maxLength ${schema.maxLength} at ${path}`)
     }
-    if (typeof schema.pattern === 'string' && !new RegExp(schema.pattern).test(value)) {
+    if (typeof schema.pattern === 'string' && !testStatePattern(schema.pattern, value, path)) {
       throw new StateDefinitionError('state.schema_pattern', `String value does not match pattern ${schema.pattern} at ${path}`)
     }
   }
@@ -282,6 +303,9 @@ function validateSchema(schema: JsonObject, path: string): void {
   if (schema.pattern !== undefined) {
     if (typeof schema.pattern !== 'string') {
       throw new StateDefinitionError('state.schema_invalid', `Schema pattern must be a string: ${path}`)
+    }
+    if (schema.pattern.length > MAX_STATE_SCHEMA_PATTERN_LENGTH) {
+      throw new StateDefinitionError('state.schema_invalid', `Schema pattern exceeds maximum length (${MAX_STATE_SCHEMA_PATTERN_LENGTH}): ${path}`)
     }
     try {
       new RegExp(schema.pattern)

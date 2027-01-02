@@ -464,23 +464,23 @@ function toModelMessages(
   const toolNames = new Map<string, string>()
   const toolCallIdMap = new Map<string, string>()
   const usedToolCallIds = new Set<string>()
-  return messages.map((message, index) => {
+  return messages.flatMap((message, index): ModelMessage[] => {
     if (message.role === 'system' || message.role === 'developer') {
       assertMessageContent(message.content, index)
-      return { role: 'system', content: message.content }
+      return [{ role: 'system', content: message.content }]
     }
     if (message.role === 'user') {
       if (message.images?.length) {
-        return {
+        return [{
           role: 'user',
           content: [
             ...(message.content ? [{ type: 'text' as const, text: message.content }] : []),
             ...message.images.map(image => ({ type: 'file' as const, data: image.data, mediaType: image.mediaType })),
           ],
-        }
+        }]
       }
       assertMessageContent(message.content, index)
-      return { role: 'user', content: message.content }
+      return [{ role: 'user', content: message.content }]
     }
     if (message.role === 'assistant') {
       if (!message.content && !message.tool_calls?.length && !message.reasoning_content && !message.providerReplay) {
@@ -502,10 +502,10 @@ function toModelMessages(
             usedToolCallIds.add(part.toolCallId)
           }
         }
-        return {
+        return [{
           role: 'assistant',
           content: replay.content as Extract<ModelMessage, { role: 'assistant' }>['content'],
-        }
+        }]
       }
       const content: Array<
         | { type: 'text'; text: string }
@@ -537,7 +537,8 @@ function toModelMessages(
             : {}),
         })
       }
-      return {
+      if (content.length === 0) return []
+      return [{
         role: 'assistant',
         content,
         // The OpenAI-compatible adapter omits an empty reasoning part. Passing
@@ -545,7 +546,7 @@ function toModelMessages(
         ...(replayReasoningContent && !reasoningContent
           ? { providerOptions: { openaiCompatible: { reasoning_content: '' } } }
           : {}),
-      }
+      }]
     }
     if (message.role !== 'tool')
       throw new Error(`Unsupported message role: messages[${index}]`)
@@ -559,7 +560,7 @@ function toModelMessages(
       throw new Error(
         `Tool result has no matching assistant tool call: messages[${index}].tool_call_id`,
       )
-    return {
+    return [{
       role: 'tool',
       content: [
         {
@@ -569,7 +570,7 @@ function toModelMessages(
           output: { type: 'text', value: message.content },
         },
       ],
-    }
+    }]
   })
 }
 

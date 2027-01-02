@@ -58,7 +58,9 @@ export function createCardTransferService({ applicationRuntime, assets, importCo
       ...(options?.replaceByArtifactId ? { replaceByArtifactId: true } : {}),
     }, { clientId })
   }
-  const prepareUpdateMedia = async (input: Pick<UnifiedCardPackageInput, 'avatar' | 'background'>, clientId: string) => {
+  const prepareUpdateMedia = async (input: Pick<UnifiedCardPackageInput, 'avatar' | 'avatarSource' | 'background'>, clientId: string) => {
+    const hasPackageAvatar = input.avatarSource !== 'default'
+    if (!hasPackageAvatar && !input.background) return undefined
     if (!assets) throw new Error('Assets unavailable')
     const createMedia = async (media: CardBundleMedia, kind: string) => (await assets!.createMediaAsset({
       source: media.mediaType === 'image/png' && isPng(media.bytes) ? stripPngTextMetadata(media.bytes) : media.bytes,
@@ -68,11 +70,14 @@ export function createCardTransferService({ applicationRuntime, assets, importCo
       actor: { kind: 'client', id: clientId },
       reason: 'application.importLoomCard.media',
     })).asset.id
-    const avatarAssetId = await createMedia(input.avatar, 'card.avatar')
+    const avatarAssetId = hasPackageAvatar ? await createMedia(input.avatar, 'card.avatar') : undefined
     const coverAssetId = input.background ? await createMedia(input.background, 'card.background') : undefined
     // ponytail: AssetStore writes precede the Card CAS; rejection can leave unreferenced
     // immutable assets. Reclaim through the shared asset lifecycle, not by deleting blobs here.
-    return { avatarAssetId, ...(coverAssetId ? { coverAssetId } : {}) }
+    return {
+      ...(avatarAssetId ? { avatarAssetId } : {}),
+      ...(coverAssetId ? { coverAssetId } : {}),
+    }
   }
   const importArchiveAndSave = async (
     input: UnifiedCardPackageInput,

@@ -199,7 +199,7 @@ export function createCardPackageUpdateMethods(ctx: Context) {
           const oldPayloadIds = new Set([...current.attachments.payloadMap.values()].map(item => item.id))
           const extensionPackages = applyCardArchives(ctx, dataTx, card.content.extensionPackages ?? [], candidate, mapping, current.archives.changes, preparedArchives)
           const content = { ...card.content, extensionPackages,
-            ...(input.hostPreparedMedia !== undefined ? { media: structuredClone(input.hostPreparedMedia) } : {}),
+            ...(input.hostPreparedMedia !== undefined ? { media: { ...card.content.media, ...structuredClone(input.hostPreparedMedia) } } : {}),
             portableExtensionPayloadIds: [...(card.content.portableExtensionPayloadIds ?? []).filter(id => !oldPayloadIds.has(id)), ...appliedAttachments.payloadIds],
             promptResourceIds: nextResourceIds, updatedAt: ctx.now() }
           for (const field of fields) if (!keepFields.has(field)) Object.assign(content, { [field]: current.normalized[field] })

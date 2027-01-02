@@ -90,6 +90,7 @@ export type ToolPromptBuildInput = {
   variables: VariableRenderContext
   currentInput?: string
   activationFacts?: ActivationFacts
+  regexCache?: ReadonlyMap<string, boolean>
 }
 
 /**
@@ -106,6 +107,7 @@ export function compileToolPromptSources(
       activation: source.activation,
       currentInput: input.currentInput,
       facts: input.activationFacts,
+      regexCache: input.regexCache,
     }),
     prompt: compilePromptTemplate(source.template, input.variables),
   })).sort(compareRequestedOrder)

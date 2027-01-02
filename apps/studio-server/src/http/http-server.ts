@@ -379,6 +379,9 @@ function readCardPolyglotExportId(requestUrl: string | undefined): string | unde
 function writeCardPngError(response: ServerResponse, error: unknown): void {
   const status = error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : 400
   const code = status === 413 ? 'card.payload_too_large' : 'card.png_invalid'
+  if (status === 413 && !response.headersSent) {
+    response.setHeader('connection', 'close')
+  }
   writeJson(response, status, {
     error: {
       code,
@@ -659,6 +662,13 @@ function writeAssetError(response: ServerResponse, error: unknown): void {
 
 function readBinaryRequestBody(request: IncomingMessage, maxBytes: number, label = 'Request body'): Promise<Buffer> {
   return new Promise((resolve, reject) => {
+    const contentLengthHeader = request.headers['content-length']
+    const declaredLength = typeof contentLengthHeader === 'string' ? Number(contentLengthHeader) : Number.NaN
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      request.pause()
+      reject(Object.assign(new Error(`${label} exceeds ${maxBytes} bytes`), { status: 413 }))
+      return
+    }
     const chunks: Buffer[] = []
     let size = 0
     let settled = false
@@ -672,8 +682,8 @@ function readBinaryRequestBody(request: IncomingMessage, maxBytes: number, label
       const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
       size += bytes.byteLength
       if (size > maxBytes) {
+        request.pause()
         fail(Object.assign(new Error(`${label} exceeds ${maxBytes} bytes`), { status: 413 }))
-        request.destroy()
         return
       }
       chunks.push(bytes)

@@ -39,7 +39,8 @@ import {
   type ToolPromptBuildTrace,
   type ToolPromptSource,
 } from './tool-prompt-build.js'
-import type { ActivationFacts } from '../prompt/prompt-activation.js'
+import { collectKeywordRegexPatterns, type ActivationFacts } from '../prompt/prompt-activation.js'
+import { evaluateKeywordRegexesIsolated } from '../prompt/prompt-regex-isolation.js'
 import type {
   GatewayChatResult,
   ProviderModelSelection,
@@ -63,7 +64,7 @@ const MAX_OBSERVED_TOOL_BYTES = 1024 * 1024
 const MAX_PROVIDER_STEPS = 100
 const MAX_CONSECUTIVE_LENGTH_CONTINUATIONS = 8
 
-const safeToolCodes = new Set(['tool.unknown', 'tool.declaration_only', 'tool.transport_mismatch', 'tool.approval_failed', 'tool.approval_denied', 'tool.denied', 'tool.timeout', 'tool.aborted', 'codeact.source_transformed', 'codeact.incomplete_step'])
+const safeToolCodes = new Set(['tool.unknown', 'tool.declaration_only', 'tool.transport_mismatch', 'tool.approval_failed', 'tool.approval_denied', 'tool.denied', 'tool.timeout', 'tool.aborted', 'vfs.denied', 'vfs.author_denied', 'codeact.source_transformed', 'codeact.incomplete_step'])
 
 export type AgentRunProgress = {
   stage: string
@@ -136,40 +137,55 @@ export async function compileAgentToolSet(input: {
     { allowMissingHandlers: input.allowMissingHandlers },
   )
   const mountsByToolId = new Map(enabledMounts.map(mount => [mount.toolId, mount]))
+  const sources: ToolPromptSource[] = resolvedTools.map(({ definition, transport }) => {
+    const mount = mountsByToolId.get(definition.id)!
+    const content = mount.content ?? {}
+    const providerOrder = mount.provider?.order
+    return {
+      tool: definition,
+      template: {
+        description: definition.description,
+        ...(definition.prompt?.parameterDescriptions
+          ? { parameterDescriptions: definition.prompt.parameterDescriptions }
+          : {}),
+        ...(definition.prompt?.guidance
+          ? { guidance: definition.prompt.guidance }
+          : {}),
+      },
+      activation: mount.activation as ToolPromptSource['activation'],
+      ...(transport === 'content' || providerOrder === undefined
+        ? {}
+        : { providerOrder }),
+      ...(transport !== 'content'
+        ? {}
+        : {
+            contentPlacement: {
+              targetAnchorId: content.targetAnchorId ?? '@chat.tools',
+              localDepth: content.localDepth ?? 0,
+            },
+          }),
+      transport,
+    }
+  })
+  let regexCache: ReadonlyMap<string, boolean> | undefined
+  const regexPatterns = collectKeywordRegexPatterns(sources.map(source => source.activation))
+  if (regexPatterns.length > 0) {
+    const regexResult = await evaluateKeywordRegexesIsolated(input.currentInput, regexPatterns)
+    regexCache = regexResult.matches
+    if (regexResult.timedOut) {
+      unavailableDiagnostics.push({
+        severity: 'warning',
+        code: 'tool.keyword_regex_timeout',
+        message: 'One or more tool activation keyword regex rules timed out and were treated as non-matching.',
+      })
+    }
+  }
   const toolPromptBuild = compileToolPromptSources({
-    sources: resolvedTools.map(({ definition, transport }) => {
-      const mount = mountsByToolId.get(definition.id)!
-      const content = mount.content ?? {}
-      const providerOrder = mount.provider?.order
-      return {
-        tool: definition,
-        template: {
-          description: definition.description,
-          ...(definition.prompt?.parameterDescriptions
-            ? { parameterDescriptions: definition.prompt.parameterDescriptions }
-            : {}),
-          ...(definition.prompt?.guidance
-            ? { guidance: definition.prompt.guidance }
-            : {}),
-        },
-        activation: mount.activation as ToolPromptSource['activation'],
-        ...(transport === 'content' || providerOrder === undefined
-          ? {}
-          : { providerOrder }),
-        ...(transport !== 'content'
-          ? {}
-          : {
-              contentPlacement: {
-                targetAnchorId: content.targetAnchorId ?? '@chat.tools',
-                localDepth: content.localDepth ?? 0,
-              },
-            }),
-        transport,
-      }
-    }),
+    sources,
     variables: input.variables,
     currentInput: input.currentInput,
     activationFacts: input.activationFacts,
+    ...(regexCache ? { regexCache } : {}),
   })
   const definitionsById = new Map(
     resolvedTools.map((tool) => [tool.definition.id, tool.definition]),

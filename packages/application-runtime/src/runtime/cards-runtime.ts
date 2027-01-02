@@ -431,12 +431,15 @@ export function createCardsRuntimeMethods(ctx: CardsRuntimeContext) {
       const result = await ctx.dataEngine.transact({
         ...promptResourceWriteContext(requestContext), reason: 'application.attachCardExtensionPackage',
       }, async dataTx => documents.participateTransaction(dataTx, async tx => {
+        const current = await readDocument<CardSourceContent>(tx, input.cardId, applicationDocumentTypes.cardSource)
+        const currentArchives = (current.content.extensionPackages ?? []).filter(item => item.packageId !== input.archive.packageId)
+        if (currentArchives.length >= 32) throw new Error('Card extensionPackages must contain at most 32 archives')
         const blob = ctx.blobs!.participateWrite(dataTx, prepared).blob
         return await writeDocument<CardSourceContent>(tx, {
-          id: card.id, type: applicationDocumentTypes.cardSource,
+          id: current.id, type: applicationDocumentTypes.cardSource,
           content: {
-            ...card.content,
-            extensionPackages: [...archives, { packageId: input.archive.packageId, version: input.archive.version, blobId: blob.id }],
+            ...current.content,
+            extensionPackages: [...currentArchives, { packageId: input.archive.packageId, version: input.archive.version, blobId: blob.id }],
             updatedAt: ctx.now(),
           },
         })
