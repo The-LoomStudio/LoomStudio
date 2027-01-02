@@ -164,10 +164,12 @@ describe('ECS Message Components & DeepSeek Turn-1 multi-step presets', () => {
     })
 
     // 3: Assistant Step 1.2 (auto-generated deterministic callId)
-    expect(compiled.messages[3]!.role).toBe('assistant')
-    expect(compiled.messages[3]!.content).toBe('')
-    expect(compiled.messages[3]!.reasoning_content).toBe('思维链 1.2：再拉取角色规则')
-    const callId12 = compiled.messages[3]!.tool_calls?.[0]?.id
+    const step12 = compiled.messages[3]!
+    expect(step12.role).toBe('assistant')
+    expect(step12.content).toBe('')
+    if (step12.role !== 'assistant') throw new Error('Expected assistant message')
+    expect(step12.reasoning_content).toBe('思维链 1.2：再拉取角色规则')
+    const callId12 = step12.tool_calls?.[0]?.id
     expect(callId12).toMatch(/^preset_call_msg-step-1-2_/)
 
     // 4: Paired tool result 1.2
@@ -267,12 +269,14 @@ describe('ECS Message Components & DeepSeek Turn-1 multi-step presets', () => {
     const compiled = compilePromptDataModel(model, observation as never)
     // Tool-only empty shell is omitted completely; text-bearing message keeps its text without tool_calls/tool result.
     expect(compiled.messages).toHaveLength(1)
-    expect(compiled.messages[0]).toMatchObject({
+    const withText = compiled.messages[0]!
+    expect(withText).toMatchObject({
       role: 'assistant',
       content: '保留的纯文本回答',
     })
-    expect(compiled.messages[0]!.tool_calls).toBeUndefined()
-    expect(compiled.messages[0]!.reasoning_content).toBeUndefined()
+    if (withText.role !== 'assistant') throw new Error('Expected assistant message')
+    expect(withText.tool_calls).toBeUndefined()
+    expect(withText.reasoning_content).toBeUndefined()
     expect(Array.isArray(observation.diagnostics)).toBe(true)
     expect((observation.diagnostics as Array<{ code: string }>).some(d => d.code === 'prompt.component_degraded_tools_unsupported')).toBe(true)
   })
@@ -340,7 +344,7 @@ describe('ECS Message Components & DeepSeek Turn-1 multi-step presets', () => {
 
     expect(compiled.messages).toHaveLength(1)
     expect(compiled.messages[0]!.content).toBe('[WORLD_RULES]\nCore rules')
-    expect(compiled.messages[0]!.providerReplay).toEqual({
+    expect((compiled.messages[0]! as { providerReplay?: unknown }).providerReplay).toEqual({
       cacheControl: { scope: 'ephemeral', ttl: '5m' },
     })
 

@@ -423,8 +423,11 @@ describe('dynamic & extension shortcuts extensibility', () => {
       version: '1.0.0',
       displayName: 'Acme Dice',
       available: true,
+      tags: [],
+      sourceKinds: [],
       modules: [
         {
+          packageId: 'acme.dice',
           moduleId: 'dice-client',
           runtimeKind: 'client',
           entryUrl: '/extensions/acme.dice/1.0.0/client.js',
@@ -489,8 +492,10 @@ describe('dynamic & extension shortcuts extensibility', () => {
     expect('target' in (invocation.shortcut ?? {})).toBe(false)
 
     expect(unknownSnapshot).toBeNull()
-    expect(initialSnapshot?.commandId).toBe('roll-dice')
-    expect(initialSnapshot?.binding).toEqual({ code: 'KeyM', mod: true, shift: true })
+    expect(initialSnapshot).toMatchObject({
+      commandId: 'roll-dice',
+      binding: { code: 'KeyM', mod: true, shift: true },
+    })
     expect(initialList).toHaveLength(1)
 
     // Rebinding in keymap store pushes updated snapshot to ctx.shortcuts.subscribe

@@ -181,8 +181,8 @@ describe('Fake Provider debug controller & real runtime loop', () => {
     const result = await runtime.invokeAgentTurn(
       { agentSessionId: session.id, input: 'Investigate the clocktower.' },
       {
-        delivery: 'stream',
         agentRun: {
+          runId: 'dbg-tool-loop-run',
           onEvent: event => {
             if (event.type === 'text-delta' || event.type === 'tool-input-delta') {
               streamedEvents.push(event as { type: string; delta?: string; toolName?: string })
@@ -255,8 +255,8 @@ describe('Fake Provider debug controller & real runtime loop', () => {
     const turn1 = runtime.invokeAgentTurn(
       { agentSessionId: session.id, input: 'Step 1' },
       {
-        delivery: 'stream',
         agentRun: {
+          runId: 'dbg-checkpoint-run',
           onEvent: event => {
             if (event.type === 'text-delta') receivedChunks.push(event.delta)
           },
@@ -359,8 +359,8 @@ describe('Fake Provider debug controller & real runtime loop', () => {
       runtime.invokeAgentTurn(
         { agentSessionId: sessionError.id, input: 'Stream then drop' },
         {
-          delivery: 'stream',
           agentRun: {
+            runId: 'dbg-error-run',
             onEvent: event => {
               if (event.type === 'text-delta') deltasBeforeError.push(event.delta)
             },

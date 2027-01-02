@@ -51,7 +51,7 @@ describe('tool response protocol', () => {
       ],
       byExposedName: new Map(),
       contentTools: [{
-        definition: { id: 't/a', name: 'real_tool', input: { kind: 'freeform' } },
+        definition: { id: 't/a', name: 'real_tool', input: { kind: 'freeform', mediaType: 'text/plain' } },
         transport: 'content',
       }],
       createInvocationId: () => 'inv-1',
@@ -91,7 +91,7 @@ describe('tool response protocol', () => {
           content: '',
           tool_calls: [{ id: 'call-1', type: 'function', function: { name: 'search_worldbook', arguments: rawArgs } }],
         },
-        finishReason: 'tool_calls',
+        finishReason: 'tool_call',
       },
       sessionId: 's1',
       classificationRules: [],
@@ -133,7 +133,7 @@ describe('tool response protocol', () => {
           content: '',
           tool_calls: [{ id: 'call-1', type: 'function', function: { name: 'custom_tool', arguments: '{"intent":"domain-value"}' } }],
         },
-        finishReason: 'tool_calls',
+        finishReason: 'tool_call',
       },
       sessionId: 's1',
       classificationRules: [],
@@ -147,7 +147,7 @@ describe('tool response protocol', () => {
 
   it('extracts optional intent from freeform content tool metadata and leaves arguments undefined', async () => {
     const tool = {
-      definition: { id: 'official/codeact', name: 'codeact', input: { kind: 'freeform' as const } },
+      definition: { id: 'official/codeact', name: 'codeact', input: { kind: 'freeform' as const, mediaType: 'text/plain' } },
       transport: 'content' as const,
     }
     const content = '<loom_tool name="codeact"><metadata>{"intent": "读取角色卡背景与关系网"}</metadata><content>print(1)</content></loom_tool>'
@@ -191,7 +191,7 @@ describe('tool response protocol', () => {
         description: 'Ping',
         input: { kind: 'structured' as const, schema: { type: 'object', additionalProperties: false } },
       },
-      mount: { id: 'm1', presetId: 'p1', toolId: 'ext/ping', orderIndex: 0, defaultEnabled: true },
+      mount: { id: 'm1', presetResourceId: 'p1', toolId: 'ext/ping', orderIndex: 0, defaultEnabled: true, origin: {}, createdAt: '' },
       transport: 'native-function' as const,
     }
     const hybridTool = {
@@ -222,7 +222,7 @@ describe('tool response protocol', () => {
           metadataSchema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'], additionalProperties: false },
         },
       },
-      mount: { id: 'm2', presetId: 'p1', toolId: 'ext/write_note', orderIndex: 1, defaultEnabled: true },
+      mount: { id: 'm2', presetResourceId: 'p1', toolId: 'ext/write_note', orderIndex: 1, defaultEnabled: true, origin: {}, createdAt: '' },
       transport: 'content' as const,
     }
     const toolSet = {

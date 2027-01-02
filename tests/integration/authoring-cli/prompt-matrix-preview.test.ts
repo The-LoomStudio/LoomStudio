@@ -129,17 +129,6 @@ async function setupDynamicPromptWorld(runtime: ReturnType<typeof createRuntimeB
   const card = (await runtime.createCard({
     name: 'Clocktower Mystery',
     opening: '夜幕降临。',
-    state: {
-      initial: {
-        location: 'tavern',
-        progress: 1,
-        flags: { kv_clock_key: false },
-        npcs: {
-          Alice: { present: true, summary: '酒馆老板娘', detail: 'Alice正擦拭玻璃杯，袖口沾着机油。' },
-          Bob: { present: false, summary: '神秘钟表匠', detail: 'Bob手里攥着黄铜钥匙。' },
-        },
-      },
-    },
   })).card
 
   return { card, preset }

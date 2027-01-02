@@ -78,14 +78,17 @@ describe('AgentMutationApprovalDialog', () => {
         requestId: 'req-author',
         preview: {
           action: 'author-mode',
+          authorScope: 'global',
           path: '/resources',
-          kind: 'author-mode',
+          kind: 'prompt-resource',
+          before: '',
+          after: '',
           authorSummary: {
-            scope: 'global',
             mountedCount: 2,
             libraryPresetCount: 3,
             libraryLoreCount: 4,
             cardCount: 5,
+            cardResourceCount: 6,
           },
         },
       },
@@ -104,6 +107,8 @@ describe('AgentMutationApprovalDialog', () => {
           action: 'move',
           path: '/resources/mounted/lore-a/entry.md',
           kind: 'prompt-resource',
+          before: '',
+          after: '',
           resourceMeta: {
             scope: 'mounted',
             resourceKind: 'lore',

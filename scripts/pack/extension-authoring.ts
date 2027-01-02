@@ -85,7 +85,7 @@ export async function buildExtensionAuthoring(input: ExtensionAuthoringBuildInpu
     }
     for (const mount of contribution.loreMounts) {
       const reference = mount.reference
-      if (reference.kind === 'package' && !contributions.some(value => value.id === reference.contributionId && value.resourceKind === 'lore')) throw new Error(`Missing package Lore contribution: ${reference.contributionId}`)
+      if (reference?.kind === 'package' && !contributions.some(value => value.id === reference.contributionId && value.resourceKind === 'lore')) throw new Error(`Missing package Lore contribution: ${reference.contributionId}`)
     }
   }
   const characterMappings = new Set<string>()

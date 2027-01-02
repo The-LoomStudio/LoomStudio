@@ -69,8 +69,8 @@ describe('WP-09 + Rework: loom-author init templates, card v3 pack/unpack & ext 
       const decoded = decodeUnifiedCardPackageV3(inspected!.files, inspected!.manifest)
       expect(decoded.artifact.schemaVersion).toBe(4)
       expect(decoded.artifact.card.name).toBe('Minimal Hero')
-      expect(typeof decoded.artifact.card.opening?.content).toBe('string')
-      expect(decoded.artifact.card.opening?.content).toContain('harbor fog')
+      const minimalOpening = decoded.artifact.card.opening
+      expect(typeof minimalOpening === 'string' ? minimalOpening : minimalOpening?.content).toContain('harbor fog')
 
       // Unpack back to authoring workspace & re-lint
       const unpackedDir = join(dir, 'minimal-unpacked')
@@ -138,7 +138,8 @@ describe('WP-09 + Rework: loom-author init templates, card v3 pack/unpack & ext 
       const decoded = decodeUnifiedCardPackageV3(inspected!.files, inspected!.manifest)
       expect(decoded.artifact.schemaVersion).toBe(4)
       expect(decoded.artifact.card.name).toBe('Harbor Mystery')
-      expect(decoded.artifact.card.opening?.content).toContain('harbor fog')
+      const rpgOpening = decoded.artifact.card.opening
+      expect(typeof rpgOpening === 'string' ? rpgOpening : rpgOpening?.content).toContain('harbor fog')
       expect(decoded.artifact.contextAssets.length).toBeGreaterThan(0)
       expect(decoded.artifact.timelineStateBindings?.length).toBeGreaterThan(0)
       expect(decoded.artifact.textTransformRules?.length).toBe(1)

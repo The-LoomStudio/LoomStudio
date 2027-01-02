@@ -81,7 +81,7 @@ describe('authoring-cli output formatting', () => {
   })
 
   it('formats errors cleanly for human and json modes', () => {
-    const err = { code: 'auth.developer_bridge_disabled', message: 'Disabled in Settings', exitCode: 1 }
+    const err = { code: 'auth.developer_bridge_disabled', message: 'Disabled in Settings', exitCode: 1 as const }
     expect(formatCliErrorOutput(err, 'human', false)).toBe('✗ Error [auth.developer_bridge_disabled]: Disabled in Settings')
     expect(JSON.parse(formatCliErrorOutput(err, 'json', false))).toEqual({ error: err })
   })

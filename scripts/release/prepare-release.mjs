@@ -7,9 +7,15 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const require = createRequire(join(root, 'packages/application-runtime/package.json'))
-const { parse } = require('yaml')
+const { parseAllDocuments } = require('yaml')
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
-const lock = parse(await readFile(join(root, 'pnpm-lock.yaml'), 'utf8'))
+// pnpm 12 prepends a separate YAML document for the managed pnpm binary before the workspace lockfile.
+const lockDocuments = parseAllDocuments(await readFile(join(root, 'pnpm-lock.yaml'), 'utf8'))
+for (const doc of lockDocuments) {
+  if (doc.errors.length > 0) throw doc.errors[0]
+}
+const lock = lockDocuments.map(doc => doc.toJS()).findLast(doc => doc && typeof doc === 'object' && 'importers' in doc)
+if (!lock) throw new Error('Missing pnpm lockfile document with importers')
 const destination = resolve(process.argv[2] ?? join(root, '.artifacts', `loom-studio-${manifest.version}`))
 // A fresh directory prevents mixing stale code into a release or overwriting user data.
 await mkdir(dirname(destination), { recursive: true })

@@ -30,6 +30,8 @@ describe('useStudioShortcuts', () => {
       mobileDrawerOpen: false, closeMobileDrawer: vi.fn(),
       activePanel: null, assetMetadataOpen: false, busy: false, canRedo: false, canUndo: true,
       dockOpen: false, isImmersive: false, onRedo, onUndo, closeDock: vi.fn(), closePanel: vi.fn(),
+      onToggleWorkspace: vi.fn(), onToggleAgentPanel: vi.fn(), onOpenPanel: vi.fn(),
+      onOpenDashboard: vi.fn(), onHistoryBack: vi.fn(), onHistoryForward: vi.fn(),
       setAssetMetadataOpen: vi.fn(), togglePanelWindowMode: vi.fn(),
     })
     for (const effect of hooks.effects.splice(0)) effect()

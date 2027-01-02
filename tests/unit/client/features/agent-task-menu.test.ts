@@ -7,7 +7,7 @@ import { AgentTaskMenu } from '../../../../apps/studio-client/src/features/narra
 import type { StudioApi } from '../../../../apps/studio-client/src/shared/api/studio-api.js'
 import type { Translator } from '../../../../apps/studio-client/src/shared/i18n/index.js'
 
-it('refreshes task snapshots by SSE scope and restores them after reconnect', async () => {
+it('refreshes global task snapshots by SSE and restores them after reconnect', async () => {
   class TestEventSource extends EventTarget {
     static OPEN = 1
     readyState = 0
@@ -33,29 +33,25 @@ it('refreshes task snapshots by SSE scope and restores them after reconnect', as
   const changed = (timelineId: string | null) => act(async () => {
     stream.dispatchEvent(new MessageEvent('agent.run-list.changed', { data: JSON.stringify({ payload: { timelineId } }) }))
   })
-  const readScopes = () => listRuns.mock.calls.map(([scope]) => scope?.timelineId ?? 'all')
   try {
     await act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(AgentTaskMenu, {
-      api, endpoint: '/trpc', timelineId: 'story', t: ((key: string) => key) as Translator,
-      onOpen: vi.fn(), onResumed: vi.fn(), onAbandoned: vi.fn(),
+      api, endpoint: '/trpc', cards: [], timelines: [], currentTimelineId: 'story', t: ((key: string) => key) as Translator,
+      onOpenTimeline: vi.fn(async () => {}), onOpenSession: vi.fn(async () => {}), onResumed: vi.fn(), onAbandoned: vi.fn(async () => {}),
     }))))
-    expect(readScopes()).toEqual(['story'])
+    expect(listRuns).toHaveBeenCalledTimes(1)
     await connect()
     expect(listRuns.mock.calls[0]?.[1]?.aborted).toBe(true)
-    expect(readScopes()).toEqual(['story', 'story'])
+    expect(listRuns).toHaveBeenCalledTimes(2)
     initial.resolve({ tasks: [] })
     await tick()
     await act(async () => host.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click())
     await tick(11_000)
-    expect(readScopes()).toEqual(['story', 'story'])
-    await act(async () => Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'agentTasks.all')!.click())
-    await tick(11_000)
-    expect(readScopes()).toEqual(['story', 'story', 'all'])
+    expect(listRuns).toHaveBeenCalledTimes(2)
     listRuns.mockClear()
     await changed('other-story')
-    expect(readScopes()).toEqual(['all'])
+    expect(listRuns).toHaveBeenCalledTimes(1)
     await changed('story')
-    expect(readScopes().slice(1).sort()).toEqual(['all', 'story'])
+    expect(listRuns).toHaveBeenCalledTimes(2)
 
     await act(async () => {
       stream.readyState = 0
@@ -63,12 +59,12 @@ it('refreshes task snapshots by SSE scope and restores them after reconnect', as
     })
     listRuns.mockClear()
     await tick(2_001)
-    expect(readScopes().sort()).toEqual(['all', 'story'])
+    expect(listRuns).toHaveBeenCalledTimes(1)
     listRuns.mockClear()
     await connect()
-    expect(readScopes().sort()).toEqual(['all', 'story'])
+    expect(listRuns).toHaveBeenCalledTimes(1)
     await tick(11_000)
-    expect(listRuns).toHaveBeenCalledTimes(2)
+    expect(listRuns).toHaveBeenCalledTimes(1)
   } finally {
     await act(async () => root.unmount())
     client.clear()

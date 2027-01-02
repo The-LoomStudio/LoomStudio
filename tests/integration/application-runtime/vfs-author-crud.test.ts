@@ -112,7 +112,7 @@ describe('VFS Author Mode CRUD & Three-Bucket Architecture', () => {
     expect(lines[2]).toContain('AgentOnly.md [agent-only]')
     expect(lines[3]).toContain('AlreadyInPrompt.md [injected]')
 
-    const tutorial = renderCodeActTutorial({ writable: true, narrative: false })
+    const tutorial = renderCodeActTutorial({ hasNarrative: false })
     expect(tutorial).toContain('/resources/mounted/')
     expect(tutorial).toContain('/resources/library/')
     expect(tutorial).toContain('@resource.yaml')

@@ -126,8 +126,8 @@ describe('Preset toolMounts & loreMounts lossless round-trip', () => {
     expect(manifest1.contributes.promptResources[0].toolMounts).toEqual(original.toolMounts)
 
     const unpackedResult = await unpackUnifiedPackageV3File(pkg1Path, unpackedDir)
-    expect(unpackedResult.resource.loreMounts).toEqual(original.loreMounts)
-    expect(unpackedResult.resource.toolMounts).toEqual(original.toolMounts)
+    expect(unpackedResult.resource?.loreMounts).toEqual(original.loreMounts)
+    expect(unpackedResult.resource?.toolMounts).toEqual(original.toolMounts)
 
     const reloaded = await loadResourceAuthoring(unpackedDir)
     expect(reloaded.loreMounts).toEqual(original.loreMounts)
@@ -229,8 +229,8 @@ describe('Preset toolMounts & loreMounts lossless round-trip', () => {
       resourceContributionId: 'rpg-director',
     })
     expect(unpacked.contributionId).toBe('rpg-director')
-    expect(unpacked.resource.loreMounts).toEqual(presetResource.loreMounts)
-    expect(unpacked.resource.toolMounts).toEqual(presetResource.toolMounts)
+    expect(unpacked.resource?.loreMounts).toEqual(presetResource.loreMounts)
+    expect(unpacked.resource?.toolMounts).toEqual(presetResource.toolMounts)
 
     const reloaded = await loadResourceAuthoring(unpackedDir)
     expect(reloaded.loreMounts).toEqual(presetResource.loreMounts)
