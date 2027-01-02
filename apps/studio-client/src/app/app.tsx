@@ -758,7 +758,37 @@ export function App(props: {
           surface="shell.background"
         />
       )}
-      headerActions={headerActions}
+      headerActions={(
+        <>
+          <AgentTaskMenu
+            key={state.endpoint}
+            api={state.api}
+            endpoint={state.endpoint}
+            cards={state.cards}
+            timelines={state.allTimelines.length > 0 ? state.allTimelines : state.cardTimelines}
+            agentSessions={state.agentChatSessions}
+            currentCardId={appearanceCardId}
+            currentTimelineId={state.narrativeTimeline?.id}
+            narrativeSessionId={state.narrativeAgentSession?.id}
+            narrativeActiveRun={state.narrativeActiveRun}
+            narrativeMessages={state.narrativeWorkEntries}
+            agentActiveRun={state.agentActiveRun}
+            agentMessages={state.agentChatMessages}
+            t={state.t}
+            onOpenTimeline={async (timelineId, sessionId, runId) => {
+              await navigation.openNarrative(timelineId)
+              if (runId) state.observeTaskRun(sessionId, runId)
+            }}
+            onOpenSession={async (sessionId, runId) => {
+              await openAgentSession(sessionId)
+              if (runId) state.observeTaskRun(sessionId, runId)
+            }}
+            onResumed={state.observeTaskRun}
+            onAbandoned={state.refreshTaskSession}
+          />
+          {headerActions}
+        </>
+      )}
       onOpenDashboard={() => { setDashboardVisited(true); setDashboardOpen(true) }}
       onOpenSearch={() => { setQuickSwitch(undefined); setSearchOpen(true) }}
       searchQuery={globalSearchQuery.trim()}
@@ -1028,6 +1058,8 @@ export function App(props: {
                 }
               }}
             />}
+            activeRun={state.narrativeActiveRun}
+            messages={state.narrativeWorkEntries}
             runStatus={state.narrativeActiveRun?.status === 'running' ? 'running' : (state.narrativeActiveRun?.status === 'suspended' || state.narrativeActiveRun?.status === 'failed' || state.narrativeRecovery?.status === 'failed') ? 'suspended' : 'idle'}
             onPause={() => { void state.pauseNarrativeRun() }}
             onResume={() => { void state.resumeNarrativeRun() }}
@@ -1043,14 +1075,6 @@ export function App(props: {
             canPreviewPrompt={creatorDebugToolsEnabled && state.canPreviewPrompt}
             attachmentNotice={state.narrativeAttachments.notice} onRetryAttachment={state.narrativeAttachments.retry} attachments={state.narrativeAttachments.items} onAddAttachments={state.narrativeAttachments.add} onRemoveAttachment={state.narrativeAttachments.remove}
             canSendNarrative={state.canSend && !narrativeNavigating}
-            taskCard={(
-              <AgentTaskMenu key={JSON.stringify([state.endpoint, state.narrativeTimeline?.id])}
-                activeRun={state.narrativeActiveRun} messages={state.narrativeWorkEntries}
-                runRecovery={state.narrativeRecovery}
-                api={state.api} endpoint={state.endpoint} timelineId={state.narrativeTimeline?.id} t={state.t}
-                onOpen={async (sessionId, runId) => { await openAgentSession(sessionId); if (runId) state.observeTaskRun(sessionId, runId) }}
-                onResumed={state.observeTaskRun} onAbandoned={state.refreshTaskSession} />
-            )}
             composerSheet={(
               <RendererSurfaceHost
                 host={rendererHost}

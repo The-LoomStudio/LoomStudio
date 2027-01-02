@@ -21,7 +21,7 @@ export function useConversationViewport(options: {
   const position = useMemo(() => options.followInitially === false ? undefined : readConversationPosition(options.restoration),
     [options.restoration?.view, options.restoration?.scope, options.followInitially])
   const followInitially = position?.following ?? options.followInitially !== false
-  const smooth = useSmoothFollow({ scrollRef, contentRef, enabled: active, scopeId: options.scopeId, initially: followInitially })
+  const smooth = useSmoothFollow({ scrollRef, contentRef, enabled: active, scopeId: options.scopeId, initially: followInitially, instantInitial: true })
   const savedScrollOffsetRef = useRef(position?.scrollOffset ?? 0)
   const [scrollMargin, setScrollMargin] = useState(0)
   const pinnedIndex = options.items.findIndex(item => item.id === options.pinnedId)

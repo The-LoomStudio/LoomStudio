@@ -23,6 +23,12 @@ export function AppearanceRuntimeEffects({
     } else {
       delete root.dataset.loomGlassPanels
     }
+    if (appearance.material.mode !== 'solid' && appearance.material.fullBackdrop) {
+      root.dataset.loomFullBackdrop = 'true'
+    } else {
+      delete root.dataset.loomFullBackdrop
+    }
+    root.style.setProperty('--loom-background-dim', String(Math.max(0, Math.min(0.8, (appearance.backgroundDim ?? 0) / 100))))
     if (appearanceBackground) {
       root.dataset.loomPreviewBackground = appearanceBackground.key
       root.style.setProperty('--loom-preview-wallpaper', `url(${JSON.stringify(appearanceBackground.image)})`)
@@ -30,7 +36,7 @@ export function AppearanceRuntimeEffects({
       delete root.dataset.loomPreviewBackground
       root.style.removeProperty('--loom-preview-wallpaper')
     }
-  }, [appearanceBackground, appearance.canvasWidth, appearance.material])
+  }, [appearanceBackground, appearance.backgroundDim, appearance.canvasWidth, appearance.material])
 
   useEffect(() => {
     const sheet = document.createElement('style')

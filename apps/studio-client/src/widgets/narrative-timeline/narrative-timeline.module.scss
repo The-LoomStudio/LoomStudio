@@ -15,7 +15,8 @@
 
 .timeline {
   @include edge-fade.vertical;
-  --loom-fade-bottom-end: calc(100% - var(--loom-composer-height, var(--loom-input-height)) - 7px);
+  --loom-composer-bar-reserve: 0px;
+  --loom-fade-bottom-end: calc(100% - var(--loom-composer-height, var(--loom-input-height)) - 7px - var(--loom-composer-bar-reserve));
   --loom-fade-bottom-start: calc(var(--loom-fade-bottom-end) - 48px);
   grid-row: 1;
   min-height: 0;
@@ -52,6 +53,13 @@
 
 :global(html[data-loom-material-preview='glass']) .timelinePane {
   @include backdrop-blur(blur(var(--loom-preview-blur, 18px)));
+}
+
+:global(html[data-loom-full-backdrop='true'][data-loom-material-preview='translucent']) .timelinePane,
+:global(html[data-loom-full-backdrop='true'][data-loom-material-preview='glass']) .timelinePane {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .empty {
@@ -400,14 +408,27 @@
 .returnLatest {
   position: absolute;
   bottom: calc(var(--loom-composer-clearance, 200px) + 8px);
-  left: 50%;
-  transform: translateX(-50%);
+  right: 24px;
   z-index: 2;
   white-space: nowrap;
   animation: return-latest-enter 160ms var(--loom-shell-motion-easing, cubic-bezier(0.2, 0, 0.2, 1));
-  button { gap: 5px; background: var(--loom-color-background); color: var(--loom-color-accent); box-shadow: 0 2px 12px #0001; }
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    padding: 4px 6px;
+    background: transparent;
+    color: var(--loom-color-text-muted);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    &:hover { color: var(--loom-color-text); }
+  }
 }
 
+.scrollActionButton,
 .returnLatestButton {
   animation: return-latest-enter 160ms var(--loom-shell-motion-easing, cubic-bezier(0.2, 0, 0.2, 1));
 }
@@ -418,12 +439,14 @@
 }
 
 :global(html[data-loom-motion='reduce']) .returnLatest,
+:global(html[data-loom-motion='reduce']) .scrollActionButton,
 :global(html[data-loom-motion='reduce']) .returnLatestButton {
   animation: none;
 }
 
 @include reduced-motion {
   :global(html:not([data-loom-motion='full'])) .returnLatest,
+  :global(html:not([data-loom-motion='full'])) .scrollActionButton,
   :global(html:not([data-loom-motion='full'])) .returnLatestButton {
     animation: none;
   }
@@ -432,12 +455,12 @@
 
 .timeline { overflow-anchor: none; overscroll-behavior: contain; scroll-behavior: auto; }
 
-@include respond-below('mobile') {
-  .returnLatestLabel { display: none; }
-  .returnLatestButton { width: 38px; height: 38px; padding: 0; justify-content: center; border-radius: 50%; }
-}
-
 .communicationActivity { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--loom-color-text-muted); font-weight: normal; }
+
+// Lift the bottom alpha fade slightly when cardless actions are present above the composer.
+:global([data-loom-canvas-stack]:has([data-loom-composer-bar-item])) .timeline {
+  --loom-composer-bar-reserve: 30px;
+}
 
 // Match the floating composer's existing visibility rules without another UI state.
 :global([data-loom-canvas-stack]:not(:has(> [data-loom-object='agent-composer-layer']))) .timeline {
@@ -446,10 +469,10 @@
 }
 @include respond-below('compact') {
   .timeline {
-    --loom-fade-bottom-end: calc(100% - var(--loom-composer-height, var(--loom-input-height)) - 4px - env(safe-area-inset-bottom, 0px));
+    --loom-fade-bottom-end: calc(100% - var(--loom-composer-height, var(--loom-input-height)) - 4px - env(safe-area-inset-bottom, 0px) - var(--loom-composer-bar-reserve));
   }
   :global(html[data-composer-keyboard]) .timeline {
-    --loom-fade-bottom-end: calc(100% - var(--loom-composer-height, var(--loom-input-height)) - 4px);
+    --loom-fade-bottom-end: calc(100% - var(--loom-composer-height, var(--loom-input-height)) - 4px - var(--loom-composer-bar-reserve));
   }
 }
 @media (hover: hover) and (pointer: fine) and (min-width: 821px) {

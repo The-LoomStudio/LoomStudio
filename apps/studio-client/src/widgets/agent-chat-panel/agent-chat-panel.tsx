@@ -206,6 +206,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
   const triggerLoadOlder = (fromScroll = false) => {
     if (!props.hasOlderMessages || !props.onLoadOlderMessages || loadingOlder) return
     if (fromScroll && lastOlderTriggerCountRef.current === renderItems.length) return
+    smooth.pause()
     const element = conversationRef.current
     if (element) {
       pendingPrependAnchorRef.current = {

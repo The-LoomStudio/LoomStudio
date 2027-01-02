@@ -14,7 +14,7 @@ import { ContentErrorBoundary } from '../../shared/ui/content-error-boundary.js'
 import { NarrativeInputSwipePicker } from '../../features/narrative-runtime/ui/narrative-input-swipe-picker.js'
 import type { NarrativeSwipeView } from '../../features/narrative-runtime/model/use-narrative-runtime.js'
 import { ConversationMarkdown as StaticMarkdown } from '../../shared/ui/conversation-markdown/conversation-markdown.js'
-import { Check, ChevronDown, Copy, GitBranch, Link, Pencil, Play, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, GitBranch, Link, Pencil, Play, Trash2, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useConversationViewport } from '../../shared/ui/conversation-viewport/use-conversation-viewport.js'
 import type { Translator } from '../../shared/i18n/index.js'
@@ -117,6 +117,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
   const { feedback: copyState, copy: copyText } = useCopyFeedback()
   const { feedback: linkCopyState, copy: copyLink } = useCopyFeedback()
   const [activeEntryId, setActiveEntryId] = useState(props.anchorNodeId ? undefined : props.timeline[0]?.id)
+  const [scrolledFromTop, setScrolledFromTop] = useState(false)
   const activeEntryFrameRef = useRef<number | undefined>(undefined)
   const pendingAnchorScrollRef = useRef<{ timelineId?: string; nodeId: string } | undefined>(undefined)
   const messageSurfaceRefs = useRef(new Map<string, HTMLDivElement>())
@@ -183,6 +184,7 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
     setEditingId(undefined)
     setEditingInputSwipe(false)
     setDraft('')
+    setScrolledFromTop(false)
   }, [props.timelineId, props.scrollRestorationScope])
 
   function beginEdit(node: NarrativeNodeView, inputSwipe = false) {
@@ -301,6 +303,8 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
       activeEntryFrameRef.current = undefined
       const timelineElement = timelineRef.current
       if (!timelineElement) return
+      const awayFromTop = timelineElement.scrollTop > 360
+      setScrolledFromTop(current => current === awayFromTop ? current : awayFromTop)
       const viewport = timelineElement.getBoundingClientRect()
       const readingLine = viewport.top + viewport.height * 0.42
       let nearestEntryId = props.timeline[0]?.id
@@ -330,6 +334,14 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
 
   function pauseFollowing() {
     smooth.pause()
+  }
+
+  function scrollToTop() {
+    cancelAnchorNavigation()
+    pendingAnchorScrollRef.current = undefined
+    smooth.pause()
+    const element = timelineRef.current
+    if (element) element.scrollTop = 0
   }
 
   function returnToLatest() {
@@ -669,7 +681,24 @@ export function NarrativeTimeline(props: NarrativeTimelineProps) {
         {props.tail ? <div className={styles.tail} data-loom-surface="narrative.timeline.tail">{props.tail}</div> : null}
         </div>
       </div>
-      {!smooth.following && (props.actionsHost ? createPortal(<Button size="small" className={styles.returnLatestButton} aria-label={props.t('narrative.timeline.backToLatest')} title={props.t('narrative.timeline.backToLatest')} onClick={returnToLatest}><ChevronDown aria-hidden="true" /><span className={styles.returnLatestLabel}>{props.t('narrative.timeline.backToLatest')}</span></Button>, props.actionsHost) : <div className={styles.returnLatest}><Button size="small" className={styles.returnLatestButton} aria-label={props.t('narrative.timeline.backToLatestProgress')} title={props.t('narrative.timeline.backToLatestProgress')} onClick={returnToLatest}><ChevronDown aria-hidden="true" /><span className={styles.returnLatestLabel}>{props.t('narrative.timeline.backToLatestProgress')}</span></Button></div>)}
+      {props.actionsHost ? (scrolledFromTop && props.timeline.length > 0 || !smooth.following) ? createPortal(<>
+        {scrolledFromTop && props.timeline.length > 0 ? (
+          <button type="button" data-loom-composer-bar-item="" className={styles.scrollActionButton} aria-label="回到顶部" title="回到顶部" onClick={scrollToTop}>
+            <ArrowUp aria-hidden="true" /><span>回到顶部</span>
+          </button>
+        ) : null}
+        {!smooth.following ? (
+          <button type="button" data-loom-composer-bar-item="" data-primary="true" className={styles.returnLatestButton} aria-label={props.t('narrative.timeline.backToLatest')} title={props.t('narrative.timeline.backToLatest')} onClick={returnToLatest}>
+            <ArrowDown aria-hidden="true" /><span>{props.t('narrative.timeline.backToLatest')}</span>
+          </button>
+        ) : null}
+      </>, props.actionsHost) : null : !smooth.following ? (
+        <div className={styles.returnLatest}>
+          <button type="button" className={styles.returnLatestButton} aria-label={props.t('narrative.timeline.backToLatestProgress')} title={props.t('narrative.timeline.backToLatestProgress')} onClick={returnToLatest}>
+            <ArrowDown aria-hidden="true" /><span>{props.t('narrative.timeline.backToLatestProgress')}</span>
+          </button>
+        </div>
+      ) : null}
       <NarrativeTimelineNavigator
         activeId={activeEntryId}
         items={navigatorItems}

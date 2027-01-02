@@ -1,0 +1,115 @@
+.bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0 2px;
+  color: var(--loom-color-text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  pointer-events: auto;
+
+  &[data-tone='running'] {
+    color: color-mix(in srgb, var(--loom-color-text) 82%, transparent);
+  }
+
+  &[data-tone='alert'] {
+    color: var(--loom-color-danger, var(--loom-color-accent-strong));
+  }
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  stroke-width: 1.9;
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--loom-color-text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--loom-motion-duration-fast, 120ms) ease;
+
+  &:hover:not(:disabled) {
+    color: var(--loom-color-text);
+  }
+
+  &[data-danger='true']:hover:not(:disabled) {
+    color: var(--loom-color-danger, var(--loom-color-accent-strong));
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 1px solid var(--loom-color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.errorDetail {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--loom-color-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.spinning {
+  animation: narrative-status-spin 1.15s linear infinite;
+}
+
+@keyframes narrative-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+:global(html[data-loom-motion='reduce']) .spinning {
+  animation: none;
+}
+
+@include reduced-motion {
+  :global(html:not([data-loom-motion='full'])) .spinning {
+    animation: none;
+  }
+}

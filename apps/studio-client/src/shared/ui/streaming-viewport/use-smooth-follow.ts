@@ -1,24 +1,30 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 /** One scroll owner per viewport. Content growth never counts as user intent. */
-export function useSmoothFollow({ scrollRef, contentRef, enabled = true, scopeId, initially = true, growthOnly = false }: {
+export function useSmoothFollow({ scrollRef, contentRef, enabled = true, scopeId, initially = true, growthOnly = false, instantInitial = false }: {
   scrollRef: RefObject<HTMLDivElement | null>
   contentRef: RefObject<HTMLDivElement | null>
   enabled?: boolean
   scopeId?: string
   growthOnly?: boolean
   initially?: boolean
+  instantInitial?: boolean
 }) {
   const [following, setFollowing] = useState(initially)
   const followingRef = useRef(initially)
   const interruptionRef = useRef(0)
   const wakeRef = useRef<() => void>(() => {})
+  const settlingRef = useRef(false)
+
   const pause = useCallback(() => {
     interruptionRef.current += 1
+    settlingRef.current = false
     followingRef.current = false
     setFollowing(false)
   }, [])
+
   const resume = useCallback(() => {
+    settlingRef.current = false
     followingRef.current = true
     setFollowing(true)
     if (enabled) wakeRef.current()
@@ -27,15 +33,17 @@ export function useSmoothFollow({ scrollRef, contentRef, enabled = true, scopeId
 
   useLayoutEffect(() => {
     followingRef.current = initially
+    settlingRef.current = Boolean(instantInitial && initially)
     setFollowing(initially)
     wakeRef.current()
-  }, [scopeId, initially])
+  }, [scopeId, initially, instantInitial])
 
   useLayoutEffect(() => {
     if (!enabled) return
     const element = scrollRef.current
     if (!element) return
     let frame = 0
+    let settleTimer: ReturnType<typeof setTimeout> | undefined
     let previousTime = 0
     let previousTop = element.scrollTop
     let previousMaximum = Math.max(0, element.scrollHeight - element.clientHeight)
@@ -43,6 +51,15 @@ export function useSmoothFollow({ scrollRef, contentRef, enabled = true, scopeId
     let writtenTop: number | undefined
     let userMoving = false
     let touchY = 0
+
+    const scheduleSettleEnd = () => {
+      if (settleTimer) clearTimeout(settleTimer)
+      settleTimer = setTimeout(() => {
+        settleTimer = undefined
+        settlingRef.current = false
+      }, 360)
+    }
+
     const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
       || document.documentElement.dataset.loomMotion === 'reduce'
     const owns = (target: EventTarget | null) => target instanceof Element
@@ -51,15 +68,40 @@ export function useSmoothFollow({ scrollRef, contentRef, enabled = true, scopeId
       const selection = window.getSelection()
       return Boolean(selection && !selection.isCollapsed && selection.anchorNode && element.contains(selection.anchorNode))
     }
+
+    const snapToBottom = () => {
+      if (!followingRef.current) return
+      if (hasSelection()) { pause(); return }
+      const target = Math.max(0, element.scrollHeight - element.clientHeight)
+      if (Math.abs(target - element.scrollTop) > 0.5) {
+        element.scrollTop = target
+        writtenTop = element.scrollTop
+        previousTop = element.scrollTop
+        previousMaximum = target
+      }
+      scheduleSettleEnd()
+    }
+
     const tick = (time: number) => {
       frame = 0
       if (!followingRef.current) return
       if (hasSelection()) { pause(); return }
       const target = Math.max(0, element.scrollHeight - element.clientHeight)
       const distance = target - element.scrollTop
+      if (settlingRef.current) {
+        if (Math.abs(distance) > 0.5) {
+          element.scrollTop = target
+          writtenTop = element.scrollTop
+          previousTop = element.scrollTop
+          previousMaximum = target
+        }
+        previousTime = 0
+        scheduleSettleEnd()
+        return
+      }
       const dt = previousTime ? Math.min(64, time - previousTime) : 16
       previousTime = time
-      if (Math.abs(distance) > .5) {
+      if (Math.abs(distance) > 0.5) {
         element.scrollTop = reduced() || Math.abs(distance) < 1 ? target
           : element.scrollTop + distance * (1 - Math.exp(-dt / 70))
         writtenTop = element.scrollTop
@@ -68,10 +110,17 @@ export function useSmoothFollow({ scrollRef, contentRef, enabled = true, scopeId
         frame = requestAnimationFrame(tick)
       } else previousTime = 0
     }
+
     const wake = () => {
-      if (!frame && followingRef.current) frame = requestAnimationFrame(tick)
+      if (!followingRef.current) return
+      if (settlingRef.current) {
+        snapToBottom()
+        return
+      }
+      if (!frame) frame = requestAnimationFrame(tick)
     }
     wakeRef.current = wake
+
     const wheel = (event: WheelEvent) => {
       if (!owns(event.target) || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
       userMoving = true
@@ -130,6 +179,7 @@ export function useSmoothFollow({ scrollRef, contentRef, enabled = true, scopeId
     if (!growthOnly) wake()
     return () => {
       cancelAnimationFrame(frame)
+      if (settleTimer) clearTimeout(settleTimer)
       observer.disconnect()
       mutations.disconnect()
       wakeRef.current = () => {}
@@ -142,7 +192,7 @@ export function useSmoothFollow({ scrollRef, contentRef, enabled = true, scopeId
       element.removeEventListener('scroll', scroll)
       document.removeEventListener('selectionchange', selection)
     }
-  }, [enabled, scopeId, scrollRef, contentRef, pause, resume, growthOnly])
+  }, [enabled, scopeId, scrollRef, contentRef, pause, resume, growthOnly, instantInitial])
 
   useLayoutEffect(() => { if (enabled && !growthOnly) wakeRef.current() })
   return { following, followingRef, interruptionRef, pause, resume }

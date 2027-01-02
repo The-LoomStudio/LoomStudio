@@ -2,7 +2,7 @@ import { t as defaultDialogT } from '../../shared/i18n/index.js'
 import type { UserBackgroundLibrary } from '../../features/backgrounds/model/use-user-backgrounds.js'
 import { BackgroundImportButton } from '../../features/backgrounds/ui/background-import-button.js'
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
-import { Check, Eye, ImageOff, Sparkles, SunMedium, Trash2, X } from 'lucide-react'
+import { Check, Eye, ImageOff, Moon, Sparkles, SunMedium, Trash2, X } from 'lucide-react'
 import { Button, Dialog, IconButton, RadioGroup, SearchField, Slider, Tabs, Toggle } from '@loom-studio/ui'
 import type { Translator } from '../../shared/i18n/index.js'
 import { APPEARANCE_DEFAULTS } from '../../shared/studio-shell/appearance-store.js'
@@ -25,6 +25,7 @@ export type MaterialValue = {
   blur: number
   opacity: number
   glassPanels?: boolean
+  fullBackdrop?: boolean
 }
 
 type AppearancePage = 'background' | 'material' | 'general'
@@ -36,11 +37,13 @@ export function BackgroundMaterialsView(props: {
   library?: UserBackgroundLibrary
   t: Translator
   backgrounds: readonly BackgroundOption[]
+  backgroundDim?: number
   selectedId: string | null
   followState: boolean
   material: MaterialValue
   general?: ReactNode
   onSelect(id: string | null): void
+  onBackgroundDimChange?(value: number): void
   onFollowStateChange(value: boolean): void
   onMaterialChange(value: MaterialValue): void
 }) {
@@ -100,6 +103,21 @@ export function BackgroundMaterialsView(props: {
                         />
                       )}
                     />
+                    {props.onBackgroundDimChange ? (
+                      <SettingsRow settingId="backgroundDim" layout="stacked">
+                        <Slider
+                          icon={<Moon size={14} />}
+                          label="背景压暗"
+                          min={0}
+                          max={80}
+                          step={5}
+                          defaultValue={APPEARANCE_DEFAULTS.backgroundDim}
+                          value={props.backgroundDim ?? 0}
+                          formatValue={v => (v === 0 ? '关闭' : `${v}%`)}
+                          onValueChange={props.onBackgroundDimChange}
+                        />
+                      </SettingsRow>
+                    ) : null}
                   </SettingsGroup>
                   {props.library?.error ? <p role="alert">{props.library.error}<Button onClick={props.library.refresh}>{props.t('appError.reload')}</Button></p> : null}
                   {props.library?.loading || props.library?.busy ? <p role="status">{props.t(props.library.loading ? 'appearance.backgroundLoading' : 'appearance.backgroundWorking')}</p> : null}
@@ -171,6 +189,19 @@ export function BackgroundMaterialsView(props: {
                         />
                       )}
                     />
+                    <SettingsRow
+                      settingId="fullBackdrop"
+                      title="铺满整个背景"
+                      description="将正文区的半透明或毛玻璃材质铺满整个舞台背景，文字依然保持当前版心宽度"
+                      control={(
+                        <Toggle
+                          disabled={props.material.mode === 'solid'}
+                          checked={props.material.fullBackdrop ?? false}
+                          label="铺满整个背景"
+                          onChange={fullBackdrop => props.onMaterialChange({ ...props.material, fullBackdrop })}
+                        />
+                      )}
+                    />
                     <SettingsRow settingId="blur" layout="stacked">
                       <Slider
                         icon={<Sparkles size={14} />}
@@ -230,7 +261,7 @@ export function BackgroundMaterialsView(props: {
             </div>
             {previewMode === 'image'
               ? <img className={styles.fullImage} src={preview.image} alt={preview.name} />
-              : <MaterialScene background={preview} material={props.material} t={props.t} />}
+              : <MaterialScene background={preview} backgroundDim={props.backgroundDim ?? 0} material={props.material} t={props.t} />}
             <div className={styles.previewMeta}>
               <span>{preview.source}</span>
               {preview.description !== preview.name ? <p>{preview.description}</p> : null}
@@ -242,17 +273,19 @@ export function BackgroundMaterialsView(props: {
   )
 }
 
-function MaterialScene(props: { background?: BackgroundOption; material: MaterialValue; t: Translator }) {
+function MaterialScene(props: { background?: BackgroundOption; backgroundDim: number; material: MaterialValue; t: Translator }) {
   const glass = props.material.mode === 'glass'
   const variables = {
     '--loom-material-blur': `${glass ? props.material.blur : 0}px`,
     '--loom-material-fill-opacity': `${props.material.mode === 'solid' ? 100 : props.material.opacity}%`,
     '--loom-solid-fade-display': glass ? 'none' : 'block',
+    '--loom-scene-dim': String(Math.max(0, Math.min(0.8, props.backgroundDim / 100))),
   } as CSSProperties
 
   return (
     <div className={styles.scene} data-material-mode={props.material.mode} style={variables}>
       {props.background ? <img alt="" className={styles.sceneBackground} src={props.background.image} /> : null}
+      {props.background && props.backgroundDim > 0 ? <div className={styles.sceneDim} aria-hidden="true" /> : null}
       <div className={styles.sceneContent}>
         <header className={styles.material}>Loom Studio</header>
         <div className={styles.reading}>

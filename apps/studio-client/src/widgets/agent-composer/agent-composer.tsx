@@ -1,10 +1,13 @@
 import type { ContextUsageSnapshot } from '@loom-studio/ai-gateway'
 import type { AttachmentComposerProps } from '../../features/attachments/use-attachment-drafts.js'
+import type { AgentTranscriptEntry } from '../../entities/index.js'
 import { ContextWindowInfo } from './context-window-info.js'
 import { useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import type { Translator } from '../../shared/i18n/index.js'
 import { ChatComposer, type ChatComposerQuickAction } from '../../features/attachments/chat-composer/chat-composer.js'
 import { useComposerDraftStore } from '../../features/narrative-runtime/model/composer-draft-store.js'
+import type { ActiveAgentRun } from '../../features/narrative-runtime/model/use-narrative-runtime.js'
+import { NarrativeRunStatusBar } from '../../features/narrative-runtime/ui/narrative-run-status-bar.js'
 import styles from './agent-composer.module.scss'
 import type { RunRecoveryControlsProps } from '../../features/narrative-runtime/ui/run-recovery-controls.js'
 
@@ -13,6 +16,8 @@ export type AgentComposerProps = RunRecoveryControlsProps & AttachmentComposerPr
   inputMode?: 'roleplay' | 'discussion'
   onInputModeChange?(mode: 'roleplay' | 'discussion'): void
   sendLeadingAction?: ReactNode
+  activeRun?: ActiveAgentRun
+  messages?: AgentTranscriptEntry[]
   runStatus?: 'idle' | 'running' | 'suspended'
   onPause?(): void
   onResume?(): void
@@ -60,7 +65,7 @@ export function AgentComposer(props: AgentComposerProps) {
   const hasContent = Boolean(narrativeInput.trim() || props.attachments?.length)
   const recovery = props.runRecovery?.target === 'narrative' ? props.runRecovery : undefined
   const disconnected = props.runRecovery?.status === 'disconnected'
-  const isActive = Boolean(props.pinned || hovered || hasContent || recovery)
+  const isActive = Boolean(props.pinned || hovered || hasContent || recovery || props.activeRun?.status === 'running' || props.activeRun?.approval)
 
   return (
     <>
@@ -81,8 +86,23 @@ export function AgentComposer(props: AgentComposerProps) {
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
       >
-      <div className={styles.taskCard}>
-        <div className={styles.taskCapsule}>{props.taskCard}</div>
+      <div className={styles.topBar} data-loom-composer-bar="">
+        <div className={styles.taskSlot}>
+          {props.taskCard ?? (
+            <NarrativeRunStatusBar
+              activeRun={props.activeRun}
+              messages={props.messages}
+              runRecovery={recovery}
+              runRecoveryBusy={props.runRecoveryBusy}
+              canRestoreRunInput={props.canRestoreRunInput}
+              reconnectAgentRun={props.reconnectAgentRun}
+              restoreRunInput={props.restoreRunInput}
+              abandonAgentRun={props.abandonAgentRun}
+              onResume={props.onResume}
+              t={props.t}
+            />
+          )}
+        </div>
         <div ref={props.actionsHostRef} className={styles.timelineActions} />
       </div>
       <div className={styles.foreground}>

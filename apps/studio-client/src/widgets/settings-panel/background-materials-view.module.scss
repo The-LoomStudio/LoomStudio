@@ -218,6 +218,13 @@
   object-fit: cover;
 }
 
+.sceneDim {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / var(--loom-scene-dim, 0));
+  pointer-events: none;
+}
+
 .sceneContent {
   position: relative;
   display: grid;

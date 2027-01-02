@@ -24,6 +24,15 @@
   background: var(--loom-color-background);
 }
 
+:global(html[data-loom-preview-background]) .stageWallpaperBackdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / var(--loom-background-dim, 0));
+  pointer-events: none;
+  transition: background-color var(--loom-motion-duration-fast, 120ms) ease;
+}
+
 .stageWallpaperPrevious {
   position: absolute;
   inset: 0;
@@ -114,4 +123,13 @@
   display: grid;
   justify-items: center;
   background: transparent;
+}
+
+:global(html[data-loom-full-backdrop='true'][data-loom-material-preview='translucent']) .stageBase,
+:global(html[data-loom-full-backdrop='true'][data-loom-material-preview='glass']) .stageBase {
+  background: color-mix(in srgb, var(--loom-color-background) var(--loom-preview-opacity, 62%), transparent);
+}
+
+:global(html[data-loom-full-backdrop='true'][data-loom-material-preview='glass']) .stageBase {
+  @include backdrop-blur(blur(var(--loom-preview-blur, 18px)));
 }

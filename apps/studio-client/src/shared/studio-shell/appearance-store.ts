@@ -3,11 +3,12 @@ import { persist, createJSONStorage } from 'zustand/middleware'
 import { safeLocalStorage } from '../browser/safe-local-storage.js'
 
 type AppearanceBackground = { id: string; image: string }
-type AppearanceMaterial = { mode: 'solid' | 'translucent' | 'glass'; blur: number; opacity: number; glassPanels?: boolean }
+type AppearanceMaterial = { mode: 'solid' | 'translucent' | 'glass'; blur: number; opacity: number; glassPanels?: boolean; fullBackdrop?: boolean }
 export type SendShortcut = 'enter' | 'mod-enter'
 export type AppearanceState = {
   background: AppearanceBackground | null
   scopedBackground: (AppearanceBackground & { cardId: string; ownerKey: string }) | null
+  backgroundDim: number
   canvasWidth: number
   narrativeFontSize: number
   narrativeLineHeight: number
@@ -20,6 +21,7 @@ export type AppearanceState = {
   setBackground(background: AppearanceBackground | null): void
   setScopedBackground(background: NonNullable<AppearanceState['scopedBackground']>): void
   clearScopedBackground(ownerKey: string, backgroundId?: string): void
+  setBackgroundDim(value: number): void
   setCanvasWidth(width: number): void
   resetCanvasWidth(): void
   setNarrativeFontSize(size: number): void
@@ -35,16 +37,18 @@ export type AppearanceState = {
 }
 
 export const APPEARANCE_DEFAULTS = {
+  backgroundDim: 0,
   canvasWidth: 720,
   narrativeFontSize: 15,
   narrativeLineHeight: 1.75,
   sendShortcut: 'enter' as const,
-  material: { mode: 'glass', blur: 18, opacity: 62, glassPanels: true } satisfies AppearanceMaterial,
+  material: { mode: 'glass', blur: 18, opacity: 62, glassPanels: true, fullBackdrop: false } satisfies AppearanceMaterial,
 }
 
 export const useAppearanceStore = create<AppearanceState>()(persist((set) => ({
   background: null,
   scopedBackground: null,
+  backgroundDim: APPEARANCE_DEFAULTS.backgroundDim,
   canvasWidth: APPEARANCE_DEFAULTS.canvasWidth,
   narrativeFontSize: APPEARANCE_DEFAULTS.narrativeFontSize,
   narrativeLineHeight: APPEARANCE_DEFAULTS.narrativeLineHeight,
@@ -58,6 +62,7 @@ export const useAppearanceStore = create<AppearanceState>()(persist((set) => ({
   setScopedBackground: scopedBackground => set({ scopedBackground }),
   clearScopedBackground: (ownerKey, backgroundId) => set(state => state.scopedBackground?.ownerKey === ownerKey
     && (backgroundId === undefined || state.scopedBackground.id === backgroundId) ? { scopedBackground: null } : state),
+  setBackgroundDim: backgroundDim => set({ backgroundDim: Math.max(0, Math.min(80, Math.round(backgroundDim))) }),
   setCanvasWidth: canvasWidth => set(state => ({ canvasWidth, explicitOverrides: { ...state.explicitOverrides, canvasWidth: true } })),
   resetCanvasWidth: () => set(state => {
     const explicitOverrides = { ...state.explicitOverrides }
@@ -118,6 +123,8 @@ export const useAppearanceStore = create<AppearanceState>()(persist((set) => ({
       background: saved.background === null ? null
         : background && typeof background.id === 'string' && typeof background.image === 'string'
           ? { id: background.id, image: background.image } : current.background,
+      backgroundDim: typeof saved.backgroundDim === 'number' && Number.isFinite(saved.backgroundDim)
+        && saved.backgroundDim >= 0 && saved.backgroundDim <= 80 ? saved.backgroundDim : current.backgroundDim,
       canvasWidth: typeof saved.canvasWidth === 'number' && Number.isFinite(saved.canvasWidth)
         && saved.canvasWidth >= 540 && saved.canvasWidth <= 1120 ? saved.canvasWidth : current.canvasWidth,
       narrativeFontSize: typeof saved.narrativeFontSize === 'number' && Number.isFinite(saved.narrativeFontSize)
@@ -136,6 +143,7 @@ export const useAppearanceStore = create<AppearanceState>()(persist((set) => ({
         opacity: typeof material.opacity === 'number' && Number.isFinite(material.opacity)
           && material.opacity >= 0 && material.opacity <= 100 ? material.opacity : current.material.opacity,
         glassPanels: typeof material.glassPanels === 'boolean' ? material.glassPanels : (current.material.glassPanels ?? true),
+        fullBackdrop: typeof material.fullBackdrop === 'boolean' ? material.fullBackdrop : (current.material.fullBackdrop ?? false),
       },
     }
     const overrides = saved.explicitOverrides
@@ -155,6 +163,7 @@ export const useAppearanceStore = create<AppearanceState>()(persist((set) => ({
   },
   partialize: state => ({
     background: state.background,
+    backgroundDim: state.backgroundDim,
     canvasWidth: state.canvasWidth,
     narrativeFontSize: state.narrativeFontSize,
     narrativeLineHeight: state.narrativeLineHeight,

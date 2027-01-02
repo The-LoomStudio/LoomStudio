@@ -143,12 +143,14 @@ export function SettingsPanel(props: {
       : state.background?.id ?? null,
   )
   const previewFollowState = useAppearanceStore(state => state.followAI)
+  const backgroundDim = useAppearanceStore(state => state.backgroundDim)
   const explicitOverrides = useAppearanceStore(state => state.explicitOverrides)
   const uiScaleOverridden = useStudioLayoutStore(state => state.uiScaleOverridden)
   const previewMaterial = useAppearanceStore(state => state.material)
   const previewCanvasWidth = useAppearanceStore(state => state.canvasWidth ?? 720)
   const setPreviewBackground = useAppearanceStore(state => state.setBackground)
   const setScopedBackground = useAppearanceStore(state => state.setScopedBackground)
+  const setBackgroundDim = useAppearanceStore(state => state.setBackgroundDim)
   const setPreviewFollowState = useAppearanceStore(state => state.setFollowAI)
   const setMaterialParameter = useAppearanceStore(state => state.setMaterialParameter)
   const setPreviewMaterial = useAppearanceStore(state => state.setMaterial)
@@ -377,9 +379,11 @@ export function SettingsPanel(props: {
               library={props.backgroundLibrary}
               t={props.t}
               backgrounds={backgrounds}
+              backgroundDim={backgroundDim}
               followState={previewFollowState}
               material={effectiveMaterial}
               selectedId={previewBackgroundId}
+              onBackgroundDimChange={setBackgroundDim}
               general={(
                 <AppearanceGeneralView
                   themeController={props.themeController}

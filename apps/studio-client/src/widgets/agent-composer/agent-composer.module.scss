@@ -61,45 +61,98 @@
   }
 }
 
-.taskCard {
+.topBar {
   position: absolute;
   bottom: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  min-height: 38px;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: end;
-  gap: 10px;
+  left: 6px;
+  right: 6px;
+  min-height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   pointer-events: none;
   z-index: 2;
 }
-.taskCapsule, .timelineActions:not(:empty) {
-  box-sizing: border-box;
-  height: 38px;
+
+.taskSlot {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
-  pointer-events: auto;
-  padding: 2px 12px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--loom-color-surface);
-  box-shadow: 0 4px 16px #0002;
-  @include floating-glass(var(--loom-color-surface), 72%, 16px, 135%);
+  pointer-events: none;
 }
-.taskCapsule { position: relative; justify-self: start; min-width: 0; max-width: 100%; }
+
 .timelineActions {
-  grid-column: 2;
-  &:empty { display: none; }
-  button { border: 0; border-radius: 999px; background: transparent; color: var(--loom-color-accent); gap: 5px; white-space: nowrap; }
-  svg { width: 14px; height: 14px; }
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  pointer-events: auto;
+
+  &:empty {
+    display: none;
+  }
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    min-height: 26px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--loom-color-text-muted);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color var(--loom-motion-duration-fast, 120ms) ease;
+
+    &:hover {
+      color: var(--loom-color-text);
+    }
+
+    &[data-primary='true'] {
+      color: color-mix(in srgb, var(--loom-color-text) 82%, transparent);
+
+      &:hover {
+        color: var(--loom-color-text);
+      }
+    }
+
+    &:focus-visible {
+      outline: 1px solid var(--loom-color-accent);
+      outline-offset: 2px;
+    }
+  }
+
+  svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    stroke-width: 1.9;
+  }
 }
+
 @include respond-below('mobile') {
-  .taskCard { grid-template-columns: minmax(0, 1fr) auto; }
-  .taskCapsule { height: 38px; border-radius: 999px; }
-  .timelineActions:not(:empty) { width: 38px; padding: 0; }
-  .timelineActions button { width: 38px; height: 38px; padding: 0; justify-content: center; }
+  .topBar {
+    left: 4px;
+    right: 4px;
+    gap: 8px;
+  }
+
+  .timelineActions {
+    gap: 10px;
+  }
 }
+
 .foreground { position: relative; z-index: 1; }
 
 @include respond-below('mobile') {
