@@ -95,6 +95,8 @@ export function StudioRail(props: StudioRailProps) {
           ) : null}
         </div>
 
+        <div className={styles.railDivider} aria-hidden="true" />
+
         <div className={styles.railGroup}>
           <button
             className={styles.railGroupToggle}

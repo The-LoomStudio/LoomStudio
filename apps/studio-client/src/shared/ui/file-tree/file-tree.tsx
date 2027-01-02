@@ -81,6 +81,7 @@ export function FileTree(props: FileTreeProps) {
   const iconDomain = props.iconDomain ?? 'generic'
   const [contextOpen, setContextOpen] = useState(false)
   const [contextActions, setContextActions] = useState<MenuAction[]>([])
+  const [openDropdownId, setOpenDropdownId] = useState<string | null>(null)
   const lastContextMenuTimeRef = useRef(0)
   const [focusedId, setFocusedId] = useState<string>()
   const shortcutsEnabled = useShortcutCapability()
@@ -638,6 +639,7 @@ export function FileTree(props: FileTreeProps) {
 
   function handleContextMenu(event: MouseEvent<HTMLElement>) {
     lastContextMenuTimeRef.current = Date.now()
+    setOpenDropdownId(null)
     const id = event.target instanceof Element
       ? event.target.closest<HTMLElement>('[data-file-tree-node-id]')?.dataset.fileTreeNodeId
       : undefined
@@ -708,6 +710,11 @@ export function FileTree(props: FileTreeProps) {
         selectedId={props.selectedId}
         batchSelectedIds={props.getBatchActions ? selection.selected : undefined}
         isContextMenuActive={isContextMenuActive}
+        openDropdownId={openDropdownId}
+        onDropdownOpenChange={(nodeId, open) => {
+          if (open && isContextMenuActive()) return
+          setOpenDropdownId(prev => (open ? nodeId : prev === nodeId ? null : prev))
+        }}
         setTreeItemRef={(id, element) => {
           if (element) treeItemRefs.current.set(id, element)
           else treeItemRefs.current.delete(id)
@@ -735,6 +742,7 @@ export function FileTree(props: FileTreeProps) {
     <>
     <ContextMenu onOpenChange={open => {
       setContextOpen(open)
+      if (open) setOpenDropdownId(null)
       lastContextMenuTimeRef.current = Date.now()
     }}>
       <ContextMenuTrigger asChild disabled={!props.getActions && !props.getBatchActions}>
@@ -879,6 +887,8 @@ function FileTreeRow(props: {
   selectedId?: string
   batchSelectedIds?: Set<string>
   isContextMenuActive?: () => boolean
+  openDropdownId: string | null
+  onDropdownOpenChange: (nodeId: string, open: boolean) => void
   setTreeItemRef: (id: string, element: HTMLDivElement | null) => void
   variant?: 'tree' | 'flat' | 'indented'
   onFocusNode: (id: string) => void
@@ -887,7 +897,8 @@ function FileTreeRow(props: {
   const hasChildren = Boolean(props.node.children)
   const expanded = props.node.isSection || (hasChildren && props.expandedIds.has(props.node.id))
   const selected = props.batchSelectedIds?.size ? props.batchSelectedIds.has(props.node.id) : props.node.id === props.selectedId
-  const [actionsOpen, setActionsOpen] = useState(false)
+  const actionsOpen = props.openDropdownId === props.node.id
+  const setActionsOpen = (open: boolean) => props.onDropdownOpenChange(props.node.id, open)
   const lastActionsRef = useRef<MenuAction[]>([])
   if (actionsOpen) lastActionsRef.current = props.getActions?.(props.node) ?? []
   const actions = lastActionsRef.current
@@ -1067,6 +1078,11 @@ function FileTreeRow(props: {
                   tabIndex={-1}
                   title={props.moreActionsLabel}
                   type="button"
+                  onPointerDown={event => {
+                    if (props.isContextMenuActive?.()) {
+                      event.preventDefault()
+                    }
+                  }}
                   onClick={event => event.stopPropagation()}
                 >
                   <MoreHorizontal aria-hidden="true" />
@@ -1118,6 +1134,8 @@ function FileTreeRow(props: {
       selectedId={props.selectedId}
       batchSelectedIds={props.batchSelectedIds}
       isContextMenuActive={props.isContextMenuActive}
+      openDropdownId={props.openDropdownId}
+      onDropdownOpenChange={props.onDropdownOpenChange}
       setTreeItemRef={props.setTreeItemRef}
       variant={props.variant}
       onFocusNode={props.onFocusNode}

@@ -56,6 +56,10 @@
   max-width: calc(100% - 240px);
   pointer-events: none;
   z-index: 1;
+
+  &:has([data-expanded='true']) {
+    z-index: 10;
+  }
 }
 
 .stageSearchCapsule {

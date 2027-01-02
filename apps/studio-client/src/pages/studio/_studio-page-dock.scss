@@ -93,8 +93,19 @@
   align-items: center;
   gap: 0;
   overflow: hidden;
-  padding: var(--loom-page-header-padding);
+  padding: 0 13px;
   box-sizing: border-box;
+
+  &::after {
+    content: '';
+    position: absolute;
+    right: 13px;
+    bottom: 0;
+    left: 13px;
+    height: 1px;
+    background: color-mix(in srgb, var(--loom-color-border) 45%, transparent);
+    pointer-events: none;
+  }
 }
 
 .dockCollapseButton {
@@ -102,6 +113,7 @@
   height: 28px;
   min-width: 28px;
   min-height: 28px;
+  margin-left: -6px;
   display: grid;
   place-items: center;
   border: 0;
@@ -161,8 +173,9 @@
   display: inline-flex;
   align-items: center;
   height: 26px;
+  margin-left: -6px;
   border: 0;
-  padding: 0;
+  padding: 0 6px;
   background: transparent;
   cursor: pointer;
   border-radius: var(--loom-radius-control);
@@ -198,9 +211,9 @@
 
 .dockBrandText {
   font-family: 'Montserrat', system-ui, -apple-system, sans-serif;
-  font-weight: 900;
-  font-size: 15px;
-  letter-spacing: -0.02em;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: -0.01em;
   user-select: none;
   white-space: nowrap;
   line-height: 1;
@@ -259,7 +272,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 4px 0 8px;
+  padding: 8px 0 8px;
   border: 0;
   background: transparent;
   box-sizing: border-box;
@@ -281,6 +294,13 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.railDivider {
+  height: 1px;
+  margin: 2px 13px;
+  background: color-mix(in srgb, var(--loom-color-border) 55%, transparent);
+  flex-shrink: 0;
 }
 
 .railPlayRow {
@@ -369,7 +389,7 @@
 .railGroupLabel {
   display: flex;
   align-items: center;
-  padding: 6px 8px 3px;
+  padding: 6px 13px 3px;
   font-size: 11px;
   font-weight: 600;
   color: var(--loom-color-text-subtle);
@@ -400,7 +420,7 @@
   gap: 8px;
   border: 0;
   border-radius: 6px;
-  padding: 0 8px;
+  padding: 0 8px 0 13px;
   background: transparent;
   color: var(--loom-color-text-subtle);
   cursor: pointer;
@@ -490,6 +510,14 @@
   gap: 3px;
   margin-top: auto;
   padding-top: 6px;
+
+  &::before {
+    content: '';
+    display: block;
+    height: 1px;
+    margin: 0 13px 4px;
+    background: color-mix(in srgb, var(--loom-color-border) 45%, transparent);
+  }
 }
 
 .railTab {
@@ -563,6 +591,18 @@
 }
 
 .workspaceShellLayout[data-rail-compact='true'] {
+  .dockHeader::after {
+    right: 10px;
+    left: 10px;
+  }
+
+  .railDivider {
+    margin: 2px 10px;
+  }
+
+  .railBottomSection::before {
+    margin: 0 10px 4px;
+  }
 
   .dockBrandTextButton {
     opacity: 0;

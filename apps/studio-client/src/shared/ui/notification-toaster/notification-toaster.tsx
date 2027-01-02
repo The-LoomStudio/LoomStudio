@@ -121,8 +121,8 @@ export function NotificationToaster(props: { label: string }) {
         duration={8000}
         expand={false}
         gap={10}
-        mobileOffset={{ top: 12, right: 12, left: 12 }}
-        offset={{ top: 16 }}
+        mobileOffset={{ top: 'calc(max(6px, env(safe-area-inset-top, 0px)) + 44px)', right: 12, left: 12 }}
+        offset={{ top: 48 }}
         position="top-center"
         swipeDirections={[]}
         theme="dark"

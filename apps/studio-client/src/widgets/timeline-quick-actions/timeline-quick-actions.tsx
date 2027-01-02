@@ -28,6 +28,7 @@ export type TimelineQuickActionsProps = {
 
 export function TimelineQuickActions(props: TimelineQuickActionsProps) {
   const [expanded, setExpanded] = useState(false)
+  const rootRef = useRef<HTMLElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
   const characterRef = useRef<HTMLButtonElement>(null)
   const pressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -39,9 +40,23 @@ export function TimelineQuickActions(props: TimelineQuickActionsProps) {
     pressOrigin.current = undefined
   }
   useEffect(() => cancelPress, [])
+  useEffect(() => {
+    if (!expanded) return
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null
+      if (!target) return
+      if (rootRef.current?.contains(target)) return
+      if (target instanceof Element && target.closest('[data-radix-portal], [role="menu"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper], [data-radix-dropdown-menu-content]')) {
+        return
+      }
+      setExpanded(false)
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    return () => document.removeEventListener('pointerdown', handlePointerDown)
+  }, [expanded])
   const contentId = useId()
   const currentBranch = props.timeline?.branches.find(branch => branch.id === props.timeline?.branchId)
-  return <section className={styles.island} data-expanded={expanded} aria-label={props.character.name}
+  return <section ref={rootRef} className={styles.island} data-expanded={expanded} aria-label={props.character.name}
     onKeyDown={event => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
         setExpanded(false)
@@ -49,7 +64,7 @@ export function TimelineQuickActions(props: TimelineQuickActionsProps) {
         focusTarget.current?.focus()
       }
     }}>
-    <div className={styles.header}>
+    <div className={styles.capsule}>
       <button type="button" ref={characterRef} className={styles.character} aria-label={props.labels.openCharacter}
         onPointerDown={event => {
           if (event.button !== 0 || !event.isPrimary || !window.matchMedia('(max-width: 768px)').matches) return
@@ -90,53 +105,52 @@ export function TimelineQuickActions(props: TimelineQuickActionsProps) {
         <ChevronDown size={16} aria-hidden="true" />
       </button>
     </div>
-    <div className={styles.reveal} inert={!expanded} aria-hidden={!expanded}>
-      <div className={styles.clip}>
-        <div id={contentId} className={styles.body}>
-          <div className={styles.storyHeading}>
-            <span className={styles.eyebrow}>{props.labels.story}</span>
-            {props.timeline ? <IconButton size="small" disabled={props.busy} aria-label={props.labels.rename} title={props.labels.rename} onClick={props.onRenameStory}><Pencil size={15} aria-hidden="true" /></IconButton> : null}
-          </div>
-          <div className={styles.story}>
-            <div className={styles.storyTitle}>{props.timelines ? <DropdownMenu>
-              <DropdownMenuTrigger asChild><Button className={styles.storyPicker} disabled={props.busy || props.timelines.length === 0} aria-label={props.labels.selectStory}>
-                <strong>{props.timeline?.title ?? props.labels.opening}</strong><ChevronDown size={14} aria-hidden="true" />
-              </Button></DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                {props.timelines.map(item => <DropdownMenuItem key={item.id} onSelect={() => props.onSelectTimeline?.(item.id)}>
-                  <span className={styles.choice}>
-                    <span className={styles.choiceText}>
-                      <span title={item.title}>{item.title}</span>
-                      {item.description ? <small>{item.description}</small> : null}
-                      {item.preview ? <small title={item.preview}>{item.preview}</small> : null}
-                    </span>
-                    {item.id === props.selectedTimelineId ? <Check size={14} aria-hidden="true" /> : null}
-                  </span>
-                </DropdownMenuItem>)}
-              </DropdownMenuContent>
-            </DropdownMenu> : <strong>{props.timeline?.title ?? props.labels.opening}</strong>}</div>
-          {props.timeline ? <><span className={styles.separator} aria-hidden="true">/</span><DropdownMenu>
-            <DropdownMenuTrigger asChild><Button disabled={props.busy} className={styles.branch} aria-label={props.labels.branch}>
-              <GitGraph size={16} aria-hidden="true" /><span>{currentBranch?.title}</span><ChevronDown size={14} aria-hidden="true" />
+    <div className={styles.backdrop} inert={!expanded} aria-hidden={!expanded}>
+      <div className={styles.headerSpacer} aria-hidden="true" />
+      <div id={contentId} className={styles.body}>
+        <div className={styles.storyHeading}>
+          <span className={styles.eyebrow}>{props.labels.story}</span>
+          {props.timeline ? <IconButton size="small" disabled={props.busy} aria-label={props.labels.rename} title={props.labels.rename} onClick={props.onRenameStory}><Pencil size={15} aria-hidden="true" /></IconButton> : null}
+        </div>
+        <div className={styles.story}>
+          <div className={styles.storyTitle}>{props.timelines ? <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button className={styles.storyPicker} disabled={props.busy || props.timelines.length === 0} aria-label={props.labels.selectStory}>
+              <strong>{props.timeline?.title ?? props.labels.opening}</strong><ChevronDown size={14} aria-hidden="true" />
             </Button></DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              {props.timeline.branches.map(branch => <DropdownMenuItem key={branch.id} onSelect={() => props.onSelectBranch(branch.id)}>
-                <span className={styles.choice}><span>{branch.title}</span>{branch.id === props.timeline?.branchId ? <Check size={14} aria-hidden="true" /> : null}</span>
+              {props.timelines.map(item => <DropdownMenuItem key={item.id} onSelect={() => props.onSelectTimeline?.(item.id)}>
+                <span className={styles.choice}>
+                  <span className={styles.choiceText}>
+                    <span title={item.title}>{item.title}</span>
+                    {item.description ? <small>{item.description}</small> : null}
+                    {item.preview ? <small title={item.preview}>{item.preview}</small> : null}
+                  </span>
+                  {item.id === props.selectedTimelineId ? <Check size={14} aria-hidden="true" /> : null}
+                </span>
               </DropdownMenuItem>)}
             </DropdownMenuContent>
-          </DropdownMenu></> : null}
+          </DropdownMenu> : <strong>{props.timeline?.title ?? props.labels.opening}</strong>}</div>
+        {props.timeline ? <><span className={styles.separator} aria-hidden="true">/</span><DropdownMenu>
+          <DropdownMenuTrigger asChild><Button disabled={props.busy} className={styles.branch} aria-label={props.labels.branch}>
+            <GitGraph size={16} aria-hidden="true" /><span>{currentBranch?.title}</span><ChevronDown size={14} aria-hidden="true" />
+          </Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {props.timeline.branches.map(branch => <DropdownMenuItem key={branch.id} onSelect={() => props.onSelectBranch(branch.id)}>
+              <span className={styles.choice}><span>{branch.title}</span>{branch.id === props.timeline?.branchId ? <Check size={14} aria-hidden="true" /> : null}</span>
+            </DropdownMenuItem>)}
+          </DropdownMenuContent>
+        </DropdownMenu></> : null}
+        </div>
+        <div className={styles.actions}>
+          {props.timeline && props.onOpenWorkspace ? <Button className={styles.workspaceLink} onClick={props.onOpenWorkspace}>{t('misc.timeline.openWorkspace')}<ArrowUpRight size={15} aria-hidden="true" /></Button> : null}
+          <div className={styles.storyActions}>
+          <Button disabled={props.busy} onClick={props.onNewStory}><Plus size={16} aria-hidden="true" />{props.labels.newStory}</Button>
+          {props.timeline ? <Button disabled={props.busy || props.canFork === false} onClick={props.onFork}><GitGraph size={16} aria-hidden="true" />{props.labels.fork}</Button> : null}
           </div>
-          <div className={styles.actions}>
-            {props.timeline && props.onOpenWorkspace ? <Button className={styles.workspaceLink} onClick={props.onOpenWorkspace}>{t('misc.timeline.openWorkspace')}<ArrowUpRight size={15} aria-hidden="true" /></Button> : null}
-            <div className={styles.storyActions}>
-            <Button disabled={props.busy} onClick={props.onNewStory}><Plus size={16} aria-hidden="true" />{props.labels.newStory}</Button>
-            {props.timeline ? <Button disabled={props.busy || props.canFork === false} onClick={props.onFork}><GitGraph size={16} aria-hidden="true" />{props.labels.fork}</Button> : null}
-            </div>
-          </div>
-          <div className={styles.danger}>
-            <Button disabled={props.busy || !props.timeline} variant="danger" onClick={props.onDeleteStory}><Trash2 size={16} aria-hidden="true" />{props.labels.deleteStory}</Button>
-            <IconButton size="small" className={styles.deleteCharacter} disabled={props.busy} aria-label={props.labels.deleteCharacter} title={props.labels.deleteCharacter} onClick={props.onDeleteCharacter}><UserRoundX size={16} aria-hidden="true" /></IconButton>
-          </div>
+        </div>
+        <div className={styles.danger}>
+          <Button disabled={props.busy || !props.timeline} variant="danger" onClick={props.onDeleteStory}><Trash2 size={16} aria-hidden="true" />{props.labels.deleteStory}</Button>
+          <IconButton size="small" className={styles.deleteCharacter} disabled={props.busy} aria-label={props.labels.deleteCharacter} title={props.labels.deleteCharacter} onClick={props.onDeleteCharacter}><UserRoundX size={16} aria-hidden="true" /></IconButton>
         </div>
       </div>
     </div>
