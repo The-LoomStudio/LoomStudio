@@ -104,16 +104,7 @@ export const rendererUsagesSchema = z.record(z.string(), rendererUsageSchema)
 export type RendererUsage = z.infer<typeof rendererUsageSchema>
 export type RendererUsages = z.infer<typeof rendererUsagesSchema>
 
-export function applyRendererUsage(usage: RendererUsage = {}) {
-  const minDepth = usage.minDepth === null ? undefined : usage.minDepth
-  const maxDepth = usage.maxDepth === null ? undefined : usage.maxDepth
-  if (maxDepth !== undefined && maxDepth < (minDepth ?? 0)) throw new Error('最大深度不能小于最小深度')
-  return {
-    enabled: usage.enabled ?? true,
-    range: minDepth !== undefined || maxDepth !== undefined ? { minDepth, maxDepth } : undefined,
-    outOfDepth: usage.outOfDepth ?? 'hide' as const,
-  }
-}
+export { applyRendererUsage } from './loom-script-usage.js'
 
 export function applyTextRuleUsage(rule: z.infer<typeof scriptTextTransformRuleSchema>, usage: TextRuleUsage = {}) {
   const minDepth = usage.minDepth === null ? undefined : usage.minDepth ?? rule.range?.minDepth

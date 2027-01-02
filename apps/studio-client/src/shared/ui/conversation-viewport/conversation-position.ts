@@ -202,7 +202,7 @@ export function useConversationPosition(input: {
     // A real interaction cancels deferred restoration. Native scroll without
     // input events is handled by the main follow controller, not re-locked here.
     const cancelRestore = () => { pending.current = undefined }
-    element.addEventListener('scroll', schedule)
+    element.addEventListener('scroll', schedule, { passive: true })
     element.addEventListener('wheel', cancelRestore, { passive: true })
     element.addEventListener('touchstart', cancelRestore, { passive: true })
     element.addEventListener('pointerdown', cancelRestore)

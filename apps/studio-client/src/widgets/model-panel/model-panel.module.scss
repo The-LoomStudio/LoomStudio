@@ -1171,6 +1171,16 @@
   animation: loom-spin 0.9s linear infinite;
 }
 
+@include reduced-motion {
+  :global(html:not([data-loom-motion='full'])) .spinIcon {
+    animation: none;
+  }
+}
+
+:global(html[data-loom-motion='reduce']) .spinIcon {
+  animation: none;
+}
+
 
 .usageGroup {
   min-width: 0;

@@ -19,14 +19,16 @@ function getApiScopeId(api: StudioApi): number {
 }
 
 /** Poll only the small coordinator status, never rebuild the Session history on a timer. */
-export function useSessionSummaryStatus(api: StudioApi, sessionId: string) {
+export function useSessionSummaryStatus(api: StudioApi, sessionId: string, active = true) {
   const queryClient = useQueryClient()
   const apiScope = getApiScopeId(api)
   const queryKey = useMemo(() => ['agent-sessions', apiScope, 'summary-status', sessionId] as const, [apiScope, sessionId])
   const statusQuery = useQuery({
     queryKey,
+    enabled: active,
     queryFn: () => api.agentSessions.summaryStatus(sessionId),
     refetchInterval: query => {
+      if (!active) return false
       const state = query.state.data?.state
       return state === 'preparing' || state === 'ready' ? 1500 : 5000
     },
@@ -34,6 +36,8 @@ export function useSessionSummaryStatus(api: StudioApi, sessionId: string) {
   })
 
   useEffect(() => {
+    if (!active) return
+    void queryClient.invalidateQueries({ exact: true, queryKey })
     return subscribeDataCommits(
       operations => {
         const hasSummaryChange = operations.some(op =>
@@ -47,7 +51,7 @@ export function useSessionSummaryStatus(api: StudioApi, sessionId: string) {
         void queryClient.invalidateQueries({ exact: true, queryKey })
       },
     )
-  }, [queryClient, queryKey, sessionId])
+  }, [active, queryClient, queryKey, sessionId])
 
   return {
     status: statusQuery.data ?? IDLE_STATUS,

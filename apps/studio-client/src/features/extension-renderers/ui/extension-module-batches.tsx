@@ -1,22 +1,25 @@
-import { useEffect } from 'react'
+import { useContext, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@loom-studio/ui'
 import { subscribeDataCommits } from '../../../shared/api/data-commit-events.js'
 import { subscribeExtensionEvents } from '../../../shared/api/extension-events.js'
 import type { StudioApi } from '../../../shared/api/studio-api.js'
 import type { Translator } from '../../../shared/i18n/index.js'
+import { StudioPanelActive } from '../../../shared/studio-shell/studio-panel-active.js'
 
 export function ExtensionModuleBatches(props: { api: StudioApi['extensions']; t: Translator; revision: number }) {
+  const active = useContext(StudioPanelActive)
   const queryClient = useQueryClient()
   const batchesQuery = useQuery({
     queryKey: ['extensions', 'module-batches', props.revision],
+    enabled: active,
     queryFn: () => props.api.listModuleBatches(),
-    refetchInterval: query => (query.state.data?.batches.some(batch => batch.state !== 'completed') ? 500 : false),
+    refetchInterval: query => (active && query.state.data?.batches.some(batch => batch.state !== 'completed') ? 500 : false),
     refetchIntervalInBackground: false,
   })
 
   useEffect(() => {
-    if (typeof EventSource === 'undefined') return
+    if (!active || typeof EventSource === 'undefined') return
     const invalidate = () => {
       void queryClient.invalidateQueries({ queryKey: ['extensions', 'module-batches', props.revision] })
     }
@@ -30,7 +33,7 @@ export function ExtensionModuleBatches(props: { api: StudioApi['extensions']; t:
       unsubscribeExtensions()
       unsubscribeCommits()
     }
-  }, [queryClient, props.revision])
+  }, [active, queryClient, props.revision])
 
   const batches = batchesQuery.data?.batches ?? []
   const error = batchesQuery.error instanceof Error

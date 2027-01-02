@@ -6,7 +6,7 @@ import type {
   LoomSandboxRendererInput,
   RendererContributionDefinition,
 } from '@loom-studio/extension-sdk'
-import { applyRendererUsage, type RendererUsages } from '@loom-studio/shared/loom-scripts'
+import { applyRendererUsage, type RendererUsages } from '@loom-studio/shared/loom-scripts/usage'
 import { isJsonObject, type JsonValue } from '@loom-studio/shared'
 import type { ClientRendererHost, ClientRendererHandle } from '../../../shared/extension-renderer-runtime/client-renderer-host.js'
 import { rendererContributionKey } from '../../../shared/extension-renderer-runtime/renderer-registry.js'

@@ -837,7 +837,7 @@ export function App(props: {
       sessionReady={state.agentChatSessionReady}
       profiles={state.agentPresets}
       sessionTail={state.agentChatSession ? (<>
-        <SessionSummaryActivity key={state.agentChatSession.id} api={state.api} sessionId={state.agentChatSession.id} t={state.t}
+        <SessionSummaryActivity key={state.agentChatSession.id} api={state.api} sessionId={state.agentChatSession.id} active={uiState.agentPanelOpen} t={state.t}
           onCoverage={setSummaryCoverage} historyVersion={agentChatBusy ? undefined : state.agentChatMessages.at(-1)?.id} onRows={setSummaryRows} onControl={setSummaryControl} title={state.agentChatSession.title ?? state.t('misc.app.currentSession')} onUpdate={state.refreshTaskSession}
           onOpen={() => { void navigation.openSessionSummary(state.agentChatSession!.id) }} />
         <RendererSurfaceHost
@@ -1116,6 +1116,11 @@ export function App(props: {
     />
   )
 
+  const extensionIdentityPackages = useMemo(
+    () => [...clientExtensions.packages, ...clientExtensions.cardPackages],
+    [clientExtensions.packages, clientExtensions.cardPackages],
+  )
+
   if (!onboardingComplete) return <>{appearanceRuntime}<Suspense fallback={null}><StudioOnboarding api={state.api} locale={state.locale} localePending={state.localePending} onLocale={state.setLocale}
     accounts={state.providerAccounts} accountsLoaded={state.providerAccountsLoaded}
     assistant={state.agentPresets.find(preset => preset.id === assistantPresetId)}
@@ -1130,7 +1135,7 @@ export function App(props: {
     }} /></Suspense><NotificationToaster label={state.t('notification.label')} /><ConfirmDialogHost /></>
 
   return (
-    <ExtensionIdentityContext.Provider value={[...clientExtensions.packages, ...clientExtensions.cardPackages]}>
+    <ExtensionIdentityContext.Provider value={extensionIdentityPackages}>
       {appearanceRuntime}
       <ResourceUpdateNotifications t={state.t} api={state.api.resourceDownloads} endpoint={state.endpoint} ready={overlaysReady} onOpen={() => { void navigation.openPath('/studio/extensions?downloads=1') }} />
       {themeController.startupReady ? <StartupReady onDismissed={onStartupDismissed} /> : null}

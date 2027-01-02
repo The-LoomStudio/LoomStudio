@@ -10,3 +10,6 @@ export type {
   AiGatewayEvent,
   AiGatewayRunState,
 } from './types.js'
+
+export type { RequestTokenEstimate } from './token-estimate.js'
+export { computePrefixStability, type PrefixStabilityResult } from './prefix-stability.js'

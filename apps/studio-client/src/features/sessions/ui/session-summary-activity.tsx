@@ -29,8 +29,8 @@ function readError(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
 }
 
-export function SessionSummaryActivity({ api, sessionId, title, onUpdate, onOpen, onControl, onRows, onCoverage, historyVersion, t: propT }: {
-  api: StudioApi; sessionId: string; title: string; onUpdate(id: string): Promise<void>; onOpen(): void; onControl(control: SummaryControl): void; onRows(value: { sessionId: string; rows: SummaryRow[] }): void
+export function SessionSummaryActivity({ api, sessionId, title, active = true, onUpdate, onOpen, onControl, onRows, onCoverage, historyVersion, t: propT }: {
+  api: StudioApi; sessionId: string; title: string; active?: boolean; onUpdate(id: string): Promise<void>; onOpen(): void; onControl(control: SummaryControl): void; onRows(value: { sessionId: string; rows: SummaryRow[] }): void
   historyVersion?: string
   onCoverage(value: { sessionId: string; coverage?: SummaryCoverage }): void
   t?: Translator
@@ -38,7 +38,7 @@ export function SessionSummaryActivity({ api, sessionId, title, onUpdate, onOpen
   const t = propT ?? defaultT
   const queryClient = useQueryClient()
   const apiScope = getApiScopeId(api)
-  const { status, error } = useSessionSummaryStatus(api, sessionId)
+  const { status, error } = useSessionSummaryStatus(api, sessionId, active)
   const [action, setAction] = useState<'running' | 'stopping'>()
   const [actionError, setActionError] = useState<string>()
   const controlRef = useRef(onControl)
@@ -70,25 +70,28 @@ export function SessionSummaryActivity({ api, sessionId, title, onUpdate, onOpen
   const [updateError, setUpdateError] = useState<string>()
   const tasksQuery = useQuery({
     queryKey: tasksQueryKey,
+    enabled: active,
     queryFn: () => api.agentSessions.summaryTasks(sessionId),
   })
   const tasks = tasksQuery.data ?? EMPTY_TASKS
 
   useEffect(() => {
+    if (!active) return
     void queryClient.invalidateQueries({ exact: true, queryKey: tasksQueryKey })
     if (status.state === 'idle') {
       setUpdateError(undefined)
       return
     }
-    let active = true
+    let mounted = true
     setUpdateError(undefined)
     void updateRef.current(sessionId).catch(cause => {
-      if (active) setUpdateError(readError(cause))
+      if (mounted) setUpdateError(readError(cause))
     })
-    return () => { active = false }
-  }, [queryClient, tasksQueryKey, sessionId, status.taskId, status.state])
+    return () => { mounted = false }
+  }, [active, queryClient, tasksQueryKey, sessionId, status.taskId, status.state])
 
   useEffect(() => {
+    if (!active) return
     return subscribeDataCommits(
       operations => {
         const hasSummaryChange = operations.some(op =>
@@ -104,11 +107,11 @@ export function SessionSummaryActivity({ api, sessionId, title, onUpdate, onOpen
         void queryClient.invalidateQueries({ queryKey: ['agent-sessions', apiScope, 'memory', sessionId] })
       },
     )
-  }, [apiScope, queryClient, sessionId, tasksQueryKey])
+  }, [active, apiScope, queryClient, sessionId, tasksQueryKey])
 
   const memoryQuery = useQuery({
     queryKey: memoryQueryKey,
-    enabled: Boolean(historyVersion) && status.state !== 'preparing',
+    enabled: active && Boolean(historyVersion) && status.state !== 'preparing',
     queryFn: () => api.agentSessions.memory({ agentSessionId: sessionId }),
   })
   const coverageRef = useRef(onCoverage)

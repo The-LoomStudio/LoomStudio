@@ -11,9 +11,6 @@ export function useUserProfilesQuery(api: StudioApi['userProfiles'], endpoint: s
     queryKey: userProfilesQueryKey(endpoint),
     queryFn: () => api.get(),
     retry: false,
-    staleTime: 0,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: 'always',
   })
 }
 

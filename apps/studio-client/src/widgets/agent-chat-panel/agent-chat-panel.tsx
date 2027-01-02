@@ -108,6 +108,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
   const sessionIdForCheckpoints = props.session?.id
   const activeRunStatus = props.activeRun?.status
   useEffect(() => {
+    if (!props.active) return
     if (!props.checkpointsApi || !sessionIdForCheckpoints) {
       setCheckpointCounts({})
       return
@@ -128,7 +129,7 @@ export const AgentChatPanel = memo(function AgentChatPanel(props: AgentChatPanel
       },
     )
     return () => { cancelled = true }
-  }, [props.checkpointsApi, sessionIdForCheckpoints, props.messages.length, activeRunStatus])
+  }, [props.active, props.checkpointsApi, sessionIdForCheckpoints, props.messages.length, activeRunStatus])
 
   const effectiveMessages = props.messages
   const renderItems = useMemo(() => {

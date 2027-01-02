@@ -38,16 +38,6 @@
 .detail dt { color: var(--loom-color-text-subtle); }
 .detail dd { margin: 0; color: var(--loom-color-text-muted); overflow-wrap: anywhere; }
 .detailActions { display: flex; align-items: center; gap: 12px; color: var(--loom-color-text-subtle); font-size: var(--loom-font-size-1); }
-@media (max-width: 900px) {
-  .row { grid-template-columns: 80px 58px minmax(0, 1fr); gap: 8px; }
-  .row time { font-size: 10px; }
-}
-@include respond-below('narrow') {
-  .row { grid-template-columns: 14px 48px minmax(0, 1fr); gap: 6px; }
-  .time time { display: none; }
-  .source { font-size: 11px; }
-  .eventBody { flex-basis: 100%; }
-}
 .references { display: flex; flex-wrap: wrap; gap: 10px; }
 .references button, .command { display: inline-flex; align-items: center; gap: 5px; padding: 3px 0; border: 0; color: var(--loom-color-info); font-size: var(--loom-font-size-1); }
 

@@ -30,7 +30,6 @@
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-virtual": "^3.14.12",
     "@trpc/client": "catalog:",
-    "@trpc/server": "catalog:",
     "lucide-react": "^1.17.0",
     "parse5": "7.3.0",
     "react": "catalog:",
@@ -48,6 +47,7 @@
   },
   "devDependencies": {
     "@loom-studio/studio-server": "workspace:*",
+    "@trpc/server": "catalog:",
     "@types/hast": "3.0.5",
     "@types/mdast": "4.0.4",
     "@types/node": "24.19.2",

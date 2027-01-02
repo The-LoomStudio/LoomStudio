@@ -10,6 +10,7 @@
     "./state-contribution": "./dist/state-contribution.js",
     "./tool-mounts": "./dist/tool-mount-contracts.js",
     "./loom-scripts": "./dist/loom-script-contracts.js",
+    "./loom-scripts/usage": "./dist/loom-script-usage.js",
     "./id": "./dist/id.js",
     "./tokenizer": "./dist/tokenizer/index.js",
     "./tokenizer/async": "./dist/tokenizer/async-counter.js",

@@ -26,14 +26,16 @@ export function useThemeRuntime(input: {
   const entries = useMemo(() => readThemeCatalog(input.packages), [input.packages])
   const iconPacks = useMemo(() => readIconPackCatalog(input.packages), [input.packages])
   const registryRevision = useSyncExternalStore(styleRegistry.subscribe, styleRegistry.revision, styleRegistry.revision)
-  const preferences = useThemeStore()
+  const selection = useThemeStore(state => state.selection)
+  const iconPack = useThemeStore(state => state.iconPack)
+  const loreRootCharacterAvatar = useThemeStore(state => state.loreRootCharacterAvatar)
   const runtime = useRef<ReturnType<typeof createThemeRuntime> | undefined>(undefined)
   const [startupReady, setStartupReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const request = useRef(0)
-  const latest = useRef({ entries, preferences })
-  latest.current = { entries, preferences }
+  const latest = useRef({ entries })
+  latest.current = { entries }
 
   const apply = useCallback(async (selection: ThemeSelection, overrides: ThemeOverrides = useThemeStore.getState().overrides, origin?: ThemeTransitionOrigin) => {
     if (!runtime.current) return
@@ -154,7 +156,7 @@ export function useThemeRuntime(input: {
   }, [input.ready, reconcile])
 
   useEffect(() => {
-    const selectedKey = preferences.iconPack
+    const selectedKey = iconPack
     if (!selectedKey) {
       useFileTreeIconPackStore.getState().setActivePack(null)
       return
@@ -182,19 +184,35 @@ export function useThemeRuntime(input: {
         })
       })
     return () => { controller.abort() }
-  }, [iconPacks, preferences.iconPack, input.ready, input.logger])
+  }, [iconPacks, iconPack, input.ready, input.logger])
 
   useEffect(() => {
     const style = document.createElement('style')
     style.dataset.loomUserStyles = ''
-    style.textContent = `@layer loom-user { ${preferences.customCss} }`
-    document.head.append(style)
-    document.dispatchEvent(new Event('loom:theme-changed'))
-    if (startupReady) {
-      syncStartupThemeSnapshot(Boolean(preferences.selection.theme || preferences.selection.enhancements.length > 0 || preferences.customCss.trim()))
+    const syncCustomCss = (state: ReturnType<typeof useThemeStore.getState>) => {
+      style.textContent = `@layer loom-user { ${state.customCss} }`
+      document.dispatchEvent(new Event('loom:theme-changed'))
+      if (startupReady) {
+        syncStartupThemeSnapshot(Boolean(state.selection.theme || state.selection.enhancements.length > 0 || state.customCss.trim()))
+      }
     }
-    return () => { style.remove() }
-  }, [preferences.customCss, preferences.selection, preferences.overrides, startupReady])
+    document.head.append(style)
+    syncCustomCss(useThemeStore.getState())
+    let lastCss = useThemeStore.getState().customCss
+    let lastSelection = useThemeStore.getState().selection
+    let lastOverrides = useThemeStore.getState().overrides
+    const unsubscribe = useThemeStore.subscribe(state => {
+      if (state.customCss === lastCss && state.selection === lastSelection && state.overrides === lastOverrides) return
+      lastCss = state.customCss
+      lastSelection = state.selection
+      lastOverrides = state.overrides
+      syncCustomCss(state)
+    })
+    return () => {
+      unsubscribe()
+      style.remove()
+    }
+  }, [startupReady])
 
   const selectIconPack = useCallback((key: string | null) => {
     useThemeStore.getState().setIconPack(key)
@@ -204,8 +222,8 @@ export function useThemeRuntime(input: {
   }, [])
 
   return {
-    entries, selection: preferences.selection, iconPacks, iconPack: preferences.iconPack,
-    loreRootCharacterAvatar: preferences.loreRootCharacterAvatar, busy, error, startupReady,
+    entries, selection, iconPacks, iconPack,
+    loreRootCharacterAvatar, busy, error, startupReady,
     selectIconPack, setLoreRootCharacterAvatar,
     apply: (selection, origin) => apply(selection, undefined, origin),
     async authorize(entry) {

@@ -1,12 +1,15 @@
 import type { ClientRendererHost } from '../../../shared/extension-renderer-runtime/client-renderer-host.js'
 import { RendererNodeMountHost } from '../../extension-renderers/ui/renderer-node-mount-host.js'
 import { displayText, type DisplayProjection } from '../../message-content/model/use-display-projection.js'
-import { MessageContent } from '../../message-content/ui/message-content.js'
 import { ConversationMessageAction, ConversationMessageChrome } from '../../../shared/ui/conversation-message-chrome/conversation-message-chrome.js'
 import { useCopyFeedback } from '../../../shared/hooks/use-copy-feedback.js'
 import { AgentToolActionItem, ToolCollapse } from '../../sessions/ui/agent-tool-blocks.js'
 import { executionActivity, type NarrativeSessionStep, type NarrativeSessionExecution } from '../model/narrative-execution-view.js'
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+
+const LazyMessageContent = lazy(() =>
+  import('../../message-content/ui/message-content.js').then(m => ({ default: m.MessageContent })),
+)
 import { Check, Copy, ChevronRight, LoaderCircle, MessageCircle, Pause, Terminal } from 'lucide-react'
 import { StreamingViewport } from '../../../shared/ui/streaming-viewport/streaming-viewport.js'
 import { ConversationMarkdown } from '../../../shared/ui/conversation-markdown/conversation-markdown.js'
@@ -99,8 +102,10 @@ function ExecutionReplyStep({ step, question, displayProjection, rendererHost, a
   const projected = displayText(displayProjection, step.id, step.content, step.state === 'running')
   if (projected !== undefined) lastDisplay.current = { raw: step.content, text: projected }
   const text = projected ?? (lastDisplay.current?.raw === step.content ? lastDisplay.current.text : step.content)
-  const body = <MessageContent className={styles.replyContent} role={step.role ?? 'assistant'}
-    value={text} streaming={step.state === 'running'} codeBlockLabels={codeLabels} />
+  const body = <Suspense fallback={<ConversationMarkdown className={styles.replyContent} role={step.role ?? 'assistant'} value={text} codeBlockLabels={codeLabels} />}>
+    <LazyMessageContent className={styles.replyContent} role={step.role ?? 'assistant'}
+      value={text} streaming={step.state === 'running'} codeBlockLabels={codeLabels} />
+  </Suspense>
   return <section className={styles.reply} aria-label={translate(step.role === 'user' ? 'narrative.work.guidance' : question ? 'narrative.work.agentAsk' : 'narrative.work.agentReply')} data-message-role={step.role ?? 'assistant'}>
     {(question || step.role === 'user') && <div className={styles.replyHeading}><MessageCircle /><span>{translate(step.role === 'user' ? 'narrative.work.guidance' : 'narrative.work.discussion')}</span></div>}
     {rendererHost && agentSessionId ? <RendererNodeMountHost host={rendererHost}

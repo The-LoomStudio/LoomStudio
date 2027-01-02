@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { Button, Toggle } from '@loom-studio/ui'
-import { applyRendererUsage, type OutOfDepthBehavior, type RendererUsage, type RendererUsages } from '@loom-studio/shared/loom-scripts'
+import { applyRendererUsage, type OutOfDepthBehavior, type RendererUsage, type RendererUsages } from '@loom-studio/shared/loom-scripts/usage'
 import styles from './script-management-panel.module.scss'
 
 function isInlineSurface(surface: string): boolean {

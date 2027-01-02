@@ -357,9 +357,6 @@ importers:
       '@trpc/client':
         specifier: 'catalog:'
         version: 11.37.1(@trpc/server@11.37.1(@types/ws@8.18.2)(typescript@7.1.2))(typescript@7.1.2)
-      '@trpc/server':
-        specifier: 'catalog:'
-        version: 11.37.1(@types/ws@8.18.2)(typescript@7.1.2)
       lucide-react:
         specifier: ^1.17.0
         version: 1.17.0(react@19.3.1)
@@ -406,6 +403,9 @@ importers:
       '@loom-studio/studio-server':
         specifier: workspace:*
         version: link:../studio-server
+      '@trpc/server':
+        specifier: 'catalog:'
+        version: 11.37.1(@types/ws@8.18.2)(typescript@7.1.2)
       '@types/hast':
         specifier: 3.0.5
         version: 3.0.5

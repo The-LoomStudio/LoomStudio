@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type WheelEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type WheelEvent } from 'react'
 import {
   readNarrativeTimelinePreview,
   readNarrativeTimelineTickWidth,
@@ -32,6 +32,13 @@ export function NarrativeTimelineNavigator(props: NarrativeTimelineNavigatorProp
   const [tickStep, setTickStep] = useState(9)
   const navigatorRef = useRef<HTMLElement>(null)
   const wheelDeltaRef = useRef(0)
+  const hoverFrameRef = useRef<number | null>(null)
+  const pendingHoverRef = useRef<{ target: HTMLElement; clientY: number } | null>(null)
+  const hoverLayoutRef = useRef({ trackOffset: 0, tickStep: 9, items: props.items })
+
+  useEffect(() => () => {
+    if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current)
+  }, [])
   const activeIndex = Math.max(0, props.items.findIndex(item => item.id === props.activeId))
   const trackCenterIndex = browsingIndex ?? activeIndex
   const previewIndex = hoveredIndex ?? activeIndex
@@ -39,6 +46,7 @@ export function NarrativeTimelineNavigator(props: NarrativeTimelineNavigatorProp
   const markerByEntryId = new Map(props.markers?.map(marker => [marker.entryId, marker.kind]))
   const visibleSlotCount = Math.min(visibleCapacity, Math.max(12, props.items.length))
   const trackOffset = readNarrativeTimelineTrackOffset(visibleSlotCount, trackCenterIndex, tickStep)
+  hoverLayoutRef.current = { trackOffset, tickStep, items: props.items }
   const visibleWindow = readNarrativeTimelineWindow(props.items.length, trackCenterIndex, visibleSlotCount)
   const visibleItems = props.items.slice(visibleWindow.start, visibleWindow.end)
 
@@ -63,9 +71,17 @@ export function NarrativeTimelineNavigator(props: NarrativeTimelineNavigatorProp
   }, [props.items.length > 0])
 
   function updateHoveredIndex(event: PointerEvent<HTMLElement>) {
-    const bounds = event.currentTarget.getBoundingClientRect()
-    const index = Math.floor((event.clientY - bounds.top - trackOffset) / tickStep)
-    setHoveredIndex(props.items[index] ? index : undefined)
+    pendingHoverRef.current = { target: event.currentTarget, clientY: event.clientY }
+    if (hoverFrameRef.current !== null) return
+    hoverFrameRef.current = requestAnimationFrame(() => {
+      hoverFrameRef.current = null
+      const pending = pendingHoverRef.current
+      if (!pending) return
+      const { trackOffset: currentOffset, tickStep: currentStep, items } = hoverLayoutRef.current
+      const bounds = pending.target.getBoundingClientRect()
+      const index = Math.floor((pending.clientY - bounds.top - currentOffset) / currentStep)
+      setHoveredIndex(items[index] ? index : undefined)
+    })
   }
 
   function browseTimeline(event: WheelEvent<HTMLElement>) {
@@ -105,6 +121,11 @@ export function NarrativeTimelineNavigator(props: NarrativeTimelineNavigatorProp
       ref={navigatorRef}
       onKeyDown={navigateByKeyboard}
       onPointerLeave={() => {
+        if (hoverFrameRef.current !== null) {
+          cancelAnimationFrame(hoverFrameRef.current)
+          hoverFrameRef.current = null
+        }
+        pendingHoverRef.current = null
         wheelDeltaRef.current = 0
         setHoveredIndex(undefined)
         setBrowsingIndex(undefined)

@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { IconButton, Tabs } from '@loom-studio/ui'
 import type { ChatMessage, MacroInspection, MacroSelectionMap, VariableRenderSpan } from '@loom-studio/shared'
-import { computePrefixStability, type RequestTokenEstimate } from '@loom-studio/ai-gateway'
+import { computePrefixStability, type RequestTokenEstimate } from '@loom-studio/ai-gateway/contracts'
 import type { AgentPreset, ProviderAccount } from '../../entities/index.js'
 import type { ObservationBuild, ObservationEntry } from '../../entities/observation.js'
 import type { StudioApi } from '../../shared/api/studio-api.js'

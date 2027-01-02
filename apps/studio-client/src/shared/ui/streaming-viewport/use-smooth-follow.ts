@@ -174,7 +174,7 @@ export function useSmoothFollow({ scrollRef, contentRef, enabled = true, scopeId
     element.addEventListener('touchstart', touchStart, { passive: true })
     element.addEventListener('touchmove', touchMove, { passive: true })
     element.addEventListener('pointerdown', pointer)
-    element.addEventListener('scroll', scroll)
+    element.addEventListener('scroll', scroll, { passive: true })
     document.addEventListener('selectionchange', selection)
     if (!growthOnly) wake()
     return () => {
