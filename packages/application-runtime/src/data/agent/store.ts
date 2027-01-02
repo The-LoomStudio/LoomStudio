@@ -324,7 +324,7 @@ export function createAgentStore(options: CreateAgentStoreOptions): AgentStore {
         }
       },
       deleteSession: (input) => {
-        const session = requireSession(database, input.agentSessionId)
+        const session = requireSession(database, input.agentSessionId, false, true)
         const deletedAt = now()
         database
           .prepare(
@@ -654,10 +654,18 @@ function readEntryPage(
   }
 }
 
+function hasTombstonedTimeline(database: DatabaseSync, timelineId: string): boolean {
+  if (!database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'narrative_timelines'").get()) {
+    return false
+  }
+  return Boolean(database.prepare('SELECT 1 FROM narrative_timelines WHERE id = ? AND tombstoned = 1').get(timelineId))
+}
+
 function readSession(
   database: DatabaseSync,
   id: string,
   includeDeleted = false,
+  includeTombstonedTimeline = includeDeleted,
 ): AgentSession | null {
   const row = database
     .prepare(
@@ -666,14 +674,17 @@ function readSession(
     .get(id)
   if (!row) return null
   const session = sessionFromRow(row)
-  return session.deletedAt && !includeDeleted ? null : session
+  if (session.deletedAt && !includeDeleted) return null
+  if (!includeTombstonedTimeline && session.timelineId && hasTombstonedTimeline(database, session.timelineId)) return null
+  return session
 }
 function requireSession(
   database: DatabaseSync,
   id: string,
   includeDeleted = false,
+  includeTombstonedTimeline = includeDeleted,
 ): AgentSession {
-  const session = readSession(database, id, includeDeleted)
+  const session = readSession(database, id, includeDeleted, includeTombstonedTimeline)
   if (!session)
     throw new AgentStoreError(
       'agent.session_not_found',
@@ -687,10 +698,13 @@ function readEntry(
 ): AgentTranscriptEntry | null {
   const row = database
     .prepare(
-      'SELECT entry.id, entry.agent_session_id, entry.parent_entry_id, entry.sequence, entry.run_id, entry.entry_json, entry.created_at, entry.round_id, entry.candidate_id FROM agent_transcript_entries entry JOIN agent_sessions session ON session.id = entry.agent_session_id WHERE entry.id = ? AND session.tombstoned = 0',
+      'SELECT entry.id, entry.agent_session_id, entry.parent_entry_id, entry.sequence, entry.run_id, entry.entry_json, entry.created_at, entry.round_id, entry.candidate_id, session.timeline_id FROM agent_transcript_entries entry JOIN agent_sessions session ON session.id = entry.agent_session_id WHERE entry.id = ? AND session.tombstoned = 0',
     )
-    .get(id)
-  return row ? entryFromRow(row) : null
+    .get(id) as Record<string, unknown> | undefined
+  if (!row) return null
+  const timelineId = optionalString(row.timeline_id)
+  if (timelineId && hasTombstonedTimeline(database, timelineId)) return null
+  return entryFromRow(row)
 }
 function requireEntry(
   database: DatabaseSync,
@@ -747,7 +761,7 @@ function readSessions(
   validateOptionalId(input.timelineId, 'timelineId')
   validateOptionalId(input.cursor, 'cursor')
 
-  const cursor = input.cursor ? readSession(database, input.cursor) : undefined
+  const cursor = input.cursor ? readSession(database, input.cursor, false, Boolean(input.includeTombstonedTimeline)) : undefined
   if (input.cursor && !cursor) {
     throw new AgentStoreError(
       'agent.session_cursor_not_found',

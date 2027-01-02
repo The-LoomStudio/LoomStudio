@@ -4,6 +4,9 @@ import { forgetDeletedSessionSummaries } from '../agents/session-summary.js'
 import type { ApplicationRuntimeContext } from '../foundation/application-context.js'
 import { applicationDocumentTypes } from '../foundation/document-types.js'
 import { listDocuments } from '../foundation/document-store.js'
+import { timelineArchivePendingId } from '../archive/timeline-archive.js'
+import type { ImportBundleContent } from '../cards/card-bundle-types.js'
+import { timelineExtensionParticipationId } from '../extensions/timeline-participation.js'
 import { timelineRuntimeContextId } from '../narrative/timeline-runtime-context.js'
 import { resolveTimelineOperationScope } from '../data/scope.js'
 import { deleteTimelinePresetConfigs } from '../prompt/timeline-preset-config.js'
@@ -11,6 +14,8 @@ import type { LoomScriptContent, LoomScriptMountContent } from '../scripts/loom-
 import type {
   ExtensionInstallationContent,
   RuntimeRequestContext,
+  TextExtractorContent,
+  TextPipelineOverrideContent,
   TextTransformRuleContent,
 } from '../types.js'
 import {
@@ -148,7 +153,13 @@ function hardDeleteAgentSessionRows(
   db: import('node:sqlite').DatabaseSync,
   sessionIds: ReadonlySet<string>,
 ): void {
-  if (sessionIds.size === 0 || !hasTable(db, 'agent_sessions')) return
+  if (sessionIds.size === 0) return
+  if (hasTable(db, 'agent_run_checkpoints')) {
+    for (const sessionId of sessionIds) {
+      db.prepare('DELETE FROM agent_run_checkpoints WHERE session_id = ?').run(sessionId)
+    }
+  }
+  if (!hasTable(db, 'agent_sessions')) return
   for (const sessionId of sessionIds) {
     if (hasTable(db, 'agent_summary_tasks')) {
       db.prepare('DELETE FROM agent_summary_tasks WHERE agent_session_id = ?').run(sessionId)
@@ -177,11 +188,10 @@ export async function purgeTimelineDataInTransaction(
   ctx.swipes.transaction(dataTx).deleteTimeline(timelineId, { permanent: true })
   if (ctx.agents) {
     const agentsTx = ctx.agents.transaction(dataTx)
-    if (agentsTx.getSession(timelineId)) agentsTx.deleteSession({ agentSessionId: timelineId })
     let page
     do {
       // Deletion invalidates cursors; consume the first live page again.
-      page = agentsTx.listSessions({ timelineId, limit: 100, includeTombstonedTimeline: true })
+      page = agentsTx.listSessions({ timelineId, limit: 100, includeTimelines: true, includeTombstonedTimeline: true })
       for (const session of page.sessions) {
         agentsTx.deleteSession({ agentSessionId: session.id })
         deletedSessionIds.add(session.id)
@@ -196,12 +206,30 @@ export async function purgeTimelineDataInTransaction(
   }
   await tombstoneExtensionStorageScope(documents, { kind: 'agent-session', agentSessionId: timelineId })
   if (scopeId) ctx.states.transaction(dataTx).tombstoneScope({ scopeId })
-  const runtimeContext = await documents.get(timelineRuntimeContextId(timelineId))
-  if (runtimeContext && !runtimeContext.meta.tombstone) {
-    await documents.delete({ id: runtimeContext.id })
+  for (const docId of [
+    timelineRuntimeContextId(timelineId),
+    timelineExtensionParticipationId(timelineId),
+    timelineArchivePendingId(timelineId),
+  ]) {
+    const doc = await documents.get(docId)
+    if (doc && !doc.meta.tombstone) {
+      await documents.delete({ id: doc.id })
+    }
+  }
+  for (const override of await listDocuments<TextPipelineOverrideContent>(documents, applicationDocumentTypes.textPipelineOverride)) {
+    const matchesTimeline = override.content.source.kind === 'narrative' && override.content.source.timelineId === timelineId
+    const matchesSession = override.content.source.kind === 'agent-session' && sessionsToPurge.has(override.content.source.sessionId)
+    const matchesConsumer = override.content.consumerAgentSessionId !== undefined && sessionsToPurge.has(override.content.consumerAgentSessionId)
+    if (matchesTimeline || matchesSession || matchesConsumer) {
+      await documents.delete({ id: override.id })
+    }
   }
   await deleteTimelinePresetConfigs(documents, timelineId)
   await tombstoneExtensionStorageScope(documents, { kind: 'timeline', timelineId })
+  if (hasTable(dataTx.database, 'workspace_revisions')) {
+    dataTx.database.prepare('UPDATE workspace_revisions SET parent_revision_id = NULL WHERE timeline_id = ?').run(timelineId)
+    dataTx.database.prepare('DELETE FROM workspace_revisions WHERE timeline_id = ?').run(timelineId)
+  }
   const timelineScope = resolveTimelineOperationScope(dataTx.database, timelineId)
   hardDeleteNarrativeTimelineRows(dataTx.database, timelineId)
   hardDeleteAgentSessionRows(dataTx.database, sessionsToPurge)
@@ -317,12 +345,39 @@ async function purgeSingleEntity(
     await ctx.dataEngine.transact(
       narrativeWriteContext(requestContext, 'application.trash.purgeCard'),
       async dataTx => documentParticipant.participateTransaction(dataTx, async documents => {
-        const existing = dataTx.database.prepare('SELECT version FROM cards WHERE id = ? AND deleted_at IS NOT NULL').get(entityId) as { version: number } | undefined
+        const existing = dataTx.database.prepare('SELECT version, content_json FROM cards WHERE id = ? AND deleted_at IS NOT NULL').get(entityId) as { version: number; content_json: string } | undefined
         if (!existing) return
+        let importBundleId: string | undefined
+        let portableExtensionPayloadIds: string[] = []
+        try {
+          const parsed = JSON.parse(existing.content_json) as { importBundleId?: unknown; portableExtensionPayloadIds?: unknown }
+          if (typeof parsed.importBundleId === 'string') importBundleId = parsed.importBundleId
+          if (Array.isArray(parsed.portableExtensionPayloadIds)) {
+            portableExtensionPayloadIds = parsed.portableExtensionPayloadIds.filter((id): id is string => typeof id === 'string')
+          }
+        } catch {
+          // Ignore malformed content_json when inspecting owned attachments.
+        }
         const ownedRules = (await listDocuments<TextTransformRuleContent>(documents, applicationDocumentTypes.textTransformRule))
           .filter(rule => rule.content.owner.kind === 'card' && rule.content.owner.cardId === entityId)
         await tombstoneExtensionStorageScope(documents, { kind: 'card', cardId: entityId })
         for (const rule of ownedRules) await documents.delete({ id: rule.id })
+        const ownedExtractors = (await listDocuments<TextExtractorContent>(documents, applicationDocumentTypes.textExtractor))
+          .filter(extractor => extractor.content.owner.kind === 'card' && extractor.content.owner.cardId === entityId)
+        for (const extractor of ownedExtractors) await documents.delete({ id: extractor.id })
+        for (const payloadId of portableExtensionPayloadIds) {
+          const payloadDoc = await documents.get(payloadId)
+          if (payloadDoc && !payloadDoc.meta.tombstone) await documents.delete({ id: payloadDoc.id })
+        }
+        if (importBundleId) {
+          const bundleDoc = await documents.get(importBundleId)
+          if (bundleDoc && !bundleDoc.meta.tombstone) await documents.delete({ id: bundleDoc.id })
+        }
+        for (const bundle of await listDocuments<ImportBundleContent>(documents, applicationDocumentTypes.importBundle)) {
+          if (bundle.content.cardId === entityId && bundle.id !== importBundleId) {
+            await documents.delete({ id: bundle.id })
+          }
+        }
         const scripts = (await listDocuments<LoomScriptContent>(documents, applicationDocumentTypes.loomScript))
           .filter(script => script.content.owner.kind === 'card' && script.content.owner.cardId === entityId)
         const scriptIds = new Set(scripts.map(script => script.id))

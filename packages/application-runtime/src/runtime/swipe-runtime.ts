@@ -14,6 +14,7 @@ type SwipeContext = Pick<ApplicationRuntimeContext, 'agents' | 'narratives' | 's
 export type NarrativeExecutionSource = {
   timelineId: string
   branchId: string
+  activeBranchId?: string
   groupId?: string
   candidateId?: string
   generation?: number
@@ -628,13 +629,19 @@ export async function projectSwipeSessionHistory(ctx: Pick<SwipeContext, 'swipes
 export async function captureNarrativeExecutionSource(
   ctx: Pick<SwipeContext, 'swipes' | 'narratives'>, target: { timelineId: string; branchId: string; sourceNodeId?: string },
 ): Promise<NarrativeExecutionSource> {
-  const group = await ctx.swipes.getLatest(target.branchId)
-  const branch = await requireNarratives(ctx).getBranch(target.branchId)
-  if (!branch || branch.timelineId !== target.timelineId) throw swipeError('target_missing', 'Narrative source no longer exists')
+  const narratives = requireNarratives(ctx)
+  const [group, branch, timeline] = await Promise.all([
+    ctx.swipes.getLatest(target.branchId),
+    narratives.getBranch(target.branchId),
+    narratives.getTimeline(target.timelineId),
+  ])
+  if (!timeline || !branch || branch.timelineId !== target.timelineId) throw swipeError('target_missing', 'Narrative source no longer exists')
   if (target.sourceNodeId && branch.headNodeId !== target.sourceNodeId)
     throw swipeError('source_changed', 'The requested source is no longer the latest reply')
   return {
-    timelineId: target.timelineId, branchId: target.branchId, nodeId: target.sourceNodeId ?? branch.headNodeId,
+    timelineId: target.timelineId, branchId: target.branchId,
+    ...(timeline.activeBranchId ? { activeBranchId: timeline.activeBranchId } : {}),
+    nodeId: target.sourceNodeId ?? branch.headNodeId,
     cursorNodeId: branch.headNodeId,
     groupId: group?.id, candidateId: group?.activeCandidateId ?? group?.selectedCandidateId, generation: group?.generation,
   }
@@ -646,8 +653,15 @@ function assertSourceGroup(source: NarrativeExecutionSource, group: NarrativeSwi
 }
 
 export async function assertNarrativeExecutionSource(ctx: Pick<SwipeContext, 'swipes' | 'narratives'>, source: NarrativeExecutionSource) {
-  const branch = await requireNarratives(ctx).getBranch(source.branchId)
-  if (!branch || branch.timelineId !== source.timelineId) throw swipeError('target_missing', 'Narrative source was deleted')
+  const narratives = requireNarratives(ctx)
+  const [timeline, branch] = await Promise.all([
+    narratives.getTimeline(source.timelineId),
+    narratives.getBranch(source.branchId),
+  ])
+  if (!timeline || !branch || branch.timelineId !== source.timelineId) throw swipeError('target_missing', 'Narrative source was deleted')
+  if (source.activeBranchId !== undefined && timeline.activeBranchId !== source.activeBranchId) {
+    throw swipeError('source_changed', 'The active Narrative branch changed after this task started')
+  }
   assertSourceGroup(source, await ctx.swipes.getLatest(source.branchId))
   if (branch.headNodeId !== source.cursorNodeId)
     throw swipeError('source_changed', 'The Narrative head changed after this task started')
@@ -658,8 +672,13 @@ export function guardNarrativeWrite<T>(
 ): T {
   const checked = new WeakSet<SqliteDataTransaction>()
   return ctx.dataEngine.withTransactionGuard(async (tx: SqliteDataTransaction) => {
-    const branch = requireNarratives(ctx).transaction(tx).getBranch(source.branchId)
-    if (!branch || branch.timelineId !== source.timelineId) throw swipeError('target_missing', 'Narrative source was deleted')
+    const narratives = requireNarratives(ctx).transaction(tx)
+    const timeline = narratives.getTimeline(source.timelineId)
+    const branch = narratives.getBranch(source.branchId)
+    if (!timeline || !branch || branch.timelineId !== source.timelineId) throw swipeError('target_missing', 'Narrative source was deleted')
+    if (source.activeBranchId !== undefined && timeline.activeBranchId !== source.activeBranchId) {
+      throw swipeError('source_changed', 'The active Narrative branch changed after this task started')
+    }
     assertSourceGroup(source, ctx.swipes.transaction(tx).getLatest(source.branchId))
     // The transaction itself may advance the head. Its precondition is checked before writes.
     if (!checked.has(tx) && branch.headNodeId !== source.cursorNodeId)

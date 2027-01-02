@@ -28,7 +28,7 @@ import {
   importCardBundle as importWorkspaceCardBundle,
 } from '../cards/card-bundle.js'
 import { assertEmbeddedExtensionPackages, isCardBundleArtifact, maxEmbeddedExtensionArchiveBase64Bytes } from '../cards/card-bundle-codec.js'
-import type { CardBundleArtifact } from '../cards/card-bundle-types.js'
+import type { CardBundleArtifact, ImportBundleContent } from '../cards/card-bundle-types.js'
 import {
   validateStateDefinitionDraft,
   validateTimelineStateBinding,
@@ -61,6 +61,7 @@ import type {
   StateDefinitionContent,
   StateDefinitionDraft,
   TimelineRuntimeContextContent,
+  TextExtractorContent,
   TextTransformRuleContent,
   UpdateCardInput,
   UpdateCardPromptResourcesInput,
@@ -96,6 +97,26 @@ async function deleteCardDocuments(
   }
   await tombstoneExtensionStorageScope(documents, { kind: 'card', cardId: card.id })
   for (const rule of ownedRules) await documents.delete({ id: rule.id })
+  const ownedExtractors = (await listDocuments<TextExtractorContent>(documents, applicationDocumentTypes.textExtractor))
+    .filter(extractor => extractor.content.owner.kind === 'card' && extractor.content.owner.cardId === card.id)
+  for (const extractor of ownedExtractors) await documents.delete({ id: extractor.id })
+  for (const payloadId of card.content.portableExtensionPayloadIds ?? []) {
+    const payloadDoc = await documents.get(payloadId)
+    if (payloadDoc && !payloadDoc.meta.tombstone) {
+      await documents.delete({ id: payloadDoc.id })
+    }
+  }
+  if (card.content.importBundleId) {
+    const bundleDoc = await documents.get(card.content.importBundleId)
+    if (bundleDoc && !bundleDoc.meta.tombstone) {
+      await documents.delete({ id: bundleDoc.id })
+    }
+  }
+  for (const bundle of await listDocuments<ImportBundleContent>(documents, applicationDocumentTypes.importBundle)) {
+    if (bundle.content.cardId === card.id && bundle.id !== card.content.importBundleId) {
+      await documents.delete({ id: bundle.id })
+    }
+  }
   const scripts = (await listDocuments<LoomScriptContent>(documents, applicationDocumentTypes.loomScript))
     .filter(script => script.content.owner.kind === 'card' && script.content.owner.cardId === card.id)
   const scriptIds = new Set(scripts.map(script => script.id))
@@ -207,6 +228,10 @@ async function deleteCards(
             if (input.includePlayData) {
               for (const timelines of timelinesByCard.values()) {
                 for (const timeline of timelines) {
+                  if (ctx.agents) {
+                    const rows = dataTx.database.prepare('SELECT id FROM agent_sessions WHERE timeline_id = ?').all(timeline.id) as Array<{ id: string }>
+                    for (const row of rows) deletedSessionIds.add(row.id)
+                  }
                   dataTx.database.prepare(`
                     UPDATE narrative_timelines
                     SET tombstoned = 1, deleted_at = ?, deleted_by_json = ?, delete_reason = ?, updated_at = ?

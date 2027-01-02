@@ -238,7 +238,7 @@ export function createAgentRunService(runtime: AgentRunRuntime) {
         run.abandoned = true
         if (source) source.abandoned = true
       }
-      const suspended = !ownerDeleted && (controller.signal.reason === 'user-pause' || Boolean(run.checkpoint && run.checkpoint !== continuation))
+      const suspended = !ownerDeleted && Boolean(run.checkpoint && run.checkpoint !== continuation)
       const cancelled = ownerDeleted || controller.signal.aborted
       run.state = suspended ? 'suspended' : cancelled ? 'cancelled' : 'failed'
       if (source?.checkpoint && source.continuationRunId === run.id) source.continuationRunId = undefined

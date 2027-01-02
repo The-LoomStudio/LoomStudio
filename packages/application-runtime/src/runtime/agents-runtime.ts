@@ -649,10 +649,17 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
           ? AbortSignal.any([requestContext.abortSignal, ownerController.signal])
           : ownerController.signal,
       }
+      let boundTimelineId = input.narrativeTarget?.timelineId
       const ownerSubscription = ctx.dataEngine.subscribeCommits(commit => {
-        if (commit.operations.some(operation => operation.store === 'agent'
-          && operation.entityType === 'agent.session' && operation.kind === 'delete'
-          && operation.entityId === input.agentSessionId)) {
+        if (commit.operations.some(operation =>
+          (operation.store === 'agent'
+            && operation.entityType === 'agent.session' && operation.kind === 'delete'
+            && operation.entityId === input.agentSessionId)
+          || (operation.store === 'narrative'
+            && operation.entityType === 'narrative.timeline' && operation.kind === 'delete'
+            && (operation.entityId === input.agentSessionId
+              || (boundTimelineId !== undefined && operation.entityId === boundTimelineId)))
+        )) {
           ownerController.abort(Object.assign(new Error('Agent Session deleted'), { name: 'AbortError', code: 'agent.session_deleted' }))
         }
       })
@@ -662,6 +669,9 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
         requestContext?.abortSignal?.throwIfAborted()
         input.attachments = await validateMessageAttachments(ctx.mediaAssets, input.attachments)
         const agents = requireAgents(ctx)
+        if (!boundTimelineId) {
+          boundTimelineId = (await agents.getSession(input.agentSessionId))?.timelineId
+        }
         const executing = getAgentSessionExecutions(agents)
         if (executing.has(input.agentSessionId))
           throw Object.assign(new Error('Agent Session already has an executing Run'), { code: 'agent.session_busy' })
@@ -826,7 +836,7 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
           })
           ownerController.signal.throwIfAborted()
           const outcome = progress.suspended ? 'suspended' : requestContext?.abortSignal?.aborted
-            ? requestContext.abortSignal.reason === 'user-pause' ? 'suspended' : 'cancelled'
+            ? 'cancelled'
             : 'completed'
           const execution = swipeExecution
           swipeExecution = undefined
@@ -874,8 +884,7 @@ export function createAgentsRuntimeMethods(ctx: AgentsRuntimeContext) {
         } catch (error) {
           const failure = readLogFailure(error)
           const aborted = requestContext?.abortSignal?.aborted || (error instanceof Error && error.name === 'AbortError')
-          const outcome = progress.suspended || (aborted && requestContext?.abortSignal?.reason === 'user-pause')
-            ? 'suspended' : aborted ? 'cancelled' : 'failed'
+          const outcome = progress.suspended ? 'suspended' : aborted ? 'cancelled' : 'failed'
           ctx.observations.capture(() => ctx.observations.patch(runId, {
             status: outcome === 'cancelled' ? 'aborted' : outcome, durationMs: readDurationMs(startedAt),
             diagnostic: failure.failureReason,

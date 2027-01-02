@@ -28,6 +28,8 @@ export type * from './types.js'
 type StoredTask = { task: ResourceDownloadTask; artifact?: ResourceDownloadArtifact; manifestUrl?: string; needsResolve?: boolean; fixed?: boolean; verifiedVersion?: string }
 type StoredUpdate = { record: ResourceUpdateRecord; manifestUrl?: string; prepared?: PreparedResourceCandidate }
 const interval = 24 * 60 * 60_000
+const maxRetainedTasks = 100
+const maxRetainedUpdates = 200
 
 export function createResourceDownloadService(options: {
   directory: string
@@ -54,6 +56,32 @@ export function createResourceDownloadService(options: {
   const stamp = () => new Date(now()).toISOString()
   const clone = <T>(value: T): T => structuredClone(value)
   function assertReady() { if (!initialized || closed) throw new Error('Resource download service is unavailable') }
+  function pruneTasks(keepId?: string) {
+    if (tasks.size <= maxRetainedTasks) return
+    const evictable = [...tasks.entries()]
+      .filter(([id]) => id !== keepId && !controllers.has(id) && !retrying.has(id))
+      .sort((a, b) => a[1].task.updatedAt.localeCompare(b[1].task.updatedAt) || a[0].localeCompare(b[0]))
+    let excess = tasks.size - maxRetainedTasks
+    for (const [id] of evictable) {
+      if (excess <= 0) break
+      tasks.delete(id)
+      excess -= 1
+      void rm(join(options.directory, id), { recursive: true, force: true }).catch(() => undefined)
+    }
+  }
+  function pruneUpdates(keepId?: string) {
+    if (updates.size <= maxRetainedUpdates) return
+    const evictable = [...updates.entries()]
+      .filter(([id]) => id !== keepId)
+      .sort((a, b) => (a[1].record.checkedAt ?? '').localeCompare(b[1].record.checkedAt ?? '') || a[0].localeCompare(b[0]))
+    let excess = updates.size - maxRetainedUpdates
+    for (const [id, entry] of evictable) {
+      if (excess <= 0) break
+      if (entry.record.candidate) candidates.delete(entry.record.candidate.id)
+      updates.delete(id)
+      excess -= 1
+    }
+  }
   function save() {
     const snapshot = { version: 1, tasks: [...tasks.values()], updates: [...updates.values()] }
     const write = writes.then(() => writeJsonAtomically(filename, snapshot))
@@ -116,6 +144,8 @@ export function createResourceDownloadService(options: {
       }
     }
     initialized = true
+    pruneTasks()
+    pruneUpdates()
     await save()
     timer = setInterval(() => { void checkUpdates().catch(error => options.logger?.error('Resource update check failed', { event: 'resource.update.failed', data: { message: safeDownloadError(error) } })) }, 60_000)
     timer.unref()
@@ -252,6 +282,7 @@ export function createResourceDownloadService(options: {
     const { target: _target, manifestUrl, sha256: _sha256, expectedVersionRange: _range, ...display } = candidate
     const value: ResourceDownloadTask = { ...display, source: { ...display.source, url: displayUrl(display.source.url) }, id, candidateId, status: 'queued', phase: 'waiting', createdAt: stamp(), updatedAt: stamp(), receivedBytes: 0, dependencies: [] }
     tasks.set(id, { task: value, ...(manifestUrl && !publicUrl(manifestUrl).search ? { manifestUrl } : {}), needsResolve: !!publicUrl(candidate.target.url).search })
+    pruneTasks(id)
     await save(); launch(id, candidate)
     return clone(value)
   }
@@ -347,6 +378,7 @@ export function createResourceDownloadService(options: {
     const id = existing?.record.id ?? createId('update', key => updates.has(key))
     const record: ResourceUpdateRecord = { id, source: entry.task.source, name: entry.task.name, kind: entry.task.kind, targetId: input.targetId, dependencyTarget: entry.task.dependencyTarget, installedVersion, packageId: entry.task.packageId, prerelease: input.prerelease ?? existing?.record.prerelease ?? false, fixed: entry.fixed || (input.fixed ?? existing?.record.fixed ?? false), sourcePinned: entry.fixed === true, status: 'unchecked' }
     updates.set(id, { record, manifestUrl: entry.manifestUrl })
+    pruneUpdates(id)
     await save(); return clone(record)
   }
   async function discoverUpdate(entry: StoredUpdate): Promise<PreparedResourceCandidate | null> {
@@ -449,39 +481,46 @@ export function createResourceDownloadService(options: {
     const root = join(options.directory, id)
     await rm(root, { recursive: true, force: true })
     await mkdir(root, { recursive: true, mode: 0o700 })
-    const digest = createHash('sha256').update(input.bytes).digest('hex')
-    const inspected = await inspect(input.bytes, input.kind, root)
-    const ext = isPng(input.bytes) ? 'png' : isLikelyJsonBytes(input.bytes) ? 'json' : 'zip'
-    const artifactPath = join(root, `artifact.${ext}`)
-    await writeFile(artifactPath, input.bytes, { mode: 0o600 })
-    const resolvedVersion = inspected.manifest?.version ?? inspected.release?.version
-    const resolvedPackageId = inspected.manifest?.id ?? inspected.release?.id
-    const taskValue: ResourceDownloadTask = {
-      id,
-      candidateId: id,
-      name: input.fileName.replace(/\.[^/.]+$/, ''),
-      kind: input.kind,
-      source: { adapterId: 'upload', url: 'upload://local', resourceId: id },
-      version: resolvedVersion,
-      packageId: resolvedPackageId,
-      status: 'ready',
-      phase: 'staged',
-      createdAt: stamp(),
-      updatedAt: stamp(),
-      receivedBytes: input.bytes.length,
-      totalBytes: input.bytes.length,
-      sha256: digest,
-      dependencies: (inspected.manifest?.dependencies ?? []).map(dependency => ({ ...dependency, ...(dependency.source ? { source: { ...dependency.source, url: displayUrl(dependency.source.url) } } : {}) })),
+    try {
+      const digest = createHash('sha256').update(input.bytes).digest('hex')
+      const inspected = await inspect(input.bytes, input.kind, root)
+      const ext = isPng(input.bytes) ? 'png' : isLikelyJsonBytes(input.bytes) ? 'json' : 'zip'
+      const artifactPath = join(root, `artifact.${ext}`)
+      await writeFile(artifactPath, input.bytes, { mode: 0o600 })
+      const resolvedVersion = inspected.manifest?.version ?? inspected.release?.version
+      const resolvedPackageId = inspected.manifest?.id ?? inspected.release?.id
+      const taskValue: ResourceDownloadTask = {
+        id,
+        candidateId: id,
+        name: input.fileName.replace(/\.[^/.]+$/, ''),
+        kind: input.kind,
+        source: { adapterId: 'upload', url: 'upload://local', resourceId: id },
+        version: resolvedVersion,
+        packageId: resolvedPackageId,
+        status: 'ready',
+        phase: 'staged',
+        createdAt: stamp(),
+        updatedAt: stamp(),
+        receivedBytes: input.bytes.length,
+        totalBytes: input.bytes.length,
+        sha256: digest,
+        dependencies: (inspected.manifest?.dependencies ?? []).map(dependency => ({ ...dependency, ...(dependency.source ? { source: { ...dependency.source, url: displayUrl(dependency.source.url) } } : {}) })),
+      }
+      const stored: StoredTask = {
+        task: taskValue,
+        artifact: { kind: input.kind, path: artifactPath, directory: inspected.directory, fileName: input.fileName },
+        verifiedVersion: resolvedVersion,
+      }
+      tasks.set(id, stored)
+      pruneTasks(id)
+      await save()
+      log(id, 'Uploaded resource staged; no installation or activation performed')
+      return clone(taskValue)
+    } catch (error) {
+      tasks.delete(id)
+      await rm(root, { recursive: true, force: true }).catch(() => undefined)
+      throw error
     }
-    const stored: StoredTask = {
-      task: taskValue,
-      artifact: { kind: input.kind, path: artifactPath, directory: inspected.directory, fileName: input.fileName },
-      verifiedVersion: resolvedVersion,
-    }
-    tasks.set(id, stored)
-    await save()
-    log(id, 'Uploaded resource staged; no installation or activation performed')
-    return clone(taskValue)
   }
   return {
     initialize, resolve, start, cancel, retry, prepareDependencies, track, checkUpdates, updatePolicy, ignore, acknowledge, stageUpload,

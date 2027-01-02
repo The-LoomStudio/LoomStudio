@@ -602,6 +602,10 @@ export function createNarrativeRuntimeMethods(ctx: NarrativeRuntimeContext) {
         const result = await ctx.dataEngine.transact(
           narrativeWriteContext(requestContext, 'application.deleteNarrativeTimeline'),
           async dataTx => {
+            if (ctx.agents) {
+              const rows = dataTx.database.prepare('SELECT id FROM agent_sessions WHERE timeline_id = ?').all(input.timelineId) as Array<{ id: string }>
+              for (const row of rows) deletedSessionIds.add(row.id)
+            }
             dataTx.database.prepare(`
               UPDATE narrative_timelines
               SET tombstoned = 1, deleted_at = ?, deleted_by_json = ?, delete_reason = ?, updated_at = ?
