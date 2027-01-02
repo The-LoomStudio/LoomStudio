@@ -6,7 +6,12 @@ import { useUserBackgrounds } from '../features/backgrounds/model/use-user-backg
 import { SessionSummaryActivity, type SummaryControl, type SummaryRow, type SummaryCoverage } from '../features/sessions/ui/session-summary-activity.js'
 import { useExtensionCardContext } from '../features/extension-renderers/model/use-extension-card-context.js'
 import { StartupReady } from './startup-curtain.js'
+import { StudioPanelActive } from '../shared/studio-shell/studio-panel-active.js'
 import { StudioPanelLoading } from '../pages/studio/studio-panel-loading.js'
+
+const FrozenWhenInactive = memo(function FrozenWhenInactive(props: { active: boolean; children: ReactNode }) {
+  return <StudioPanelActive.Provider value={props.active}>{props.children}</StudioPanelActive.Provider>
+}, (prev, next) => !prev.active && !next.active)
 import { useRecentCharacters } from '../features/recent-characters/model/use-recent-characters.js'
 import type { RecentCharacter } from '../features/recent-characters/model/recent-characters.js'
 import { Button, Dialog } from '@loom-studio/ui'
@@ -66,7 +71,7 @@ import { createStudioPanels } from './studio-panel-registry.js'
 import { LazyInspectorPanel, preloadStudioPanel } from './studio-panel-modules.js'
 import { useDeveloperPreferencesStore } from '../shared/studio-shell/developer-preferences-store.js'
 import { useLoomDebugConsole } from '../features/debug-inspector/model/use-loom-debug-console.js'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { projectTimelineRounds } from '../features/narrative-runtime/model/timeline-execution-projection.js'
 import { isTransientAgentEntryId, useDisplayProjection, useOpeningDisplayProjection } from '../features/message-content/model/use-display-projection.js'
 import styles from './app.module.scss'
@@ -1167,7 +1172,7 @@ export function App(props: {
       }} />
       </Suspense></ContentErrorBoundary> : null}
       {debugInspectorVisited ? <Dialog closeLabel={defaultDialogT('common.close')} layout="workbench" open={debugInspectorOpen} onClose={() => setDebugInspectorOpen(false)} title="调试预览" titleIcon={<Wrench size={18} />} headerActions={<div ref={setDebugDialogHeaderHost} style={{ display: 'contents' }} />}>
-        <ContentErrorBoundary resetKey={debugInspectorOpen} fallback={error => <p role="alert">{error.message}</p>}><Suspense fallback={<StudioPanelLoading />}>
+        <FrozenWhenInactive active={debugInspectorOpen}><ContentErrorBoundary resetKey={debugInspectorOpen} fallback={error => <p role="alert">{error.message}</p>}><Suspense fallback={<StudioPanelLoading />}>
           <LazyInspectorPanel
             active={debugInspectorOpen}
             headerActionsHost={debugDialogHeaderHost}
@@ -1224,10 +1229,10 @@ export function App(props: {
             }}
             t={state.t}
           />
-        </Suspense></ContentErrorBoundary>
+        </Suspense></ContentErrorBoundary></FrozenWhenInactive>
       </Dialog> : null}
       {dashboardVisited ? <Dialog closeLabel={defaultDialogT('common.close')} layout="workbench" open={dashboardOpen} onClose={() => setDashboardOpen(false)} title={state.t('dashboard.title')} titleIcon={<ChartNoAxesCombined size={19} />} headerActions={<div ref={setDashboardHeaderHost} style={{ display: 'contents' }} />}>
-        <ContentErrorBoundary resetKey={dashboardOpen} fallback={error => <p role="alert">{error.message}</p>}><Suspense fallback={<StudioPanelLoading />}>
+        <FrozenWhenInactive active={dashboardOpen}><ContentErrorBoundary resetKey={dashboardOpen} fallback={error => <p role="alert">{error.message}</p>}><Suspense fallback={<StudioPanelLoading />}>
           <StudioDashboard embedded headerActionsHost={dashboardHeaderHost} api={state.api} endpoint={state.endpoint} open={dashboardOpen} rendererHost={rendererHost} t={state.t} onClose={() => setDashboardOpen(false)}
             onTrashRestored={async entityKind => {
               if (entityKind === 'card') {
@@ -1247,7 +1252,7 @@ export function App(props: {
               const target = targets[action.id as keyof typeof targets]
               if (target) void navigation.openPanel(target)
             }} />
-        </Suspense></ContentErrorBoundary>
+        </Suspense></ContentErrorBoundary></FrozenWhenInactive>
       </Dialog> : null}
       {searchVisited || searchOpen ? <Suspense fallback={null}><GlobalSearchOverlay key={state.endpoint} api={state.api} endpoint={state.endpoint} open={searchOpen} t={state.t}
         currentCardId={appearanceCardId} currentPresetId={activePresetId}

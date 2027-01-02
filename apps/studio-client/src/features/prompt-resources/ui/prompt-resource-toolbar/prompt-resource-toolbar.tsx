@@ -1,12 +1,10 @@
-import { t as defaultDialogT } from '../../../../shared/i18n/index.js'
 import { BookPlus, Copy, Plus, RotateCcw, Save, SquareArrowRightEnter, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PromptResource } from '../../../../entities/index.js'
 import type { Translator } from '../../../../shared/i18n/index.js'
-import { Button, Dialog } from '@loom-studio/ui'
 import { notify } from '../../../../shared/notifications/index.js'
 import { confirm } from '../../../../shared/ui/confirm-dialog/index.js'
-import { PermanentDeleteOption } from '../../../../shared/ui/permanent-delete-option/index.js'
+import { PromptResourceDeleteDialog } from '../prompt-resource-delete-dialog.js'
 import styles from './prompt-resource-toolbar.module.scss'
 import { TokenSnapshotControl, TokenSnapshotSummary } from '../resource-token-summary.js'
 import type { ResourceTokenSnapshot } from '../../model/use-resource-token-snapshot.js'
@@ -167,43 +165,28 @@ export function PromptResourceToolbar(props: PromptResourceToolbarProps) {
           if (file) void selectResult(props.onImport(file), props.t('notify.success.imported'))
         }}
       />
-      <Dialog closeLabel={defaultDialogT('common.close')}
-        actions={(
-          <>
-            <Button disabled={deleting} onClick={() => setPendingDelete(undefined)}>
-              {props.t('promptResource.cancel')}
-            </Button>
-            <Button
-              variant="danger"
-              disabled={deleting}
-              onClick={() => {
-                if (!pendingDelete) return
-                setDeleting(true)
-                setError(undefined)
-                void props.onDelete(pendingDelete.id, { permanent: permanentDelete })
-                  .then(() => {
-                    setPendingDelete(undefined)
-                    notify.success(props.t('notify.success.deleted'))
-                  })
-                  .catch(reportError)
-                  .finally(() => setDeleting(false))
-              }}
-            >
-              {props.t('promptResource.confirmDelete')}
-            </Button>
-          </>
-        )}
+      <PromptResourceDeleteDialog
+        resource={pendingDelete}
+        deleting={deleting}
+        permanent={permanentDelete}
+        error={error}
         closeOnBackdrop
-        description={props.t('promptResource.deleteConfirmBody', { name: pendingDelete?.rootNode.label ?? '' })}
-        dismissible={!deleting}
-        open={Boolean(pendingDelete)}
-        role="alertdialog"
-        title={props.t('promptResource.deleteConfirmTitle')}
+        t={props.t}
+        onPermanentChange={setPermanentDelete}
         onClose={() => setPendingDelete(undefined)}
-      >
-        <PermanentDeleteOption checked={permanentDelete} disabled={deleting} onChange={setPermanentDelete} />
-        {error ? <p role="alert">{error}</p> : null}
-      </Dialog>
+        onConfirm={() => {
+          if (!pendingDelete) return
+          setDeleting(true)
+          setError(undefined)
+          void props.onDelete(pendingDelete.id, { permanent: permanentDelete })
+            .then(() => {
+              setPendingDelete(undefined)
+              notify.success(props.t('notify.success.deleted'))
+            })
+            .catch(reportError)
+            .finally(() => setDeleting(false))
+        }}
+      />
     </div>
   )
 }

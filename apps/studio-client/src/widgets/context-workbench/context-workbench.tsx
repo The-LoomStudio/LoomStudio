@@ -9,14 +9,14 @@ import { ArrowLeft, ArrowUpRight, HelpCircle, Library, ScanEye } from 'lucide-re
 import { DEFAULT_ASSET_VIEW_STATE, useStudioLayoutStore } from '../../shared/studio-shell/studio-layout-store.js'
 import { AssetWorkbenchLayout } from '../../shared/ui/asset-workbench-layout/asset-workbench-layout.js'
 import { HelpPopover } from '../../shared/ui/help-popover/index.js'
-import { PermanentDeleteOption } from '../../shared/ui/permanent-delete-option/index.js'
+import { PromptResourceDeleteDialog } from '../../features/prompt-resources/ui/prompt-resource-delete-dialog.js'
 import { normalizeSearchText } from '../../shared/lib/text.js'
 import { readPromptResourceWorkbenchRoot } from '../../features/prompt-resources/model/prompt-resource-view.js'
 import { ContextAssetEditor, ContextAssetExplorer } from '../../features/prompt-resources/ui/context-asset-workbench.js'
 import { findContextAssetNode, findContextAssetPath, findContextAssetByVirtualPath } from '../../features/prompt-resources/model/context-asset-tree.js'
 import { PromptResourceToolbar } from '../../features/prompt-resources/ui/prompt-resource-toolbar/prompt-resource-toolbar.js'
 import { useResourceTokenSnapshot } from '../../features/prompt-resources/model/use-resource-token-snapshot.js'
-import { Button, Dialog, SearchField, Tabs } from '@loom-studio/ui'
+import { Dialog, SearchField, Tabs } from '@loom-studio/ui'
 import type { Card, ContextAssetNode, PromptResource, LoreMount } from '../../entities/index.js'
 import type { CharacterCardSummary } from '../../features/cards/model/character-card-summary.js'
 import type { Translator } from '../../shared/i18n/index.js'
@@ -563,33 +563,28 @@ export function ContextWorkbench(props: ContextWorkbenchProps) {
         />
       </div>
     </AssetWorkbenchLayout>
-    <Dialog closeLabel={defaultDialogT('common.close')}
-      open={Boolean(pendingDelete)}
-      role="alertdialog"
-      title={props.t('promptResource.deleteConfirmTitle')}
-      description={props.t('promptResource.deleteConfirmBody', { name: pendingDelete?.rootNode.label ?? '' })}
-      dismissible={!deleting}
+    <PromptResourceDeleteDialog
+      resource={pendingDelete}
+      deleting={deleting}
+      permanent={permanentDelete}
+      error={deleteError}
+      t={props.t}
+      onPermanentChange={setPermanentDelete}
       onClose={() => setPendingDelete(undefined)}
-      actions={<>
-        <Button disabled={deleting} onClick={() => setPendingDelete(undefined)}>{props.t('promptResource.cancel')}</Button>
-        <Button variant="danger" disabled={deleting} onClick={async () => {
-          if (!pendingDelete) return
-          setDeleting(true)
-          setDeleteError(undefined)
-          try {
-            await handleDeleteResource(pendingDelete.id, { permanent: permanentDelete })
-            setPendingDelete(undefined)
-          } catch (error) {
-            setDeleteError(error instanceof Error ? error.message : String(error))
-          } finally {
-            setDeleting(false)
-          }
-        }}>{props.t('promptResource.confirmDelete')}</Button>
-      </>}
-    >
-      <PermanentDeleteOption checked={permanentDelete} disabled={deleting} onChange={setPermanentDelete} />
-      {deleteError ? <p role="alert">{deleteError}</p> : null}
-    </Dialog>
+      onConfirm={async () => {
+        if (!pendingDelete) return
+        setDeleting(true)
+        setDeleteError(undefined)
+        try {
+          await handleDeleteResource(pendingDelete.id, { permanent: permanentDelete })
+          setPendingDelete(undefined)
+        } catch (error) {
+          setDeleteError(error instanceof Error ? error.message : String(error))
+        } finally {
+          setDeleting(false)
+        }
+      }}
+    />
     </>
   )
 }

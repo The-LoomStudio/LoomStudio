@@ -249,10 +249,18 @@ export function AgentPresetPicker(props: {
                           <div
                             key={profile.id}
                             role="option"
+                            tabIndex={0}
                             aria-selected={isCurrentSelected}
                             data-selected={isCurrentSelected || undefined}
                             className={styles.presetItem}
                             onClick={() => handleSelectPreset(profile.id)}
+                            onKeyDown={event => {
+                              if (event.target !== event.currentTarget) return
+                              if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault()
+                                handleSelectPreset(profile.id)
+                              }
+                            }}
                           >
                             <span className={styles.presetIcon}>
                               <ExtensionIcon

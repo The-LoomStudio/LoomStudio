@@ -1,9 +1,10 @@
-import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, Suspense, lazy, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { DatabaseBackup, Globe, Info, Keyboard, Network, Palette, Terminal } from 'lucide-react'
 import { SearchField } from '@loom-studio/ui'
 import { AboutLinks } from './about-links.js'
 import studioLogoUrl from '../../shared/assets/logo.svg'
 import { useWorkbenchView } from '../../shared/studio-shell/use-workbench-view.js'
+import { StudioPanelActive } from '../../shared/studio-shell/studio-panel-active.js'
 import type { UserBackgroundLibrary } from '../../features/backgrounds/model/use-user-backgrounds.js'
 import { useStudioLayoutStore } from '../../shared/studio-shell/studio-layout-store.js'
 import type { ThemeController } from '../../features/themes/model/theme-controller.js'
@@ -162,7 +163,10 @@ export function SettingsPanel(props: {
     opacity: previewMaterial.opacity,
   })
 
+  const panelActive = useContext(StudioPanelActive)
+
   useEffect(() => {
+    if (!panelActive) return
     let frame = 0
     const refresh = () => {
       cancelAnimationFrame(frame)
@@ -186,7 +190,7 @@ export function SettingsPanel(props: {
       cancelAnimationFrame(frame)
       document.removeEventListener('loom:theme-changed', refresh)
     }
-  }, [category, explicitOverrides, previewMaterial, previewCanvasWidth, props.uiScale, uiScaleOverridden, props.customCss])
+  }, [panelActive, category, explicitOverrides, previewMaterial, previewCanvasWidth, props.uiScale, uiScaleOverridden, props.customCss])
 
   const effectiveMaterial = {
     ...previewMaterial,

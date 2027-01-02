@@ -101,10 +101,10 @@ export function SelectionToolbar(props: {
       const visibleLeft = Math.max(left, rect.left), visibleRight = Math.min(right, rect.right)
       const visibleTop = Math.max(top, rect.top), visibleBottom = Math.min(bottom, rect.bottom)
       const hidden = visibleLeft >= visibleRight || visibleTop >= visibleBottom
+      const { width, height } = hidden ? { width: 0, height: 0 } : toolbar.getBoundingClientRect()
       toolbar.style.visibility = hidden ? 'hidden' : 'visible'
       toolbar.inert = hidden
       if (hidden) return
-      const { width, height } = toolbar.getBoundingClientRect()
       toolbar.style.left = `${Math.max(8, Math.min((visibleLeft + visibleRight) / 2 - width / 2, window.innerWidth - width - 8))}px`
       toolbar.style.top = `${Math.max(8, Math.min(visibleTop >= height + 16 ? visibleTop - height - 8 : visibleBottom + 8, window.innerHeight - height - 8))}px`
     }
