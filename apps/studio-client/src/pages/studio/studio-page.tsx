@@ -2,6 +2,7 @@ import { mobileHaptic } from '../../shared/ui/mobile-haptics.js'
 import { mobileMotionDuration, mobileMotionEasing } from '@loom-studio/ui'
 import { useMobileNavigationGestures } from './use-mobile-navigation-gestures.js'
 import { useMobileReadingChrome } from './use-mobile-reading-chrome.js'
+import { useMobileWorkspaceFooter } from './use-mobile-workspace-footer.js'
 import { styleMotion } from '../../features/themes/model/style-motion.js'
 import { useWallpaper } from './use-wallpaper.js'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -209,6 +210,14 @@ export function StudioPage(props: StudioPageProps) {
   useMobileReadingChrome(stageRef, mobileReadingActive,
     JSON.stringify([props.navigation.route, isAgentPanelOpen]))
 
+  const mobileWorkspaceFooterEligible = isMobile && displayedPanel !== null
+    && !mobileDrawerOpen && mobileDrawerProgress === null && !isAgentPanelOpen && !props.navigation.route.tool
+  const mobileWorkspaceFooterHidden = useMobileWorkspaceFooter(
+    dockRef,
+    mobileWorkspaceFooterEligible,
+    JSON.stringify([displayedPanel, props.navigation.route.resourceId, props.navigation.route.assetId]),
+  )
+
   useEffect(() => {
     const handleResize = () => {
       setIsMobile(window.innerWidth <= 768)
@@ -224,9 +233,6 @@ export function StudioPage(props: StudioPageProps) {
   const isWorkspaceOpen = isMobile
     ? displayedPanel !== null
     : (activePanel !== null || dockPinned)
-
-  const hasOpenPage = activePanel !== null || Boolean(props.navigation.route.tool)
-    || mobileDrawerOpen || mobileDrawerProgress !== null || isAgentPanelOpen || assetMetadataOpen
   const returnToReading = () => {
     void props.navigation.returnToReading()
     closeMobileDrawer()
@@ -611,24 +617,28 @@ export function StudioPage(props: StudioPageProps) {
             >
               <AlignLeft aria-hidden="true" className={styles.stageHeaderButtonIcon} />
             </button>
-            <button
-              aria-label={props.t('navigation.back')}
-              className={styles.stageHeaderButton}
-              title={formatTitleWithShortcut(props.t('navigation.back'), backShortcutText)}
-              type="button"
-              onClick={() => handleHistoryNavigation('back')}
-            >
-              <ArrowLeft aria-hidden="true" className={styles.stageHeaderButtonIcon} />
-            </button>
-            <button
-              aria-label={props.t('navigation.forward')}
-              className={styles.stageHeaderButton}
-              title={formatTitleWithShortcut(props.t('navigation.forward'), forwardShortcutText)}
-              type="button"
-              onClick={() => handleHistoryNavigation('forward')}
-            >
-              <ArrowRight aria-hidden="true" className={styles.stageHeaderButtonIcon} />
-            </button>
+            {!isMobile ? (
+              <>
+                <button
+                  aria-label={props.t('navigation.back')}
+                  className={styles.stageHeaderButton}
+                  title={formatTitleWithShortcut(props.t('navigation.back'), backShortcutText)}
+                  type="button"
+                  onClick={() => handleHistoryNavigation('back')}
+                >
+                  <ArrowLeft aria-hidden="true" className={styles.stageHeaderButtonIcon} />
+                </button>
+                <button
+                  aria-label={props.t('navigation.forward')}
+                  className={styles.stageHeaderButton}
+                  title={formatTitleWithShortcut(props.t('navigation.forward'), forwardShortcutText)}
+                  type="button"
+                  onClick={() => handleHistoryNavigation('forward')}
+                >
+                  <ArrowRight aria-hidden="true" className={styles.stageHeaderButtonIcon} />
+                </button>
+              </>
+            ) : null}
           </div>
 
             <div className={styles.stageSearchCapsule}>
@@ -646,10 +656,6 @@ export function StudioPage(props: StudioPageProps) {
 
           <div className={styles.stageHeaderRight}>
             {props.headerActions}
-            {hasOpenPage ? <button type="button" className={`${styles.stageHeaderButton} ${styles.stageReturnButton}`}
-              aria-label={props.t('navigation.closeToReading')} title={props.t('navigation.closeToReading')} onClick={returnToReading}>
-              <X aria-hidden="true" className={styles.stageHeaderButtonIcon} />
-            </button> : null}
             <StageAgentCapsule
               ref={agentPanelToggleRef}
               open={isAgentPanelOpen}
@@ -723,6 +729,48 @@ export function StudioPage(props: StudioPageProps) {
           ) : null}
         </aside>
         </StudioWindowHeaderProvider>
+        {isMobile && displayedPanel !== null ? (
+          <nav
+            aria-label={props.t('rail.label')}
+            className={styles.mobileWorkspaceFooter}
+            data-hidden={!mobileWorkspaceFooterEligible || mobileWorkspaceFooterHidden ? 'true' : 'false'}
+            inert={!mobileWorkspaceFooterEligible || mobileWorkspaceFooterHidden}
+          >
+            <div className={styles.mobileWorkspaceFooterBar}>
+              <button
+                aria-label={props.t('navigation.back')}
+                className={styles.mobileWorkspaceFooterButton}
+                title={props.t('navigation.back')}
+                type="button"
+                onClick={() => handleHistoryNavigation('back')}
+              >
+                <ArrowLeft aria-hidden="true" />
+              </button>
+              <button
+                aria-label={props.t('navigation.closeToReading')}
+                className={styles.mobileWorkspaceFooterButton}
+                title={props.t('navigation.closeToReading')}
+                type="button"
+                onClick={() => {
+                  mobileHaptic()
+                  returnToReading()
+                }}
+              >
+                <X aria-hidden="true" />
+              </button>
+              <button
+                aria-label={props.t('navigation.forward')}
+                className={styles.mobileWorkspaceFooterButton}
+                title={props.t('navigation.forward')}
+                type="button"
+                onClick={() => handleHistoryNavigation('forward')}
+              >
+                <ArrowRight aria-hidden="true" />
+              </button>
+            </div>
+          </nav>
+        ) : null}
+
         {isMobile ? <aside id="studio-mobile-navigation" ref={mobileSidebarRef} className={styles.mobileSidebar}
           data-mobile-drawer="true" data-open={mobileDrawerOpen || mobileDrawerProgress !== null}
           data-mobile-drawer-dragging={mobileDrawerProgress !== null ? 'true' : undefined}

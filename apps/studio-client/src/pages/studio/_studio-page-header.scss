@@ -346,15 +346,3 @@
     color: var(--loom-color-accent-strong);
   }
 }
-
-.stageHeaderButton.stageReturnButton {
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  min-height: 32px;
-  border-radius: 999px;
-  background: var(--loom-color-surface);
-  &:hover { background: var(--loom-color-surface-raised); }
-  @include floating-glass(var(--loom-color-surface), 72%, 16px, 135%);
-  :global(html[data-loom-glass-panels='true']) &:hover { background: color-mix(in srgb, var(--loom-color-surface) 84%, transparent); }
-}

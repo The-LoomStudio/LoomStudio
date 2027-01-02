@@ -592,15 +592,16 @@
 
 .workspaceShellLayout[data-rail-compact='true'] {
   .dockHeader::after {
-    right: 10px;
-    left: 10px;
+    opacity: 0;
   }
 
   .railDivider {
+    width: calc(var(--loom-rail-collapsed-width) - 20px);
     margin: 2px 10px;
   }
 
   .railBottomSection::before {
+    width: calc(var(--loom-rail-collapsed-width) - 20px);
     margin: 0 10px 4px;
   }
 

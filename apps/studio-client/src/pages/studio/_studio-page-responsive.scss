@@ -21,9 +21,11 @@
   }
 
   .stageHeaderLeft {
+    width: 32px;
     height: 32px;
-    padding: 2px 9px;
-    gap: 2px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
   }
 
   .stageHeaderRight {
@@ -280,4 +282,76 @@
     @include backdrop-blur(blur(var(--loom-preview-blur, 18px)) saturate(135%));
   }
   :global(html[data-loom-motion='reduce']) .mobileSidebar { transition: none; }
+
+  .mobileWorkspaceFooter {
+    position: fixed;
+    left: 50%;
+    bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 4px);
+    z-index: 43;
+    transform: translate3d(-50%, 0, 0);
+    opacity: 1;
+    pointer-events: none;
+    transition:
+      transform 260ms cubic-bezier(0.2, 0, 0, 1),
+      opacity 200ms ease;
+
+    &[data-hidden='true'] {
+      transform: translate3d(-50%, calc(100% + max(16px, env(safe-area-inset-bottom, 0px)) + 16px), 0);
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+
+  .mobileWorkspaceFooterBar {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 40px;
+    padding: 0 6px;
+    border-radius: 999px;
+    border: 0;
+    background: var(--loom-color-surface);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
+    pointer-events: auto;
+    @include floating-glass(var(--loom-color-surface), 76%, 18px, 140%);
+  }
+
+  .mobileWorkspaceFooterButton {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    padding: 0;
+    background: transparent;
+    color: var(--loom-color-text-muted);
+    cursor: pointer;
+    outline: none;
+    transition:
+      color var(--loom-motion-duration-fast) ease,
+      background-color var(--loom-motion-duration-fast) ease;
+
+    svg {
+      width: 17px;
+      height: 17px;
+      stroke-width: 1.85;
+    }
+
+    &:active {
+      color: var(--loom-color-accent-strong);
+      background: color-mix(in srgb, var(--loom-color-text) 12%, transparent);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--loom-color-accent);
+      outline-offset: -1px;
+    }
+  }
+
+  :global(html[data-loom-motion='reduce']) .mobileWorkspaceFooter {
+    transition: none;
+  }
 }
